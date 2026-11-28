@@ -33,7 +33,7 @@ export function QuestionPager({
         <Button
           variant="ghost"
           size="icon-xl"
-          className="rounded border border-border bg-muted text-muted-foreground hover:bg-player-accent hover:text-player-accent-foreground focus-visible:bg-player-accent/30 focus-visible:ring-0"
+          className="rounded border border-border bg-muted text-muted-foreground hover:bg-player-accent hover:text-player-accent-foreground"
           aria-label={strings.previous}
           disabled={view === "contents"}
           onClick={() => {
@@ -51,7 +51,7 @@ export function QuestionPager({
         <Button
           variant="ghost"
           size="icon-xl"
-          className="rounded border border-border bg-muted text-muted-foreground hover:bg-player-accent hover:text-player-accent-foreground focus-visible:bg-player-accent/30 focus-visible:ring-0"
+          className="rounded border border-border bg-muted text-muted-foreground hover:bg-player-accent hover:text-player-accent-foreground"
           aria-label={strings.next}
           disabled={view === "review"}
           onClick={() => {

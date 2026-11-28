@@ -75,4 +75,14 @@ describe("question pager", () => {
     expect(screen.queryByRole("group", { name: "Question navigation" })).not.toBeInTheDocument();
     expect(screen.queryByRole("contentinfo")).not.toBeInTheDocument();
   });
+
+  it("keeps the button's focus ring on Previous and Next", () => {
+    render(<QuestionPager currentIndex={1} questionCount={3} view="question" onGoTo={() => {}} onViewChange={() => {}} />);
+    for (const name of ["Previous", "Next"]) {
+      const button = screen.getByRole("button", { name });
+      // Buttons draw focus with a ring (they set outline-none), so removing it hides keyboard focus.
+      expect(button.className).toContain("focus-visible:ring-3");
+      expect(button.className).not.toContain("focus-visible:ring-0");
+    }
+  });
 });
