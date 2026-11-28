@@ -285,7 +285,7 @@ export function SubjectsRoute() {
         <TableBody>
           {rows.map((row) => (
             <TableRow key={row.subjectId}>
-              <TableCell className="font-bold">{row.subjectCode}</TableCell>
+              <TableCell><span className="font-bold">{row.subjectCode}</span></TableCell>
               <TableCell className="min-w-80 max-w-md whitespace-normal">
                 <p className="font-bold leading-relaxed">{row.subjectNameEn}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -302,8 +302,8 @@ export function SubjectsRoute() {
                   tone={row.isActive ? "success" : "neutral"}
                 />
               </TableCell>
-              <TableCell className="tabular-nums">
-                {formatDate(row.updatedAt)}
+              <TableCell>
+                <span className="tabular-nums">{formatDate(row.updatedAt)}</span>
               </TableCell>
               <TableCell>
                 <div className="flex gap-2">

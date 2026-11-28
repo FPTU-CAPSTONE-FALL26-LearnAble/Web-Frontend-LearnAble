@@ -187,8 +187,8 @@ export function AdminSidebar({
       </div>
       <div className="mt-4 flex items-center gap-3 rounded-xl border border-border p-3">
         <Avatar size="lg">
-          <AvatarFallback className="bg-foreground font-bold text-background">
-            {initials}
+          <AvatarFallback>
+            <span className="font-bold">{initials}</span>
           </AvatarFallback>
         </Avatar>
         <div className="min-w-0">

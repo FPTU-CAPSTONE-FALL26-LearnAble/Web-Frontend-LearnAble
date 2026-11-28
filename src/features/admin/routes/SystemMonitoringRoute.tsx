@@ -98,8 +98,8 @@ export function SystemMonitoringRoute() {
 
       {data && (
         <>
-          <Card className="admin-panel shadow-none">
-            <CardContent className="pt-6">
+          <Card>
+            <CardContent>
               <p className="admin-kicker">Overall status</p>
               <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-3">
                 <HealthBadge status={data.status} />
@@ -161,12 +161,12 @@ export function SystemMonitoringRoute() {
               <TableBody>
                 {data.services.map((service) => (
                   <TableRow key={service.name}>
-                    <TableCell className="font-bold">{service.name}</TableCell>
+                    <TableCell><span className="font-bold">{service.name}</span></TableCell>
                     <TableCell>
                       <HealthBadge status={service.status} />
                     </TableCell>
-                    <TableCell className="tabular-nums">
-                      {metric(service.latencyMs, " ms")}
+                    <TableCell>
+                      <span className="tabular-nums">{metric(service.latencyMs, " ms")}</span>
                     </TableCell>
                     <TableCell className="whitespace-normal">
                       {service.message ?? "No issues reported"}
@@ -207,8 +207,8 @@ export function SystemMonitoringRoute() {
                 detail="Tenants with at least one active session"
                 icon={<Activity aria-hidden className="size-5" />}
               />
-              <Card className="min-w-0 border-border py-0 shadow-none">
-                <CardContent className="space-y-3 py-5">
+              <Card className="min-w-0">
+                <CardContent>
                   <p className="text-sm font-semibold text-muted-foreground">
                     Storage used
                   </p>

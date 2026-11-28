@@ -248,34 +248,36 @@ export function VoiceSettingsRoute() {
             the default.
           </p>
 
-          <Card className="admin-panel shadow-none">
-            <CardContent className="space-y-4 pt-6">
-              <h2 className="text-lg font-bold">Defaults for students</h2>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <ChoiceField
-                  label="Default voice"
-                  value={current.defaultVoiceKey ?? ""}
-                  placeholder="Choose a voice"
-                  options={activeVoices.map((voice) => ({
-                    value: voice.voiceKey,
-                    label: `${voice.displayName} (${languageLabel(voice.languageCode)})`,
-                  }))}
-                  onChange={(value) =>
-                    update((body) => ({ ...body, defaultVoiceKey: value }))
-                  }
-                />
-                <ChoiceField
-                  label="Default speed"
-                  value={current.defaultSpeed === null ? "" : String(current.defaultSpeed)}
-                  placeholder="Choose a speed"
-                  options={activeSpeeds.map((speed) => ({
-                    value: String(speed.value),
-                    label: speedLabel(speed.value),
-                  }))}
-                  onChange={(value) =>
-                    update((body) => ({ ...body, defaultSpeed: Number(value) }))
-                  }
-                />
+          <Card>
+            <CardContent>
+              <div className="flex flex-col gap-4">
+                <h2 className="text-lg font-bold">Defaults for students</h2>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <ChoiceField
+                    label="Default voice"
+                    value={current.defaultVoiceKey ?? ""}
+                    placeholder="Choose a voice"
+                    options={activeVoices.map((voice) => ({
+                      value: voice.voiceKey,
+                      label: `${voice.displayName} (${languageLabel(voice.languageCode)})`,
+                    }))}
+                    onChange={(value) =>
+                      update((body) => ({ ...body, defaultVoiceKey: value }))
+                    }
+                  />
+                  <ChoiceField
+                    label="Default speed"
+                    value={current.defaultSpeed === null ? "" : String(current.defaultSpeed)}
+                    placeholder="Choose a speed"
+                    options={activeSpeeds.map((speed) => ({
+                      value: String(speed.value),
+                      label: speedLabel(speed.value),
+                    }))}
+                    onChange={(value) =>
+                      update((body) => ({ ...body, defaultSpeed: Number(value) }))
+                    }
+                  />
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -315,10 +317,10 @@ export function VoiceSettingsRoute() {
                   const checkboxId = `voice-active-${voice.voiceKey}`;
                   return (
                     <TableRow key={voice.voiceKey}>
-                      <TableCell className="font-bold">{voice.displayName}</TableCell>
+                      <TableCell><span className="font-bold">{voice.displayName}</span></TableCell>
                       <TableCell>{languageLabel(voice.languageCode)}</TableCell>
                       <TableCell>{voice.gender}</TableCell>
-                      <TableCell className="font-mono text-sm">{voice.voiceKey}</TableCell>
+                      <TableCell><span className="font-mono text-sm">{voice.voiceKey}</span></TableCell>
                       <TableCell>
                         <div className="flex min-h-11 items-center gap-3">
                           <Checkbox
@@ -372,84 +374,86 @@ export function VoiceSettingsRoute() {
             </Table>
           </section>
 
-          <Card className="shadow-none">
-            <CardContent className="space-y-4 pt-6">
-              <div className="flex items-center gap-2">
-                <Gauge aria-hidden className="size-5" />
-                <h2 className="text-lg font-bold">Reading speeds</h2>
-              </div>
-              <ul className="flex flex-wrap gap-3" aria-label="Reading speeds">
-                {current.speeds.map((speed) => {
-                  const checkboxId = `speed-${speed.value}`;
-                  return (
-                    <li
-                      key={speed.value}
-                      className="flex min-h-11 items-center gap-3 rounded-lg border border-border px-3"
-                    >
-                      <Checkbox
-                        id={checkboxId}
-                        checked={speed.isActive}
-                        onCheckedChange={(checked) =>
-                          update((body) => ({
-                            ...body,
-                            speeds: body.speeds.map((item) =>
-                              item.value === speed.value
-                                ? { ...item, isActive: checked === true }
-                                : item,
-                            ),
-                          }))
-                        }
-                      />
-                      <Label htmlFor={checkboxId} className="cursor-pointer tabular-nums">
-                        {speedLabel(speed.value)}
-                      </Label>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Remove speed ${speedLabel(speed.value)}`}
-                        onClick={() =>
-                          update((body) => ({
-                            ...body,
-                            speeds: body.speeds.filter((item) => item.value !== speed.value),
-                          }))
-                        }
-                      >
-                        <Trash2 aria-hidden />
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
-              <form
-                className="flex flex-wrap items-end gap-2"
-                noValidate
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  addSpeed();
-                }}
-              >
-                <div className="w-48 space-y-2">
-                  <Label htmlFor="new-speed">New speed</Label>
-                  <Input
-                    id="new-speed"
-                    inputMode="decimal"
-                    value={newSpeed}
-                    aria-invalid={!!speedError}
-                    aria-describedby={speedError ? "new-speed-error" : "new-speed-help"}
-                    onChange={(event) => setNewSpeed(event.target.value)}
-                  />
+          <Card>
+            <CardContent>
+              <div className="flex flex-col gap-4">
+                <div className="flex items-center gap-2">
+                  <Gauge aria-hidden className="size-5" />
+                  <h2 className="text-lg font-bold">Reading speeds</h2>
                 </div>
-                <Button type="submit" variant="outline">
-                  <Plus aria-hidden />
-                  Add speed
-                </Button>
-                <p
-                  id={speedError ? "new-speed-error" : "new-speed-help"}
-                  className={`w-full text-sm ${speedError ? "text-destructive" : "text-muted-foreground"}`}
+                <ul className="flex flex-wrap gap-3" aria-label="Reading speeds">
+                  {current.speeds.map((speed) => {
+                    const checkboxId = `speed-${speed.value}`;
+                    return (
+                      <li
+                        key={speed.value}
+                        className="flex min-h-11 items-center gap-3 rounded-lg border border-border px-3"
+                      >
+                        <Checkbox
+                          id={checkboxId}
+                          checked={speed.isActive}
+                          onCheckedChange={(checked) =>
+                            update((body) => ({
+                              ...body,
+                              speeds: body.speeds.map((item) =>
+                                item.value === speed.value
+                                  ? { ...item, isActive: checked === true }
+                                  : item,
+                              ),
+                            }))
+                          }
+                        />
+                        <Label htmlFor={checkboxId} className="cursor-pointer">
+                          <span className="tabular-nums">{speedLabel(speed.value)}</span>
+                        </Label>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Remove speed ${speedLabel(speed.value)}`}
+                          onClick={() =>
+                            update((body) => ({
+                              ...body,
+                              speeds: body.speeds.filter((item) => item.value !== speed.value),
+                            }))
+                          }
+                        >
+                          <Trash2 aria-hidden />
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <form
+                  className="flex flex-wrap items-end gap-2"
+                  noValidate
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    addSpeed();
+                  }}
                 >
-                  {speedError ?? `Between ${MIN_SPEED} and ${MAX_SPEED}; 1 is normal speed.`}
-                </p>
-              </form>
+                  <div className="w-48 space-y-2">
+                    <Label htmlFor="new-speed">New speed</Label>
+                    <Input
+                      id="new-speed"
+                      inputMode="decimal"
+                      value={newSpeed}
+                      aria-invalid={!!speedError}
+                      aria-describedby={speedError ? "new-speed-error" : "new-speed-help"}
+                      onChange={(event) => setNewSpeed(event.target.value)}
+                    />
+                  </div>
+                  <Button type="submit" variant="outline">
+                    <Plus aria-hidden />
+                    Add speed
+                  </Button>
+                  <p
+                    id={speedError ? "new-speed-error" : "new-speed-help"}
+                    className={`w-full text-sm ${speedError ? "text-destructive" : "text-muted-foreground"}`}
+                  >
+                    {speedError ?? `Between ${MIN_SPEED} and ${MAX_SPEED}; 1 is normal speed.`}
+                  </p>
+                </form>
+              </div>
             </CardContent>
           </Card>
         </>

@@ -2,7 +2,11 @@ import type { FormEvent, ReactNode } from "react";
 import { Loader2, Search } from "lucide-react";
 import { Button } from "@/shared/ui/primitives/button";
 import { Card, CardContent } from "@/shared/ui/primitives/card";
-import { Input } from "@/shared/ui/primitives/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/shared/ui/primitives/input-group";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -60,42 +64,42 @@ export function FilterPanel({
   children?: ReactNode;
 }) {
   return (
-    <Card className="admin-panel shadow-none">
-      <CardContent className="space-y-5">
-        <form
-          className="flex flex-wrap gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            onSearch();
-          }}
-        >
-          <div className="relative min-w-0 flex-1 basis-60">
-            <Search
-              aria-hidden
-              className="absolute left-3 top-3 size-5 text-muted-foreground"
-            />
-            <Input
-              aria-label={searchLabel}
-              placeholder={searchPlaceholder}
-              className="pl-10"
-              value={query}
-              onChange={(event) => onQueryChange(event.target.value)}
-            />
-          </div>
-          <Button type="submit">
-            <Search aria-hidden />
-            Search
-          </Button>
-          <Button type="button" variant="outline" onClick={onReset}>
-            Reset filters
-          </Button>
-        </form>
-        {children ? (
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {children}
-          </div>
-        ) : null}
-        {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+    <Card>
+      <CardContent>
+        <div className="flex flex-col gap-5">
+          <form
+            className="flex flex-wrap gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              onSearch();
+            }}
+          >
+            <InputGroup className="min-w-0 flex-1 basis-60">
+              <InputGroupAddon>
+                <Search aria-hidden />
+              </InputGroupAddon>
+              <InputGroupInput
+                aria-label={searchLabel}
+                placeholder={searchPlaceholder}
+                value={query}
+                onChange={(event) => onQueryChange(event.target.value)}
+              />
+            </InputGroup>
+            <Button type="submit">
+              <Search aria-hidden />
+              Search
+            </Button>
+            <Button type="button" variant="outline" onClick={onReset}>
+              Reset filters
+            </Button>
+          </form>
+          {children ? (
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {children}
+            </div>
+          ) : null}
+          {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+        </div>
       </CardContent>
     </Card>
   );
