@@ -233,6 +233,167 @@ export default tseslint.config(
     },
   },
   {
+    // Exam patterns (synced to desktop). These treatments predate the exam
+    // variants and sizes on the primitives; they are recorded here exactly as
+    // they are, so lint passes without changing how the player looks. Any
+    // class not listed still fails. When one of these moves into a primitive
+    // variant or size, delete it from this list.
+    files: ["src/shared/ui/patterns/exam/**/*.{ts,tsx}"],
+    rules: {
+      "shadcn/no-restyle": [
+        "error",
+        {
+          allow: ["layout"],
+          contracts: [
+            {
+              pattern: "^Button$",
+              allow: [
+                "layout",
+                "bg-muted",
+                "bg-player-accent",
+                "border",
+                "border-border",
+                "font-normal",
+                "font-semibold",
+                "gap-1",
+                "hover:bg-player-accent",
+                "hover:bg-player-accent/90",
+                "hover:text-player-accent-foreground",
+                "px-5",
+                "px-6",
+                "rounded",
+                "text-base",
+                "text-foreground",
+                "text-muted-foreground",
+                "text-player-accent-foreground",
+              ],
+            },
+            { pattern: "^Card$", allow: ["layout", "gap-4"] },
+            {
+              pattern: "^Checkbox$",
+              allow: [
+                "layout",
+                "data-checked:bg-player-accent",
+                "data-checked:border-player-accent",
+                "data-checked:text-player-accent-foreground",
+              ],
+            },
+            {
+              pattern: "^DialogContent$",
+              allow: [
+                "layout",
+                "bg-secondary",
+                "bg-transparent",
+                "data-closed:animate-none",
+                "data-open:animate-none",
+                "duration-0",
+                "font-sans",
+                "p-4",
+                "rounded-none",
+                "sm:p-6",
+                "supports-backdrop-filter:backdrop-blur-none",
+              ],
+            },
+            {
+              pattern: "^DialogTitle$",
+              allow: [
+                "layout",
+                "font-semibold",
+                "text-foreground",
+                "text-xl",
+              ],
+            },
+            {
+              pattern: "^Label$",
+              allow: [
+                "layout",
+                "bg-background",
+                "bg-player-accent-soft",
+                "border",
+                "border-border",
+                "border-player-selected-border",
+                "gap-3",
+                "hover:bg-muted/50",
+                "leading-relaxed",
+                "opacity-50",
+                "p-4",
+                "rounded",
+                "text-base",
+                "transition-colors",
+              ],
+            },
+            { pattern: "^RadioGroup$", allow: ["layout", "gap-1"] },
+            {
+              pattern: "^TableCell$",
+              allow: [
+                "layout",
+                "font-semibold",
+                "pl-5",
+                "pr-5",
+                "py-8",
+                "text-base",
+                "text-foreground",
+                "text-muted-foreground",
+                "text-sm",
+              ],
+            },
+            {
+              pattern: "^TableHead$",
+              allow: [
+                "layout",
+                "font-semibold",
+                "pl-5",
+                "pr-5",
+                "text-muted-foreground",
+              ],
+            },
+            {
+              pattern: "^TableRow$",
+              allow: [
+                "layout",
+                "bg-player-table-header",
+                "border-b",
+                "border-border",
+                "border-border/60",
+                "hover:bg-muted/30",
+                "hover:bg-player-table-header",
+                "transition-colors",
+              ],
+            },
+            { pattern: "^Tabs$", allow: ["layout", "gap-0"] },
+            {
+              pattern: "^TabsList$",
+              allow: [
+                "layout",
+                "border-b",
+                "border-border",
+                "gap-6",
+                "p-0",
+              ],
+            },
+            {
+              pattern: "^TabsTrigger$",
+              allow: [
+                "layout",
+                "data-[state=active]:font-semibold",
+                "data-[state=active]:shadow-none",
+                "data-[state=active]:text-foreground",
+                "font-normal",
+                "group-data-horizontal/tabs:after:bg-player-accent",
+                "pb-3",
+                "pt-2",
+                "px-0",
+                "rounded-none",
+                "text-base",
+                "text-muted-foreground",
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Authentication uses labels as accessible selectable surfaces in the
     // recovery flow. Keep those reviewed treatments explicit so new visual
     // overrides still require a deliberate contract update.
