@@ -58,6 +58,22 @@ describe("PlayerQuestion", () => {
     expect(control()).toBeInTheDocument();
   });
 
+  // Flag and Reset must meet the 44px target and grow with --text-scale, which
+  // the exam sizes guarantee; jsdom has no layout, so check the size contract.
+  it.each<[string, PlayerQuestionData, RegExp, RegExp]>([
+    ["single", { ...base, kind: "single", options: ["A"] }, /^Flag$/, /^Reset answer$/],
+    ["multi", { ...base, kind: "multi", options: ["A"] }, /^Flag$/, /^Reset answer$/],
+    ["essay", { ...base, kind: "essay" }, /^Flag question for review$/, /^Reset response$/],
+    ["textarea", { ...base, kind: "textarea" }, /^Flag question for review$/, /^Reset response$/],
+  ])("sizes the %s question's Flag and Reset buttons for exams", (_kind, question, flag, reset) => {
+    renderQuestion(question);
+    expect(screen.getByRole("button", { name: flag })).toHaveAttribute(
+      "data-size",
+      expect.stringMatching(/^(exam|icon-exam)$/),
+    );
+    expect(screen.getByRole("button", { name: reset })).toHaveAttribute("data-size", "exam");
+  });
+
   it("adds a multiple-response option to the existing selection", async () => {
     const { onAnswerChange, user } = renderQuestion(
       { ...base, kind: "multi", options: ["A", "B"] },

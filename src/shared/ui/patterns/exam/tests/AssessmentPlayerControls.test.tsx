@@ -65,6 +65,15 @@ describe("remaining-time toggle", () => {
   });
 });
 
+describe("options sub-view", () => {
+  it("gives Back to options the exam size, so it meets 44px and grows with text", async () => {
+    const user = userEvent.setup();
+    render(<AssessmentPlayerOptions open onOpenChange={() => {}} onSelectSetting={vi.fn()} onContrastChange={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: /^Contrast/ }));
+    expect(screen.getByRole("button", { name: "Back to options" })).toHaveAttribute("data-size", "exam");
+  });
+});
+
 describe("question pager", () => {
   it("adds no empty Tab stop before Previous and Next, and renders no footer", async () => {
     const user = userEvent.setup();

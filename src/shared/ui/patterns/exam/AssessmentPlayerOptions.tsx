@@ -97,10 +97,10 @@ export function AssessmentPlayerOptions({
             <Button
               type="button"
               variant="ghost"
-              size="lg"
+              size="exam"
               aria-label={strings.backToOptions}
               onClick={() => setView("menu")}
-              className="absolute left-0 h-auto min-h-10 gap-1 rounded px-3 py-2 text-base font-normal text-foreground hover:bg-muted"
+              className="absolute left-0 gap-1 rounded font-normal text-foreground"
             >
               <ChevronLeft aria-hidden />
               <span>{strings.options}</span>

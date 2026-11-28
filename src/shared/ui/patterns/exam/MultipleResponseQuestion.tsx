@@ -165,11 +165,11 @@ export function MultipleResponseQuestion({
           <Button
             type="button"
             variant="outline"
-            size="lg"
+            size="exam"
             aria-label={flagged ? vi.exam.unflagQuestion : vi.exam.flagQuestion}
             aria-pressed={flagged}
             className={cn(
-              "h-auto min-h-10 max-h-none rounded px-[0.75em] py-[0.5em] text-base font-normal",
+              "rounded font-normal",
               flagged &&
                 "border-player-flag-border bg-player-flag font-medium text-player-flag-foreground hover:bg-player-flag/80",
             )}
@@ -190,9 +190,9 @@ export function MultipleResponseQuestion({
         <Button
           type="button"
           variant="outline"
-          size="lg"
+          size="exam"
           disabled={disabled || !onReset || !hasSelection}
-          className="h-auto min-h-10 max-h-none rounded px-[0.75em] py-[0.5em] text-base font-normal"
+          className="rounded font-normal"
           onClick={() => {
             onReset?.();
             announce(vi.announce.answerCleared);
