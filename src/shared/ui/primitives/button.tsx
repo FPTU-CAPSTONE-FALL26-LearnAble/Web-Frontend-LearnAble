@@ -27,6 +27,11 @@ const buttonVariants = cva(
         flag: "border-player-flag-foreground bg-player-flag text-player-flag-foreground hover:bg-[color-mix(in_oklch,var(--player-flag),var(--player-flag-foreground)_12%)]",
         "outline-strong":
           "border-border shadow-xs bg-background text-foreground hover:bg-muted",
+        // Flag and Reset under an exam question. Use with size="exam". Outline
+        // look; the flagged look follows aria-pressed, so it always matches
+        // what assistive technology announces.
+        "question-action":
+          "rounded border-border bg-background font-normal shadow-xs hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50 aria-pressed:border-player-flag-border aria-pressed:bg-player-flag aria-pressed:font-medium aria-pressed:text-player-flag-foreground aria-pressed:hover:bg-player-flag/80",
         // Settings rows (exam player options). Use with size="row". The selected
         // look follows the row's state: aria-checked (radio rows), aria-pressed
         // (toggle rows) or data-selected (navigation rows), so it cannot drift

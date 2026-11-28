@@ -214,15 +214,10 @@ export function MultipleChoiceQuestion({
         {onToggleFlag ? (
           <Button
             type="button"
-            variant="outline"
+            variant="question-action"
             size="exam"
             aria-label={flagged ? vi.exam.unflagQuestion : vi.exam.flagQuestion}
             aria-pressed={flagged}
-            className={cn(
-              "rounded font-normal",
-              flagged &&
-                "border-player-flag-border bg-player-flag font-medium text-player-flag-foreground hover:bg-player-flag/80",
-            )}
             onClick={onToggleFlag}
           >
             <Bookmark
@@ -239,10 +234,9 @@ export function MultipleChoiceQuestion({
         ) : null}
         <Button
           type="button"
-          variant="outline"
+          variant="question-action"
           size="exam"
           disabled={disabled || !onReset || value === null}
-          className="rounded font-normal"
           onClick={() => {
             onReset?.();
             announce(vi.announce.answerCleared);

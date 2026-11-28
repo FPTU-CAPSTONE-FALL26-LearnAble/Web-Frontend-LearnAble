@@ -50,6 +50,18 @@ describe("Button primitive", () => {
     expect(radio).toHaveClass("min-h-[54px]", "py-[0.75em]", "px-5", "text-base");
   });
 
+  it("styles a flagged question action from aria-pressed, not from caller classes", () => {
+    render(
+      <Button variant="question-action" size="exam" aria-pressed="true">
+        Flagged
+      </Button>,
+    );
+    const flag = screen.getByRole("button", { name: "Flagged" });
+    expect(flag).toHaveClass("aria-pressed:bg-player-flag", "aria-pressed:border-player-flag-border");
+    expect(flag).not.toHaveClass("bg-player-flag");
+    expect(flag).toHaveAttribute("data-variant", "question-action");
+  });
+
   it("has no axe violations", async () => {
     const { container } = render(
       <div>
