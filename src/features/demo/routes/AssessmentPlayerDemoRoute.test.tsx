@@ -70,18 +70,18 @@ describe("AssessmentPlayerDemoRoute", () => {
     expect(screen.getByRole("tablist", { name: "Filter questions" })).toBeInTheDocument();
 
     await user.click(next);
-    for (let questionIndex = 1; questionIndex < 50; questionIndex += 1) {
+    for (let questionIndex = 1; questionIndex < 37; questionIndex += 1) {
       await user.click(next);
     }
-    expect(screen.getByRole("heading", { name: /upload your final design report/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /trade-offs between a monolith and microservices/i })).toBeInTheDocument();
 
     await user.click(next);
     expect(screen.getByRole("heading", { name: "Review your answers" })).toBeInTheDocument();
     expect(next).toBeDisabled();
 
     await user.click(previous);
-    expect(screen.getByRole("heading", { name: /upload your final design report/i })).toBeInTheDocument();
-    // Clicks through all 50 questions; slower than the 5 s default in a full run.
+    expect(screen.getByRole("heading", { name: /trade-offs between a monolith and microservices/i })).toBeInTheDocument();
+    // Clicks through all 37 questions; slower than the 5 s default in a full run.
   }, 15_000);
 
   it("applies the selected contrast option to the document root and cleans up on unmount", async () => {

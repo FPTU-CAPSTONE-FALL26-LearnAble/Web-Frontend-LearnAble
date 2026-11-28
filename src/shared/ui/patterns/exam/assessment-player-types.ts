@@ -1,41 +1,9 @@
-import type { GraphicTextEntryField } from "./GraphicTextEntryQuestion";
-import type {
-  InlineChoiceSegment,
-  InlineChoiceSlot,
-} from "./InlineChoiceQuestion";
-import type { MatchTarget } from "./MatchingQuestion";
-
-export type QuestionKind =
-  | "single"
-  | "multi"
-  | "inline"
-  | "boolean"
-  | "text"
-  | "numeric"
-  | "drag"
-  | "graphic-gap"
-  | "inline-gap"
-  | "hotspot"
-  | "graphic-text"
-  | "composite"
-  | "essay"
-  | "textarea"
-  | "upload"
-  | "coding";
-
-/** Two-part questions; each part's answer is stored as `first|second`. */
-export type CompositeVariant =
-  | "true-false-multiple-response"
-  | "numeric-multiple-choice"
-  | "inline-choice-text-entry";
-
-export interface CompositeConfig {
-  variant: CompositeVariant;
-  partOneLabel: string;
-  partTwoLabel: string;
-  /** The one list of alternatives the variant needs (checkboxes or a select). */
-  choices: string[];
-}
+/**
+ * The kinds the Backend can send: Single, Multiple, Essay and Coding.
+ * "textarea" is the plain answer box hosts use for a coding question in a
+ * language the player cannot run.
+ */
+export type QuestionKind = "single" | "multi" | "essay" | "textarea" | "coding";
 
 /** A C coding question: samples shown in the problem and run by the sandbox. */
 export interface CodingConfig {
@@ -95,14 +63,6 @@ export interface PlayerQuestion {
   /** Strings retain the demo's label-as-ID behavior; live choices use explicit IDs. */
   options?: (string | PlayerOption)[];
   image?: { src: string; alt: string };
-  /** Unit shown after a numeric entry field. */
-  suffix?: string;
-  hotspots?: { id: string; label: string; x: number; y: number }[];
-  fields?: GraphicTextEntryField[];
-  targets?: MatchTarget[];
-  segments?: InlineChoiceSegment[];
-  slots?: InlineChoiceSlot[];
-  composite?: CompositeConfig;
   /** Kind "coding" only; its `prompt` is limited Markdown. */
   coding?: CodingConfig;
 }
@@ -124,15 +84,3 @@ export function answerState(answer: Answer) {
   return Array.isArray(answer) ? answer.length > 0 : Boolean(answer);
 }
 
-/** Reads a JSON-encoded `{ [key]: value }` answer; anything else is empty. */
-export function decodedAnswer(value: Answer) {
-  if (typeof value !== "string") return {};
-  try {
-    const parsed: unknown = JSON.parse(value);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, string>)
-      : {};
-  } catch {
-    return {};
-  }
-}
