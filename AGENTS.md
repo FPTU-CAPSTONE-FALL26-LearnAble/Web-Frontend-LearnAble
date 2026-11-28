@@ -45,6 +45,14 @@ src/
 - Do not use placeholders as labels or remove focus outlines.
 - Keep all UI copy in `src/shared/strings/` when it belongs to synced UI.
 
+## Product language
+
+- Write new and changed user-facing frontend copy in English by default. This
+  includes labels, status messages, errors, notifications, dialogs, tooltips,
+  accessible names, and user-facing test expectations.
+- Keep English as the initial language on bilingual pages. Show Vietnamese only
+  when the user explicitly selects Vietnamese; do not mix languages in one view.
+
 ## shadcn and Radix changes
 
 - `components.json` is configured to generate into the shared primitive layer.

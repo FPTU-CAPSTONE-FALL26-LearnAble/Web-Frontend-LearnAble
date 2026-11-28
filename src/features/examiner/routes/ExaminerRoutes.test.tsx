@@ -429,7 +429,7 @@ describe("Examiner routes", () => {
     await screen.findByText("Which process is iterative?", { exact: false });
     fireEvent.click(screen.getByRole("button", { name: /Preview/ }));
     const dialog = await screen.findByRole("dialog");
-    expect(await within(dialog).findByText("Live review")).toBeInTheDocument();
+    expect(await within(dialog).findByRole("heading", { name: /Live review/ })).toBeInTheDocument();
     expect(await within(dialog).findByText("Agile")).toBeInTheDocument();
     expect(within(dialog).getByText("Waterfall")).toBeInTheDocument();
     expect(api.getQuestion).toHaveBeenCalledWith("q-live-1");

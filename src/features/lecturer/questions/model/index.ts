@@ -1,3 +1,5 @@
+import { codingPointErrors } from "./codingPoints";
+
 export const questionTypes = {
   single: "Single Choice",
   multiple: "Multiple Choice",
@@ -59,6 +61,8 @@ type Common = {
   rationale?: string;
 };
 export type Option = { text: string; description: string; correct: boolean };
+export type CodingTestCaseDraft = { id: string; input: string; expectedOutput: string; weight: number; isPublic: boolean; points?: string };
+export const createCodingTestCase = (isPublic = false): CodingTestCaseDraft => ({ id: crypto.randomUUID(), input: "", expectedOutput: "", weight: 1, isPublic });
 export type QuestionDraft = Common &
   (
     | { type: "single" | "multiple"; options: Option[] }
@@ -68,10 +72,12 @@ export type QuestionDraft = Common &
         language: string;
         starterCode: string;
         constraints: string;
-        testInput: string;
-        expectedOutput: string;
-        hiddenTestInput: string;
-        hiddenExpectedOutput: string;
+        testCases: CodingTestCaseDraft[];
+        inputDescription?: string;
+        outputDescription?: string;
+        cpuSeconds?: number;
+        wallSeconds?: number;
+        memoryKb?: number;
       }
     | {
         type: "math";
@@ -114,10 +120,7 @@ export function createDraft(
         language: "python3",
         starterCode: "",
         constraints: "",
-        testInput: "",
-        expectedOutput: "",
-        hiddenTestInput: "",
-        hiddenExpectedOutput: "",
+        testCases: [createCodingTestCase(true), createCodingTestCase(false)],
       };
     case "math":
       return { ...base, type, format: "LaTeX", formula: "", description: "" };
@@ -153,24 +156,17 @@ export function validateDraft(
   // Essays are graded by hand with a single total mark, so there is no rubric to enter.
   if (draft.type === "essay" && !draft.instructions.trim())
     errors.push("Answer instructions are required.");
-  if (
-    draft.type === "code" &&
-    (!draft.starterCode.trim() ||
-      !draft.constraints.trim() ||
-      !draft.testInput.trim() ||
-      !draft.expectedOutput.trim() ||
-      !draft.hiddenTestInput.trim() ||
-      !draft.hiddenExpectedOutput.trim())
-  )
-    errors.push(
-      "Starter code, constraints, and both public and hidden test cases are required.",
-    );
   if (draft.type === "code") {
+    errors.push(...codingPointErrors(draft.testCases, draft.points));
+    if (!draft.starterCode.trim()) errors.push("Starter code is required.");
     if (draft.starterCode.length > 16_384) errors.push("Starter code must be 16,384 characters or fewer.");
     if (draft.constraints.length > 4_000) errors.push("Constraints must be 4,000 characters or fewer.");
-    if ([draft.testInput, draft.expectedOutput, draft.hiddenTestInput, draft.hiddenExpectedOutput].some((value) => value.length > 8_192 || value.includes("\0"))) {
-      errors.push("Each test input and expected output must be 8,192 characters or fewer and cannot contain null characters.");
-    }
+    if (draft.testCases.length < 2 || draft.testCases.length > 20) errors.push("Provide between 2 and 20 test cases.");
+    if (!draft.testCases.some((test) => test.isPublic) || !draft.testCases.some((test) => !test.isPublic)) errors.push("Include at least one public and one hidden test case.");
+    draft.testCases.forEach((test, index) => {
+      if (test.points === undefined && (!Number.isInteger(test.weight) || test.weight < 1 || test.weight > 10_000)) errors.push(`Test case ${index + 1}: weight must be a whole number from 1 to 10,000.`);
+      if ([test.input, test.expectedOutput].some((value) => value.length > 8_192 || value.includes("\0"))) errors.push(`Test case ${index + 1}: input and output must be 8,192 characters or fewer without null characters.`);
+    });
   }
   if (
     draft.type === "math" &&
@@ -196,7 +192,7 @@ export function readDraft(
     const stored = JSON.parse(
       localStorage.getItem(draftKey(userId, purpose)) ?? "null",
     );
-    const value = stored && !stored.difficulty && typeof stored.bloom === "string"
+    let value = stored && !stored.difficulty && typeof stored.bloom === "string"
       ? {
           ...stored,
           difficulty: ["Remember", "Understand"].includes(stored.bloom)
@@ -207,6 +203,15 @@ export function readDraft(
         }
       : stored;
     if (!value || !(value.type in questionTypes)) return null;
+    // Keep drafts saved by the old two-case form recoverable.
+    if (value.type === "code" && value.testCases === undefined && [value.testInput, value.expectedOutput, value.hiddenTestInput, value.hiddenExpectedOutput].every((field) => typeof field === "string")) {
+      value = { ...value, testCases: [
+        { ...createCodingTestCase(true), input: value.testInput, expectedOutput: value.expectedOutput, weight: 50 },
+        { ...createCodingTestCase(false), input: value.hiddenTestInput, expectedOutput: value.hiddenExpectedOutput, weight: 50 },
+      ] };
+      for (const key of ["testInput", "expectedOutput", "hiddenTestInput", "hiddenExpectedOutput"]) delete value[key];
+    }
+    if (value.type === "code" && (!Array.isArray(value.testCases) || value.testCases.length > 20 || value.testCases.some((test: CodingTestCaseDraft) => !test || typeof test.id !== "string" || typeof test.input !== "string" || typeof test.expectedOutput !== "string" || typeof test.weight !== "number" || typeof test.isPublic !== "boolean" || (test.points !== undefined && typeof test.points !== "string")) || new Set(value.testCases.map((test: CodingTestCaseDraft) => test.id)).size !== value.testCases.length)) return null;
     const template = createDraft(value.type);
     if (
       Object.keys(template).some(

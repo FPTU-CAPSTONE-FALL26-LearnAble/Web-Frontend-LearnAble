@@ -12,12 +12,12 @@ import {
 } from "@/features/lecturer/questions/model";
 import { useAuthStore } from "@/features/auth/store/authStore";
 import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations";
-import { Toaster } from "@/shared/ui/primitives/toast";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { bankQuestions, courses } from "@/features/lecturer/questions/data/fixtures";
 // Every row asks for its own audio state, so under a busy full run the page needs longer than one second.
 configure({ asyncUtilTimeout: 4000 });
 const lecturerApi = vi.hoisted(() => ({
+  downloadQuestionImportTemplate: vi.fn(async () => ({ blob: new Blob(["xlsx"]), fileName: "template.xlsx" })),
   createQuestionWithOptions: vi.fn(async () => ({ questionId: "created-question", createdOptions: [] })),
   getQuestion: vi.fn(),
   getQuestionImages: vi.fn(async () => ({ questionId: "edit-1", revision: "r1", images: [] })),
@@ -94,15 +94,10 @@ vi.mock("@/api/lecturer", () => ({
   },
 }));
 vi.mock("@/api/coding", () => ({
-  getCodingLanguages: async () => ["python3", "csharp-mono-6.6.0.161"],
+  getCodingLanguages: async () => ["python3", "csharp-mono-6.6.0.161", "c-gcc-12"],
   getCodingQuestion: vi.fn(),
   saveCodingQuestion: vi.fn(),
   validateCodingQuestion: vi.fn(),
-}));
-const excel = vi.hoisted(() => ({ downloadQuestionWorkbook: vi.fn(async () => undefined) }));
-vi.mock("@/features/lecturer/questions/export/questionExport", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/features/lecturer/questions/export/questionExport")>()),
-  downloadQuestionWorkbook: excel.downloadQuestionWorkbook,
 }));
 vi.mock("@/api/exams", () => ({
   getExamTypes: async () => [
@@ -172,6 +167,20 @@ beforeAll(() => {
   HTMLElement.prototype.scrollIntoView = () => {};
 });
 describe("Lecturer questions", { timeout: 20000 }, () => {
+  it("offers Desktop-compatible C for exam coding questions", async () => {
+    localStorage.setItem(draftKey("question-test", "exam"), JSON.stringify(createDraft("code")));
+    const user = userEvent.setup();
+    view(<CreateQuestionRoute />, "/?purpose=exam");
+    const language = await screen.findByLabelText("Programming language");
+    await waitFor(() => expect(language).toHaveTextContent("C (GCC) · c-gcc-12"));
+    expect(screen.getByRole("list", { name: "Backend coding languages" })).toHaveTextContent("Python 3");
+    expect(screen.getByRole("list", { name: "Backend coding languages" })).toHaveTextContent("C#");
+    expect(screen.getByText("Show all 3 runtime versions")).toBeInTheDocument();
+    expect(screen.getByText(/The Desktop exam app currently opens C questions only/)).toBeInTheDocument();
+    await user.click(language);
+    expect(screen.getByRole("option", { name: "C (GCC) · c-gcc-12" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Python 3 · python3" })).not.toBeInTheDocument();
+  });
   it("searches and paginates questions through the server query", async () => {
     const user = userEvent.setup();
     const fetchSpy = vi.spyOn(globalThis, "fetch");
@@ -268,14 +277,10 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     coding.topic = "Arrays";
     coding.examTypeId = "exam-type-final";
     coding.starterCode = "numbers = list(map(int, input().split()))";
-    coding.expectedOutput = "15";
-    expect(validateDraft(coding, false)).toContain(
-      "Starter code, constraints, and both public and hidden test cases are required.",
-    );
+    coding.testCases = [{ id: "only-public", input: "1 2 3 4 5", expectedOutput: "15", weight: 1, isPublic: true }];
+    expect(validateDraft(coding, false)).toContain("Include at least one public and one hidden test case.");
     coding.constraints = "1 to 100 integers.";
-    coding.testInput = "1 2 3 4 5";
-    coding.hiddenTestInput = "10 -2 7";
-    coding.hiddenExpectedOutput = "15";
+    coding.testCases.push({ id: "hidden", input: "10 -2 7", expectedOutput: "15", weight: 2, isPublic: false });
     expect(validateDraft(coding, false)).toEqual([]);
   });
   it("shows which questions have audio and filters the page by it", async () => {
@@ -363,10 +368,10 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     await screen.findByText("Showing 10 of 12 questions from the server");
     await user.click(screen.getAllByRole("button", { name: "Preview" })[0]);
     const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveAttribute("data-contrast", "yellow");
+    expect(within(dialog).getByRole("region", { name: "Student exam preview" })).toHaveAttribute("data-contrast", "default");
     expect((await within(dialog).findAllByText("Original editable question")).length).toBeGreaterThan(0);
     expect(within(dialog).getAllByText("First answer").length).toBeGreaterThan(0);
-    expect(within(dialog).getByText("Live review")).toBeInTheDocument();
+    expect(within(dialog).getByText("Live student preview")).toBeInTheDocument();
     expect(within(dialog).queryByText("Student experience")).not.toBeInTheDocument();
     expect(within(dialog).queryByText("Preview mode")).not.toBeInTheDocument();
     await waitFor(() => expect(within(dialog).getByLabelText("Question and all answer options")).toHaveAttribute("src", "https://audio.test/question.mp3"));
@@ -387,39 +392,11 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     await user.click(screen.getByRole("button", { name: "Reset filters" }));
     expect(await screen.findByText("Showing 10 of 12 questions from the server")).toBeInTheDocument();
   });
-  it("exports the questions on the page to a formatted Excel file", async () => {
-    const user = userEvent.setup();
-    excel.downloadQuestionWorkbook.mockClear();
+  it("offers import and an official template instead of page export", async () => {
     view(<QuestionBankRoute purpose="exam" />);
-    await screen.findByText("Showing 10 of 12 questions from the server");
-    await user.click(screen.getByLabelText("Status"));
-    await user.click(screen.getByRole("option", { name: "Draft" }));
-    await screen.findByText("Showing 2 of 2 questions from the server");
-    await user.click(screen.getByRole("button", { name: "Export current page (.xlsx)" }));
-    await waitFor(() => expect(excel.downloadQuestionWorkbook).toHaveBeenCalledTimes(1));
-    const [questions, context] = excel.downloadQuestionWorkbook.mock.calls[0] as unknown as [unknown[], Record<string, unknown>];
-    expect(questions).toHaveLength(2);
-    expect(context).toMatchObject({ purpose: "exam", title: "Exam Questions", page: 1, pageCount: 1, totalCount: 2 });
-    expect(context.filters).toEqual([["Exam type", "Final Exam"], ["Status", "Draft"]]);
-  });
-
-  it("tells the lecturer when the Excel file cannot be created", async () => {
-    const user = userEvent.setup();
-    excel.downloadQuestionWorkbook.mockRejectedValueOnce(new Error("blocked"));
-    view(<><QuestionBankRoute purpose="exam" /><Toaster /></>);
-    await screen.findByText("Showing 10 of 12 questions from the server");
-    await user.click(screen.getByRole("button", { name: "Export current page (.xlsx)" }));
-    expect(await screen.findByText("Export failed")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Export current page (.xlsx)" })).toBeEnabled();
-  });
-
-  it("has nothing to export while no question matches", async () => {
-    const user = userEvent.setup();
-    view(<QuestionBankRoute purpose="exam" />);
-    await screen.findByText("Showing 10 of 12 questions from the server");
-    await user.type(screen.getByLabelText("Search exam questions"), "zzzz-no-match{Enter}");
-    await screen.findByText("Showing 0 of 0 questions from the server");
-    expect(screen.getByRole("button", { name: "Export current page (.xlsx)" })).toBeDisabled();
+    expect(screen.getByRole("link", { name: "Import" })).toHaveAttribute("href", "/lecturer/questions/import?purpose=exam");
+    expect(screen.getByRole("button", { name: "Download Excel template" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Export current page (.xlsx)" })).not.toBeInTheDocument();
   });
 
   it("folds the filters away to make room for questions, keeping a summary", async () => {

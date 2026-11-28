@@ -4,12 +4,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { describeError } from "@/app/providers";
 import {
   ArrowRight,
-  CheckCircle2,
   CircleHelp,
   CloudUpload,
   ExternalLink,
   FileText,
   MonitorCog,
+  Radio,
   RefreshCw,
   Save,
   Trash2,
@@ -80,7 +80,7 @@ export function UploadMaterialRoute() {
   const [language, setLanguage] = useState("English");
   const [objectives, setObjectives] = useState(["", "", ""]);
   const [guideOpen, setGuideOpen] = useState(false);
-  const [guideLanguage, setGuideLanguage] = useState<"vi" | "en">("vi");
+  const [guideLanguage, setGuideLanguage] = useState<"vi" | "en">("en");
   const [pairingOpen, setPairingOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const [deviceName, setDeviceName] = useState("");
@@ -109,24 +109,24 @@ export function UploadMaterialRoute() {
   const registerDevice = useMutation({
     mutationFn: () => {
       const modelVersion = ttsOptions.data?.modelVersion;
-      if (!modelVersion) throw new Error("Không lấy được phiên bản model từ hệ thống.");
+      if (!modelVersion) throw new Error("The model version could not be loaded. Refresh the page and try again.");
       return registerMaterialTtsAgent(deviceName.trim(), modelVersion);
     },
     onSuccess: (registered) => {
       setPairing(registered);
       void queryClient.invalidateQueries({ queryKey: ["material-tts", "agents"] });
     },
-    onError: (error) => toast({ title: "Không đăng ký được thiết bị", description: describeError(error) }),
+    onError: (error) => toast({ title: "Device could not be registered", description: describeError(error) }),
   });
   const revokeDevice = useMutation({
     mutationFn: revokeMaterialTtsAgent,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["material-tts", "agents"] });
-      toast({ title: "Đã ngắt kết nối máy", description: "Thiết bị này không thể nhận thêm audio mới." });
+      toast({ title: "Device disconnected", description: "This device can no longer receive new audio jobs." });
     },
-    onError: (error) => toast({ title: "Không ngắt được kết nối", description: describeError(error) }),
+    onError: (error) => toast({ title: "Device could not be disconnected", description: describeError(error) }),
   });
-  const { registered: activeAgents, online: agentOnline } = getAgentStatus(agents.data ?? []);
+  const { registered: activeAgents, recentAgent } = getAgentStatus(agents.data ?? []);
   const upload = useMutation({
     mutationFn: () => {
       if (!file) throw new Error("No file selected");
@@ -327,13 +327,13 @@ export function UploadMaterialRoute() {
                     Could not check the audio device status. Refresh the page and try again.
                   </div>
                 ) : activeAgents.length > 0 ? (
-                  <div role="status" className={agentOnline ? "rounded-xl bg-success p-4 text-success-foreground" : "rounded-xl bg-warning p-4 text-warning-foreground"}>
+                  <div role="status" className={recentAgent ? "rounded-xl bg-info p-4 text-info-foreground" : "rounded-xl bg-warning p-4 text-warning-foreground"}>
                     <p className="flex items-center gap-2 font-bold">
-                      {agentOnline ? <CheckCircle2 aria-hidden className="size-5" /> : <WifiOff aria-hidden className="size-5" />}
-                      {agentOnline ? "Audio device is online" : "Device paired · status unknown"}
+                      {recentAgent ? <Radio aria-hidden className="size-5" /> : <WifiOff aria-hidden className="size-5" />}
+                      {recentAgent ? "Device checked in recently" : "No recent device signal"}
                     </p>
                     <p className="mt-1 text-sm">
-                      {activeAgents[0]?.deviceName || "Local TTS device"} is still registered. {agentOnline ? "Generate a short audio sample to test it." : "The app has not received a recent device heartbeat. Audio generation may still be running; check the audio job status before pairing again."}
+                      {recentAgent?.deviceName || activeAgents[0]?.deviceName || "Local TTS device"} is paired. {recentAgent ? "The server heard from it recently, but audio job processing is not confirmed. Create a short test audio to check it." : "The server has not heard from it recently. Check the Windows app and its connection before creating audio."}
                     </p>
                   </div>
                 ) : (
@@ -516,9 +516,9 @@ export function UploadMaterialRoute() {
       }}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Kết nối máy tạo audio</DialogTitle>
+            <DialogTitle variant="accent">Pair your audio device</DialogTitle>
             <DialogDescription>
-              Mở LearnAble TTS Agent trên máy, chọn Pair Device. Thông tin đăng ký chỉ hiện trong hai phút.
+              Open LearnAble TTS Agent on your computer and select Pair Device. Pairing details are shown for two minutes.
             </DialogDescription>
           </DialogHeader>
           {pairing ? (
@@ -526,34 +526,34 @@ export function UploadMaterialRoute() {
               <div><Label htmlFor="tts-agent-id">Agent ID</Label><Input id="tts-agent-id" className="mt-1" readOnly value={pairing.agentId} /></div>
               <div><Label htmlFor="tts-agent-expiry">Expires at (ISO 8601)</Label><Input id="tts-agent-expiry" className="mt-1" readOnly value={pairing.expiresAt} /></div>
               <div><Label htmlFor="tts-device-token">Device token</Label><Input id="tts-device-token" className="mt-1" type="password" readOnly value={pairing.token} /></div>
-              <p className="text-sm text-muted-foreground">Dán cả ba thông tin vào Pair Device. Không gửi token cho người khác; sau khi sao chép, token sẽ ẩn khỏi trang.</p>
+              <p className="text-sm text-muted-foreground">Paste all three values into Pair Device. Keep your token private. It will be hidden here after you copy it.</p>
               {pairing.token ? <Button onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(pairing.token);
                   setPairing({ ...pairing, token: "" });
-                  toast({ title: "Đã sao chép token", description: "Dán ngay vào ứng dụng LearnAble TTS Agent." });
+                  toast({ title: "Token copied", description: "Paste it into LearnAble TTS Agent now." });
                 } catch {
-                  toast({ title: "Không sao chép được", description: "Cho phép trang truy cập clipboard rồi thử lại." });
+                  toast({ title: "Token could not be copied", description: "Allow clipboard access for this page and try again." });
                 }
-              }}>Sao chép token một lần</Button> : <p role="status" className="text-sm text-success-foreground">Đã sao chép token. Hãy dán vào ứng dụng trước khi đóng cửa sổ này.</p>}
+              }}>Copy token once</Button> : <p role="status" className="text-sm text-success-foreground">Token copied. Paste it into the app before closing this dialog.</p>}
             </div>
           ) : (
             <div className="space-y-3">
-              <div><Label htmlFor="tts-device-name">Tên máy</Label><Input id="tts-device-name" className="mt-1" maxLength={100} value={deviceName} onChange={(event) => setDeviceName(event.target.value)} placeholder="Ví dụ: Laptop phòng giảng viên" /></div>
-              <p className="text-sm text-muted-foreground">Mã mới chỉ dùng với API mà ứng dụng Windows và trang web này cùng kết nối.</p>
+              <div><Label htmlFor="tts-device-name">Device name</Label><Input id="tts-device-name" className="mt-1" maxLength={100} value={deviceName} onChange={(event) => setDeviceName(event.target.value)} placeholder="e.g. Lecturer laptop" /></div>
+              <p className="text-sm text-muted-foreground">The Windows app and this website must connect to the same server to use these pairing details.</p>
               <Button disabled={!deviceName.trim() || !ttsOptions.data?.modelVersion || registerDevice.isPending} onClick={() => registerDevice.mutate()}>
-                {registerDevice.isPending ? "Đang đăng ký…" : "Đăng ký máy"}
+                {registerDevice.isPending ? "Registering…" : "Register device"}
               </Button>
-              {ttsOptions.error ? <p role="alert" className="text-sm text-destructive">Chưa lấy được cấu hình TTS. Tải lại trang rồi thử lại.</p> : null}
+              {ttsOptions.error ? <p role="alert" className="text-sm text-destructive">TTS settings could not be loaded. Refresh the page and try again.</p> : null}
             </div>
           )}
           {activeAgents.length > 0 ? (
-            <section className="space-y-2 border-t pt-4" aria-label="Máy đã đăng ký">
-              <h3 className="font-semibold">Máy đã đăng ký</h3>
+            <section className="space-y-2 border-t pt-4" aria-label="Registered devices">
+              <h3 className="font-semibold">Registered devices</h3>
               {activeAgents.map((agent) => (
                 <div key={agent.agentId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
-                  <span className="text-sm">{agent.deviceName || "Thiết bị Local TTS"}</span>
-                  <Button variant="outline" size="sm" disabled={revokeDevice.isPending} onClick={() => revokeDevice.mutate(agent.agentId)}>Ngắt kết nối</Button>
+                  <span className="text-sm">{agent.deviceName || "Local TTS device"}</span>
+                  <Button variant="outline" size="sm" disabled={revokeDevice.isPending} onClick={() => revokeDevice.mutate(agent.agentId)}>Disconnect</Button>
                 </div>
               ))}
             </section>

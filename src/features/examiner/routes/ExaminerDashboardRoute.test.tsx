@@ -163,12 +163,12 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("ExaminerDashboardRoute", () => {
-  it("greets by time of day and summarises today", async () => {
+  it("shows the dashboard title and summarises today", async () => {
     renderDashboard();
     expect(
       await screen.findByRole("heading", {
         level: 1,
-        name: "Good morning, Mai Chi.",
+        name: "Exam operations",
       }),
     ).toBeInTheDocument();
     expect(
@@ -245,7 +245,7 @@ describe("ExaminerDashboardRoute", () => {
     expect(within(flow).getAllByText("Not started")).toHaveLength(1);
     const shifts = panel("Exam shifts");
     expect(
-      within(shifts).getByText("No exam shifts in the next 30 days"),
+      within(shifts).getByText("No shifts in the next 30 days"),
     ).toBeInTheDocument();
     expect(
       within(shifts).getByRole("link", { name: "Create schedule" }),

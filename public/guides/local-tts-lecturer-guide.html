@@ -14,17 +14,17 @@
       <a class="brand" href="/lecturer/materials/new" aria-label="LearnAble - quay lại trang tải tài liệu">
         <img src="/assets/brand/learnable-logo.png" alt="LearnAble">
       </a>
-      <div class="header-actions"><nav class="language-switch" aria-label="Ngôn ngữ hướng dẫn"><a href="/guides/local-tts-lecturer-guide.html" aria-current="page">Tiếng Việt</a><a href="/guides/local-tts-lecturer-guide-en.html">English</a></nav><a class="back-link" href="/lecturer/materials/new">← <span>Quay lại trang tải tài liệu</span></a></div>
+      <div class="header-actions"><nav class="language-switch" aria-label="Ngôn ngữ hướng dẫn"><a href="/guides/local-tts-lecturer-guide.html" aria-current="page">Tiếng Việt</a><a href="/guides/local-tts-lecturer-guide-en.html">English</a></nav><a class="back-link" href="/lecturer/materials/new" aria-label="Quay lại trang tải tài liệu">← <span>Quay lại trang tải tài liệu</span></a></div>
     </div>
   </header>
 
   <main>
     <section class="hero" aria-labelledby="page-title">
       <div class="hero-copy">
-        <h1 id="page-title">Cài Local TTS <span>từng bước một</span></h1>
+        <p class="guide-kicker">Hướng dẫn cài đặt · LearnAble Local TTS</p>
+        <h1 id="page-title">Tạo giọng đọc trên máy của bạn</h1>
         <p>Ứng dụng Windows dùng GPU NVIDIA trên máy giảng viên để tạo audio. Bạn chỉ cần cài ứng dụng, chọn bộ model do trường cấp và kết nối máy với LearnAble.</p>
-        <a class="download-link" href="https://drive.google.com/file/d/1aeYMl55FAF7NPWPkIkz5XkdX0BImHzIE/view?usp=sharing" target="_blank" rel="noopener noreferrer">Mở Google Drive để tải bộ cài ↗</a>
-        <div class="hero-meta"><span class="tag">Windows 10/11 64-bit</span><span class="tag">GPU NVIDIA</span><span class="tag">Tài khoản Lecturer</span></div>
+        <a class="download-link" href="https://drive.google.com/file/d/1aeYMl55FAF7NPWPkIkz5XkdX0BImHzIE/view?usp=sharing" target="_blank" rel="noopener noreferrer">Tải bộ cài từ Google Drive ↗</a>
       </div>
       <aside class="hero-panel" aria-label="Những thứ cần nhận từ trường">
         <strong>Nhận đủ trước khi bắt đầu</strong>
@@ -73,7 +73,7 @@
             <li class="step"><div class="step-content"><h3>Đăng ký máy trên web</h3><p>Đăng nhập trang Lecturer cùng môi trường với API trong Settings. Chọn <strong>Pair TTS Device</strong> ở sidebar. Nhập tên máy rồi chọn <strong>Đăng ký máy</strong>.</p></div></li>
             <li class="step"><div class="step-content"><h3>Dán thông tin vào ứng dụng</h3><p>Chép <strong>Agent ID</strong> và <strong>Expires at (ISO 8601)</strong>. Chọn <strong>Sao chép token một lần</strong> rồi dán vào <strong>Device token</strong>. Nhấn <strong>OK</strong> và chờ báo kết nối thành công. Thông tin trên web tự ẩn sau hai phút.</p></div></li>
           </ol>
-          <div class="callout"><strong>Giữ kín token</strong>Không gửi token hay ảnh chụp token cho người khác. Token hết hạn sau khoảng tám giờ; khi hết hạn, đăng ký máy mới và Pair Device lại. Khi đổi tài khoản, chọn Unpair Device trước.</div>
+          <div class="callout"><strong>Giữ kín token</strong>Không gửi token hay ảnh chụp token cho người khác. Token hết hạn sau khoảng tám giờ; khi hết hạn, đăng ký máy mới và Pair Device lại. Thiết bị gắn với tài khoản Lecturer đã đăng ký. Khi đổi tài khoản, chọn Unpair Device và ghép lại bằng tài khoản mới.</div>
           <p>Nếu trang Lecturer chưa có mục đăng ký, nhóm triển khai có thể cấp trang BE <code>/local-tts/</code> của cùng môi trường.</p>
         </section>
         <section class="guide-section" id="generate">
