@@ -1,4 +1,5 @@
 import { Bookmark } from "lucide-react";
+import { announce } from "@/shared/a11y/announcer";
 import { Button } from "@/shared/ui/primitives/button";
 import { cn } from "@/shared/ui/cn";
 import { vi } from "@/shared/strings/vi";
@@ -16,6 +17,12 @@ export interface QuestionFrameProps {
   className?: string;
 }
 
+/**
+ * Position, stem, answer and the Flag/Reset row, laid out like
+ * MultipleChoiceQuestion so every question type reads the same way. The
+ * position sits on its own line, so it never competes with the stem for width
+ * when the text is enlarged.
+ */
 export function QuestionFrame({
   questionNumber,
   questionCount,
@@ -28,59 +35,70 @@ export function QuestionFrame({
   onToggleFlag,
   className,
 }: QuestionFrameProps) {
-  const strings = vi.exam.player;
   const id = `advanced-question-${questionNumber}`;
   return (
-    <section
-      className={cn(
-        "mt-4 grid gap-y-6 sm:grid-cols-[6rem_minmax(0,1fr)_auto] sm:gap-x-4",
-        className,
-      )}
-    >
+    <section className={cn("flex w-full flex-col gap-6", className)}>
       <p
         id={`${id}-position`}
-        className="text-base font-semibold text-foreground sm:col-start-1"
+        className="text-base font-medium uppercase text-muted-foreground"
       >
         {questionCount
           ? `${vi.exam.questionPosition(questionNumber, questionCount)}.`
           : vi.exam.questionNumber(questionNumber)}
       </p>
-      {onToggleFlag ? (
-        <Button
-          type="button"
-          variant={flagged ? "secondary" : "ghost"}
-          size="icon-exam"
-          aria-label={flagged ? strings.unflagQuestion : strings.flagQuestion}
-          aria-pressed={flagged}
-          className="justify-self-end sm:col-start-3 sm:row-start-1"
-          onClick={onToggleFlag}
-        >
-          <Bookmark aria-hidden className={cn(flagged && "fill-current")} />
-        </Button>
-      ) : null}
-      <div className="flex min-w-0 flex-col gap-6 sm:col-start-2">
+
+      <div className="flex flex-col gap-6">
         <h2
           id={id}
           lang={stemLang}
           aria-labelledby={questionCount ? `${id}-position ${id}` : undefined}
           tabIndex={-1}
-          className="text-base font-normal leading-relaxed text-foreground"
+          className="text-lg font-medium leading-snug text-foreground"
         >
           {stem}
         </h2>
         {children}
       </div>
-      <div className="border-t border-border pt-2 sm:col-start-2">
-        {/* Pull back by the button's own padding so the label lines up with the stem. */}
+
+      <div className="flex flex-wrap items-center gap-3 pt-1">
+        {onToggleFlag ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="exam"
+            aria-label={flagged ? vi.exam.unflagQuestion : vi.exam.flagQuestion}
+            aria-pressed={flagged}
+            className={cn(
+              "rounded font-normal",
+              flagged &&
+                "border-player-flag-border bg-player-flag font-medium text-player-flag-foreground hover:bg-player-flag/80",
+            )}
+            onClick={onToggleFlag}
+          >
+            <Bookmark
+              aria-hidden
+              className={cn(
+                "size-[calc(1rem*var(--text-scale))]",
+                flagged && "fill-current",
+              )}
+            />
+            <span>
+              {flagged ? vi.exam.unflagQuestion : vi.exam.flagQuestion}
+            </span>
+          </Button>
+        ) : null}
         <Button
           type="button"
-          variant="ghost"
+          variant="outline"
           size="exam"
           disabled={!onReset || !hasAnswer}
-          className="-ml-[0.75em] font-normal"
-          onClick={onReset}
+          className="rounded font-normal"
+          onClick={() => {
+            onReset?.();
+            announce(vi.announce.answerCleared);
+          }}
         >
-          {strings.resetResponse}
+          {vi.exam.resetAnswer}
         </Button>
       </div>
     </section>

@@ -60,18 +60,24 @@ describe("PlayerQuestion", () => {
 
   // Flag and Reset must meet the 44px target and grow with --text-scale, which
   // the exam sizes guarantee; jsdom has no layout, so check the size contract.
-  it.each<[string, PlayerQuestionData, RegExp, RegExp]>([
-    ["single", { ...base, kind: "single", options: ["A"] }, /^Flag$/, /^Reset answer$/],
-    ["multi", { ...base, kind: "multi", options: ["A"] }, /^Flag$/, /^Reset answer$/],
-    ["essay", { ...base, kind: "essay" }, /^Flag question for review$/, /^Reset response$/],
-    ["textarea", { ...base, kind: "textarea" }, /^Flag question for review$/, /^Reset response$/],
-  ])("sizes the %s question's Flag and Reset buttons for exams", (_kind, question, flag, reset) => {
+  it.each<[string, PlayerQuestionData]>([
+    ["single", { ...base, kind: "single", options: ["A"] }],
+    ["multi", { ...base, kind: "multi", options: ["A"] }],
+    ["essay", { ...base, kind: "essay" }],
+    ["textarea", { ...base, kind: "textarea" }],
+  ])("sizes the %s question's Flag and Reset buttons for exams", (_kind, question) => {
     renderQuestion(question);
-    expect(screen.getByRole("button", { name: flag })).toHaveAttribute(
-      "data-size",
-      expect.stringMatching(/^(exam|icon-exam)$/),
-    );
-    expect(screen.getByRole("button", { name: reset })).toHaveAttribute("data-size", "exam");
+    expect(screen.getByRole("button", { name: "Flag" })).toHaveAttribute("data-size", "exam");
+    expect(screen.getByRole("button", { name: "Reset answer" })).toHaveAttribute("data-size", "exam");
+  });
+
+  it("puts an essay's position on its own line above the stem, like multiple choice", () => {
+    renderQuestion({ ...base, kind: "essay" });
+    const position = screen.getByText("Question 1 of 1.");
+    const stem = screen.getByRole("heading", { name: /Stem text/ });
+    // Siblings in a vertical stack, not columns of a grid that can squeeze each other.
+    expect(position.parentElement).toHaveClass("flex-col");
+    expect(stem.closest("section")).toBe(position.parentElement);
   });
 
   it("adds a multiple-response option to the existing selection", async () => {
