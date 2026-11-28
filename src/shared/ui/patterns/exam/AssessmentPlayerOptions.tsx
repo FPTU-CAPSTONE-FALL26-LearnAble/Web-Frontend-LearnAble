@@ -157,13 +157,11 @@ export function AssessmentPlayerOptions({
                 return (
                   <Button
                     key={id}
-                    variant="ghost"
-                    size="xl"
+                    variant="option"
+                    size="row"
                     disabled={!enabled}
-                    className={cn(
-                      "min-h-[54px] w-full justify-between rounded-none px-5 text-base font-normal hover:bg-muted/60",
-                      selected && "bg-muted/60 font-semibold",
-                    )}
+                    data-selected={selected}
+                    className="w-full"
                     onClick={() => {
                       if (
                         (id === "contrast" && onContrastChange) ||
@@ -195,15 +193,10 @@ export function AssessmentPlayerOptions({
             </div>
 
             <Button
-              variant="ghost"
-              size="xl"
+              variant="option-outline"
+              size="row"
               disabled={!canOpenSetting("remainingTime")}
               aria-pressed={selectedSetting === "remainingTime"}
-              className={cn(
-                "min-h-[54px] justify-between rounded border border-border bg-background px-5 text-base font-normal hover:bg-muted/60",
-                selectedSetting === "remainingTime" &&
-                  "border-player-selected-border bg-player-accent-soft font-semibold text-player-accent-soft-foreground hover:bg-player-accent-soft",
-              )}
               onClick={() => {
                 if (onSelectSetting && !onContrastChange && !onTextScaleChange) {
                   handleOpenChange(false);
