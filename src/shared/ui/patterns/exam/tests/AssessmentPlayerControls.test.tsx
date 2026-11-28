@@ -6,6 +6,7 @@ import { AssessmentPlayerContrastOptions, type ContrastOption } from "../Assessm
 import { AssessmentPlayerTextSizeOptions, type TextScaleOption } from "../AssessmentPlayerTextSizeOptions";
 import { AssessmentPlayerOptions } from "../AssessmentPlayerOptions";
 import { QuestionPager } from "../QuestionPager";
+import { QuestionContentsTable } from "../QuestionContentsTable";
 
 function Contrast() {
   const [value, setValue] = useState<ContrastOption>("default");
@@ -83,6 +84,23 @@ describe("question pager", () => {
       // Buttons draw focus with a ring (they set outline-none), so removing it hides keyboard focus.
       expect(button.className).toContain("focus-visible:ring-3");
       expect(button.className).not.toContain("focus-visible:ring-0");
+    }
+  });
+});
+
+describe("question contents table", () => {
+  it("sizes its column headers from the text scale, not fixed pixels", () => {
+    render(
+      <QuestionContentsTable
+        questions={[]}
+        visibleQuestions={[]}
+        answers={{}}
+        flagged={[]}
+        onOpenQuestion={() => {}}
+      />,
+    );
+    for (const header of screen.getAllByRole("columnheader")) {
+      expect(header.className).not.toMatch(/text-\[\d+px\]/);
     }
   });
 });
