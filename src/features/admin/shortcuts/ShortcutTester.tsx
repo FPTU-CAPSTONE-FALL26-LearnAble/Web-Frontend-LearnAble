@@ -192,6 +192,7 @@ export function ShortcutTester({
         ) : (
           /* A picture of the exam, not a control: clicking it only moves focus
              to the test area, which is where keyboard users already are. */
+          // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
           <div
             data-testid="shortcut-preview"
             onClick={() => document.getElementById(fieldId)?.focus()}

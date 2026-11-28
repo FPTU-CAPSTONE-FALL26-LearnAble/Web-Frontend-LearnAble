@@ -27,12 +27,15 @@ export default tseslint.config(
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
-      // §8.2: jsx-a11y ở mức error, không dung thứ warning
+      // §8.2: jsx-a11y ở mức error, không dung thứ warning. Giữ options recommended
+      // của từng rule (vd. allowExpressionValues) — chỉ nâng mức, không đổi phạm vi.
       ...Object.fromEntries(
-        Object.entries(jsxA11y.configs.recommended.rules).map(([rule]) => [
-          rule,
-          "error",
-        ]),
+        Object.entries(jsxA11y.configs.recommended.rules).map(
+          ([rule, setting]) => [
+            rule,
+            Array.isArray(setting) ? ["error", ...setting.slice(1)] : "error",
+          ],
+        ),
       ),
       // label-has-for đã deprecated (đòi nesting VÀ id cùng lúc) — dùng rule kế nhiệm,
       // chấp nhận label lồng control HOẶC htmlFor.
