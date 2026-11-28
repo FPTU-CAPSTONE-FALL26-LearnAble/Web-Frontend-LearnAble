@@ -325,7 +325,7 @@ function CompositeAnswer({
             inputMode="decimal"
             value={first}
             onChange={(event) => update(0, event.target.value)}
-            className="h-11 bg-card"
+            size="exam"
           />
         </div>
         <label className="grid gap-2">
@@ -349,7 +349,7 @@ function CompositeAnswer({
           id={inputId}
           value={second}
           onChange={(event) => update(1, event.target.value)}
-          className="h-11 bg-card"
+          size="exam"
         />
       </div>
     </CompositeQuestion>

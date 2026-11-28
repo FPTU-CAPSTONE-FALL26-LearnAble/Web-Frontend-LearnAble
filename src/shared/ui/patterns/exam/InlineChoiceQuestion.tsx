@@ -151,18 +151,18 @@ export function InlineChoiceQuestion({
               >
                 <SelectTrigger
                   aria-label={slot.label}
-                  className="mx-1 inline-flex h-11 min-w-40 align-middle bg-card text-base"
+                  size="exam"
+                  className="mx-1 inline-flex min-w-40 align-middle"
                 >
                   <SelectValue placeholder={slot.placeholder} />
                 </SelectTrigger>
-                <SelectContent className=" text-base">
+                <SelectContent size="exam">
                   <SelectGroup>
                     {slot.options.map((option) => (
                       <SelectItem
                         key={option.value}
                         value={option.value}
                         disabled={option.disabled}
-                        className=" text-base"
                       >
                         {option.label}
                       </SelectItem>

@@ -119,7 +119,7 @@ export function MatchingQuestion({
                 : undefined
             }
           >
-          <Label htmlFor={`match-${questionNumber}-${target.id}`} className="text-base">
+          <Label htmlFor={`match-${questionNumber}-${target.id}`} size="exam">
               {target.label}
             </Label>
             <Select
@@ -128,7 +128,7 @@ export function MatchingQuestion({
             >
               <SelectTrigger
                 id={`match-${questionNumber}-${target.id}`}
-                className="h-11 bg-card"
+                size="exam"
               >
                 <SelectValue placeholder="Choose an answer" />
               </SelectTrigger>
