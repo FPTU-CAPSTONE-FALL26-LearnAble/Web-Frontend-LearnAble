@@ -62,7 +62,17 @@ export type Option = { text: string; description: string; correct: boolean };
 export type QuestionDraft = Common &
   (
     | { type: "single" | "multiple"; options: Option[] }
-    | { type: "essay"; instructions: string }
+    | {
+        type: "essay";
+        instructions: string;
+        /**
+         * Kept from the loaded question so saving it does not change what the
+         * form cannot edit. Absent on a new essay.
+         */
+        answerFormat?: "Text" | "PlantUml";
+        maxWords?: number | null;
+        gradingCriteria?: string | null;
+      }
     | {
         type: "code";
         language: string;
@@ -124,6 +134,49 @@ export function createDraft(
     case "diagram":
       return { ...base, type, alt: "", description: "" };
   }
+}
+/** Word limit given to a new Text essay. */
+export const DEFAULT_ESSAY_MAX_WORDS = 1000;
+
+/**
+ * Essay fields to send on create or update. A missing format is stored as
+ * "Text" by the backend, and a PlantUml essay must not have a word limit, so
+ * both are always sent; an existing limit (including none) is kept.
+ */
+export function essaySaveFields(
+  draft: Extract<QuestionDraft, { type: "essay" }>,
+): {
+  answerFormat: "Text" | "PlantUml";
+  maxWords: number | null;
+  gradingCriteria: string | null;
+} {
+  const answerFormat = draft.answerFormat ?? "Text";
+  return {
+    answerFormat,
+    maxWords:
+      answerFormat === "PlantUml"
+        ? null
+        : draft.maxWords === undefined
+          ? DEFAULT_ESSAY_MAX_WORDS
+          : draft.maxWords,
+    gradingCriteria: draft.gradingCriteria ?? null,
+  };
+}
+
+/** Reads an essay's saved settings from the backend question. */
+export function essayLoadFields(source: {
+  answerFormat?: string | null;
+  maxWords?: number | null;
+  gradingCriteria?: string | null;
+}): Pick<
+  Extract<QuestionDraft, { type: "essay" }>,
+  "answerFormat" | "maxWords" | "gradingCriteria"
+> {
+  return {
+    answerFormat: source.answerFormat === "PlantUml" ? "PlantUml" : "Text",
+    maxWords: source.maxWords ?? null,
+    gradingCriteria: source.gradingCriteria ?? null,
+  };
 }
 export function validateDraft(
   draft: QuestionDraft,

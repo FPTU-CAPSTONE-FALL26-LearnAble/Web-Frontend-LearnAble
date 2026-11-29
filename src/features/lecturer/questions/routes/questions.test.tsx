@@ -236,6 +236,37 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     await waitFor(() => expect(lecturerApi.updateQuestion).toHaveBeenCalledWith("edit-1", expect.objectContaining({ content: "Updated editable question" })));
     expect(lecturerApi.updateQuestionOption).toHaveBeenCalledTimes(2);
   });
+  it("keeps a PlantUml essay's format, no word limit and grading criteria when it is edited", async () => {
+    lecturerApi.getQuestion.mockResolvedValue({
+      questionId: "edit-1",
+      examTypeId: "exam-type-final",
+      topicId: bankQuestions[0].topic,
+      content: "Model the library use cases",
+      questionType: "Essay",
+      difficulty: "Medium",
+      defaultScore: 5,
+      status: "Draft",
+      createdAt: "2026-11-16",
+      referenceAnswer: "@startuml actor Student @enduml",
+      gradingCriteria: "Actors and use cases",
+      maxWords: null,
+      answerFormat: "PlantUml",
+      options: [],
+    });
+    const user = userEvent.setup();
+    view(<CreateQuestionRoute />, "/?purpose=exam&edit=edit-1");
+    const content = await screen.findByDisplayValue("Model the library use cases");
+    await user.type(content, " and actors");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(lecturerApi.updateQuestion).toHaveBeenCalled());
+    expect(lecturerApi.updateQuestion).toHaveBeenCalledWith("edit-1", expect.objectContaining({
+      questionType: "Essay",
+      answerFormat: "PlantUml",
+      maxWords: null,
+      gradingCriteria: "Actors and use cases",
+      referenceAnswer: "@startuml actor Student @enduml",
+    }));
+  });
   it("restores a user-scoped draft", () => {
     const draft = createDraft("essay");
     draft.content = "Restored question";
