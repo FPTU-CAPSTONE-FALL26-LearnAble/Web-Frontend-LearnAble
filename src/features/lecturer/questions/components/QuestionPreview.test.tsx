@@ -25,7 +25,6 @@ it("lets a lecturer preview the Desktop contrast and text-size modes without cha
           { text: "B", description: "", correct: false },
         ],
       }}
-      image=""
     />,
   );
   const preview = screen.getByRole("region", { name: "Student exam preview" });

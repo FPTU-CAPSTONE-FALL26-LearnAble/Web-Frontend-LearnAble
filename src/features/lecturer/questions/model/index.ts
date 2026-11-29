@@ -1,12 +1,10 @@
 import { codingPointErrors } from "./codingPoints";
 
 export const questionTypes = {
-  single: "Single Choice",
-  multiple: "Multiple Choice",
+  single: "Single",
+  multiple: "Multiple",
   essay: "Essay",
-  code: "Write Code",
-  math: "MathML / LaTeX",
-  diagram: "Diagram",
+  code: "Coding",
 } as const;
 export type QuestionType = keyof typeof questionTypes;
 export type QuestionPurpose = "exam" | "practice";
@@ -43,7 +41,7 @@ export type ManagedQuestion = {
   subjectCode: string;
   subjectName: string;
   topic: string;
-  type: "Single Choice" | "Multiple Choice" | "Essay" | "Write Code";
+  type: "Single" | "Multiple" | "Essay" | "Coding";
   difficulty: "Easy" | "Medium" | "Hard";
   score: number;
   status: "Active" | "Draft" | "Archived";
@@ -69,10 +67,6 @@ export type QuestionDraft = Common &
     | {
         type: "essay";
         instructions: string;
-        /**
-         * Kept from the loaded question so saving it does not change what the
-         * form cannot edit. Absent on a new essay.
-         */
         answerFormat?: "Text" | "PlantUml";
         maxWords?: number | null;
         gradingCriteria?: string | null;
@@ -89,13 +83,6 @@ export type QuestionDraft = Common &
         wallSeconds?: number;
         memoryKb?: number;
       }
-    | {
-        type: "math";
-        format: "LaTeX" | "MathML";
-        formula: string;
-        description: string;
-      }
-    | { type: "diagram"; alt: string; description: string }
   );
 export function createDraft(
   type: QuestionType = "single",
@@ -132,10 +119,6 @@ export function createDraft(
         constraints: "",
         testCases: [createCodingTestCase(true), createCodingTestCase(false)],
       };
-    case "math":
-      return { ...base, type, format: "LaTeX", formula: "", description: "" };
-    case "diagram":
-      return { ...base, type, alt: "", description: "" };
   }
 }
 /** Word limit given to a new Text essay. */
@@ -181,10 +164,7 @@ export function essayLoadFields(source: {
     gradingCriteria: source.gradingCriteria ?? null,
   };
 }
-export function validateDraft(
-  draft: QuestionDraft,
-  hasImage: boolean,
-): string[] {
+export function validateDraft(draft: QuestionDraft): string[] {
   const errors: string[] = [];
   if (!draft.content.trim()) errors.push("Question content is required.");
   if (!draft.course.trim() || !draft.topic.trim())
@@ -199,11 +179,11 @@ export function validateDraft(
     )
       errors.push("Enter at least two complete answer options.");
     const correct = draft.options.filter((o) => o.correct).length;
-    if (draft.type === "single" ? correct !== 1 : correct < 1)
+    if (draft.type === "single" ? correct !== 1 : correct < 2)
       errors.push(
         draft.type === "single"
           ? "Select exactly one correct answer."
-          : "Select at least one correct answer.",
+          : "Select at least two correct answers.",
       );
   }
   // Essays are graded by hand with a single total mark, so there is no rubric to enter.
@@ -221,18 +201,6 @@ export function validateDraft(
       if ([test.input, test.expectedOutput].some((value) => value.length > 8_192 || value.includes("\0"))) errors.push(`Test case ${index + 1}: input and output must be 8,192 characters or fewer without null characters.`);
     });
   }
-  if (
-    draft.type === "math" &&
-    (!draft.formula.trim() || !draft.description.trim())
-  )
-    errors.push("A formula and its text description are required.");
-  if (
-    draft.type === "diagram" &&
-    (!hasImage || !draft.alt.trim() || !draft.description.trim())
-  )
-    errors.push(
-      "Upload a diagram and provide alt text and a long description.",
-    );
   return errors;
 }
 export const draftKey = (userId: string, purpose?: "exam" | "practice") =>

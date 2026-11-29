@@ -12,6 +12,7 @@ import {
 import { Link } from "react-router";
 import { getMyExamSchedules, type MyExamSchedule } from "@/api/exams";
 import { getMaterials, getQuestions } from "@/api/lecturer";
+import { questionListPrompt } from "@/features/lecturer/questions/model/codingSpokenContent";
 import { fetchAllPages } from "@/api/pagination";
 import {
   AttentionJump,
@@ -399,7 +400,7 @@ export function LecturerDashboardRoute() {
                     {(recentQuestions.data?.items ?? []).map((question) => (
                       <EntityRow
                         key={question.questionId}
-                        title={question.content}
+                        title={questionListPrompt(question.content, question.questionType)}
                         meta={[
                           question.questionType,
                           question.difficulty,

@@ -388,7 +388,7 @@ export function CreateQuestionRoute() {
       setMessage(purpose === "exam" ? "Choose a C runtime supported by the Desktop exam app before saving." : "Choose an available coding runtime before saving. Refresh when the execution service is ready.");
       return;
     }
-    const problems = validateDraft(draft, !!files.image);
+    const problems = validateDraft(draft);
     setErrors(problems);
     if (problems.length) {
       requestAnimationFrame(() => errorRef.current?.focus());
@@ -544,13 +544,12 @@ export function CreateQuestionRoute() {
               <legend className="mb-3 text-sm font-semibold">
                 Question type
               </legend>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {Object.entries(questionTypes).map(([type, label]) => (
                   <Button
                     key={type}
                     variant="outline"
                     aria-pressed={draft.type === type}
-                    disabled={!(["single", "multiple", "essay", "code"] as string[]).includes(type)}
                     className={`h-auto min-h-14 justify-start gap-2 whitespace-normal px-3 text-left text-xs ${draft.type === type ? "border-primary bg-accent text-primary ring-1 ring-primary" : ""}`}
                     onClick={() => {
                       if (draft.type !== type)
@@ -563,12 +562,10 @@ export function CreateQuestionRoute() {
                         multiple: ListChecks,
                         essay: FileText,
                         code: Terminal,
-                        math: Sigma,
-                        diagram: AudioLines,
                       }[type as QuestionType];
                       return <Icon aria-hidden className="size-5 shrink-0" />;
                     })()}
-                    <span>{label}{!(["single", "multiple", "essay", "code"] as string[]).includes(type) ? " · unavailable" : ""}</span>
+                    <span>{label}</span>
                   </Button>
                 ))}
               </div>
@@ -658,7 +655,6 @@ export function CreateQuestionRoute() {
               codingLanguagesError={codingLanguages.error ? describeError(codingLanguages.error) : undefined}
               onRetryCodingLanguages={() => void codingLanguages.refetch()}
               onChange={update}
-              onFile={onFile}
               onOptionAudio={onOptionAudio}
               onRemoveOption={removeOptionAudio}
               optionAudioNames={optionAudioNames}
@@ -712,7 +708,7 @@ export function CreateQuestionRoute() {
           label="Live student review"
           className="studio-pane space-y-6"
         >
-          <QuestionPreview key={draft.type} draft={draft} image={files.image} images={editImages.data?.images ?? []} reviewUnavailable={Boolean(editingId) && (editImages.isError || editImages.isPending)} />
+          <QuestionPreview key={draft.type} draft={draft} images={editImages.data?.images ?? []} reviewUnavailable={Boolean(editingId) && (editImages.isError || editImages.isPending)} />
           <section aria-label="Screen reader reading order" className="space-y-2 rounded-xl border border-border p-4">
             <h3 className="text-sm font-bold">How a screen reader reads this</h3>
             <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">

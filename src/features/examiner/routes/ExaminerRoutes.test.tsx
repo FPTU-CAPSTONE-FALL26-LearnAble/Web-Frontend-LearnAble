@@ -406,6 +406,25 @@ describe("Examiner routes", () => {
     expect(stored()).toHaveLength(0);
   });
 
+  it.each(["Fill the rest", "Pick again"])("%s only adds questions matching the selected type", async (action) => {
+    const single = Array.from({ length: 3 }, (_, index) => ({ ...question, questionId: `single-${index}`, questionType: "Single", difficulty: "Easy", eligible: true, reasons: [], examTypeId: "type-1" }));
+    const essay = { ...question, questionId: "essay-1", questionType: "Essay", difficulty: "Easy", eligible: true, reasons: [], examTypeId: "type-1" };
+    examApi.getAvailableExamQuestions.mockResolvedValue(page([...single, essay]));
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ examPaperId: "paper-1", paperETag: "etag-1", examTypeId: "type-1", selectedQuestions: [{ questionId: "essay-1", maxScore: 1 }] }));
+    renderRoute(<QuestionSelectionRoute />);
+    const balance = await screen.findByRole("region", { name: "Paper balance" });
+    fireEvent.click(screen.getByRole("combobox", { name: "Filter by question type" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Single" }));
+    fireEvent.change(within(balance).getByLabelText("Questions in this paper"), { target: { value: "3" } });
+    fireEvent.click(within(balance).getByRole("button", { name: action }));
+    await waitFor(() => {
+      const stored = JSON.parse(sessionStorage.getItem("learnable:examiner:exam-preparation-v2") ?? "{}").selectedQuestions;
+      expect(stored).toHaveLength(3);
+      expect(stored.filter((item: { questionId: string }) => item.questionId.startsWith("single-"))).toHaveLength(action === "Fill the rest" ? 2 : 3);
+      expect(stored.some((item: { questionId: string }) => item.questionId === "essay-1")).toBe(action === "Fill the rest");
+    });
+  });
+
   it("labels each question with its subject code and topic, and tints the chosen ones", async () => {
     sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ examPaperId: "paper-1", paperETag: "etag-1", examTypeId: "type-1", subjectId: "subject-1", selectedQuestions: [] }));
     renderRoute(<QuestionSelectionRoute />);
@@ -417,6 +436,17 @@ describe("Examiner routes", () => {
     fireEvent.click(within(row).getByRole("checkbox"));
     await waitFor(() => expect(row).toHaveAttribute("data-selected", "true"));
     expect(row.className).toContain("bg-success");
+  });
+
+  it("shows only the Coding prompt in the question selection list", async () => {
+    const content = "Find the first occurrence with binary search.\n\nProgramming language and public example:\nLanguage: C.\nStarter code:\n#include <stdio.h>\nSample input:\n5 2 1 2 2 3 4";
+    examApi.getAvailableExamQuestions.mockResolvedValue(page([{ ...question, content, questionType: "Coding", eligible: true, reasons: [] }]));
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ examPaperId: "paper-1", paperETag: "etag-1", examTypeId: "type-1", subjectId: "subject-1", selectedQuestions: [] }));
+    renderRoute(<QuestionSelectionRoute />);
+    const row = (await screen.findByText("Find the first occurrence with binary search.")).closest("article");
+    expect(row).not.toBeNull();
+    expect(within(row!).queryByText(/Starter code|Sample input/)).not.toBeInTheDocument();
+    expect(within(row!).getByRole("button", { name: /Preview question/ })).toBeInTheDocument();
   });
 
   it("opens a question in the live review from the selection list", async () => {

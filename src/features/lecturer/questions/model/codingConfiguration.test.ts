@@ -24,16 +24,16 @@ it("keeps every case, order, weight, whitespace and saved limits when editing", 
 
 it("validates BE case limits and weights and permits empty standard input/output", () => {
   const value = draft();
-  expect(validateDraft(value, false)).toEqual([]);
+  expect(validateDraft(value)).toEqual([]);
   value.testCases[1].weight = 1.5;
-  expect(validateDraft(value, false)).toContain("Test case 2: weight must be a whole number from 1 to 10,000.");
+  expect(validateDraft(value)).toContain("Test case 2: weight must be a whole number from 1 to 10,000.");
   value.testCases[1].weight = 10001;
-  expect(validateDraft(value, false)).toContain("Test case 2: weight must be a whole number from 1 to 10,000.");
+  expect(validateDraft(value)).toContain("Test case 2: weight must be a whole number from 1 to 10,000.");
   value.testCases = Array.from({ length: 21 }, () => createCodingTestCase(true));
-  expect(validateDraft(value, false)).toContain("Provide between 2 and 20 test cases.");
-  expect(validateDraft(value, false)).toContain("Include at least one public and one hidden test case.");
+  expect(validateDraft(value)).toContain("Provide between 2 and 20 test cases.");
+  expect(validateDraft(value)).toContain("Include at least one public and one hidden test case.");
   value.testCases = [{ ...createCodingTestCase(true), input: "x".repeat(8193) }, { ...createCodingTestCase(false), expectedOutput: "\0" }];
-  expect(validateDraft(value, false).filter((error) => error.includes("without null characters"))).toHaveLength(2);
+  expect(validateDraft(value).filter((error) => error.includes("without null characters"))).toHaveLength(2);
 });
 
 it("restores legacy drafts as two cases and retains new multi-case drafts", () => {

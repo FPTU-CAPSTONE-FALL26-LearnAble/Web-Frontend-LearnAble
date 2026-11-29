@@ -1,11 +1,8 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import katex from "katex";
-import "katex/dist/katex.min.css";
 import {
   BookOpen,
   Check,
   Code2,
-  Flag,
   Maximize2,
   Minimize2,
   Monitor,
@@ -30,7 +27,6 @@ import { cn } from "@/shared/ui/cn";
 type DisplayMode = "default" | "inverted" | "yellowOnBlack";
 type PreviewProps = {
   draft: QuestionDraft;
-  image: string;
   images?: PreviewImage[];
   audio?: { question?: ReactNode; option?: (index: number) => ReactNode };
   compact?: boolean;
@@ -56,7 +52,6 @@ const sizes = [100, 150, 175] as const;
 /** The lecturer can try the Desktop player without writing a student attempt. */
 export function QuestionPreview({
   draft,
-  image,
   images = [],
   audio,
   compact = false,
@@ -111,21 +106,6 @@ export function QuestionPreview({
                 : undefined,
         }
       : null;
-  let formula = "";
-  let formulaError = "";
-  if (draft.type === "math" && draft.format === "LaTeX" && draft.formula) {
-    try {
-      formula = katex.renderToString(draft.formula, {
-        throwOnError: true,
-        trust: false,
-        output: "htmlAndMathml",
-        maxExpand: 100,
-      });
-    } catch {
-      formulaError = "Unable to render this formula. Check the LaTeX syntax.";
-    }
-  }
-
   return (
     <div
       className={cn(
@@ -294,7 +274,7 @@ export function QuestionPreview({
           </div>
         ) : null}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 p-2 @min-[900px]/preview:flex-row">
-          <main
+          <section
             className="min-h-0 min-w-0 flex-1 overflow-auto rounded border border-border bg-background px-3 py-5 sm:px-5"
             aria-label="Preview question"
           >
@@ -495,61 +475,9 @@ export function QuestionPreview({
                     ))
                   : null}
               </div>
-            ) : (
-              <div className="mx-auto max-w-player space-y-4">
-                <div className="flex items-center justify-between">
-                  <p className="font-semibold">Question 1 / 1</p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setFlagged((value) => !value)}
-                  >
-                    <Flag aria-hidden />
-                    {flagged ? "Flagged" : "Flag for review"}
-                  </Button>
-                </div>
-                <h3 className="whitespace-pre-wrap text-xl font-semibold">
-                  {draft.content || "Your question content will appear here."}
-                </h3>
-                {draft.type === "math" ? (
-                  <>
-                    {draft.format === "MathML" ? (
-                      <pre className="overflow-auto rounded border p-3">
-                        <code>{draft.formula}</code>
-                      </pre>
-                    ) : (
-                      <div
-                        className="overflow-auto"
-                        dangerouslySetInnerHTML={{ __html: formula }}
-                      />
-                    )}
-                    {formulaError ? (
-                      <p role="status" className="text-destructive">
-                        {formulaError}
-                      </p>
-                    ) : null}
-                    <p className="whitespace-pre-wrap">{draft.description}</p>
-                  </>
-                ) : (
-                  <>
-                    {image ? (
-                      <img
-                        src={image}
-                        alt={draft.type === "diagram" ? draft.alt : ""}
-                        className="max-h-64 object-contain"
-                      />
-                    ) : null}
-                    <p className="whitespace-pre-wrap">
-                      {draft.type === "diagram" ? draft.description : ""}
-                    </p>
-                  </>
-                )}
-                {audio?.question}
-              </div>
-            )}
-          </main>
-          <aside
+            ) : null}
+          </section>
+          <section
             className="flex w-full shrink-0 flex-col gap-3 rounded border border-border bg-card p-4 @min-[900px]/preview:w-56"
             aria-label="Question navigation"
           >
@@ -569,7 +497,7 @@ export function QuestionPreview({
             <div className="mt-auto border-t border-border pt-3 text-sm text-muted-foreground">
               Select a question to navigate during an exam.
             </div>
-          </aside>
+          </section>
         </div>
         <footer className="flex items-center justify-between gap-3 border-t border-border bg-card px-4 py-3 text-sm">
           <span className="text-muted-foreground">

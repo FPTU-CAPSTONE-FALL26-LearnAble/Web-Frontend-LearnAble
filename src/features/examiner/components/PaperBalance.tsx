@@ -88,7 +88,7 @@ export function PaperBalance({ balance, autoPick }: { balance: Balance; autoPick
                         aria-label={`Target percent for ${slice.label}`}
                         onChange={(event) => setTarget((current) => ({ ...current, [slice.key]: Math.min(100, Math.max(0, Number(event.target.value) || 0)) }))}
                       />
-                      <span className="text-right">{slice.available} eligible in the bank</span>
+                      <span className="text-right">{slice.available} eligible with current filters</span>
                     </div>
                   ) : null}
                 </Row>
@@ -124,7 +124,7 @@ export function PaperBalance({ balance, autoPick }: { balance: Balance; autoPick
                       {autoPick.eligibleCount === 0 ? "There are no eligible questions to pick from." : targetTotal <= 0 ? "Set at least one target above 0." : "Enter how many questions the paper should have."}
                     </p>
                   ) : (
-                    <p className="text-xs text-muted-foreground">Fill the rest keeps your current choices. Pick again starts over.</p>
+                    <p className="text-xs text-muted-foreground">New picks follow your current filters. Fill the rest keeps your current choices. Pick again starts over.</p>
                   )}
                 </>
               );

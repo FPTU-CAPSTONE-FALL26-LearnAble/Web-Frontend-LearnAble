@@ -42,6 +42,6 @@ it("validates the allocated total again when the question maximum changes", () =
   draft.points = "1";
   draft.testCases = distributeCasePoints(draft.testCases, "1");
   draft.points = "2";
-  expect(validateDraft(draft, false)).toContain("Test case points total 1; they must add up to 2 question points.");
+  expect(validateDraft(draft)).toContain("Test case points total 1; they must add up to 2 question points.");
   expect(() => codingConfiguration(draft)).toThrow("must add up to 2");
 });
