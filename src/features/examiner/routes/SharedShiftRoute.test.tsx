@@ -47,6 +47,16 @@ beforeEach(() => {
 });
 
 describe("SharedShiftRoute", () => {
+  it("shows confirmed room closures without marking other rooms closed", async () => {
+    exams.getShiftPaperSelection.mockResolvedValue(attached);
+    exams.getExamSchedule.mockImplementation(async (id: string) => ({ examScheduleId: id, examRoomId: `room-${id}`, roomName: id === "s1" ? "Lab 1" : "Lab 2", status: id === "s1" ? "Closed" : "Open" }));
+    show();
+    const rooms = await screen.findByRole("region", { name: "Rooms and people" });
+    expect(await within(rooms).findByText(/1\/2 rooms closed/)).toBeInTheDocument();
+    expect(within(rooms).getAllByText("Closed")).toHaveLength(1);
+    expect(within(rooms).queryByText("Ready")).not.toBeInTheDocument();
+  });
+
   it("lists every room with its people and says what is wrong with a room", async () => {
     exams.getShiftPaperSelection.mockResolvedValue(attached);
     show();

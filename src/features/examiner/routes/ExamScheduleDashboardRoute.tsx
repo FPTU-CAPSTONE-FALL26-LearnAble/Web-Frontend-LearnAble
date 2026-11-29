@@ -201,6 +201,7 @@ export function ExamScheduleDashboardRoute() {
   const schedules = useQuery({
     queryKey: ["examiner", "exam-schedules"],
     queryFn: () => getExamSchedules(),
+    refetchInterval: 15_000,
   });
   const roomData = useQuery({
     queryKey: ["examiner", "exam-rooms"],

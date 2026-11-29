@@ -1,11 +1,4 @@
-import {
-  BookOpenText,
-  CalendarClock,
-  ChevronRight,
-  DoorOpen,
-  FileStack,
-  Library,
-} from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { Link } from "react-router";
 import { cn } from "@/shared/ui/cn";
@@ -19,6 +12,7 @@ const focusRing =
 export function DashboardPanel({
   title,
   icon,
+  iconClassName,
   action,
   id,
   className,
@@ -26,6 +20,7 @@ export function DashboardPanel({
 }: {
   title: string;
   icon?: ReactNode;
+  iconClassName?: string;
   action?: { label: string; to: string };
   id?: string;
   className?: string;
@@ -37,27 +32,31 @@ export function DashboardPanel({
       id={id}
       aria-labelledby={headingId}
       className={cn(
-        "min-w-0 overflow-hidden rounded-2xl border border-border bg-card",
+        "min-w-0 overflow-hidden rounded-xl border border-border bg-card",
         className,
       )}
     >
-      <header className="flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-border bg-secondary/30 px-5 py-3">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3">
+        <div className="flex min-w-0 items-center gap-3">
           {icon ? (
             <span
-              className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary"
+              className={cn(
+                "flex size-5 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-5",
+                iconClassName,
+              )}
               aria-hidden
             >
               {icon}
             </span>
           ) : null}
-          <h2 id={headingId} className="text-lg font-bold text-primary">
+          <h2 id={headingId} className="text-base font-bold text-foreground">
             {title}
           </h2>
         </div>
         {action ? (
           <Link
             to={action.to}
+            aria-label={action.label === "View all" ? `View all ${title}` : undefined}
             className={cn(
               "inline-flex min-h-11 items-center gap-1 rounded-md px-3 text-sm font-semibold text-foreground hover:bg-accent",
               focusRing,
@@ -273,7 +272,7 @@ export function ShortcutList({ shortcuts }: { shortcuts: Shortcut[] }) {
           >
             <span className="min-w-0 flex-1">
               <span className="block font-semibold">{shortcut.label}</span>
-              <span className="block text-sm text-muted-foreground">
+              <span className="sr-only">
                 {shortcut.hint}
               </span>
             </span>
@@ -344,20 +343,6 @@ export type Stat = {
   to?: string;
 };
 
-const statVisuals: Record<
-  string,
-  { icon: typeof BookOpenText; className: string }
-> = {
-  questions: { icon: BookOpenText, className: "bg-primary/10 text-primary" },
-  materials: { icon: Library, className: "bg-success text-success-foreground" },
-  shifts: {
-    icon: CalendarClock,
-    className: "bg-warning text-warning-foreground",
-  },
-  papers: { icon: FileStack, className: "bg-primary/10 text-primary" },
-  rooms: { icon: DoorOpen, className: "bg-success text-success-foreground" },
-};
-
 /** One band of headline numbers; each cell links to where the numbers can be acted on. */
 export function StatBand({
   stats,
@@ -375,27 +360,14 @@ export function StatBand({
       : "grid-cols-2 xl:grid-cols-4";
   return (
     <section aria-label={label}>
-      <ul className={cn("grid gap-4", columns)}>
-        {stats.map((stat) => {
-          const visual = statVisuals[stat.key] ?? statVisuals.questions;
-          const Icon = visual.icon;
+      <ul className={cn("grid border-y border-border", columns)}>
+        {stats.map((stat, index) => {
           const body = (
             <>
-              <span className="flex items-center justify-between gap-3">
-                <span className="text-sm text-muted-foreground">
-                  {stat.label}
-                </span>
-                <span
-                  aria-hidden
-                  className={cn(
-                    "flex size-9 shrink-0 items-center justify-center rounded-lg",
-                    visual.className,
-                  )}
-                >
-                  <Icon className="size-5" />
-                </span>
+              <span className="text-sm font-semibold text-foreground">
+                {stat.label}
               </span>
-              <span className="text-2xl font-semibold tabular-nums">
+              <span className="text-3xl font-semibold tabular-nums text-foreground">
                 {stat.value}
               </span>
               {!compact ? (
@@ -406,13 +378,22 @@ export function StatBand({
             </>
           );
           const cell = cn(
-            "flex h-full flex-col gap-1 p-4",
-            compact ? "min-h-20 justify-center" : "min-h-28 sm:p-5",
+            "flex h-full flex-col gap-1 px-5 py-4",
+            compact ? "min-h-20 justify-center" : "min-h-28",
           );
           return (
             <li
               key={stat.key}
-              className="overflow-hidden rounded-2xl border border-border bg-card"
+              className={cn(
+                "min-w-0 border-border",
+                stats.length === 3
+                  ? cn(index < 2 && "border-b sm:border-b-0 sm:border-r")
+                  : cn(
+                      index < 2 && "border-b xl:border-b-0",
+                      index % 2 === 0 && "border-r",
+                      index === 1 && "xl:border-r",
+                    ),
+              )}
             >
               {stat.to ? (
                 <Link
@@ -443,7 +424,7 @@ export function EmptyNote({
   action?: { label: string; to: string };
 }) {
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-dashed border-border bg-muted/30 p-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-3 py-1 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
         <p className="font-semibold">{title}</p>
         {text ? (

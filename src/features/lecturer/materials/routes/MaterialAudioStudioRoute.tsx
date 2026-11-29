@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ChevronDown, Headphones, LoaderCircle, Play, RefreshCw, Save, Sparkles, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronDown, Headphones, LoaderCircle, Play, RefreshCw, Save, Sparkles, X } from "lucide-react";
 import { ApiFailure } from "@/api/client";
 import { publishLearningMaterial } from "@/api/lecturer";
 import { describeError } from "@/app/providers";
@@ -27,6 +27,7 @@ import { useExpiredSession } from "@/features/auth/hooks/useExpiredSession";
 import { Breadcrumb, PageHeading, ReadState, StatusBadge } from "@/features/lecturer/shared/components/Workbench";
 import { Button } from "@/shared/ui/primitives/button";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/shared/ui/primitives/alert-dialog";
+import { Alert, AlertDescription, AlertTitle } from "@/shared/ui/primitives/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/primitives/card";
 import { Label } from "@/shared/ui/primitives/label";
 import { Input } from "@/shared/ui/primitives/input";
@@ -80,15 +81,16 @@ export function MaterialAudioStudioRoute() {
     queryKey: ["material-tts", "slides", materialId],
     queryFn: () => getMaterialTtsSlides(materialId),
     enabled: Boolean(materialId),
+    meta: { silent: true },
     refetchInterval: (query) => {
       const slides = query.state.data;
       return slides?.some((slide) => (slide.extractionStatus && isRunning(slide.extractionStatus)) || slide.audioVersions?.some((audio) => activeAudioStatuses.has(audio.status ?? ""))) ? 5000 : false;
     },
   });
-  const materialQuery = useQuery({ queryKey: ["material-tts", "material", materialId], queryFn: () => getMaterialAudioInfo(materialId), enabled: Boolean(materialId) });
+  const materialQuery = useQuery({ queryKey: ["material-tts", "material", materialId], queryFn: () => getMaterialAudioInfo(materialId), enabled: Boolean(materialId), meta: { silent: true } });
   const pdfFormat = (materialQuery.data?.fileName?.split(".").pop() || materialQuery.data?.materialType || "").toLowerCase() === "pdf";
   const fileQuery = useQuery({ queryKey: ["material-tts", "file", materialId], queryFn: () => getMaterialFileLink(materialId), enabled: Boolean(materialId) && pdfFormat, staleTime: 8 * 60_000, refetchInterval: 8 * 60_000 });
-  const optionsQuery = useQuery({ queryKey: ["material-tts", "options"], queryFn: getMaterialTtsOptions });
+  const optionsQuery = useQuery({ queryKey: ["material-tts", "options"], queryFn: getMaterialTtsOptions, meta: { silent: true } });
   const agentsQuery = useQuery({ queryKey: ["material-tts", "agents"], queryFn: getMaterialTtsAgents, refetchInterval: 30_000 });
   const batchQuery = useQuery({
     queryKey: ["material-tts", "batch", batchId],
@@ -394,6 +396,9 @@ export function MaterialAudioStudioRoute() {
   };
   const mutationError = saveText.error || generateOne.error || generateAll.error || cancelJob.error || cancelBatch.error || approve.error || approveAll.error || publishMaterial.error || play.error;
   useExpiredSession(mutationError);
+  const loadError = materialQuery.error || slidesQuery.error || optionsQuery.error;
+  const noPdfPages = slidesQuery.error instanceof ApiFailure && /No PDF pages found/i.test(slidesQuery.error.serverMessage ?? "");
+  const retryLoad = () => { void materialQuery.refetch(); void slidesQuery.refetch(); void optionsQuery.refetch(); };
 
   return (
     <div className="space-y-6">
@@ -482,7 +487,22 @@ export function MaterialAudioStudioRoute() {
         <Card><CardContent className="flex flex-wrap items-center gap-3"><LoaderCircle aria-hidden className={isRunning(jobQuery.data.status) ? "size-5 animate-spin text-primary" : "size-5 text-success"} /><p className="mr-auto font-bold">Current {unit} job</p><StatusBadge value={jobQuery.data.status ?? "Unknown"} /><p role="status" className="text-sm text-muted-foreground">Attempt {jobQuery.data.attemptCount}</p>{isRunning(jobQuery.data.status) ? <Button variant="outline" disabled={cancelJob.isPending} onClick={() => cancelJob.mutate(jobId)}><X aria-hidden />Cancel job</Button> : null}</CardContent></Card>
       )}
 
-      <ReadState pending={materialQuery.isPending || slidesQuery.isPending || optionsQuery.isPending} error={materialQuery.error || slidesQuery.error || optionsQuery.error} retry={() => { void materialQuery.refetch(); void slidesQuery.refetch(); void optionsQuery.refetch(); }} />
+      <ReadState pending={materialQuery.isPending || slidesQuery.isPending || optionsQuery.isPending} error={null} retry={retryLoad} />
+      {loadError && (
+        <Alert>
+          <AlertCircle aria-hidden />
+          <AlertTitle>{noPdfPages ? "Pages aren't available yet" : "We couldn't open this material"}</AlertTitle>
+          <AlertDescription>
+            {noPdfPages
+              ? "This PDF has no pages ready to review. Replace the file from Learning Materials, then return here."
+              : "Please try again. If this keeps happening, contact your support team."}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button variant="outline" onClick={retryLoad}>Try again</Button>
+              <Button asChild variant="outline"><Link to="/lecturer/materials">Back to materials</Link></Button>
+            </div>
+          </AlertDescription>
+        </Alert>
+      )}
       {!materialQuery.isPending && !materialQuery.error && !slidesQuery.isPending && !slidesQuery.error && !slides.length && (
         <Card><CardContent className="py-12 text-center"><Headphones aria-hidden className="mx-auto size-10 text-muted-foreground" /><p className="mt-4 font-bold">{unitLabel}s are not available yet</p><p className="mt-2 text-sm text-muted-foreground">{supportedFormat ? "This PDF may have been uploaded before page audio was available. Re-upload the same PDF from Edit learning material to extract its pages, then check again." : format ? `${format.toUpperCase()} does not currently support per-${unit} audio. PDF is the supported format.` : "The material format could not be checked. Please try again."}</p><Button className="mt-5" variant="outline" onClick={() => { void slidesQuery.refetch(); void materialQuery.refetch(); }}><RefreshCw aria-hidden />Check again</Button></CardContent></Card>
       )}
@@ -569,7 +589,7 @@ export function MaterialAudioStudioRoute() {
                   const displayStatus = jobStatus && ["CLAIMED", "PROCESSING", "RUNNING"].includes(jobStatus) ? "GENERATING" : jobStatus === "UPLOADING" ? "UPLOADING" : audio.status;
                   const active = activeAudioStatuses.has(displayStatus ?? "");
                   const stageProgress = displayStatus === "PENDING" ? 0 : displayStatus === "GENERATING" ? 33 : displayStatus === "UPLOADING" ? 67 : displayStatus === "READY_FOR_REVIEW" || displayStatus === "APPROVED" ? 100 : 0;
-                  const agentOnline = agentsQuery.data?.some((agent) => !agent.revokedAt && new Date(agent.expiresAt).getTime() > now && now - new Date(agent.lastSeenAt).getTime() < 90_000);
+                  const recentCheckIn = agentsQuery.data?.some((agent) => !agent.revokedAt && new Date(agent.expiresAt).getTime() > now && now - new Date(agent.lastSeenAt).getTime() < 90_000);
                   return (
                     <div key={audio.audioId} className="rounded-xl border border-border p-4">
                       <div className="flex flex-wrap items-center gap-3">
@@ -592,7 +612,7 @@ export function MaterialAudioStudioRoute() {
                             <li className={stageProgress >= 67 ? "font-medium" : "text-muted-foreground"}>3. Saving audio</li>
                           </ol>
                           <p className="text-muted-foreground">Time since request: {elapsedLabel(audio.createdAt, now)}</p>
-                          <p className="text-muted-foreground">Audio app: {agentsQuery.data ? agentOnline ? "Connected" : "Not recently connected" : "Checking connection"}</p>
+                          <p className="text-muted-foreground">Server check-in: {agentsQuery.data ? recentCheckIn ? "Recent · audio processing not confirmed" : "No recent signal" : "Checking"}</p>
                           {trackedJob && <p className="text-muted-foreground">Processing attempt: {trackedJob.attemptCount}</p>}
                           {displayStatus === "FAILED" && <p className="text-destructive">Audio could not be created. Check the audio app on your computer, then try again.</p>}
                           {active && <p className="text-muted-foreground">This status updates automatically while audio is being created.</p>}

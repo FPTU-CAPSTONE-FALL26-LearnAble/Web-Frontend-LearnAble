@@ -6,6 +6,35 @@ import { RadioGroup, RadioGroupItem } from "@/shared/ui/primitives/radio-group";
 import { ChoiceField, TextField } from "./QuestionFields";
 import type { QuestionDraft } from "@/features/lecturer/questions/model";
 import { AudioLines, Trash2 } from "lucide-react";
+import { CodingTestCases } from "./CodingTestCases";
+
+function codingLanguageName(runtime: string) {
+  const code = runtime.toLowerCase();
+  return code.startsWith("python3") ? "Python 3"
+    : code.startsWith("python2") ? "Python 2"
+    : code.startsWith("c-gcc") ? "C (GCC)"
+    : code.startsWith("c-clang") ? "C (Clang)"
+    : code.startsWith("cpp-") ? "C++"
+    : code.startsWith("csharp-") ? "C#"
+    : code.startsWith("java-") ? "Java"
+    : code.startsWith("javascript-") || code.startsWith("node-") ? "JavaScript"
+    : code.startsWith("typescript-") ? "TypeScript"
+    : code.startsWith("go-") ? "Go"
+    : code.startsWith("rust-") ? "Rust"
+    : code.startsWith("kotlin-") ? "Kotlin"
+    : code.startsWith("swift-") ? "Swift"
+    : code.startsWith("php-") ? "PHP"
+    : code.startsWith("ruby-") ? "Ruby"
+    : code.startsWith("sql-sqlite-") ? "SQL (SQLite)"
+    : code.startsWith("bash-") ? "Bash"
+    : runtime;
+}
+
+function codingLanguageLabel(runtime: string) {
+  const name = codingLanguageName(runtime);
+  return name === runtime ? runtime : `${name} · ${runtime}`;
+}
+
 export function QuestionTypeForm({
   draft,
   onChange,
@@ -14,9 +43,12 @@ export function QuestionTypeForm({
   onRemoveOption,
   optionAudioNames,
   codingLanguages = [],
+  backendCodingLanguages = [],
   codingLanguagesPending = false,
   codingLanguagesError,
   onRetryCodingLanguages,
+  desktopExamOnly = false,
+  currentLanguage,
 }: {
   draft: QuestionDraft;
   onChange: (draft: QuestionDraft) => void;
@@ -25,9 +57,12 @@ export function QuestionTypeForm({
   onRemoveOption: (index: number) => void;
   optionAudioNames: Record<number, string>;
   codingLanguages?: string[];
+  backendCodingLanguages?: string[];
   codingLanguagesPending?: boolean;
   codingLanguagesError?: string;
   onRetryCodingLanguages?: () => void;
+  desktopExamOnly?: boolean;
+  currentLanguage?: string;
 }) {
   if (draft.type === "single" || draft.type === "multiple") {
     const options = draft.options.map((option, i) => (
@@ -173,10 +208,28 @@ export function QuestionTypeForm({
           <ChoiceField
             label="Programming language"
             value={draft.language}
-            options={codingLanguages}
+            options={(currentLanguage && !codingLanguages.includes(currentLanguage) ? [currentLanguage, ...codingLanguages] : codingLanguages).map((runtime) => ({ value: runtime, label: codingLanguageLabel(runtime) }))}
             disabled={codingLanguagesPending || !codingLanguages.length}
-            onChange={(language) => onChange({ ...draft, language })}
+            onChange={(language) => onChange({ ...draft, language, starterCode: language === draft.language ? draft.starterCode : "" })}
           />
+          {!codingLanguagesPending && !codingLanguagesError && backendCodingLanguages.length ? (
+            <div className="space-y-2 text-sm">
+              <p className="font-semibold text-foreground">Languages reported by the Backend</p>
+              <ul className="flex flex-wrap gap-2" aria-label="Backend coding languages">
+                {[...new Set(backendCodingLanguages.map(codingLanguageName))].map((name) => <li key={name} className="rounded-md border border-border bg-background px-2.5 py-1.5 text-foreground">{name}</li>)}
+              </ul>
+              {desktopExamOnly ? <p className="text-muted-foreground">The Desktop exam app currently opens C questions only. The selector above shows its compatible runtimes.</p> : null}
+              <details className="text-muted-foreground">
+                <summary className="cursor-pointer font-medium text-foreground">Show all {backendCodingLanguages.length} runtime versions</summary>
+                <ul className="mt-2 grid gap-1.5 sm:grid-cols-2" aria-label="Backend coding runtimes">
+                  {backendCodingLanguages.map((runtime) => <li key={runtime} className="break-words">{codingLanguageLabel(runtime)}</li>)}
+                </ul>
+              </details>
+            </div>
+          ) : null}
+          {desktopExamOnly && !codingLanguagesPending && !codingLanguagesError && currentLanguage && !codingLanguages.includes(currentLanguage) ? (
+            <p role="alert" className="text-sm text-destructive">This question uses {currentLanguage}, which the Desktop exam app cannot open. Choose a C runtime and update its starter code before saving.</p>
+          ) : null}
           {codingLanguagesPending ? <p role="status" className="text-sm text-muted-foreground">Loading available coding runtimes…</p> : null}
           {!codingLanguagesPending && codingLanguagesError ? (
             <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive p-4 text-sm text-destructive">
@@ -186,39 +239,14 @@ export function QuestionTypeForm({
           ) : null}
           {!codingLanguagesPending && !codingLanguagesError && !codingLanguages.length ? (
             <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning-border bg-warning p-4 text-sm text-warning-foreground">
-              <span>The Backend returned no coding runtime. Ask the Backend team to configure the code execution service.</span>
+              <span>{desktopExamOnly ? "No C runtime is available for the Desktop exam app. Ask the Backend team to enable one." : "The Backend returned no coding runtime. Ask the Backend team to configure the code execution service."}</span>
               <Button type="button" variant="outline" onClick={onRetryCodingLanguages}>Check again</Button>
             </div>
           ) : null}
-          <TextField label="Starter code (required)" multiline placeholder="numbers = list(map(int, input().split()))\n# Write your solution below" value={draft.starterCode} onChange={(starterCode) => onChange({ ...draft, starterCode })} />
-          <TextField label="Constraints (required)" multiline placeholder="Example: 1 to 100 integers; each value is between -1000 and 1000." value={draft.constraints} onChange={(constraints) => onChange({ ...draft, constraints })} />
+          <TextField label="Starter code (required)" multiline placeholder={desktopExamOnly ? "#include <stdio.h>\n\nint main(void) {\n    return 0;\n}" : "numbers = list(map(int, input().split()))\n# Write your solution below"} value={draft.starterCode} onChange={(starterCode) => onChange({ ...draft, starterCode })} />
+          <TextField label="Constraints" multiline placeholder="Example: 1 to 100 integers; each value is between -1000 and 1000." value={draft.constraints} onChange={(constraints) => onChange({ ...draft, constraints })} />
         </section>
-        <section aria-labelledby="coding-tests-heading" className="space-y-4 rounded-xl border border-border p-4 sm:p-5">
-          <div className="border-b border-border pb-3">
-            <h3 id="coding-tests-heading" className="text-base font-bold text-primary">Test cases</h3>
-            <p className="mt-1 text-xs text-muted-foreground">Compare the program output with the expected result.</p>
-          </div>
-          <div className="space-y-3 rounded-lg border border-border p-3 sm:p-4">
-            <div>
-              <h4 className="text-sm font-bold">Sample test</h4>
-              <p className="text-xs text-muted-foreground">Required. Students can see this example; the input and output must match the question.</p>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <TextField label="Public test input" multiline placeholder="1 2 3 4 5" value={draft.testInput} onChange={(testInput) => onChange({ ...draft, testInput })} />
-              <TextField label="Public expected output" multiline placeholder="15" value={draft.expectedOutput} onChange={(expectedOutput) => onChange({ ...draft, expectedOutput })} />
-            </div>
-          </div>
-          <div className="space-y-3 rounded-lg border border-border p-3 sm:p-4">
-            <div>
-              <h4 className="text-sm font-bold">Hidden test</h4>
-              <p className="text-xs text-muted-foreground">Required for grading. Students cannot see this case.</p>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <TextField label="Hidden test input" multiline placeholder="10 -2 7" value={draft.hiddenTestInput} onChange={(hiddenTestInput) => onChange({ ...draft, hiddenTestInput })} />
-              <TextField label="Hidden expected output" multiline placeholder="15" value={draft.hiddenExpectedOutput} onChange={(hiddenExpectedOutput) => onChange({ ...draft, hiddenExpectedOutput })} />
-            </div>
-          </div>
-        </section>
+        <CodingTestCases cases={draft.testCases} maximum={draft.points} onChange={(testCases) => onChange({ ...draft, testCases })} />
       </div>
     );
   if (draft.type === "math")

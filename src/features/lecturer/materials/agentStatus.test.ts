@@ -9,11 +9,16 @@ const agent = {
   revokedAt: null,
 };
 
-it("separates a registered machine from a recently active agent", () => {
-  expect(getAgentStatus([agent], now).online).toBe(true);
+it("separates a registered machine from a recent heartbeat", () => {
+  expect(getAgentStatus([agent], now).recentAgent).toEqual(agent);
   expect(getAgentStatus([{ ...agent, lastSeenAt: "2026-11-25T09:30:00Z" }], now)).toEqual({
     registered: [{ ...agent, lastSeenAt: "2026-11-25T09:30:00Z" }],
-    online: false,
+    recentAgent: undefined,
   });
   expect(getAgentStatus([{ ...agent, revokedAt: "2026-11-25T09:55:00Z" }], now).registered).toHaveLength(0);
+});
+
+it("names the device that actually sent the recent heartbeat", () => {
+  const stale = { ...agent, agentId: "agent-2", deviceName: "Old laptop", lastSeenAt: "2026-11-25T09:30:00Z" };
+  expect(getAgentStatus([stale, agent], now).recentAgent?.deviceName).toBe("Lecturer laptop");
 });

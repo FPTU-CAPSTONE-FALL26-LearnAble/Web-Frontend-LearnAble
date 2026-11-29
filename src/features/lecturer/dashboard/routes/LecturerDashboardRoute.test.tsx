@@ -161,12 +161,12 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("LecturerDashboardRoute", () => {
-  it("greets by time of day with today's date", async () => {
+  it("shows the dashboard title and date", async () => {
     renderDashboard();
     expect(
       await screen.findByRole("heading", {
         level: 1,
-        name: "Good morning, Dr. Nguyen Van A.",
+        name: "Teaching overview",
       }),
     ).toBeInTheDocument();
     expect(screen.getByText("Monday, 9 November 2026")).toBeInTheDocument();
@@ -272,12 +272,12 @@ describe("LecturerDashboardRoute", () => {
     );
     expect(
       await within(region("Next invigilation shift")).findByText(
-        "You have no upcoming invigilation shifts.",
+        "No upcoming shift",
       ),
     ).toBeInTheDocument();
     expect(
       within(region("Your schedule")).getByText(
-        "Nothing is scheduled for you in the next 30 days.",
+        "No shifts in the next 30 days",
       ),
     ).toBeInTheDocument();
     expect(
@@ -294,13 +294,11 @@ describe("LecturerDashboardRoute", () => {
     expect(within(region("Shortcuts")).getAllByRole("link")).toHaveLength(5);
   });
 
-  it("explains how shifts arrive when none are assigned", async () => {
+  it("shows a concise state when no shift is assigned", async () => {
     api.getMyExamSchedules.mockResolvedValue(page([]));
     renderDashboard();
     expect(
-      await screen.findByText(
-        "Shifts appear here once an examiner assigns you to an exam.",
-      ),
+      await screen.findByText("No upcoming shift"),
     ).toBeInTheDocument();
   });
 
