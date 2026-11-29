@@ -281,7 +281,7 @@ export function MajorsRoute() {
         <TableBody>
           {rows.map((row) => (
             <TableRow key={row.majorId}>
-              <TableCell className="font-bold">{row.majorCode}</TableCell>
+              <TableCell><span className="font-bold">{row.majorCode}</span></TableCell>
               <TableCell className="min-w-72 max-w-md whitespace-normal">
                 <p className="font-bold leading-relaxed">{row.majorName}</p>
                 {row.description && (
@@ -300,8 +300,8 @@ export function MajorsRoute() {
                   tone={row.isActive ? "success" : "neutral"}
                 />
               </TableCell>
-              <TableCell className="tabular-nums">
-                {formatDate(row.updatedAt)}
+              <TableCell>
+                <span className="tabular-nums">{formatDate(row.updatedAt)}</span>
               </TableCell>
               <TableCell>
                 <div className="flex gap-2">

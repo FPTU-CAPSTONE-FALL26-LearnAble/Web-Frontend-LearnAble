@@ -107,7 +107,6 @@ function ShortcutCaptureField({
         onKeyDown={onKeyDown}
         aria-invalid={!!error}
         aria-describedby={`${id}-help${error ? ` ${id}-error` : ""}`}
-        className="font-mono text-base font-bold"
       />
       <p id={`${id}-help`} className="text-sm text-muted-foreground">
         Focus the field, hold Ctrl and press the key, for example Ctrl and N
@@ -337,8 +336,10 @@ export function ExamShortcutsRoute() {
               <TableBody>
                 {rows.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
-                      The exam app has no configurable actions yet.
+                    <TableCell colSpan={5}>
+                      <p className="py-8 text-center text-muted-foreground">
+                        The exam app has no configurable actions yet.
+                      </p>
                     </TableCell>
                   </TableRow>
                 )}
@@ -346,9 +347,9 @@ export function ExamShortcutsRoute() {
                   const { action, shortcut } = row;
                   return (
                     <TableRow key={action.code}>
-                      <TableCell className="font-bold">{action.name}</TableCell>
-                      <TableCell className="whitespace-normal text-muted-foreground">
-                        {action.description ?? "No description"}
+                      <TableCell><span className="font-bold">{action.name}</span></TableCell>
+                      <TableCell className="whitespace-normal">
+                        <span className="text-muted-foreground">{action.description ?? "No description"}</span>
                       </TableCell>
                       <TableCell>
                         {shortcut?.keyCombination ? (

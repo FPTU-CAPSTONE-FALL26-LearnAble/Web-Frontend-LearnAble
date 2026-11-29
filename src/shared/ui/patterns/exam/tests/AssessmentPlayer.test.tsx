@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AssessmentPlayer, type AssessmentPlayerProps } from "../AssessmentPlayer";
 import type { PlayerQuestion } from "../assessment-player-types";
 
 const questions: PlayerQuestion[] = [
   { id: "one", kind: "single", title: "Multiple choice", prompt: "First stem", options: ["A", "B"] },
-  { id: "two", kind: "text", title: "Text entry", prompt: "Second stem" },
+  { id: "two", kind: "essay", title: "Essay", prompt: "Second stem" },
 ];
 
 function renderPlayer(props: Partial<AssessmentPlayerProps> = {}) {
@@ -51,7 +51,7 @@ describe("AssessmentPlayer", () => {
     const { user } = renderPlayer({ answers: { one: "A" } });
     await user.click(screen.getByRole("tab", { name: /Not attempted \(1\)/ }));
     expect(screen.queryByRole("button", { name: /^1 Answered/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "2 Unattempted Text entry" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "2 Unattempted Essay" })).toBeInTheDocument();
   });
 
   it("submits from review and shows answered, flagged, and unattempted status badges", async () => {
@@ -59,14 +59,14 @@ describe("AssessmentPlayer", () => {
       answers: { one: "A" },
       flagged: ["two"],
     });
-    await user.click(screen.getByRole("button", { name: "Review" }));
+    await user.click(screen.getByRole("button", { name: "Review and submit" }));
     expect(
       screen.getByRole("heading", { name: "Review your answers" }),
     ).toBeInTheDocument();
     expect(
       screen.getByText("1 answered · 1 flagged · 1 unattempted out of 2 questions"),
     ).toBeInTheDocument();
-    expect(screen.getByText("Answered")).toBeInTheDocument();
+    expect(within(screen.getByRole("main")).getByText("Answered")).toBeInTheDocument();
     expect(screen.getByText("Flagged ⚑")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Finish & submit" }));
     expect(onGoToSubmission).toHaveBeenCalled();
@@ -115,7 +115,7 @@ describe("AssessmentPlayer", () => {
     const user = userEvent.setup();
     expect(screen.getByRole("radio", { name: "A" })).toBeChecked();
     expect(screen.getByRole("button", { name: "Reset answer" })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Navigate to table of contents" }));
+    await user.click(screen.getByRole("button", { name: "Previous" }));
     expect(onNavigationChange).toHaveBeenCalledWith({ questionId: "one", view: "contents", filter: "all" });
 
     rerender(

@@ -16,13 +16,6 @@
   border-color: var(--border);
 }
 
-/* Panels that own a table or a form carry the stronger stroke. */
-.admin-shell .admin-panel {
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--card);
-}
-
 .admin-shell .admin-kicker {
   font-size: 0.75rem;
   font-weight: 800;

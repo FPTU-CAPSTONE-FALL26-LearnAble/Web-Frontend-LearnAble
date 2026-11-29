@@ -254,7 +254,7 @@ export function UniversitiesRoute() {
             const active = row.status === "Active";
             return (
               <TableRow key={row.universityId}>
-                <TableCell className="font-bold">{row.code}</TableCell>
+                <TableCell><span className="font-bold">{row.code}</span></TableCell>
                 <TableCell className="min-w-72 max-w-md whitespace-normal">
                   <p className="font-bold leading-relaxed">{row.name}</p>
                   {(row.nameEn || row.contactEmail) && (
@@ -275,8 +275,8 @@ export function UniversitiesRoute() {
                     tone={active ? "success" : "neutral"}
                   />
                 </TableCell>
-                <TableCell className="tabular-nums">
-                  {formatDate(row.updatedAt)}
+                <TableCell>
+                  <span className="tabular-nums">{formatDate(row.updatedAt)}</span>
                 </TableCell>
                 <TableCell>
                   <div className="flex gap-2">

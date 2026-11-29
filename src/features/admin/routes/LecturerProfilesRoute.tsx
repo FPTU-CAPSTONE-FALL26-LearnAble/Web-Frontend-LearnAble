@@ -314,8 +314,8 @@ export function LecturerProfilesRoute() {
               </TableCell>
               <TableCell>{row.academicRank}</TableCell>
               <TableCell>{row.officeRoom ?? "Not available"}</TableCell>
-              <TableCell className="tabular-nums">
-                {formatDate(row.hireDate)}
+              <TableCell>
+                <span className="tabular-nums">{formatDate(row.hireDate)}</span>
               </TableCell>
               <TableCell>
                 <div className="flex flex-wrap gap-2">

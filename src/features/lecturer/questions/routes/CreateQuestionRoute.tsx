@@ -44,6 +44,8 @@ import { readingOrder } from "@/features/lecturer/questions/components/accessibi
 import {
   createDraft,
   draftKey,
+  essayLoadFields,
+  essaySaveFields,
   examTypesForPurpose,
   questionTypes,
   readDraft,
@@ -168,7 +170,7 @@ export function CreateQuestionRoute() {
     };
     const type: QuestionType = source.questionType === "Multiple" ? "multiple" : source.questionType === "Essay" ? "essay" : source.questionType === "Coding" ? "code" : "single";
     const loaded = type === "essay"
-      ? { ...createDraft("essay", common), instructions: source.referenceAnswer ?? "" }
+      ? { ...createDraft("essay", common), instructions: source.referenceAnswer ?? "", ...essayLoadFields(source) }
       : type === "code" ? (() => { const base = createDraft("code", { ...common, content: questionPromptWithoutGeneratedDetails(source.content) }); return base.type === "code" ? loadCodingConfiguration(base, editCoding.data) : base; })()
       : { ...createDraft(type, common), options: source.options.map((option) => ({ text: option.content, description: "", correct: option.isCorrect })) };
     setDraft(loaded);
@@ -286,8 +288,7 @@ export function CreateQuestionRoute() {
           difficulty: draft.difficulty,
           defaultScore: Number(draft.points),
           referenceAnswer: draft.type === "essay" ? draft.instructions : null,
-          gradingCriteria: null,
-          maxWords: draft.type === "essay" ? 1000 : null,
+          ...(draft.type === "essay" ? essaySaveFields(draft) : { gradingCriteria: null, maxWords: null }),
         };
       const optionInputs = draft.type === "single" || draft.type === "multiple"
         ? draft.options.map((option, index) => ({ content: option.text.trim(), isCorrect: option.correct, displayOrder: index + 1 }))

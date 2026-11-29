@@ -410,52 +410,47 @@ export function ExamRoomsRoute() {
         }}
       >
         {selectedRoom ? (
-          <DialogContent className="max-h-[88vh] w-[min(96vw,1120px)] max-w-[1120px] gap-5 overflow-hidden p-0">
-            {/* A flex column keeps the title and Close in view while only the map scrolls. */}
-            <div className="flex max-h-[88vh] min-h-0 flex-col">
-              <DialogHeader className="shrink-0 border-b border-border px-6 pt-6">
-                <div className="pb-4 pr-10">
-                  <DialogTitle>
-                    {selectedRoom.roomCode} · {selectedRoom.name}
-                  </DialogTitle>
-                  <DialogDescription>
-                    Draw the seats of this room. Select empty cells to create seats, or click a seat to edit it.
-                  </DialogDescription>
-                </div>
-              </DialogHeader>
-              <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-5">
-                <ReadState
-                  pending={seats.isPending}
-                  error={seats.error}
-                  retry={() => void seats.refetch()}
-                />
-                {!seats.isPending && !seats.error ? (
-                  <RoomSeatMap
-                    key={selectedRoom.examRoomId}
-                    seats={seatRows}
-                    onCreate={createSeatsAt}
-                    onDelete={deleteSeatsAt}
-                    onEditSeat={(seat) => {
-                      setEditingSeat(seat);
-                      setSeatDraft({
-                        seatCode: seat.seatCode ?? "",
-                        rowNumber: String(seat.rowNumber),
-                        columnNumber: String(seat.columnNumber),
-                        isAvailable: String(seat.isAvailable),
-                        hasComputer: String(seat.hasComputer),
-                        hasCamera: String(seat.hasCamera),
-                        notes: seat.notes ?? "",
-                      });
-                      setErrors([]);
-                    }}
-                  />
-                ) : null}
+          <DialogContent className="max-h-[88vh] w-[min(96vw,1120px)] max-w-[1120px] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden">
+            {/* Grid rows keep the title and Close in view while only the map scrolls. */}
+            <DialogHeader>
+              <div className="pr-10">
+                <DialogTitle>
+                  {selectedRoom.roomCode} · {selectedRoom.name}
+                </DialogTitle>
+                <DialogDescription>
+                  Draw the seats of this room. Select empty cells to create seats, or click a seat to edit it.
+                </DialogDescription>
               </div>
-              <DialogFooter
-                showCloseButton
-                className="shrink-0 border-t border-border px-6 py-4"
+            </DialogHeader>
+            <div className="-mx-6 min-h-0 overflow-y-auto px-6">
+              <ReadState
+                pending={seats.isPending}
+                error={seats.error}
+                retry={() => void seats.refetch()}
               />
+              {!seats.isPending && !seats.error ? (
+                <RoomSeatMap
+                  key={selectedRoom.examRoomId}
+                  seats={seatRows}
+                  onCreate={createSeatsAt}
+                  onDelete={deleteSeatsAt}
+                  onEditSeat={(seat) => {
+                    setEditingSeat(seat);
+                    setSeatDraft({
+                      seatCode: seat.seatCode ?? "",
+                      rowNumber: String(seat.rowNumber),
+                      columnNumber: String(seat.columnNumber),
+                      isAvailable: String(seat.isAvailable),
+                      hasComputer: String(seat.hasComputer),
+                      hasCamera: String(seat.hasCamera),
+                      notes: seat.notes ?? "",
+                    });
+                    setErrors([]);
+                  }}
+                />
+              ) : null}
             </div>
+            <DialogFooter showCloseButton />
           </DialogContent>
         ) : null}
       </Dialog>

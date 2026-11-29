@@ -246,7 +246,9 @@ export function DepartmentsRoute() {
         <TableBody>
           {rows.map((row) => (
             <TableRow key={row.departmentId}>
-              <TableCell className="font-bold">{row.departmentCode}</TableCell>
+              <TableCell>
+                <span className="font-bold">{row.departmentCode}</span>
+              </TableCell>
               <TableCell className="min-w-80 max-w-md whitespace-normal">
                 <p className="font-bold leading-relaxed">
                   {row.departmentName}
@@ -263,11 +265,11 @@ export function DepartmentsRoute() {
                   tone={row.isActive ? "success" : "neutral"}
                 />
               </TableCell>
-              <TableCell className="tabular-nums">
-                {formatDate(row.createdAt)}
+              <TableCell>
+                <span className="tabular-nums">{formatDate(row.createdAt)}</span>
               </TableCell>
-              <TableCell className="tabular-nums">
-                {formatDate(row.updatedAt)}
+              <TableCell>
+                <span className="tabular-nums">{formatDate(row.updatedAt)}</span>
               </TableCell>
               <TableCell>
                 <div className="flex gap-2">

@@ -59,6 +59,7 @@ export const questionSchema = z
     referenceAnswer: z.string().nullable().optional(),
     gradingCriteria: z.string().nullable().optional(),
     maxWords: z.number().nullable().optional(),
+    answerFormat: z.string().nullable().optional(),
     audioHintText: z.string().nullable().optional(),
     defaultScore: z.number(),
     sourceType: z.string().nullable().optional(),
@@ -151,6 +152,8 @@ export type CatalogQuestion = {
   referenceAnswer?: string | null;
   gradingCriteria?: string | null;
   maxWords?: number | null;
+  /** Essay only: "Text" or "PlantUml". */
+  answerFormat?: string | null;
   audioHintText?: string | null;
   defaultScore: number;
   sourceType?: string | null;
