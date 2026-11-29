@@ -1,13 +1,15 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, CircleDashed, Users } from "lucide-react";
+import { CheckCircle2, CircleDashed, ImagePlus, Users } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
-import { getExamEnrollments, getExamInvigilators, cancelSharedExamShift, getExamSchedule, getScheduleValidation, getSharedExamShift, getShiftPaperSelection, releaseShiftPaper } from "@/api/exams";
+import { getExamEnrollments, getExamInvigilators, cancelSharedExamShift, endSharedExamShiftEarly, getExamSchedule, getScheduleValidation, getSharedExamShift, getSharedExamShiftImage, getShiftPaperSelection, releaseShiftPaper, removeSharedExamShiftImage, uploadSharedExamShiftImage } from "@/api/exams";
 import { describeError } from "@/app/providers";
 import { ShiftPackagePanel } from "@/features/examiner/components/ShiftPackagePanel";
 import { useSchedulePreparationDraft } from "@/features/examiner/workflow/examPreparation";
 import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
+import { Input } from "@/shared/ui/primitives/input";
+import { Label } from "@/shared/ui/primitives/label";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -59,7 +61,18 @@ export function SharedShiftRoute() {
   const { setDraft } = useSchedulePreparationDraft();
   const queryClient = useQueryClient();
   const [cancelling, setCancelling] = useState(false);
-  const shift = useQuery({ queryKey: ["examiner", "shift-package", shiftId, "shift"], queryFn: () => getSharedExamShift(shiftId), enabled: Boolean(shiftId), meta: { silent: true } });
+  const [endingEarly, setEndingEarly] = useState(false);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const shift = useQuery({ queryKey: ["examiner", "shift-package", shiftId, "shift"], queryFn: () => getSharedExamShift(shiftId), enabled: Boolean(shiftId), refetchInterval: 15_000, meta: { silent: true } });
+  const image = useQuery({ queryKey: ["examiner", "shift-package", shiftId, "image"], queryFn: () => getSharedExamShiftImage(shiftId), enabled: Boolean(shift.data?.imageUrl), retry: false, meta: { silent: true } });
+  useEffect(() => {
+    if (!image.data?.blob) { setImagePreview(null); return; }
+    const url = URL.createObjectURL(image.data.blob);
+    setImagePreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [image.data?.blob]);
   const selection = useQuery({ queryKey: ["examiner", "shift-package", shiftId, "selection"], queryFn: () => getShiftPaperSelection(shiftId), enabled: Boolean(shiftId), meta: { silent: true } });
   const schedules = useQueries({
     queries: (shift.data?.scheduleIds ?? []).map((scheduleId) => ({ queryKey: ["examiner", "shared-room", scheduleId, "schedule"], queryFn: () => getExamSchedule(scheduleId), refetchInterval: 15_000, meta: { silent: true } })),
@@ -91,6 +104,36 @@ export function SharedShiftRoute() {
       toast({ title: "The shift could not be cancelled", description: describeError(error), variant: "error" });
     },
   });
+  const endEarly = useMutation({
+    mutationFn: () => endSharedExamShiftEarly(shiftId, shift.data?.eTag),
+    onSuccess: async (updated) => {
+      setEndingEarly(false);
+      queryClient.setQueryData(["examiner", "shift-package", shiftId, "shift"], updated);
+      await queryClient.invalidateQueries({ queryKey: ["examiner"] });
+      toast({ title: "Exam ended", description: "Student attempts were finalized and all rooms were closed." });
+    },
+    onError: (error) => toast({ title: "The exam could not be ended", description: describeError(error), variant: "error" }),
+  });
+  const uploadImage = useMutation({
+    mutationFn: (file: File) => uploadSharedExamShiftImage(shiftId, file, shift.data?.eTag),
+    onSuccess: async (updated) => {
+      setImageFile(null);
+      if (imageInputRef.current) imageInputRef.current.value = "";
+      queryClient.setQueryData(["examiner", "shift-package", shiftId, "shift"], updated);
+      await queryClient.invalidateQueries({ queryKey: ["examiner", "shift-package", shiftId, "image"] });
+      toast({ title: "Shift image saved" });
+    },
+    onError: (error) => toast({ title: "The image could not be saved", description: describeError(error), variant: "error" }),
+  });
+  const removeImage = useMutation({
+    mutationFn: () => removeSharedExamShiftImage(shiftId, shift.data?.eTag),
+    onSuccess: async (updated) => {
+      queryClient.setQueryData(["examiner", "shift-package", shiftId, "shift"], updated);
+      queryClient.removeQueries({ queryKey: ["examiner", "shift-package", shiftId, "image"] });
+      toast({ title: "Shift image removed" });
+    },
+    onError: (error) => toast({ title: "The image could not be removed", description: describeError(error), variant: "error" }),
+  });
   if (shift.isPending) return <div role="status" aria-label="Loading the shift" className="h-40 animate-pulse rounded-xl bg-muted" />;
   if (shift.isError || !shift.data) {
     return (
@@ -106,6 +149,7 @@ export function SharedShiftRoute() {
   const hasPackage = Boolean(selection.data);
   const isDraft = data.status === "Draft";
   const canChange = data.status === "Draft" || data.status === "Published";
+  const canEndEarly = data.status === "Open" && Date.now() > new Date(data.startsAt).getTime() && Date.now() < new Date(data.endsAt).getTime();
   const hasPeopleInEveryRoom = data.scheduleIds.length > 0
     && roomEnrollments.every((query) => query.data?.some((item) => !/cancel/i.test(item.status)))
     && roomInvigilators.every((query) => query.data?.some((item) => !/cancel/i.test(item.status)));
@@ -141,6 +185,22 @@ export function SharedShiftRoute() {
           <Button variant="outline" onClick={() => setCancelling(true)}>Cancel the shift</Button>
         </div>
       ) : null}
+      {canEndEarly ? <Button variant="destructive" onClick={() => setEndingEarly(true)}>End exam now</Button> : null}
+      <section aria-label="Shift image" className="space-y-4 rounded-2xl border border-border bg-card p-5">
+        <div className="flex items-center gap-2"><ImagePlus className="size-5 text-info-foreground" aria-hidden /><h2 className="text-lg font-bold">Shift image</h2></div>
+        {imagePreview ? <img src={imagePreview} alt={`${data.name ?? "Exam shift"} cover`} className="max-h-64 max-w-full rounded-lg border border-border object-contain" /> : data.imageUrl ? <p role={image.isError ? "alert" : "status"} className="text-sm text-muted-foreground">{image.isError ? "The image could not be opened. Try again." : "Loading image…"}</p> : <p className="text-sm text-muted-foreground">No image added.</p>}
+        {image.isError ? <Button variant="outline" onClick={() => void image.refetch()}>Try again</Button> : null}
+        {isDraft ? <div className="flex flex-wrap items-end gap-3"><div className="min-w-56 flex-1"><Label htmlFor="shift-image-file">Choose an image</Label><Input ref={imageInputRef} id="shift-image-file" className="mt-2" type="file" accept=".jpg,.jpeg,.png,.webp" onChange={(event) => {
+          const file = event.target.files?.[0] ?? null;
+          if (file && (file.size > 5 * 1024 * 1024 || !/\.(jpe?g|png|webp)$/i.test(file.name))) {
+            setImageFile(null);
+            event.target.value = "";
+            toast({ title: "Choose a JPEG, PNG or WebP image under 5 MB", variant: "error" });
+            return;
+          }
+          setImageFile(file);
+        }} /></div><Button disabled={!imageFile || uploadImage.isPending || removeImage.isPending} onClick={() => { if (imageFile) uploadImage.mutate(imageFile); }}>{uploadImage.isPending ? "Uploading…" : data.imageUrl ? "Replace image" : "Upload image"}</Button>{data.imageUrl ? <Button variant="outline" disabled={uploadImage.isPending || removeImage.isPending} onClick={() => removeImage.mutate()}>{removeImage.isPending ? "Removing…" : "Remove image"}</Button> : null}</div> : null}
+      </section>
       <ol aria-label="Shift progress" className="grid gap-2 md:grid-cols-4">
         {steps.map((step) => (
           <li key={step.label} className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 text-sm font-semibold ${step.done ? "border-success-border bg-success text-success-foreground" : "border-border text-muted-foreground"}`}>
@@ -171,6 +231,12 @@ export function SharedShiftRoute() {
             <AlertDialogCancel disabled={cancelShift.isPending}>Keep the shift</AlertDialogCancel>
             <AlertDialogAction disabled={cancelShift.isPending} onClick={(event) => { event.preventDefault(); cancelShift.mutate(); }}>{cancelShift.isPending ? "Cancelling…" : "Cancel the shift"}</AlertDialogAction>
           </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={endingEarly} onOpenChange={(open) => { if (!endEarly.isPending) setEndingEarly(open); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader><AlertDialogTitle>End this exam now?</AlertDialogTitle><AlertDialogDescription>All active student attempts will be submitted and every room will close. Students will not be able to continue the exam.</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogFooter><AlertDialogCancel disabled={endEarly.isPending}>Keep exam running</AlertDialogCancel><AlertDialogAction variant="destructive" disabled={endEarly.isPending} onClick={(event) => { event.preventDefault(); endEarly.mutate(); }}>{endEarly.isPending ? "Ending exam…" : "End exam now"}</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
     </main>

@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Clock3, FileQuestion, PackageCheck, Star, Tag } from "lucide-react";
-import { useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { getScheduleValidation, getSealedExamPapers, getSharedExamShift, getShiftPaperSelection, openSharedExamShift, publishSharedExamShift, releaseShiftPaper, selectShiftPaper } from "@/api/exams";
 import { describeError } from "@/app/providers";
 import { Badge } from "@/shared/ui/primitives/badge";
@@ -29,6 +29,7 @@ export function ShiftPackagePanel({
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
   const operationId = useRef(crypto.randomUUID());
   const key = ["examiner", "shift-package", shiftId];
   const shift = useQuery({ queryKey: [...key, "shift"], queryFn: () => getSharedExamShift(shiftId), meta: { silent: true } });
@@ -111,6 +112,7 @@ export function ShiftPackagePanel({
             <p className="text-sm font-medium text-muted-foreground">{packageState}</p>
           </div>
         </div>
+        {shift.data && location.pathname !== `/examiner/schedule/shared/${shiftId}` ? <Button variant="outline" asChild><Link to={`/examiner/schedule/shared/${shiftId}`}>Manage whole shift</Link></Button> : null}
         {selection.isError ? <Badge variant="outline">Status unknown</Badge> : attached ? <Badge>Package attached</Badge> : <Badge variant="outline">No package</Badge>}
       </div>
       {loading ? <div role="status" aria-label="Loading the package" className="m-5 h-24 animate-pulse rounded-xl bg-muted" /> : null}
@@ -175,7 +177,7 @@ export function ShiftPackagePanel({
           {attached ? (
             <Button variant="outline" disabled={release.isPending || !shift.data} onClick={() => release.mutate()}>{release.isPending ? "Releasing…" : "Release package"}</Button>
           ) : (
-            <Button disabled={attach.isPending || loading || !shift.data} onClick={() => attach.mutate()}>{attach.isPending ? "Checking the package…" : "Attach a package"}</Button>
+            <Button disabled={attach.isPending || loading || selection.isError || !shift.data} onClick={() => attach.mutate()}>{attach.isPending ? "Checking the package…" : "Attach a package"}</Button>
           )}
         </div>
       ) : null}
