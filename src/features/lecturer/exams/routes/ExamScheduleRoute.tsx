@@ -7,6 +7,7 @@ import { getScheduleTiming, scheduleTimingStyle, type ScheduleTiming } from "@/f
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
+import { useNow } from "@/components/workbench/useNow";
 
 const sectionDetails: Record<ScheduleTiming, { title: string; description: string }> = {
   today: { title: "Today and in progress", description: "Assignments taking place today or currently running." },
@@ -31,11 +32,16 @@ export function canTakeAttendance(item: MyExamSchedule, now = new Date()) {
     && now.getTime() <= new Date(schedule.endsAt).getTime();
 }
 
-function ScheduleCard({ item, timing }: { item: MyExamSchedule; timing: ScheduleTiming }) {
+export function canAccessExamRoom(item: MyExamSchedule, now = new Date()) {
+  return item.schedule.status === "Open" || item.schedule.status === "Closed" || canTakeAttendance(item, now);
+}
+
+function ScheduleCard({ item, timing, now }: { item: MyExamSchedule; timing: ScheduleTiming; now: Date }) {
   const { schedule, invigilatorRole } = item;
   const start = new Date(schedule.startsAt);
   const end = new Date(schedule.endsAt);
-  const canOpen = canTakeAttendance(item);
+  const canOpen = canAccessExamRoom(item, now);
+  const actionLabel = schedule.status === "Closed" ? "View closed room" : schedule.status === "Open" && now.getTime() >= end.getTime() ? "End exam & close room" : "Take attendance";
   const style = scheduleTimingStyle[timing];
   return (
     <article aria-label={`${schedule.examName ?? "Unnamed examination"}, ${style.label}`} className={`rounded-xl border-2 ${style.card}`}>
@@ -57,7 +63,7 @@ function ScheduleCard({ item, timing }: { item: MyExamSchedule; timing: Schedule
         </div>
         <div>
           {canOpen ? (
-            <Button asChild><Link to={`/lecturer/exams/${schedule.examScheduleId}/attendance`}><Users />Take attendance</Link></Button>
+            <Button size="xl" asChild><Link to={`/lecturer/exams/${schedule.examScheduleId}/attendance`}><Users />{actionLabel}</Link></Button>
           ) : (
             <p className="max-w-xs text-sm text-muted-foreground">Attendance opens at the student entry time and closes when the shift ends.</p>
           )}
@@ -69,13 +75,14 @@ function ScheduleCard({ item, timing }: { item: MyExamSchedule; timing: Schedule
 
 export function ExamScheduleRoute() {
   useRouteAnnouncer("Exam Schedule", "Exam Schedule");
-  const schedules = useQuery({ queryKey: ["lecturer", "exam-schedules"], queryFn: () => getMyExamSchedules() });
+  const now = useNow(1000);
+  const schedules = useQuery({ queryKey: ["lecturer", "exam-schedules"], queryFn: () => getMyExamSchedules(), refetchInterval: 15_000 });
   useExpiredSession(schedules.error);
   if (schedules.isPending) return <p role="status" className="rounded-xl border border-border p-6">Loading assigned exam schedules…</p>;
   if (schedules.error) return <div role="alert" className="rounded-xl border border-destructive p-6 text-destructive"><p className="font-bold">Unable to load your exam schedules.</p><Button className="mt-3" variant="outline" onClick={() => void schedules.refetch()}>Retry</Button></div>;
 
   const items = schedules.data?.items ?? [];
-  const groups = groupLecturerSchedules(items);
+  const groups = groupLecturerSchedules(items, now);
   const order: ScheduleTiming[] = ["today", "upcoming", "past"];
   return (
     <div className="space-y-8">
@@ -96,7 +103,7 @@ export function ExamScheduleRoute() {
             <Badge variant="outline">{groups[timing].length} {groups[timing].length === 1 ? "shift" : "shifts"}</Badge>
           </div>
           <div className="space-y-3">
-            {groups[timing].map((item) => <ScheduleCard key={item.schedule.examScheduleId} item={item} timing={timing} />)}
+            {groups[timing].map((item) => <ScheduleCard key={item.schedule.examScheduleId} item={item} timing={timing} now={now} />)}
           </div>
         </section>
       ) : null)}

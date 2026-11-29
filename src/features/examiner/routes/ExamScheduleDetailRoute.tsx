@@ -117,7 +117,7 @@ export function ExamScheduleDetailRoute() {
     },
     onError: (reason) => toast({ title: "Template could not be downloaded", description: importErrorText(reason), variant: "error" }),
   });
-  const schedule = useQuery({ queryKey: ["examiner", "exam-schedule", scheduleId], queryFn: () => getExamSchedule(scheduleId), enabled: Boolean(scheduleId) });
+  const schedule = useQuery({ queryKey: ["examiner", "exam-schedule", scheduleId], queryFn: () => getExamSchedule(scheduleId), enabled: Boolean(scheduleId), refetchInterval: (query) => query.state.data?.status === "Open" ? 15_000 : false });
   const enrollments = useQuery({ queryKey: ["examiner", "exam-schedule", scheduleId, "enrollments"], queryFn: () => getExamEnrollments(scheduleId), enabled: Boolean(scheduleId) });
   const invigilators = useQuery({ queryKey: ["examiner", "exam-schedule", scheduleId, "invigilators"], queryFn: () => getExamInvigilators(scheduleId), enabled: Boolean(scheduleId) });
   const seating = useQuery({ queryKey: ["examiner", "exam-schedule", scheduleId, "seating"], queryFn: () => getExamSeating(scheduleId), enabled: Boolean(scheduleId) });

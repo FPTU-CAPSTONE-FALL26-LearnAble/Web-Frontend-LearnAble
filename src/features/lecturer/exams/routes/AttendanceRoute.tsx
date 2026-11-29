@@ -42,6 +42,7 @@ import {
   type StudentStage,
 } from "@/features/lecturer/exams/attendanceState";
 import { toast } from "@/shared/ui/primitives/toast";
+import { useNow } from "@/components/workbench/useNow";
 
 type Action = "checkIn" | "undoCheckIn" | "markAbsent" | "undoAbsence" | "checkOut";
 
@@ -84,12 +85,13 @@ export function AttendanceRoute() {
   useRouteAnnouncer("Student Attendance & Seating Map", "Student Attendance & Seating Map");
   const { examId } = useParams();
   const queryClient = useQueryClient();
+  const now = useNow(1000);
   const [search, setSearch] = useState("");
   const [confirmClose, setConfirmClose] = useState(false);
   const scheduleId = examId ?? "";
   const enabled = Boolean(examId);
-  const seatMap = useQuery({ queryKey: ["lecturer", "seat-map", scheduleId], queryFn: () => getExamSeatMap(scheduleId), enabled });
-  const students = useQuery({ queryKey: ["lecturer", "exam-students", scheduleId], queryFn: () => getExamStudents(scheduleId), enabled });
+  const seatMap = useQuery({ queryKey: ["lecturer", "seat-map", scheduleId], queryFn: () => getExamSeatMap(scheduleId), enabled, refetchInterval: (query) => query.state.data?.scheduleStatus === "Open" ? 15_000 : false });
+  const students = useQuery({ queryKey: ["lecturer", "exam-students", scheduleId], queryFn: () => getExamStudents(scheduleId), enabled, refetchInterval: seatMap.data?.scheduleStatus === "Open" ? 15_000 : false });
   useExpiredSession(seatMap.error || students.error);
   const refresh = () => Promise.all([
     queryClient.invalidateQueries({ queryKey: ["lecturer", "exam-students", scheduleId] }),
@@ -114,14 +116,25 @@ export function AttendanceRoute() {
     },
   });
   const closeRoom = useMutation({
-    mutationFn: () => closeExamSchedule(scheduleId),
-    onSuccess: async () => {
-      setConfirmClose(false);
-      toast({ title: "Exam room ended", description: "The room is now closed and attendance is read-only." });
-      await refresh();
+    mutationFn: async () => {
+      // Recheck every student, including later pages, immediately before closing.
+      const [room, people] = await Promise.all([getExamSeatMap(scheduleId), getExamStudents(scheduleId)]);
+      if (room.scheduleStatus !== "Open") throw new Error("This exam room is no longer open. Refresh its status before continuing.");
+      if (!(Date.now() >= new Date(room.endsAt).getTime())) throw new Error("The scheduled exam end time has not been reached.");
+      if (people.items.some((student) => student.attemptProgress === "InProgress")) throw new Error("A student is still taking the exam. Wait for all attempts to finish before closing the room.");
+      const result = await closeExamSchedule(scheduleId);
+      if (result.status !== "Closed") throw new Error("The server has not confirmed that the room is closed. Refresh and check its status.");
+      return result;
     },
-    onError: (error) => {
-      toast({ title: "The exam room could not be ended", description: describeError(error), variant: "error" });
+    onSuccess: async (result) => {
+      setConfirmClose(false);
+      queryClient.setQueryData(["lecturer", "seat-map", scheduleId], { ...seatMap.data!, scheduleStatus: result.status });
+      toast({ title: "Exam ended and room closed", description: "This room is closed. Attendance is now read-only. Other rooms keep their own status." });
+      await Promise.all([refresh(), queryClient.invalidateQueries({ queryKey: ["lecturer", "exam-schedules"] }), queryClient.invalidateQueries({ queryKey: ["examiner"] })]);
+    },
+    onError: async (error) => {
+      toast({ title: "The exam room could not be closed", description: error instanceof Error ? error.message : describeError(error), variant: "error" });
+      await refresh();
     },
   });
   if (!examId) return <p role="alert">No exam schedule was selected.</p>;
@@ -144,7 +157,7 @@ export function AttendanceRoute() {
   const checkedIn = everyone.length - counts.notCheckedIn - counts.absent;
   const time = (value: string) => new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   const hasActiveAttempt = everyone.some((student) => student.attemptProgress === "InProgress");
-  const shiftEnded = Date.now() >= new Date(endsAt).getTime();
+  const shiftEnded = now.getTime() >= new Date(endsAt).getTime();
   const canCloseRoom = status === "Open" && shiftEnded && !hasActiveAttempt;
   return (
     <div className="space-y-6">
@@ -266,21 +279,21 @@ export function AttendanceRoute() {
                       ? "This exam room is closed."
                       : "Attendance follows the current exam status."}
           </p>
-          {status === "Open" ? <Button disabled={!canCloseRoom || closeRoom.isPending} onClick={() => setConfirmClose(true)}>End exam room</Button> : null}
+          {status === "Open" ? <Button size="xl" disabled={!canCloseRoom || closeRoom.isPending} onClick={() => setConfirmClose(true)}>{closeRoom.isPending ? "Closing exam room…" : "End exam & close room"}</Button> : null}
         </div>
       </footer>
-      <AlertDialog open={confirmClose} onOpenChange={setConfirmClose}>
+      <AlertDialog open={confirmClose} onOpenChange={(open) => { if (!closeRoom.isPending) setConfirmClose(open); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>End this exam room?</AlertDialogTitle>
+            <AlertDialogTitle>End exam & close this room?</AlertDialogTitle>
             <AlertDialogDescription>
-              This closes the room for every student. Attendance can no longer be changed after the room is closed.
+              This ends the exam in this room and locks attendance for every student. Other rooms in this shift are not closed. Only the authorised chief invigilator can complete this action.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={closeRoom.isPending}>Keep room open</AlertDialogCancel>
-            <AlertDialogAction disabled={closeRoom.isPending} onClick={(event) => { event.preventDefault(); closeRoom.mutate(); }}>
-              {closeRoom.isPending ? "Ending…" : "End exam room"}
+            <AlertDialogCancel size="xl" disabled={closeRoom.isPending}>Keep room open</AlertDialogCancel>
+            <AlertDialogAction size="xl" disabled={!canCloseRoom || closeRoom.isPending} onClick={(event) => { event.preventDefault(); closeRoom.mutate(); }}>
+              {closeRoom.isPending ? "Checking and closing…" : "End exam & close room"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

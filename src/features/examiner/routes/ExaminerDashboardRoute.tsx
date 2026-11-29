@@ -34,14 +34,12 @@ import {
   formatDayLabel,
   formatLongDate,
   formatShortDate,
-  greetingFor,
   limitGroups,
   plural,
 } from "@/components/workbench/dashboardTime";
 import { useNow } from "@/components/workbench/useNow";
 import { StatusBadge } from "@/components/workbench/Workbench";
 import { useExpiredSession } from "@/features/auth/hooks/useExpiredSession";
-import { useAuthStore } from "@/features/auth/store/authStore";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { Button } from "@/shared/ui/primitives/button";
 import {
@@ -112,7 +110,6 @@ function ExamShiftRow({
 }
 
 export function ExaminerDashboardRoute() {
-  const user = useAuthStore((state) => state.user)!;
   useRouteAnnouncer("Examiner dashboard", "Examiner operations dashboard");
   const now = useNow();
   const today = dayKey(now);
@@ -180,12 +177,12 @@ export function ExaminerDashboardRoute() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col gap-5 border-b border-border pb-6 md:flex-row md:items-end md:justify-between">
+      <header className="flex flex-col gap-4 border-b border-border pb-6 md:flex-row md:items-end md:justify-between">
         <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-primary lg:text-4xl">
-            {greetingFor(now)}, {user.fullName}.
+          <h1 className="text-3xl font-bold text-primary">
+            Exam operations
           </h1>
-          <p className="mt-2 text-base text-muted-foreground">
+          <p className="mt-2 text-sm text-muted-foreground">
             {formatLongDate(now)}
             {schedules.isSuccess
               ? ` · ${summarizeToday(todayShifts, now)}`
@@ -215,6 +212,7 @@ export function ExaminerDashboardRoute() {
           <DashboardPanel
             title="Exam readiness"
             icon={<ClipboardCheck className="size-5" />}
+            iconClassName="text-success-foreground"
             className="order-2"
           >
             <PanelState
@@ -230,7 +228,8 @@ export function ExaminerDashboardRoute() {
           <DashboardPanel
             title="Exam shifts"
             icon={<CalendarClock className="size-5" />}
-            action={{ label: "All schedules", to: "/examiner/schedule" }}
+            iconClassName="text-info-foreground"
+            action={{ label: "View all", to: "/examiner/schedule" }}
             className={
               todayShifts.some((schedule) => schedule.status === "Open")
                 ? "order-1 border-success-border"
@@ -245,8 +244,7 @@ export function ExaminerDashboardRoute() {
             >
               {!todayShifts.length && !shownLater.length ? (
                 <EmptyNote
-                  title="No exam shifts in the next 30 days"
-                  text="Create a schedule to assign a paper, rooms, candidates and invigilators."
+                  title="No shifts in the next 30 days"
                   action={{
                     label: "Create schedule",
                     to: "/examiner/schedule/new/details",
@@ -255,7 +253,7 @@ export function ExaminerDashboardRoute() {
               ) : (
                 <div className="space-y-8">
                   <div className="space-y-4">
-                    <h3 className="text-base font-semibold">Today</h3>
+                    <h3 className="text-base font-semibold text-foreground">Today</h3>
                     {todayShifts.length ? (
                       <ul className="divide-y divide-border">
                         {todayShifts.map((schedule) => (
@@ -277,7 +275,7 @@ export function ExaminerDashboardRoute() {
                     )}
                   </div>
                   <div className="space-y-4">
-                    <h3 className="text-base font-semibold">Coming up</h3>
+                    <h3 className="text-base font-semibold text-foreground">Coming up</h3>
                     {shownLater.length ? (
                       <div className="space-y-5">
                         {shownLater.map((group) => (
@@ -299,15 +297,12 @@ export function ExaminerDashboardRoute() {
                         ))}
                         {hiddenLater > 0 ? (
                           <p className="text-sm text-muted-foreground">
-                            {plural(hiddenLater, "more shift")} in the next 30
-                            days. Open all schedules to see them.
+                            {plural(hiddenLater, "more shift")} · View all schedules
                           </p>
                         ) : null}
                       </div>
                     ) : (
-                      <p className="text-muted-foreground">
-                        No more exam shifts are scheduled in the next 30 days.
-                      </p>
+                      <p className="text-muted-foreground">No more shifts scheduled.</p>
                     )}
                   </div>
                 </div>
@@ -318,6 +313,7 @@ export function ExaminerDashboardRoute() {
           <DashboardPanel
             title="Exam rooms"
             icon={<DoorOpen className="size-5" />}
+            iconClassName="text-info-foreground"
             className="order-3"
           >
             <PanelState
@@ -362,7 +358,6 @@ export function ExaminerDashboardRoute() {
               ) : (
                 <EmptyNote
                   title="No exam rooms yet"
-                  text="Staff add exam rooms and their seats before shifts can be scheduled."
                 />
               )}
             </PanelState>
@@ -373,6 +368,7 @@ export function ExaminerDashboardRoute() {
           <DashboardPanel
             title="Needs attention"
             icon={<ShieldAlert className="size-5" />}
+            iconClassName="text-warning-foreground"
             id="needs-attention"
           >
             <PanelState
@@ -394,7 +390,8 @@ export function ExaminerDashboardRoute() {
           <DashboardPanel
             title="Packages from lecturers"
             icon={<PackageCheck className="size-5" />}
-            action={{ label: "Open packages", to: "/examiner/sealed-papers" }}
+            iconClassName="text-success-foreground"
+            action={{ label: "View all", to: "/examiner/sealed-papers" }}
           >
             <PanelState
               pending={papers.isPending}
@@ -449,7 +446,6 @@ export function ExaminerDashboardRoute() {
               ) : (
                 <EmptyNote
                   title="No exam papers yet"
-                  text="Lecturers write the exam papers. They appear here once a lecturer creates one."
                 />
               )}
             </PanelState>

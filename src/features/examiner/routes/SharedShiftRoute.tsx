@@ -22,7 +22,7 @@ import { toast } from "@/shared/ui/primitives/toast";
 
 const when = (value: string) => new Date(value).toLocaleString();
 
-function RoomRow({ scheduleId, roomName }: { scheduleId: string; roomName: string }) {
+function RoomRow({ scheduleId, roomName, status }: { scheduleId: string; roomName: string; status: string }) {
   const enrollments = useQuery({ queryKey: ["examiner", "shared-room", scheduleId, "enrollments"], queryFn: () => getExamEnrollments(scheduleId), meta: { silent: true } });
   const invigilators = useQuery({ queryKey: ["examiner", "shared-room", scheduleId, "invigilators"], queryFn: () => getExamInvigilators(scheduleId), meta: { silent: true } });
   const validation = useQuery({ queryKey: ["examiner", "shared-room", scheduleId, "validation"], queryFn: () => getScheduleValidation(scheduleId), meta: { silent: true } });
@@ -36,7 +36,7 @@ function RoomRow({ scheduleId, roomName }: { scheduleId: string; roomName: strin
           <p className="text-sm text-muted-foreground">{students ?? "…"} students · {people ?? "…"} invigilators</p>
         </div>
         <div className="flex items-center gap-2">
-          {validation.isPending ? <Badge variant="outline">Checking…</Badge> : validation.data?.isValid ? <Badge>Ready</Badge> : <Badge variant="destructive">Needs attention</Badge>}
+          {status === "Closed" ? <Badge variant="outline">Closed</Badge> : validation.isPending ? <Badge variant="outline">Checking…</Badge> : validation.data?.isValid ? <Badge>Ready</Badge> : <Badge variant="destructive">Needs attention</Badge>}
           <Button variant="outline" asChild><Link to={`/examiner/schedule/${scheduleId}`}>Details</Link></Button>
         </div>
       </div>
@@ -62,7 +62,7 @@ export function SharedShiftRoute() {
   const shift = useQuery({ queryKey: ["examiner", "shift-package", shiftId, "shift"], queryFn: () => getSharedExamShift(shiftId), enabled: Boolean(shiftId), meta: { silent: true } });
   const selection = useQuery({ queryKey: ["examiner", "shift-package", shiftId, "selection"], queryFn: () => getShiftPaperSelection(shiftId), enabled: Boolean(shiftId), meta: { silent: true } });
   const schedules = useQueries({
-    queries: (shift.data?.scheduleIds ?? []).map((scheduleId) => ({ queryKey: ["examiner", "shared-room", scheduleId, "schedule"], queryFn: () => getExamSchedule(scheduleId), meta: { silent: true } })),
+    queries: (shift.data?.scheduleIds ?? []).map((scheduleId) => ({ queryKey: ["examiner", "shared-room", scheduleId, "schedule"], queryFn: () => getExamSchedule(scheduleId), refetchInterval: 15_000, meta: { silent: true } })),
   });
   const roomEnrollments = useQueries({
     queries: (shift.data?.scheduleIds ?? []).map((scheduleId) => ({ queryKey: ["examiner", "shared-room", scheduleId, "enrollments"], queryFn: () => getExamEnrollments(scheduleId), meta: { silent: true } })),
@@ -156,8 +156,9 @@ export function SharedShiftRoute() {
           <Button disabled={!hasPackage || !isDraft || rooms.length === 0} onClick={addPeople}>Add students and invigilators</Button>
         </div>
         {!hasPackage && isDraft ? <p className="px-5 text-sm text-muted-foreground">Attach a package first. The Backend only accepts a package while no student or invigilator is assigned.</p> : null}
+        {data.status === "Open" || rooms.some((room) => room.status === "Closed") ? <p role="status" className="px-5 text-sm text-muted-foreground">{rooms.filter((room) => room.status === "Closed").length}/{data.scheduleIds.length} rooms closed. Each chief invigilator ends the exam and closes their room after all attempts have finished and the scheduled end time has passed.</p> : null}
         <ul className="divide-y divide-border">
-          {rooms.map((room) => <RoomRow key={room.examScheduleId} scheduleId={room.examScheduleId} roomName={room.roomName ?? "Exam room"} />)}
+          {rooms.map((room) => <RoomRow key={room.examScheduleId} scheduleId={room.examScheduleId} roomName={room.roomName ?? "Exam room"} status={room.status} />)}
         </ul>
       </section>
       <AlertDialog open={cancelling} onOpenChange={(open) => { if (!open && !cancelShift.isPending) setCancelling(false); }}>

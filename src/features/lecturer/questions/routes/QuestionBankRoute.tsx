@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { CheckCheck, Download, FileQuestion, Plus, Search, SlidersHorizontal, Upload } from "lucide-react";
+import { CheckCheck, Plus, Search, SlidersHorizontal, Upload } from "lucide-react";
 import { Badge } from "@/shared/ui/primitives/badge";
 import { formatQuestionId } from "@/shared/strings/questionId";
 import { questionPromptWithoutGeneratedDetails } from "@/features/lecturer/questions/model/codingSpokenContent";
@@ -22,7 +22,6 @@ import {
   PageHeading,
   Pagination,
   StatusBadge,
-  SummaryCard,
 } from "@/features/lecturer/shared/components/Workbench";
 import { type ManagedQuestion, type QuestionPurpose } from "@/features/lecturer/questions/model";
 import { AudioGenerationPanel, type QuestionProgress } from "@/features/lecturer/questions/components/AudioGenerationStatus";
@@ -32,7 +31,7 @@ import { audioFilterLabels, matchesAudioFilter, useQuestionAudio, type AudioFilt
 import { ChoiceField } from "@/features/lecturer/questions/components/QuestionFields";
 import { SubjectTopicPicker } from "@/features/lecturer/questions/components/SubjectTopicPicker";
 import { subjectLabel } from "@/features/lecturer/questions/subjectTopicSearch";
-import { downloadQuestionWorkbook } from "@/features/lecturer/questions/export/questionExport";
+import { QuestionTemplateButton } from "../components/QuestionTemplateButton";
 import { buildExamTypeOptions } from "@/lib/examTypeLabel";
 import { usePersistedFlag } from "@/lib/usePersistedFlag";
 import { toast } from "@/shared/ui/primitives/toast";
@@ -162,25 +161,6 @@ export function QuestionBankRoute({
     || (bank.list.isFetching && data.length === 0)
     || (checkingAudio && rows.length === 0);
   const refreshingList = !loadingList && (bank.list.isFetching || checkingAudio);
-  const [exporting, setExporting] = useState(false);
-  const exportPage = async () => {
-    setExporting(true);
-    try {
-      await downloadQuestionWorkbook(rows, {
-        purpose,
-        title: view.title,
-        filters: filterSummary.filter((item) => item.active).map((item): [string, string] => [item.name, item.value]),
-        exportedAt: new Date(),
-        page,
-        pageCount: pages,
-        totalCount,
-      });
-    } catch {
-      toast({ title: "Export failed", description: "The Excel file could not be created. Try again.", variant: "error" });
-    } finally {
-      setExporting(false);
-    }
-  };
   const [previewId, setPreviewId] = useState<string | null>(null);
   // Questions picked with "Select all" may be on other pages, so their statuses are kept here.
   const [matchingStatus, setMatchingStatus] = useState<Record<string, string>>({});
@@ -246,26 +226,17 @@ export function QuestionBankRoute({
     setPage(1);
     setSelected([]);
   };
-  const summary = [
-    ["Matching questions", totalCount],
-    ["Active on page", rows.filter((q) => q.status === "Active").length],
-    ["Draft on page", rows.filter((q) => q.status === "Draft").length],
-    ["Results on page", rows.length],
-  ] as const;
   return (
     <div className="space-y-6">
       <PageHeading title={view.title} description={purpose === "exam" ? undefined : view.description}>
-        <Button variant="outline" asChild>
-          <Link to={`/lecturer/questions/import?purpose=${purpose}`}>
+        <Button size="xl" variant="outline" asChild>
+          <Link to={`/lecturer/questions/import?purpose=${purpose}${chosenSubject ? `&subjectId=${encodeURIComponent(chosenSubject.subjectId)}` : ""}`}>
             <Upload aria-hidden />
             Import
           </Link>
         </Button>
-        <Button variant="outline" disabled={!data.length || exporting} onClick={() => void exportPage()}>
-          <Download aria-hidden />
-          {exporting ? "Preparing Excel file…" : "Export current page (.xlsx)"}
-        </Button>
-        <Button asChild>
+        <QuestionTemplateButton subjects={subjects} subjectId={filters.subject} label="Excel template" />
+        <Button size="xl" asChild>
           <Link to={`/lecturer/questions/new?purpose=${purpose}`}>
             <Plus aria-hidden />
             Create {purpose} question
@@ -277,24 +248,10 @@ export function QuestionBankRoute({
           No active {purpose === "practice" ? "practice" : "exam"} category is available. Ask an administrator to review the exam type settings.
         </div>
       )}
-      <section
-        aria-label={`${view.title} summary`}
-        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
-      >
-        {summary.map(([label, value]) => (
-          <SummaryCard
-            key={label}
-            label={label}
-            value={value}
-            compact
-            icon={
-              <FileQuestion aria-hidden className="size-5 text-secondary" />
-            }
-          />
-        ))}
-      </section>
       {filters.examType && (filters.subject !== "all" || subjects.length > 0) ? (
         <AudioGenerationPanel
+          compact
+          matchingQuestions={totalCount}
           questionProgress={questionProgress}
           filters={{
             examTypeId: filters.examType,
@@ -603,6 +560,7 @@ export function QuestionBankRoute({
       ) : null}
       <QuestionPreviewDialog
         questionId={previewId}
+        purpose={purpose}
         course={data.find((question) => question.id === previewId)?.subjectCode ?? ""}
         topic={data.find((question) => question.id === previewId)?.topic ?? ""}
         onClose={() => setPreviewId(null)}

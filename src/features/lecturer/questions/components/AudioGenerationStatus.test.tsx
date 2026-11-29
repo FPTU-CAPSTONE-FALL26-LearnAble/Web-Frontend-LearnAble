@@ -21,6 +21,14 @@ function show(element: ReactNode) {
 }
 
 describe("AudioGenerationPanel", () => {
+  it("combines the question count and audio counts without individual statistic cards", () => {
+    show(<AudioGenerationPanel compact matchingQuestions={40} filters={{}} questionProgress={{ loading: false, total: 40, ready: 8, waiting: 30, failed: 1, none: 1, checking: 0 }} />);
+    expect(screen.getByText("Matching questions").nextElementSibling).toHaveTextContent("40");
+    expect(screen.getByText("Audio ready").nextElementSibling).toHaveTextContent("8");
+    expect(screen.getByText("In progress").nextElementSibling).toHaveTextContent("30");
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
   beforeEach(() => vi.clearAllMocks());
 
   it("shows loaded question progress without requesting every subject summary", () => {
