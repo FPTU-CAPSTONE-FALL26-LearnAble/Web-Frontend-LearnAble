@@ -2,17 +2,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiFailure } from "@/api/client";
 import {
   getShiftPaperSelection,
+  getSharedExamShiftImage,
   handoverSealedPaper,
+  endSharedExamShiftEarly,
+  removeSharedExamShiftImage,
   releaseShiftPaper,
   sealExamPaper,
   selectShiftPaper,
   withdrawSealedPaper,
+  uploadSharedExamShiftImage,
 } from "./exams";
 
-const client = vi.hoisted(() => ({ request: vi.fn() }));
+const client = vi.hoisted(() => ({ request: vi.fn(), requestBlob: vi.fn() }));
 vi.mock("@/api/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/api/client")>();
-  return { ...actual, request: client.request };
+  return { ...actual, request: client.request, requestBlob: client.requestBlob };
 });
 
 const envelope = (data: unknown) => ({ success: true, message: null, errors: null, data });
@@ -66,6 +70,26 @@ describe("sealed paper API", () => {
     client.request.mockResolvedValue(envelope({ shiftId, name: null, startsAt: "a", endsAt: "b", publishedAt: null, openedAt: null, status: "Draft", eTag: '"s-2"', scheduleIds: null, examSubjectId: "e" }));
     await expect(releaseShiftPaper(shiftId, '"s-1"')).resolves.toMatchObject({ shiftId });
     expect(client.request).toHaveBeenCalledWith(`/exam-shifts/${shiftId}/paper-selection/release`, expect.anything(), { method: "POST", headers: { "If-Match": '"s-1"' } });
+  });
+
+  it("ends an open shift through the early-end endpoint", async () => {
+    client.request.mockResolvedValue(envelope({ shiftId, name: "Exam", startsAt: "a", endsAt: "b", status: "Closed", eTag: '"s-4"', scheduleIds: [], examSubjectId: "e", imageUrl: null }));
+    await endSharedExamShiftEarly(shiftId, '"s-3"');
+    expect(client.request).toHaveBeenCalledWith(`/exam-shifts/${shiftId}/end-early`, expect.anything(), { method: "POST", headers: { "If-Match": '"s-3"' } });
+  });
+
+  it("uploads, reads and removes a shift image with the current ETag", async () => {
+    client.request.mockResolvedValue(envelope({ shiftId, name: "Exam", startsAt: "a", endsAt: "b", status: "Draft", eTag: '"s-2"', scheduleIds: [], examSubjectId: "e", imageUrl: `/api/v1/exam-shifts/${shiftId}/image` }));
+    const file = new File(["image"], "shift.png", { type: "image/png" });
+    await uploadSharedExamShiftImage(shiftId, file, '"s-1"');
+    const upload = client.request.mock.calls[0];
+    expect(upload[0]).toBe(`/exam-shifts/${shiftId}/image`);
+    expect(upload[2]).toMatchObject({ method: "PUT", headers: { "If-Match": '"s-1"' } });
+    expect(upload[2].body.get("File")).toBe(file);
+    await getSharedExamShiftImage(shiftId);
+    expect(client.requestBlob).toHaveBeenCalledWith(`/exam-shifts/${shiftId}/image`);
+    await removeSharedExamShiftImage(shiftId, '"s-2"');
+    expect(client.request).toHaveBeenLastCalledWith(`/exam-shifts/${shiftId}/image`, expect.anything(), { method: "DELETE", headers: { "If-Match": '"s-2"' } });
   });
 
   it("does not hide a real failure behind an empty package", async () => {
