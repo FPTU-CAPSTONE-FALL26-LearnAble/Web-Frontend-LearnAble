@@ -16,6 +16,7 @@ import {
   useAttemptAnswers,
   useRemainingSeconds,
 } from "@/features/practice/attempt/useAttemptAnswers";
+import { plantUmlRenderer } from "@/lib/plantUml";
 import { announce } from "@/shared/a11y/announcer";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { vi } from "@/shared/strings/vi";
@@ -227,6 +228,7 @@ function LiveAttempt({
         }}
         onGoToSubmission={() => setConfirming(true)}
         onRunCode={runCode}
+        onRenderPlantUml={plantUmlRenderer}
         feedback={feedback}
         focusOnMount
       />

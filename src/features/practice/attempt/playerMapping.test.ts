@@ -50,6 +50,17 @@ const stored = (attemptQuestionId: string, answer: Record<string, unknown>) => (
 });
 
 describe("practice ↔ assessment player mapping", () => {
+  it("opens a PlantUml essay in the PlantUML workspace and keeps other essays as Text", () => {
+    const [uml, text, unset] = toPlayerQuestions([
+      question({ attemptQuestionId: "uml", questionType: "Essay", answerFormat: "PlantUml", position: 1 }),
+      question({ attemptQuestionId: "text", questionType: "Essay", answerFormat: "Text", position: 2 }),
+      question({ attemptQuestionId: "unset", questionType: "Essay", position: 3 }),
+    ]);
+    expect(uml).toMatchObject({ kind: "essay", title: "PlantUML diagram", essay: { format: "PlantUml" } });
+    expect(text).toMatchObject({ kind: "essay", title: "Essay", essay: { format: "Text" } });
+    expect(unset.essay).toEqual({ format: "Text" });
+  });
+
   it("orders questions by position and maps each Backend type to a player kind", () => {
     const mapped = toPlayerQuestions([
       question({ attemptQuestionId: "essay", questionType: "Essay", position: 3 }),
