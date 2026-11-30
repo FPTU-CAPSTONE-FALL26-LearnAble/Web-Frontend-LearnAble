@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { getMyExamSchedules, type MyExamSchedule } from "@/api/exams";
 import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations";
-import { formatExamDate, formatExamTime, groupSchedules } from "@/features/schedule/scheduleView";
+import { examWhen, formatExamDate, formatExamTime, groupSchedules } from "@/features/schedule/scheduleView";
 import { ScheduleRoute } from "./ScheduleRoute";
 
 vi.mock("@/api/exams", async (importOriginal) => ({
@@ -77,6 +77,24 @@ describe("groupSchedules", () => {
   });
 });
 
+describe("examWhen", () => {
+  // A fixed local noon, so "tomorrow" never depends on when the test runs.
+  const noon = new Date(2026, 10, 30, 12, 0).getTime();
+  const at = (days: number, hour: number) => new Date(2026, 10, 30 + days, hour, 0).toISOString();
+
+  it("says when an exam is in calendar days, in words", () => {
+    expect(examWhen(at(0, 15), at(0, 17), noon)).toEqual({ kind: "today" });
+    // Early tomorrow is less than 24 hours away, but it is still tomorrow.
+    expect(examWhen(at(1, 7), at(1, 9), noon)).toEqual({ kind: "tomorrow" });
+    expect(examWhen(at(3, 7), at(3, 9), noon)).toEqual({ kind: "days", days: 3 });
+  });
+
+  it("says an exam that has started is happening now, and gives nothing once it ended", () => {
+    expect(examWhen(at(0, 11), at(0, 13), noon)).toEqual({ kind: "now" });
+    expect(examWhen(at(0, 9), at(0, 11), noon)).toBeNull();
+  });
+});
+
 describe("ScheduleRoute", () => {
   beforeEach(() => vi.mocked(getMyExamSchedules).mockReset());
 
@@ -102,17 +120,38 @@ describe("ScheduleRoute", () => {
     expect(first.getByText("FPTU-EXAM-902")).toBeInTheDocument();
     expect(first.getByText("A-12")).toBeInTheDocument();
     expect(first.getByText("Scheduled")).toBeInTheDocument();
+    // When, in words, before the date; check-in comes first, then the exam and how long it lasts.
+    expect(first.getByText("In 2 days")).toBeInTheDocument();
+    expect(first.getByText("Arrive and check in during this time.")).toBeInTheDocument();
+    expect(first.getByText("1 hour 30 minutes")).toBeInTheDocument();
+    const labels = first.getAllByRole("term").map((term) => term.textContent);
+    expect(labels).toEqual(["Check-in", "Exam", "Room", "Seat"]);
 
     const second = within(cards[1]);
     expect(second.getByText("Cancelled")).toBeInTheDocument();
-    expect(second.getByText("Not assigned yet")).toBeInTheDocument();
+    // A cancelled exam says so plainly instead of showing times to turn up at.
+    expect(second.getByText("This exam has been cancelled. You do not need to go.")).toBeInTheDocument();
+    expect(second.queryByText("In 6 days")).not.toBeInTheDocument();
+    expect(second.queryByRole("term")).not.toBeInTheDocument();
     expect(second.queryByText("Next exam")).not.toBeInTheDocument();
 
     const past = screen.getByRole("region", { name: "Past exams" });
+    // Past exams are folded under one control, closed to start with.
+    const fold = within(past).getByText("Show 1 past exam");
+    expect(fold.closest("details")).not.toHaveAttribute("open");
+    await userEvent.click(fold);
+    expect(fold.closest("details")).toHaveAttribute("open");
     expect(within(past).getByRole("heading", { level: 3, name: "Exam done" })).toBeInTheDocument();
     expect(within(past).getByText("Finished")).toBeInTheDocument();
 
     await expectNoAxeViolations(container);
+  });
+
+  it("says a room or seat that is not assigned yet in words", async () => {
+    vi.mocked(getMyExamSchedules).mockResolvedValue(paged([exam("next", 2 * DAY, { roomName: null }, null)]));
+    view();
+    const card = within((await screen.findAllByRole("article"))[0]);
+    expect(card.getAllByText("Not assigned yet")).toHaveLength(2);
   });
 
   it("moves focus to the page heading and sets the document title", async () => {
