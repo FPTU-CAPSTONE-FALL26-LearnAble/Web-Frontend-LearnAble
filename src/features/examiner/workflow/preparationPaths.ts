@@ -22,3 +22,4 @@ export function preparationPaths(pathname: string) {
 export const usePreparationPaths = () => preparationPaths(useLocation().pathname);
 
 export const PREPARATION_STEPS = ["Exam configuration", "Build paper", "Preview & publish", "Seal & hand over"];
+export const practicePreparationSteps = ["Practice configuration", "Build paper", "Preview & publish"];

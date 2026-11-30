@@ -8,7 +8,7 @@ import { getQuestion, type CatalogQuestion } from "@/api/lecturer";
 import type { ExamPaperPreview } from "@/api/exams";
 import { describeError } from "@/app/providers";
 import { operation } from "@/features/examiner/workflow/operationProgress";
-import { PREPARATION_STEPS as steps, usePreparationPaths } from "@/features/examiner/workflow/preparationPaths";
+import { PREPARATION_STEPS, practicePreparationSteps, usePreparationPaths } from "@/features/examiner/workflow/preparationPaths";
 import { useExamPreparationDraft, useSchedulePreparationDraft } from "@/features/examiner/workflow/examPreparation";
 import { ApiNotice, PreparationHeader, PreparationSteps } from "@/features/examiner/workflow/PreparationShell";
 import { PaperPreview } from "@/features/examiner/components/PaperPreview";
@@ -77,6 +77,7 @@ export function ExamOperationsRoute() {
   const exam = useQuery({ queryKey: ["exam-subject", draft.examSubjectId], queryFn: () => getExamSubject(draft.examSubjectId), enabled: Boolean(draft.examSubjectId) });
   // An exam written by a lecturer is sealed straight from the draft; publishing first would make the Backend refuse the seal.
   const sealsDirectly = exam.data?.requiresSealing === true;
+  const isPractice = exam.data?.purpose === "Practice";
   const publish = useMutation({
     mutationFn: () => {
       operation.start("Publishing the paper", ["Publishing the paper"]);
@@ -84,17 +85,22 @@ export function ExamOperationsRoute() {
     },
     onError: (error) => operation.fail(failureText(error, "published")),
     onSuccess: (paper) => {
-      operation.finish("The paper is published and ready to schedule.");
+      operation.finish(isPractice ? "The practice paper is published." : "The paper is published and ready to schedule.");
       setDraft((current) => ({ ...current, paperETag: paper.eTag ?? current.paperETag }));
-      schedule.setDraft((current) => ({ ...current, examSubjectId: draft.examSubjectId }));
-      toast({ title: "Exam paper published", description: "Next, check the audio and seal the paper into a package." });
-      navigate(paths.sealPaper(draft.examPaperId));
+      if (isPractice) {
+        toast({ title: "Practice paper published", description: "Create a practice session to assign it to students." });
+        navigate("/lecturer/practice-sessions");
+      } else {
+        schedule.setDraft((current) => ({ ...current, examSubjectId: draft.examSubjectId }));
+        toast({ title: "Exam paper published", description: "Next, check the audio and seal the paper into a package." });
+        navigate(paths.sealPaper(draft.examPaperId));
+      }
     },
   });
   if (!draft.examPaperId) return <ApiNotice tone="error">No exam paper is selected. <Link className="font-semibold underline" to={paths.setup}>Create a paper first</Link>.</ApiNotice>;
   return <main className="space-y-6">
-    <PreparationHeader title="Preview the paper" description="Review the final paper snapshot. After publishing, check the audio and seal the paper into a locked package for the examiners." />
-    <PreparationSteps steps={steps} current={2} />
+    <PreparationHeader title="Preview the paper" description={isPractice ? "Review the practice paper, then publish it for use in a practice session." : "Review the final paper snapshot. After publishing, check the audio and seal the paper into a locked package for the examiners."} />
+    <PreparationSteps steps={isPractice ? practicePreparationSteps : PREPARATION_STEPS} current={2} />
     {preview.error ? <ApiNotice tone="error">{failureText(preview.error, "previewed")}</ApiNotice> : null}
     {questionDetails.some((item) => item.isError) ? <ApiNotice tone="error">Some question details could not be loaded. Refresh before publishing so the paper can be reviewed completely.</ApiNotice> : null}
     {publish.error ? <ApiNotice tone="error">{failureText(publish.error, "published")} It may be incomplete, invalid, or changed by another user.</ApiNotice> : null}
@@ -103,7 +109,7 @@ export function ExamOperationsRoute() {
       {hydratedPreview && !questionDetails.some((item) => item.isPending) ? <PaperPreview preview={hydratedPreview} paperName={draft.paperName} paperCode={draft.paperCode} /> : null}
       <aside className="space-y-4 xl:sticky xl:top-6 xl:self-start"><section className="examiner-panel overflow-hidden"><header className="flex items-center gap-3 border-b border-border p-5"><span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><FileCheck2 className="size-5" aria-hidden /></span><h2 className="text-xl font-semibold">{sealsDirectly ? "Seal the paper" : "Publish the paper"}</h2></header><p className="p-5 text-sm leading-6 text-muted-foreground">{sealsDirectly ? "Review content, scoring and question order, then check the audio and seal the paper. Sealing publishes it as a locked package; do not publish it first." : "Publish only after content, scoring and question order have been reviewed."}</p></section><div className="flex gap-2"><Button variant="outline" className="flex-1" asChild><Link to={paths.questions}><ArrowLeft />Back</Link></Button>{sealsDirectly
           ? <Button className="flex-1" disabled={!hydratedPreview || questionDetails.some((item) => item.isPending || item.isError)} onClick={() => navigate(paths.sealPaper(draft.examPaperId))}>Continue to seal<ArrowRight /></Button>
-          : <Button className="flex-1" disabled={!hydratedPreview || questionDetails.some((item) => item.isPending || item.isError) || publish.isPending} onClick={() => publish.mutate()}>{publish.isPending ? "Publishing…" : "Publish paper"}<ArrowRight /></Button>}</div></aside>
+          : <Button className="flex-1" disabled={!exam.data || !hydratedPreview || questionDetails.some((item) => item.isPending || item.isError) || publish.isPending} onClick={() => publish.mutate()}>{publish.isPending ? "Publishing…" : "Publish paper"}<ArrowRight /></Button>}</div></aside>
     </div>
   </main>;
 }

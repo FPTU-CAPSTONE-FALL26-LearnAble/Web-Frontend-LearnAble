@@ -4,11 +4,11 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowRight, BookOpenCheck, FileText, Shuffle } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { getSemesters, getSubjects } from "@/api/catalog";
-import { createExamPaper, createExamSubject, getExamTypes, updateExamPaper, updateExamSubject } from "@/api/exams";
+import { createExamPaper, createExamSubject, getExamTypes, updateExamPaper, updateExamSubject, type CreateExamSubjectInput } from "@/api/exams";
 import { useExpiredSession } from "@/features/auth/hooks/useExpiredSession";
-import { buildExamTypeOptions, formatExamTypeCode, formatExamTypeName } from "@/lib/examTypeLabel";
-import { PREPARATION_STEPS as steps, usePreparationPaths } from "@/features/examiner/workflow/preparationPaths";
-import { useExamPreparationDraft } from "@/features/examiner/workflow/examPreparation";
+import { buildExamTypeOptions, examTypesForPurpose, formatExamTypeCode, formatExamTypeName } from "@/lib/examTypeLabel";
+import { PREPARATION_STEPS, practicePreparationSteps, usePreparationPaths } from "@/features/examiner/workflow/preparationPaths";
+import { emptyExamPreparation, useExamPreparationDraft, type ExamPreparationDraft } from "@/features/examiner/workflow/examPreparation";
 import { summarisePlan } from "@/features/examiner/workflow/examPlan";
 import { operation } from "@/features/examiner/workflow/operationProgress";
 import { ApiNotice, Field, PreparationHeader, PreparationSteps } from "@/features/examiner/workflow/PreparationShell";
@@ -36,6 +36,18 @@ const blankIfZero = (value: number) => (value > 0 ? String(value) : "");
 /** A numeric field that drops leading zeros once the person leaves it, so "090" reads as 90. */
 function numberText(value: number) {
   return Number.isFinite(value) ? String(value) : "";
+}
+
+function examSubjectInput(draft: ExamPreparationDraft): CreateExamSubjectInput {
+  return {
+    subjectId: draft.subjectId, semesterId: draft.semesterId, examTypeId: draft.examTypeId,
+    purpose: draft.purpose, name: draft.name.trim(), instructions: draft.instructions.trim(),
+    durationMinutes: draft.durationMinutes, passScore: draft.passScore,
+    shuffleQuestions: draft.shuffleQuestions, shuffleOptions: draft.shuffleOptions,
+    scoringPolicy: draft.scoringPolicy,
+    cameraRequired: draft.purpose === "Practice" ? false : draft.cameraRequired,
+    cameraUnavailablePolicy: draft.cameraUnavailablePolicy,
+  };
 }
 
 function SectionTitle({ step, title, hint }: { step: number; title: string; hint?: string }) {
@@ -85,6 +97,14 @@ export function ExamSetupRoute() {
   // so a draft left over from an earlier edit never locks the subject, semester and exam type.
   const wantsEdit = params.get("edit") === "1";
   const editing = draft.editingPaper && wantsEdit;
+  const requestedPurposeApplied = useRef(false);
+  useEffect(() => {
+    if (requestedPurposeApplied.current || wantsEdit || params.get("purpose") !== "practice") return;
+    requestedPurposeApplied.current = true;
+    if (draft.purpose !== "Practice") setDraft({ ...emptyExamPreparation, purpose: "Practice", cameraRequired: false });
+  }, [draft.purpose, params, setDraft, wantsEdit]);
+  const purposeExamTypes = examTypesForPurpose(examTypes.data ?? [], draft.purpose === "Practice" ? "practice" : "exam");
+  const steps = draft.purpose === "Practice" ? practicePreparationSteps : PREPARATION_STEPS;
   useEffect(() => {
     if (draft.editingPaper && !wantsEdit) reset();
   }, [draft.editingPaper, wantsEdit, reset]);
@@ -115,7 +135,7 @@ export function ExamSetupRoute() {
       if (editing) {
         operation.start("Saving the draft exam", ["Updating the exam configuration", "Updating the paper details"]);
         // Change an existing Draft: the exam rules first, then the paper code and name.
-        const subject = await updateExamSubject(draft.examSubjectId, { subjectId: draft.subjectId, semesterId: draft.semesterId, examTypeId: draft.examTypeId, name: draft.name.trim(), instructions: draft.instructions.trim(), durationMinutes: draft.durationMinutes, passScore: draft.passScore, shuffleQuestions: draft.shuffleQuestions, shuffleOptions: draft.shuffleOptions, scoringPolicy: draft.scoringPolicy, cameraRequired: draft.cameraRequired, cameraUnavailablePolicy: draft.cameraUnavailablePolicy }, draft.examSubjectETag);
+        const subject = await updateExamSubject(draft.examSubjectId, examSubjectInput(draft), draft.examSubjectETag);
         setDraft((current) => ({ ...current, examSubjectETag: subject.eTag ?? current.examSubjectETag }));
         operation.step(1);
         const paper = await updateExamPaper(draft.examPaperId, { paperCode: draft.paperCode.trim(), name: draft.paperName.trim() }, draft.paperETag);
@@ -124,7 +144,7 @@ export function ExamSetupRoute() {
       let examSubjectId = draft.examSubjectId;
       operation.start("Creating the draft exam", examSubjectId ? ["Creating the draft paper"] : ["Saving the exam configuration", "Creating the draft paper"]);
       if (!examSubjectId) {
-        const examSubject = await createExamSubject({ subjectId: draft.subjectId, semesterId: draft.semesterId, examTypeId: draft.examTypeId, name: draft.name.trim(), instructions: draft.instructions.trim(), durationMinutes: draft.durationMinutes, passScore: draft.passScore, shuffleQuestions: draft.shuffleQuestions, shuffleOptions: draft.shuffleOptions, scoringPolicy: draft.scoringPolicy, cameraRequired: draft.cameraRequired, cameraUnavailablePolicy: draft.cameraUnavailablePolicy });
+        const examSubject = await createExamSubject(examSubjectInput(draft));
         examSubjectId = examSubject.examSubjectId;
         setDraft((current) => ({ ...current, examSubjectId }));
       }
@@ -145,7 +165,7 @@ export function ExamSetupRoute() {
   const missingFields = [
     !draft.subjectId && "Subject",
     !draft.semesterId && "Semester",
-    !draft.examTypeId && "Exam type",
+    (!draft.examTypeId || !purposeExamTypes.some((item) => item.examTypeId === draft.examTypeId)) && "Exam type matching the paper purpose",
     !draft.name.trim() && "Exam name",
     !draft.paperCode.trim() && "Paper code",
     !draft.paperName.trim() && "Paper name",
@@ -161,6 +181,7 @@ export function ExamSetupRoute() {
     : { ...current, ...patch, examSubjectId: "", examPaperId: "", paperETag: "", selectedQuestions: [] });
   const plan = summarisePlan(draft);
   const summary: Array<[string, string]> = [
+    ["Purpose", draft.purpose === "Practice" ? "Practice" : "Official exam"],
     ["Subject", selectedSubject ? `${selectedSubject.subjectCode} · ${selectedSubject.subjectNameEn ?? "Unnamed subject"}` : "Not chosen"],
     ["Semester", selectedSemester ? `${selectedSemester.semesterName} · ${selectedSemester.academicYear}` : "Not chosen"],
     ["Exam type", selectedExamType ? formatExamTypeName(selectedExamType) : "Not chosen"],
@@ -170,7 +191,7 @@ export function ExamSetupRoute() {
     ["Total score", plan.complete ? `${plan.totalScore} points` : "Not planned"],
   ];
   return <main className="space-y-6">
-    <PreparationHeader title={editing ? "Edit draft exam and paper" : "Create exam and paper"} />
+    <PreparationHeader title={editing ? "Edit draft exam and paper" : draft.purpose === "Practice" ? "Create practice paper" : "Create exam and paper"} />
     <PreparationSteps steps={steps} current={0} />
     {error ? <ApiNotice tone="error">We couldn’t create this exam. Check the required subject, semester, and exam type, then try again.</ApiNotice> : null}
     <form className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,.8fr)]" onSubmit={(event) => { event.preventDefault(); if (ready) create.mutate(); }}>
@@ -180,9 +201,11 @@ export function ExamSetupRoute() {
           <div className="space-y-4 rounded-xl border border-border bg-background p-5">
             <SectionTitle step={1} title="What is being examined" />
             <div className="grid gap-5 sm:grid-cols-2">
+              <div className="sm:col-span-2"><Field label="Paper purpose"><Select disabled={editing} value={draft.purpose} onValueChange={(value: "Official" | "Practice") => updateConfiguration({ purpose: value, examTypeId: "", cameraRequired: value !== "Practice" })}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Official">Official exam</SelectItem><SelectItem value="Practice">Practice</SelectItem></SelectContent></Select></Field></div>
               <div className="sm:col-span-2"><Field label="Subject"><Select disabled={editing} value={draft.subjectId} onValueChange={(subjectId) => updateConfiguration({ subjectId })}><SelectTrigger className="w-full"><SelectValue placeholder="Select subject" /></SelectTrigger><SelectContent>{subjects.data?.items.map((item) => <SelectItem key={item.subjectId} value={item.subjectId}>{item.subjectCode} · {item.subjectNameEn ?? "Unnamed subject"}</SelectItem>)}</SelectContent></Select></Field></div>
               <Field label="Semester"><Select disabled={editing} value={draft.semesterId} onValueChange={(semesterId) => updateConfiguration({ semesterId })}><SelectTrigger className="w-full"><SelectValue placeholder="Select semester" /></SelectTrigger><SelectContent>{semesters.data?.items.map((item) => <SelectItem key={item.semesterId} value={item.semesterId}>{item.semesterName} · {item.academicYear}</SelectItem>)}</SelectContent></Select></Field>
-              <Field label="Exam type"><Select disabled={editing} value={draft.examTypeId} onValueChange={(examTypeId) => updateConfiguration({ examTypeId })}><SelectTrigger className="w-full"><SelectValue placeholder="Select exam type" /></SelectTrigger><SelectContent>{buildExamTypeOptions(examTypes.data ?? []).map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent></Select></Field>
+              <Field label="Exam type"><Select disabled={editing} value={draft.examTypeId} onValueChange={(examTypeId) => updateConfiguration({ examTypeId })}><SelectTrigger className="w-full"><SelectValue placeholder="Select exam type" /></SelectTrigger><SelectContent>{buildExamTypeOptions(purposeExamTypes).map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent></Select></Field>
+              {draft.purpose === "Practice" && examTypes.isSuccess && purposeExamTypes.length === 0 ? <p role="alert" className="sm:col-span-2 text-sm text-destructive">No active Practice exam type is available. Ask an administrator to add one before creating this paper.</p> : null}
             </div>
           </div>
           <div className="space-y-4 rounded-xl border border-border bg-background p-5">
@@ -208,7 +231,7 @@ export function ExamSetupRoute() {
               <PolicyToggle icon={<Shuffle className="size-4 text-primary" aria-hidden />} title="Shuffle answer options" description="The answer choices are mixed for every student." checked={draft.shuffleOptions} onChange={(shuffleOptions) => updateConfiguration({ shuffleOptions })} />
             </div>
             <p className="rounded-xl border border-border bg-muted/40 p-4 text-sm text-muted-foreground">
-              Camera and proctoring rules are configured by the Examiner after the paper is handed over.
+              {draft.purpose === "Practice" ? "Practice papers do not use camera invigilation or a sealed exam package." : "Camera and proctoring rules are configured by the Examiner after the paper is handed over."}
             </p>
           </fieldset>
         </>}

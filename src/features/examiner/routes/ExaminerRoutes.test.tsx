@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import {
   ExamBankRoute,
+  ExamOperationsRoute,
   ExamSetupRoute,
   QuestionSelectionRoute,
   RoomMonitoringRoute,
@@ -24,8 +25,12 @@ const examApi = vi.hoisted(() => ({
   getExamRooms: vi.fn(),
   getExamSchedules: vi.fn(),
   publishExamPaper: vi.fn(),
+  getExamPaperPreview: vi.fn(),
+  getExamSubject: vi.fn(),
   getExamTypes: vi.fn(),
   getExamSubjects: vi.fn(),
+  createExamSubject: vi.fn(),
+  createExamPaper: vi.fn(),
   getSealedExamPapers: vi.fn(),
   getAvailableExamQuestions: vi.fn(),
   setExamPaperQuestions: vi.fn(),
@@ -307,6 +312,54 @@ describe("Examiner routes", () => {
     expect(screen.getByText(/A pass score of 5 is 50% of the total/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Points per question"), { target: { value: "0.1" } });
     expect(await screen.findByText(/pass score \(5\) is higher than the planned total \(4\)/)).toBeInTheDocument();
+  });
+
+  it("creates a Practice paper with the BE purpose and camera rules", async () => {
+    examApi.getExamTypes.mockResolvedValue([
+      { examTypeId: "type-1", code: "FINAL", name: "Final Exam", isActive: true },
+      { examTypeId: "type-practice", code: "PRACTICE", name: "Practice", isActive: true },
+    ]);
+    examApi.createExamSubject.mockResolvedValue({ examSubjectId: "practice-subject-1" });
+    examApi.createExamPaper.mockResolvedValue({ examPaperId: "practice-paper-1", eTag: "paper-etag" });
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({
+      purpose: "Practice", subjectId: "subject-1", semesterId: "semester-1", examTypeId: "type-practice",
+      name: "SWE201 Practice", paperCode: "SWE201-PRACTICE-01", paperName: "Practice paper",
+      cameraRequired: true,
+    }));
+    renderRoute(<ExamSetupRoute />);
+    expect(await screen.findByRole("heading", { name: "Create practice paper" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Paper purpose")).toHaveTextContent("Practice");
+    fireEvent.click(screen.getByRole("button", { name: "Create draft and select questions" }));
+    await waitFor(() => expect(examApi.createExamSubject).toHaveBeenCalledWith(expect.objectContaining({
+      purpose: "Practice", examTypeId: "type-practice", cameraRequired: false,
+    })));
+    expect(examApi.createExamPaper).toHaveBeenCalledWith("practice-subject-1", { paperCode: "SWE201-PRACTICE-01", name: "Practice paper" });
+  });
+
+  it("starts a Practice paper from the session page without reusing an Official draft", async () => {
+    examApi.getExamTypes.mockResolvedValue([{ examTypeId: "type-practice", code: "PRACTICE", name: "Practice", isActive: true }]);
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ purpose: "Official", examSubjectId: "old-subject", examPaperId: "old-paper" }));
+    renderRoute(<ExamSetupRoute />, ["/?purpose=practice"]);
+    expect(await screen.findByRole("heading", { name: "Create practice paper" })).toBeInTheDocument();
+    expect(JSON.parse(sessionStorage.getItem("learnable:examiner:exam-preparation-v2") ?? "{}")).toMatchObject({ purpose: "Practice", examSubjectId: "", examPaperId: "", cameraRequired: false });
+  });
+
+  it("publishes a Practice paper without sending it to the sealing flow", async () => {
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({
+      purpose: "Practice", examSubjectId: "practice-subject-1", examPaperId: "practice-paper-1", paperETag: "paper-etag",
+      paperCode: "SWE201-PRACTICE-01", paperName: "Practice paper",
+    }));
+    examApi.getExamSubject.mockResolvedValue({ purpose: "Practice", requiresSealing: false });
+    examApi.getExamPaperPreview.mockResolvedValue({ examPaperId: "practice-paper-1", version: 1, durationMinutes: 60, totalScore: 10, instructions: "", questions: [], message: null });
+    examApi.publishExamPaper.mockResolvedValue({ eTag: "published-etag" });
+    renderRoute(<ExamOperationsRoute />);
+    expect(await screen.findByText("Review the practice paper, then publish it for use in a practice session.")).toBeInTheDocument();
+    expect(screen.queryByText("Seal & hand over")).not.toBeInTheDocument();
+    const publish = await screen.findByRole("button", { name: "Publish paper" });
+    await waitFor(() => expect(publish).toBeEnabled());
+    fireEvent.click(publish);
+    await waitFor(() => expect(examApi.publishExamPaper).toHaveBeenCalledWith("practice-paper-1", "paper-etag"));
+    expect(sessionStorage.getItem("learnable:examiner:schedule-preparation-v3")).toBeNull();
   });
 
   it("accepts points that are not multiples of a quarter", async () => {
