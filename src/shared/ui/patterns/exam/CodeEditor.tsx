@@ -62,6 +62,8 @@ export interface CodeEditorProps {
   label: string;
   describedBy?: string;
   readOnly?: boolean;
+  /** "c" highlights C; "plain" edits text with no language mode (e.g. PlantUML). */
+  language?: "c" | "plain";
   /** Compile errors drawn as line markers; F8 / Shift+F8 move between them. */
   errors?: CodeEditorError[];
   onChange: (code: string) => void;
@@ -339,6 +341,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       label,
       describedBy,
       readOnly = false,
+      language = "c",
       errors = [],
       onChange,
       onPositionChange,
@@ -440,8 +443,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
         bracketMatching(),
         indentUnit.of("    "),
         EditorState.tabSize.of(4),
-        cpp(),
-        syntaxHighlighting(highlight),
+        ...(language === "c" ? [cpp(), syntaxHighlighting(highlight)] : []),
         lintGutter(),
         search({ top: true }),
         theme,
@@ -498,7 +500,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       };
       // The editor owns its document after mount; remount (key) to load another.
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [label, describedBy, readOnly]);
+    }, [label, describedBy, readOnly, language]);
 
     useEffect(() => {
       const view = viewRef.current;

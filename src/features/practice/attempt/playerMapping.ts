@@ -67,7 +67,9 @@ export function toPlayerQuestions(questions: StudentQuestion[]): PlayerQuestion[
           })),
         };
       case "Essay":
-        return { ...shared, kind: "essay" };
+        return question.answerFormat === "PlantUml"
+          ? { ...shared, kind: "essay", title: vi.exam.plantUml.kindTitle, essay: { format: "PlantUml" } }
+          : { ...shared, kind: "essay", essay: { format: "Text" } };
       case "Coding":
         if (!isSupportedCoding(question)) {
           // Not answerable on the web: shown so the student knows it exists.

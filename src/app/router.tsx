@@ -93,6 +93,7 @@ import {
 import { ComponentDemoRoute } from "@/features/demo/routes/ComponentDemoRoute";
 import { AssessmentPlayerDemoRoute } from "@/features/demo/routes/AssessmentPlayerDemoRoute";
 import { CodingWorkspaceDemoRoute } from "@/features/demo/routes/CodingWorkspaceDemoRoute";
+import { PlantUmlWorkspaceDemoRoute } from "@/features/demo/routes/PlantUmlWorkspaceDemoRoute";
 import { RecordingConsentRoute } from "@/features/exam/routes/RecordingConsentRoute";
 import { PublicLayout } from "@/features/landing/components/PublicLayout";
 import { ChallengesRoute } from "@/features/landing/routes/ChallengesRoute";
@@ -153,6 +154,7 @@ export const router = createBrowserRouter([
   { path: "/demo/components", element: <ComponentDemoRoute /> },
   { path: "/demo/assessment-player", element: <AssessmentPlayerDemoRoute /> },
   { path: "/demo/coding-workspace", element: <CodingWorkspaceDemoRoute /> },
+  { path: "/demo/plantuml-workspace", element: <PlantUmlWorkspaceDemoRoute /> },
   { path: "/demo", element: <Navigate to="/demo/components" replace /> },
   {
     // Sign-in pages keep the text size and colours a visitor chose as a guest.
