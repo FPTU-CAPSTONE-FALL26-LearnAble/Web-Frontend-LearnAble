@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -14,8 +14,7 @@ const user = {
   role: "Lecturer",
 };
 
-function renderSidebar(activePath: string, extra: Partial<Parameters<typeof LecturerSidebar>[0]> = {}) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderSidebar(activePath: string, extra: Partial<Parameters<typeof LecturerSidebar>[0]> = {}, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[activePath]}>
@@ -32,6 +31,30 @@ function renderSidebar(activePath: string, extra: Partial<Parameters<typeof Lect
     </QueryClientProvider>,
   );
 }
+
+describe("LecturerSidebar question audio activity", () => {
+  it("tracks processing question audio and clears the activity when it becomes ready", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const key = ["question-audio-generation", "question", "q1"];
+    client.setQueryData(key, { segments: [{ generationStatus: "Processing" }] });
+    renderSidebar("/lecturer/questions/exam", {}, client);
+    expect(await screen.findByLabelText("TTS device: Audio job in progress")).toBeInTheDocument();
+    act(() => { client.setQueryData(key, { segments: [{ generationStatus: "Ready" }] }); });
+    await waitFor(() => expect(screen.queryByLabelText("TTS device: Audio job in progress")).not.toBeInTheDocument());
+  });
+  it.each(["Pending", "Ready", "Failed"])("does not describe %s question audio as running", (generationStatus) => {
+    const client = new QueryClient();
+    client.setQueryData(["question-audio-generation", "question", "q1"], { segments: [{ generationStatus }] });
+    renderSidebar("/lecturer/questions/exam", {}, client);
+    expect(screen.queryByLabelText("TTS device: Audio job in progress")).not.toBeInTheDocument();
+  });
+  it("ignores a stale processing state", () => {
+    const client = new QueryClient();
+    client.setQueryData(["question-audio-generation", "question", "q1"], { segments: [{ generationStatus: "Processing" }] }, { updatedAt: Date.now() - 20_000 });
+    renderSidebar("/lecturer/questions/exam", {}, client);
+    expect(screen.queryByLabelText("TTS device: Audio job in progress")).not.toBeInTheDocument();
+  });
+});
 
 describe("LecturerSidebar collapsed", () => {
   afterEach(() => vi.mocked(getUnreadNotificationCount).mockResolvedValue({ unreadCount: 0 }));

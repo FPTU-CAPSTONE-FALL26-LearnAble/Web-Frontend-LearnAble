@@ -38,7 +38,6 @@ function codingLanguageLabel(runtime: string) {
 export function QuestionTypeForm({
   draft,
   onChange,
-  onFile,
   onOptionAudio,
   onRemoveOption,
   optionAudioNames,
@@ -52,7 +51,6 @@ export function QuestionTypeForm({
 }: {
   draft: QuestionDraft;
   onChange: (draft: QuestionDraft) => void;
-  onFile: (kind: "image" | "audio", file?: File) => void;
   onOptionAudio: (index: number, file?: File) => void;
   onRemoveOption: (index: number) => void;
   optionAudioNames: Record<number, string>;
@@ -190,6 +188,18 @@ export function QuestionTypeForm({
   if (draft.type === "essay")
     return (
       <div className="space-y-4">
+        <ChoiceField
+          label="Essay answer format"
+          value={draft.answerFormat ?? "Text"}
+          options={[
+            { value: "Text", label: "Text" },
+            { value: "PlantUml", label: "PlantUML diagram" },
+          ]}
+          onChange={(answerFormat) => onChange({ ...draft, answerFormat: answerFormat as "Text" | "PlantUml" })}
+        />
+        {draft.answerFormat === "PlantUml" ? (
+          <p className="text-sm text-muted-foreground">Students submit PlantUML source text for the diagram. It is saved as text and reviewed by a lecturer.</p>
+        ) : null}
         <TextField
           label="Answer instructions"
           multiline
@@ -247,62 +257,6 @@ export function QuestionTypeForm({
           <TextField label="Constraints" multiline placeholder="Example: 1 to 100 integers; each value is between -1000 and 1000." value={draft.constraints} onChange={(constraints) => onChange({ ...draft, constraints })} />
         </section>
         <CodingTestCases cases={draft.testCases} maximum={draft.points} onChange={(testCases) => onChange({ ...draft, testCases })} />
-      </div>
-    );
-  if (draft.type === "math")
-    return (
-      <div className="space-y-4">
-        <ChoiceField
-          label="Formula format"
-          value={draft.format}
-          options={["LaTeX", "MathML"]}
-          onChange={(format) =>
-            onChange({ ...draft, format: format as "LaTeX" | "MathML" })
-          }
-        />
-        <TextField
-          label="Formula source"
-          multiline
-          value={draft.formula}
-          onChange={(formula) => onChange({ ...draft, formula })}
-        />
-        <TextField
-          label="Formula text description"
-          multiline
-          value={draft.description}
-          onChange={(description) => onChange({ ...draft, description })}
-        />
-        <p className="text-xs text-muted-foreground">
-          LaTeX is rendered locally. MathML is shown as source only.
-        </p>
-      </div>
-    );
-  if (draft.type === "diagram")
-    return (
-      <div className="space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor="diagram-file">Diagram image</Label>
-          <Input
-            id="diagram-file"
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            onChange={(e) => onFile("image", e.target.files?.[0])}
-          />
-        </div>
-        <TextField
-          label="Image alt text"
-          value={draft.alt}
-          onChange={(alt) => onChange({ ...draft, alt })}
-        />
-        <TextField
-          label="Diagram long description"
-          multiline
-          value={draft.description}
-          onChange={(description) => onChange({ ...draft, description })}
-        />
-        <p className="text-xs text-muted-foreground">
-          The image stays in this session only. Select it again after reloading.
-        </p>
       </div>
     );
   return null;

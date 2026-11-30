@@ -14,7 +14,7 @@ vi.mock("@/api/grading", async (original) => ({
   getAttemptGrading: vi.fn(async () => ({
     studentName: "Demo student", totalScore: null, maxScore: 2, autoScore: 1, manualScore: null,
     questions: [
-      { attemptQuestionId: "q1", position: 1, content: "Choose a data structure", questionType: "SingleChoice", score: 1, maxScore: 1, options: [{ optionId: "a", content: "Stack", isCorrect: true }], selectedOptionIds: ["a"] },
+      { attemptQuestionId: "q1", position: 1, content: "Choose a data structure", questionType: "Single", score: 1, maxScore: 1, options: [{ optionId: "a", content: "Stack", isCorrect: true }], selectedOptionIds: ["a"] },
       { attemptQuestionId: "q2", position: 2, content: "Explain a queue", questionType: "Essay", score: null, maxScore: 1, answerText: "FIFO", options: [], selectedOptionIds: [], referenceAnswer: "First in, first out" },
     ],
   })),

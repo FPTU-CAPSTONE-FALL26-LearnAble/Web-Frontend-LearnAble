@@ -185,13 +185,13 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     const user = userEvent.setup();
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const result = view(<QuestionBankRoute purpose="exam" />);
-    expect(await screen.findByText("Showing 10 of 12 questions from the server")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Select all 12 matching" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(await screen.findByText("Page 2 of 2")).toBeInTheDocument();
     await user.type(screen.getByLabelText("Search exam questions"), "EXQ-0012");
     await user.click(screen.getByRole("button", { name: "Search" }));
     expect(
-      await screen.findByText("Showing 1 of 1 questions from the server"),
+      await screen.findByRole("button", { name: "Select all 1 matching" }),
     ).toBeInTheDocument();
     await user.click(screen.getByLabelText("Select EXQ-0012"));
     expect(screen.getByText("1 questions selected")).toBeInTheDocument();
@@ -199,7 +199,7 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     fetchSpy.mockRestore();
     await expectNoAxeViolations(result.container);
   });
-  it("switches Backend-supported types, disables unsupported types, validates and saves a draft", async () => {
+  it("offers only the four Backend question types, validates and saves a draft", async () => {
     const user = userEvent.setup();
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const result = view(<CreateQuestionRoute />, "/?purpose=exam");
@@ -213,9 +213,8 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
         "true",
       );
     }
-    for (const label of [questionTypes.math, questionTypes.diagram]) {
-      expect(screen.getByRole("button", { name: `${label} · unavailable` })).toBeDisabled();
-    }
+    expect(Object.keys(questionTypes)).toEqual(["single", "multiple", "essay", "code"]);
+    expect(screen.queryByRole("button", { name: /MathML \/ LaTeX|Diagram/ })).not.toBeInTheDocument();
     await user.click(
       screen.getByRole("button", { name: "Save to Question Bank" }),
     );
@@ -226,7 +225,7 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
       screen.getByLabelText("Question content (required)"),
       "Describe this architecture.",
     );
-    expect(screen.getAllByText("Describe this architecture.")).toHaveLength(3);
+    expect(screen.getAllByText("Describe this architecture.")).toHaveLength(2);
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     expect(readDraft("question-test", "exam")?.content).toBe(
       "Describe this architecture.",
@@ -291,11 +290,17 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
   });
   it("validates correct answers, points and malformed storage", () => {
     const draft = createDraft();
-    expect(validateDraft(draft, false)).toContain(
+    expect(validateDraft(draft)).toContain(
       "Select exactly one correct answer.",
     );
+    const multiple = createDraft("multiple");
+    if (multiple.type !== "multiple") throw new Error("Expected multiple choice draft");
+    multiple.options[0].correct = true;
+    expect(validateDraft(multiple)).toContain("Select at least two correct answers.");
+    multiple.options[1].correct = true;
+    expect(validateDraft(multiple)).not.toContain("Select at least two correct answers.");
     draft.points = "-1";
-    expect(validateDraft(draft, false)).toContain(
+    expect(validateDraft(draft)).toContain(
       "Points must be greater than zero.",
     );
     localStorage.setItem(draftKey("bad"), '{"type":"single"}');
@@ -309,10 +314,10 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     coding.examTypeId = "exam-type-final";
     coding.starterCode = "numbers = list(map(int, input().split()))";
     coding.testCases = [{ id: "only-public", input: "1 2 3 4 5", expectedOutput: "15", weight: 1, isPublic: true }];
-    expect(validateDraft(coding, false)).toContain("Include at least one public and one hidden test case.");
+    expect(validateDraft(coding)).toContain("Include at least one public and one hidden test case.");
     coding.constraints = "1 to 100 integers.";
     coding.testCases.push({ id: "hidden", input: "10 -2 7", expectedOutput: "15", weight: 2, isPublic: false });
-    expect(validateDraft(coding, false)).toEqual([]);
+    expect(validateDraft(coding)).toEqual([]);
   });
   it("shows which questions have audio and filters the page by it", async () => {
     const user = userEvent.setup();
@@ -323,10 +328,10 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     expect(await screen.findByText("3/3 segments")).toBeInTheDocument();
     await user.click(screen.getByLabelText("Audio"));
     await user.click(screen.getByRole("option", { name: "All audio ready" }));
-    expect(await screen.findByText("Showing 1 of 1 questions from the server")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Select all 1 matching" })).toBeInTheDocument();
     expect(within(screen.getByRole("table")).queryByText("No audio")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Reset filters" }));
-    expect(await screen.findByText("Showing 10 of 12 questions from the server")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Select all 12 matching" })).toBeInTheDocument();
   });
   it("finds questions whose own audio is ready while answers are still in progress", async () => {
     const user = userEvent.setup();
@@ -340,10 +345,10 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     expect(await screen.findByText("Question audio ready")).toBeInTheDocument();
     await user.click(screen.getByLabelText("Audio"));
     await user.click(screen.getByRole("option", { name: "Has question audio" }));
-    expect(await screen.findByText("Showing 1 of 1 questions from the server")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Select all 1 matching" })).toBeInTheDocument();
     await user.click(screen.getByLabelText("Audio"));
     await user.click(screen.getByRole("option", { name: "All audio ready" }));
-    expect(await screen.findByText("Showing 0 of 0 questions from the server")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Select all 0 matching" })).toBeInTheDocument();
   });
   it("finds a question with audio even when it is not on the first page", async () => {
     const user = userEvent.setup();
@@ -353,25 +358,25 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
       ] }
       : { questionId: id, totalSegments: 0, ready: 0, workerEnabled: true, segments: [] });
     view(<QuestionBankRoute purpose="exam" />);
-    await screen.findByText("Showing 10 of 12 questions from the server");
+    await screen.findByRole("button", { name: "Select all 12 matching" });
     expect(screen.queryByText("Question audio ready")).not.toBeInTheDocument();
     await user.click(screen.getByLabelText("Audio"));
     await user.click(screen.getByRole("option", { name: "Has question audio" }));
-    expect(await screen.findByText("Showing 1 of 1 questions from the server")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Select all 1 matching" })).toBeInTheDocument();
     expect(screen.getByText("Question audio ready")).toBeInTheDocument();
   });
   it("shows a loading state, not an empty message, while questions are loading", async () => {
     view(<QuestionBankRoute purpose="exam" />);
     expect(screen.getByRole("status", { name: "Loading questions" })).toBeInTheDocument();
     expect(screen.queryByText("No exam questions match your filters.")).not.toBeInTheDocument();
-    expect(await screen.findByText("Showing 10 of 12 questions from the server")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Select all 12 matching" })).toBeInTheDocument();
     expect(screen.queryByRole("status", { name: "Loading questions" })).not.toBeInTheDocument();
   });
   it("selects every matching question and activates the drafts among them in one go", async () => {
     const user = userEvent.setup();
     lecturerApi.setQuestionStatus.mockClear();
     view(<QuestionBankRoute purpose="exam" />);
-    await screen.findByText("Showing 10 of 12 questions from the server");
+    await screen.findByRole("button", { name: "Select all 12 matching" });
     expect(screen.getByRole("button", { name: "Activate 0 selected" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Select all 12 matching" }));
     expect(await screen.findByText("12 questions selected · 2 Draft")).toBeInTheDocument();
@@ -396,7 +401,7 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     lecturerApi.getQuestionAudio.mockResolvedValue({ audio: {}, url: "https://audio.test/question.mp3", expiresAt: "2026-11-10T00:10:00Z" });
     lecturerApi.getQuestionOptionAudio.mockRejectedValue(new Error("no audio"));
     view(<QuestionBankRoute purpose="exam" />);
-    await screen.findByText("Showing 10 of 12 questions from the server");
+    await screen.findByRole("button", { name: "Select all 12 matching" });
     await user.click(screen.getAllByRole("button", { name: "Preview" })[0]);
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("region", { name: "Student exam preview" })).toHaveAttribute("data-contrast", "default");
@@ -419,9 +424,9 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     view(<QuestionBankRoute purpose="exam" />);
     await user.click(screen.getByLabelText("Status"));
     await user.click(screen.getByRole("option", { name: "Draft" }));
-    expect(await screen.findByText("Showing 2 of 2 questions from the server")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Select all 2 matching" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Reset filters" }));
-    expect(await screen.findByText("Showing 10 of 12 questions from the server")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Select all 12 matching" })).toBeInTheDocument();
   });
   it("offers import and an official template instead of page export", async () => {
     view(<QuestionBankRoute purpose="exam" />);
@@ -441,18 +446,18 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     expect(screen.getByLabelText("Status")).not.toBeVisible();
     expect(screen.queryByRole("list", { name: "Subjects" })).not.toBeInTheDocument();
     const summary = screen.getByRole("list", { name: "Active filters" });
-    expect(summary).toHaveTextContent("Exam type Final Exam");
-    expect(summary).toHaveTextContent("Status Draft");
+    expect(summary).toHaveTextContent("Exam type: Final Exam");
+    expect(summary).toHaveTextContent("Status: Draft");
     // Filters left at their default are listed too.
-    expect(summary).toHaveTextContent("Question type All types");
-    expect(summary).toHaveTextContent("Difficulty All difficulties");
-    expect(summary).toHaveTextContent("Subject All subjects");
-    expect(summary).toHaveTextContent("Topic All topics");
-    expect(summary).toHaveTextContent("Audio All audio");
+    expect(summary).toHaveTextContent("Question type: All types");
+    expect(summary).toHaveTextContent("Difficulty: All difficulties");
+    expect(summary).toHaveTextContent("Subject: All subjects");
+    expect(summary).toHaveTextContent("Topic: All topics");
+    expect(summary).toHaveTextContent("Audio: All audio");
     expect(within(summary).getAllByRole("listitem")).toHaveLength(7);
     expect(screen.getByRole("button", { name: /Show filters/ })).toHaveTextContent("1");
     expect(screen.getByLabelText("Search exam questions")).toBeInTheDocument();
-    expect(await screen.findByText("Showing 2 of 2 questions from the server")).toBeInTheDocument();
+    await waitFor(() => expect(within(screen.getByRole("table", { name: "Exam Questions table" })).getAllByRole("row")).toHaveLength(3));
   });
 
   it("opens the filters again with their choices intact, and remembers the fold", async () => {

@@ -3,10 +3,10 @@ import { useMutation } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { CheckCheck, Plus, Search, SlidersHorizontal, Upload } from "lucide-react";
 import { Badge } from "@/shared/ui/primitives/badge";
+import { cn } from "@/shared/ui/cn";
 import { formatQuestionId } from "@/shared/strings/questionId";
-import { questionPromptWithoutGeneratedDetails } from "@/features/lecturer/questions/model/codingSpokenContent";
+import { questionListPrompt } from "@/features/lecturer/questions/model/codingSpokenContent";
 import { Button } from "@/shared/ui/primitives/button";
-import { Card, CardContent } from "@/shared/ui/primitives/card";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
 import { Input } from "@/shared/ui/primitives/input";
 import {
@@ -32,6 +32,7 @@ import { ChoiceField } from "@/features/lecturer/questions/components/QuestionFi
 import { SubjectTopicPicker } from "@/features/lecturer/questions/components/SubjectTopicPicker";
 import { subjectLabel } from "@/features/lecturer/questions/subjectTopicSearch";
 import { QuestionTemplateButton } from "../components/QuestionTemplateButton";
+import { QueueMissingAudioButton } from "../components/QueueMissingAudioButton";
 import { buildExamTypeOptions } from "@/lib/examTypeLabel";
 import { usePersistedFlag } from "@/lib/usePersistedFlag";
 import { toast } from "@/shared/ui/primitives/toast";
@@ -83,6 +84,7 @@ export function QuestionBankRoute({
   const [page, setPage] = useState(1);
   const [size, setSize] = useState("10");
   const [selected, setSelected] = useState<string[]>([]);
+  const [audioProgressTarget, setAudioProgressTarget] = useState<HTMLDivElement | null>(null);
   const bank = useQuestionBank(purpose, {
     examTypeId: filters.examType,
     search,
@@ -108,11 +110,10 @@ export function QuestionBankRoute({
   const [filtersHidden, toggleFilters] = usePersistedFlag("learnable.lecturer.question-filters-hidden", false);
   const chosenSubject = subjects.find((item) => item.subjectId === filters.subject);
   const chosenTopic = allTopics.find((item) => item.topicId === filters.topic);
-  const questionTypeNames: Record<string, string> = { Single: "Single Choice", Multiple: "Multiple Choice", Essay: "Essay", Coding: "Coding" };
   // Every filter is listed, also those left at "All", so a folded panel still shows exactly what is applied.
   const filterSummary: Array<{ name: string; value: string; active: boolean }> = [
     { name: "Exam type", value: examTypeOptions.find((item) => item.value === filters.examType)?.label ?? "Not selected", active: true },
-    { name: "Question type", value: filters.type === "all" ? "All types" : questionTypeNames[filters.type] ?? filters.type, active: filters.type !== "all" },
+    { name: "Question type", value: filters.type === "all" ? "All types" : filters.type, active: filters.type !== "all" },
     { name: "Difficulty", value: filters.difficulty === "all" ? "All difficulties" : filters.difficulty, active: filters.difficulty !== "all" },
     { name: "Status", value: filters.status === "all" ? "All statuses" : filters.status, active: filters.status !== "all" },
     { name: "Audio", value: audioFilterLabels[filters.audio as AudioFilter] ?? filters.audio, active: filters.audio !== "all" },
@@ -236,6 +237,15 @@ export function QuestionBankRoute({
           </Link>
         </Button>
         <QuestionTemplateButton subjects={subjects} subjectId={filters.subject} label="Excel template" />
+        <QueueMissingAudioButton
+          statusTarget={audioProgressTarget}
+          disabled={!filters.examType || bank.list.isPending}
+          loadQuestions={async () => {
+            const questions = (await bank.readEveryQuestion()).items;
+            const subjectTopics = new Set(allTopics.filter((topic) => topic.subjectId === filters.subject).map((topic) => topic.topicId));
+            return questions.filter((question) => filters.subject === "all" || (question.topicId !== null && subjectTopics.has(question.topicId)));
+          }}
+        />
         <Button size="xl" asChild>
           <Link to={`/lecturer/questions/new?purpose=${purpose}`}>
             <Plus aria-hidden />
@@ -243,6 +253,7 @@ export function QuestionBankRoute({
           </Link>
         </Button>
       </PageHeading>
+      <div ref={setAudioProgressTarget} className="empty:hidden" />
       {examTypes.isSuccess && purposeExamTypes.length === 0 && (
         <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           No active {purpose === "practice" ? "practice" : "exam"} category is available. Ask an administrator to review the exam type settings.
@@ -260,8 +271,7 @@ export function QuestionBankRoute({
           }}
         />
       ) : null}
-      <Card className="lecturer-major-card border shadow-none">
-        <CardContent className="space-y-5">
+      <section aria-label="Question search and selection" className="lecturer-major-card space-y-3 rounded-xl border border-border bg-card p-4">
           <form
             className="flex flex-wrap gap-2"
             onSubmit={(event) => {
@@ -308,10 +318,10 @@ export function QuestionBankRoute({
             </Button>
           </form>
           {filtersHidden ? (
-            <ul aria-label="Active filters" className="flex flex-wrap gap-2">
+            <ul aria-label="Active filters" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
               {filterSummary.map(({ name, value, active }) => (
-                <li key={name} className={active ? "rounded-md border border-primary bg-primary/10 px-2 py-1 text-sm wrap-anywhere" : "rounded-md border border-border bg-muted/40 px-2 py-1 text-sm wrap-anywhere"}>
-                  <span className="text-muted-foreground">{name}</span> <strong className={active ? "font-semibold" : "font-normal"}>{value}</strong>
+                <li key={name} className="min-w-0 wrap-anywhere">
+                  <span className="text-muted-foreground">{name}: </span><strong className={active ? "font-semibold text-primary" : "font-medium"}>{value}</strong>
                 </li>
               ))}
             </ul>
@@ -329,8 +339,8 @@ export function QuestionBankRoute({
               value={filters.type}
               options={[
                 { value: "all", label: "All types" },
-                { value: "Single", label: "Single Choice" },
-                { value: "Multiple", label: "Multiple Choice" },
+                { value: "Single", label: "Single" },
+                { value: "Multiple", label: "Multiple" },
                 { value: "Essay", label: "Essay" },
                 { value: "Coding", label: "Coding" },
               ]}
@@ -375,9 +385,7 @@ export function QuestionBankRoute({
             loading={bank.subjects.isPending || bank.topics.isPending}
           />
           </div>
-        </CardContent>
-      </Card>
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border p-4">
+      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
         <p role="status" className="mr-auto text-sm font-bold">
           {selected.length
             ? `${selected.length} questions selected${selectedDrafts.length !== selected.length ? ` · ${selectedDrafts.length} Draft` : ""}`
@@ -392,6 +400,7 @@ export function QuestionBankRoute({
         </Button>
         {selected.length > 0 ? <Button variant="outline" onClick={() => setSelected([])}>Clear selection</Button> : null}
       </div>
+      </section>
       <section className={refreshingList ? "min-w-0 overflow-hidden rounded-2xl border border-border opacity-60 transition-opacity" : "min-w-0 overflow-hidden rounded-2xl border border-border transition-opacity"}>
         <div className="border-b border-border p-5">
           <h2 className="text-lg font-bold text-primary">{view.title}</h2>
@@ -462,7 +471,7 @@ export function QuestionBankRoute({
                   </div>
                 </TableCell>
                 <TableCell className="min-w-80 max-w-lg whitespace-normal">
-                  <p className="font-medium leading-relaxed">{q.type === "Write Code" ? questionPromptWithoutGeneratedDetails(q.content) : q.content}</p>
+                  <p className={cn("font-medium leading-relaxed", q.type === "Coding" && "line-clamp-3 break-words")}>{questionListPrompt(q.content, q.type)}</p>
                   <p className="mt-2 text-xs text-muted-foreground">
                     {q.type} · {q.score} points · {q.difficulty}
                   </p>
@@ -576,7 +585,9 @@ function AudioBadge({ audio }: { audio?: QuestionAudio }) {
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant={audio.state === "failed" ? "destructive" : "outline"} className={audio.state === "ready" ? "border-success-border bg-success font-semibold text-success-foreground" : undefined}>{names[audio.state]}</Badge>
+        {audio.state === "ready"
+          ? <span className="inline-flex h-5 items-center rounded-full border border-success-border bg-success px-2 text-xs font-semibold text-success-foreground">{names[audio.state]}</span>
+          : <Badge variant={audio.state === "failed" ? "destructive" : "outline"}>{names[audio.state]}</Badge>}
         {audio.total ? <span className="text-xs text-muted-foreground">{audio.ready}/{audio.total} segments</span> : null}
       </div>
       {audio.questionReady && audio.state !== "ready" ? <p className="mt-1 text-xs font-semibold">Question audio ready</p> : null}

@@ -6,7 +6,7 @@ import { QuestionAudioStatus } from "@/features/lecturer/questions/components/Au
 import { QuestionPreview } from "@/features/lecturer/questions/components/QuestionPreview";
 import { QuestionSequenceAudio } from "@/features/lecturer/questions/components/QuestionSequenceAudio";
 import { readingOrder } from "@/features/lecturer/questions/components/accessibilityReview";
-import { createDraft, type QuestionDraft, type QuestionType } from "@/features/lecturer/questions/model";
+import { createDraft, essayLoadFields, type QuestionDraft, type QuestionType } from "@/features/lecturer/questions/model";
 import { questionPromptWithoutGeneratedDetails } from "@/features/lecturer/questions/model/codingSpokenContent";
 import { loadCodingConfiguration } from "../model/codingConfiguration";
 import { formatQuestionId } from "@/shared/strings/questionId";
@@ -37,7 +37,7 @@ export function QuestionPreviewDialog({ questionId, course, topic, purpose = "ex
     const difficulty = (["Easy", "Medium", "Hard"].includes(source.difficulty) ? source.difficulty : "Medium") as "Easy" | "Medium" | "Hard";
     const common = { examTypeId: source.examTypeId, course, topic, difficulty, points: String(source.defaultScore), content: source.content };
     const base = createDraft(type, common);
-    if (base.type === "essay") return { ...base, instructions: source.referenceAnswer ?? "" };
+    if (base.type === "essay") return { ...base, instructions: source.referenceAnswer ?? "", ...essayLoadFields(source) };
     if (base.type === "code") {
       return loadCodingConfiguration({ ...base, content: questionPromptWithoutGeneratedDetails(source.content) }, coding.data);
     }
@@ -67,7 +67,6 @@ export function QuestionPreviewDialog({ questionId, course, topic, purpose = "ex
           <div className="space-y-5">
             <QuestionPreview
               draft={draft}
-              image=""
               images={images.data?.images ?? []}
               reviewUnavailable={images.isError || images.isPending}
               codingDetails={coding.data ?? undefined}

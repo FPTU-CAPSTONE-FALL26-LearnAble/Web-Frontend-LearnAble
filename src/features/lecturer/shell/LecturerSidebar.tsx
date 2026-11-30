@@ -15,6 +15,7 @@ import {
   MonitorCog,
 } from "lucide-react";
 import type { User } from "@/api/auth";
+import type { getQuestionAudioGeneration } from "@/api/lecturer";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Avatar, AvatarFallback } from "@/shared/ui/primitives/avatar";
 import { BrandIdentity } from "@/components/BrandIdentity";
@@ -117,12 +118,18 @@ export function LecturerSidebar({
   const [audioGenerating, setAudioGenerating] = useState(false);
   useEffect(() => {
     const checkActiveJobs = () => {
-      const active = queryClient.getQueryCache().findAll({ queryKey: ["material-tts", "batch"] }).some((query) => {
+      const cache = queryClient.getQueryCache();
+      const materialActive = cache.findAll({ queryKey: ["material-tts", "batch"] }).some((query) => {
         if (Date.now() - query.state.dataUpdatedAt > 15_000) return false;
         const batch = query.state.data as MaterialTtsBatch | undefined;
         return batch?.jobs?.some((job) => ["claimed", "processing", "running", "uploading"].includes(job.status?.toLowerCase() ?? ""));
       });
-      setAudioGenerating(active);
+      const questionActive = cache.findAll({ queryKey: ["question-audio-generation", "question"] }).some((query) => {
+        if (Date.now() - query.state.dataUpdatedAt > 15_000) return false;
+        const audio = query.state.data as Awaited<ReturnType<typeof getQuestionAudioGeneration>> | undefined;
+        return audio?.segments?.some((segment) => segment.generationStatus === "Processing");
+      });
+      setAudioGenerating(materialActive || questionActive);
     };
     checkActiveJobs();
     const unsubscribe = queryClient.getQueryCache().subscribe(checkActiveJobs);
@@ -137,7 +144,7 @@ export function LecturerSidebar({
     meta: { silent: true },
   });
   const agentState = ttsAgents.data ? getAgentStatus(ttsAgents.data) : null;
-  const hasAudioJob = audioGenerating && Boolean(agentState?.registered.length);
+  const hasAudioJob = audioGenerating;
   const agentStatusLabel = hasAudioJob
     ? "Audio job in progress"
     : ttsAgents.isPending

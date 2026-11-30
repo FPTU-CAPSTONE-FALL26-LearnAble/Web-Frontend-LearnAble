@@ -44,7 +44,8 @@ export function useQuestionAudio(questionIds: string[], options: { priorityIds?:
       // Only questions that are still being worked on keep asking; a finished one never changes again.
       refetchInterval: (query: { state: { data?: Generation } }) => {
         const data = query.state.data;
-        return data && data.workerEnabled && summariseAudio(data).state !== "ready" && data.segments.some((segment) => segment.generationStatus === "Pending" || segment.generationStatus === "Processing") ? 5_000 : false;
+        // Local Agent jobs also advance while the server synthesis worker is disabled.
+        return data && summariseAudio(data).state !== "ready" && data.segments.some((segment) => segment.generationStatus === "Pending" || segment.generationStatus === "Processing") ? 5_000 : false;
       },
       // Dozens of rows ask at once; a failure shows as "Unknown" on its row instead of a toast each.
       meta: { silent: true },

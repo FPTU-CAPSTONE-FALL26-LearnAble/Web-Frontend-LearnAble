@@ -8,6 +8,7 @@ import type { z } from "zod";
 import { Input } from "@/shared/ui/primitives/input";
 import { describeError } from "@/app/providers";
 import { matchesAudioFilter, useQuestionAudio, type QuestionAudio } from "@/features/lecturer/questions/audioStatus";
+import { questionListPrompt } from "@/features/lecturer/questions/model/codingSpokenContent";
 import { operation } from "@/features/examiner/workflow/operationProgress";
 import { formatQuestionId } from "@/shared/strings/questionId";
 import { Badge } from "@/shared/ui/primitives/badge";
@@ -148,11 +149,11 @@ export function SealPaperRoute() {
           <p className="mt-1 text-sm">Add audio to these questions, then come back. The paper cannot be sealed until none is missing.</p>
         ) : null}
       </section>
-      <section aria-label="Image description check" className="rounded-2xl border border-border p-5">
+      {imageErrors || missingDescriptions > 0 ? <section aria-label="Image description check" className="rounded-2xl border border-border p-5">
         <h2 className="font-bold">Image descriptions</h2>
         {imageChecking ? <p role="status">Checking images…</p> : imageErrors ? <div role="alert" className="mt-2 text-destructive">Images could not be checked. <Button variant="outline" onClick={() => imageQueries.forEach((query) => { if (query.isError) void query.refetch(); })}>Retry</Button></div> : <p className="mt-1 text-sm text-muted-foreground">{missingDescriptions ? `${missingDescriptions} image${missingDescriptions === 1 ? " needs" : "s need"} a description before sealing.` : "Every image has a description."}</p>}
         <div className="mt-4 space-y-4">{imageQueries.map((query, index) => query.data?.images.filter((image) => !image.description?.trim()).map((image) => <div key={image.imageId} className="rounded-xl bg-muted p-4"><p className="mb-2 font-semibold">Question {index + 1} · {formatQuestionId(questions[index].questionId)}</p><ImageDescriptionEditor questionId={questions[index].questionId} image={image} revision={query.data.revision} /></div>))}</div>
-      </section>
+      </section> : null}
       <ul aria-label="Questions" className="divide-y divide-border rounded-2xl border border-border">
         {questions.map((question, index) => {
           const audio = audioById.get(question.questionId);
@@ -161,7 +162,7 @@ export function SealPaperRoute() {
             <li key={question.questionId} className="flex flex-wrap items-center justify-between gap-3 p-4">
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-primary">{index + 1}. {formatQuestionId(question.questionId)}</p>
-                <p className="line-clamp-2 text-sm text-muted-foreground">{question.content ?? "Question content not available"}</p>
+                <p className="line-clamp-2 break-words text-sm text-muted-foreground">{questionListPrompt(question.content, question.questionType)}</p>
               </div>
               <div className="flex items-center gap-2">
                 <Badge variant={ok ? "default" : audio?.state === "failed" || audio?.state === "none" ? "destructive" : "outline"}>{audioNames[audio?.state ?? "loading"]}</Badge>
