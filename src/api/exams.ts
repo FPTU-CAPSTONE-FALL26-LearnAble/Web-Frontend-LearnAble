@@ -321,6 +321,7 @@ export const updateExamCameraPolicy = (
   });
 
 export type CreateExamSubjectInput = {
+  purpose: "Official" | "Practice";
   subjectId: string;
   examTypeId: string;
   semesterId: string;

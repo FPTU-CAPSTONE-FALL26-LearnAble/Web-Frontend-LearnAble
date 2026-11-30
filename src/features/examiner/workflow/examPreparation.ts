@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 
 export type ExamPreparationDraft = {
+  purpose: "Official" | "Practice";
   examSubjectId: string;
   examPaperId: string;
   paperETag: string;
@@ -46,6 +47,7 @@ const examKey = "learnable:examiner:exam-preparation-v2";
 const scheduleKey = "learnable:examiner:schedule-preparation-v3";
 
 export const emptyExamPreparation: ExamPreparationDraft = {
+  purpose: "Official",
   examSubjectId: "", examPaperId: "", paperETag: "", editingPaper: false, examSubjectETag: "", subjectId: "", semesterId: "",
   examTypeId: "", name: "", instructions: "", durationMinutes: 90, passScore: 5, plannedQuestionCount: 0, pointsPerQuestion: 0,
   shuffleQuestions: true, shuffleOptions: true, scoringPolicy: "AllOrNothing",

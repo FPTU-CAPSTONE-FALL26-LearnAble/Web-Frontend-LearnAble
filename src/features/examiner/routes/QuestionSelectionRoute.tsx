@@ -14,7 +14,7 @@ import { QuestionImportDialog } from "@/features/examiner/components/QuestionImp
 import { computePaperBalance } from "@/features/examiner/workflow/paperBalance";
 import { autoPick } from "@/features/examiner/workflow/autoPick";
 import { operation } from "@/features/examiner/workflow/operationProgress";
-import { PREPARATION_STEPS as steps, usePreparationPaths } from "@/features/examiner/workflow/preparationPaths";
+import { PREPARATION_STEPS, practicePreparationSteps, usePreparationPaths } from "@/features/examiner/workflow/preparationPaths";
 import { useExamPreparationDraft } from "@/features/examiner/workflow/examPreparation";
 import { ApiNotice, PreparationHeader, PreparationSteps } from "@/features/examiner/workflow/PreparationShell";
 import { Badge } from "@/shared/ui/primitives/badge";
@@ -213,7 +213,7 @@ export function QuestionSelectionRoute() {
   if (!draft.examPaperId) return <ApiNotice tone="error">Create an exam configuration and draft paper before selecting questions. <Link className="font-semibold underline" to={paths.setup}>Return to setup</Link>.</ApiNotice>;
   return <main className="space-y-6">
     <PreparationHeader title="Build the exam paper" />
-    <PreparationSteps steps={steps} current={1} />
+    <PreparationSteps steps={draft.purpose === "Practice" ? practicePreparationSteps : PREPARATION_STEPS} current={1} />
     {available.error || subjectTopics.error || activeQuestions.error || save.error ? <ApiNotice tone="error">The question bank or paper update could not be completed. Refresh the question list and try again.</ApiNotice> : null}
     <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
       <section className="examiner-major overflow-hidden">

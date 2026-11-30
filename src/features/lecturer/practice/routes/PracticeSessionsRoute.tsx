@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { CalendarClock, Download, FlaskConical, LoaderCircle, Play, Search, Users } from "lucide-react";
 import { describeError } from "@/app/providers";
 import { getExamPaperBank } from "@/api/exams";
@@ -44,7 +45,7 @@ export function PracticeSessionsRoute() {
     <div className="grid gap-6 xl:grid-cols-[minmax(300px,.8fr)_minmax(0,1.6fr)]">
       <div className="space-y-5">
         <Card><CardHeader><CardTitle>Create session</CardTitle></CardHeader><CardContent className="space-y-4">
-          <div><Label>Published Practice paper</Label><Select value={paperId} onValueChange={setPaperId}><SelectTrigger className="mt-2"><SelectValue placeholder="Select a paper" /></SelectTrigger><SelectContent>{practicePapers.map((paper) => <SelectItem key={paper.examPaperId} value={paper.examPaperId}>{paper.name ?? paper.paperCode}</SelectItem>)}</SelectContent></Select>{papers.isSuccess && !practicePapers.length ? <p className="mt-2 text-xs text-muted-foreground">Publish a paper whose exam purpose is Practice first.</p> : null}</div>
+          <div><Label>Published Practice paper</Label><Select value={paperId} onValueChange={setPaperId}><SelectTrigger className="mt-2"><SelectValue placeholder="Select a paper" /></SelectTrigger><SelectContent>{practicePapers.map((paper) => <SelectItem key={paper.examPaperId} value={paper.examPaperId}>{paper.name ?? paper.paperCode}</SelectItem>)}</SelectContent></Select>{papers.isSuccess && !practicePapers.length ? <p className="mt-2 text-sm text-muted-foreground">Create and publish a Practice paper before opening a session.</p> : null}<Button className="mt-3" variant="outline" asChild><Link to="/lecturer/exam-papers/new/setup?purpose=practice">Create Practice paper</Link></Button></div>
           <div><Label htmlFor="practice-name">Session name</Label><Input id="practice-name" className="mt-2" value={name} onChange={(e) => setName(e.target.value)} /></div>
           <div className="grid gap-3 sm:grid-cols-2"><div><Label htmlFor="practice-open">Opens</Label><Input id="practice-open" className="mt-2" type="datetime-local" value={opensAt} onChange={(e) => setOpensAt(e.target.value)} /></div><div><Label htmlFor="practice-close">Closes</Label><Input id="practice-close" className="mt-2" type="datetime-local" value={closesAt} onChange={(e) => setClosesAt(e.target.value)} /></div></div>
           <div><Label htmlFor="practice-duration">Duration (minutes)</Label><Input id="practice-duration" className="mt-2" type="number" min={1} max={1440} value={duration} onChange={(e) => setDuration(e.target.value)} /></div>

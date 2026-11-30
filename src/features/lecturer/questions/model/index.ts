@@ -1,4 +1,5 @@
 import { codingPointErrors } from "./codingPoints";
+export { examTypesForPurpose, isPracticeExamType } from "@/lib/examTypeLabel";
 
 export const questionTypes = {
   single: "Single",
@@ -8,29 +9,6 @@ export const questionTypes = {
 } as const;
 export type QuestionType = keyof typeof questionTypes;
 export type QuestionPurpose = "exam" | "practice";
-type ExamTypeDescriptor = {
-  examTypeId: string;
-  code?: string | null;
-  name?: string | null;
-};
-
-export function isPracticeExamType(examType: ExamTypeDescriptor) {
-  const label = `${examType.code ?? ""} ${examType.name ?? ""}`
-    .trim()
-    .toLowerCase();
-  return /(^|[\s_-])practice([\s_-]|$)/.test(label);
-}
-
-export function examTypesForPurpose<T extends ExamTypeDescriptor>(
-  examTypes: T[],
-  purpose: QuestionPurpose,
-) {
-  return examTypes.filter((examType) =>
-    purpose === "practice"
-      ? isPracticeExamType(examType)
-      : !isPracticeExamType(examType),
-  );
-}
 
 export type ManagedQuestion = {
   id: string;

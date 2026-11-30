@@ -225,6 +225,7 @@ export function ExamBankRoute() {
     const subject = paper.examSubject;
     setPreparationDraft({
       ...emptyExamPreparation,
+      purpose: subject.purpose === "Practice" ? "Practice" : "Official",
       editingPaper: true,
       examSubjectId: subject.examSubjectId,
       examSubjectETag: subject.eTag ?? "",
