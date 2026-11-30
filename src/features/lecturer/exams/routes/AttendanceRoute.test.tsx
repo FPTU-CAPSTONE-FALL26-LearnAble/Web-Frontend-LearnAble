@@ -121,6 +121,22 @@ describe("Lecturer attendance", () => {
     expect(exams.closeExamSchedule).not.toHaveBeenCalled();
   });
 
+  it("keeps attendance visible and enables closing when the scheduled end is reached", async () => {
+    load("Open", [student("1", "An", { attendanceStatus: "CheckedOut", attemptProgress: "Submitted" })]);
+    const button = await screen.findByRole("button", { name: "End exam & close room" });
+    expect(button).toBeDisabled();
+    const room = exams.getExamSeatMap.mock.results[0].value;
+    const { endsAt } = await room;
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(endsAt));
+      await waitFor(() => expect(button).toBeEnabled(), { timeout: 2500 });
+      expect(screen.getByRole("region", { name: "Live student list" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("blocks closing after the end time if a student is still taking the exam", async () => {
     load("Open", [student("1", "An", { attemptProgress: "InProgress" })], true);
     expect(await screen.findByRole("button", { name: "End exam & close room" })).toBeDisabled();

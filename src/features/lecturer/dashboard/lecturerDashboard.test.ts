@@ -33,8 +33,11 @@ describe("splitShifts and featuredShift", () => {
     expect(featuredShift(splitShifts(all, now).relevant, now)?.schedule.examScheduleId).toBe("live");
   });
 
-  it("features the next shift once today's are over, or nothing", () => {
-    expect(featuredShift(splitShifts(all, new Date("2026-11-09T12:00")).relevant, new Date("2026-11-09T12:00"))?.schedule.examScheduleId).toBe("later");
+  it("keeps the open room featured after its end, until the room is closed", () => {
+    const after = new Date("2026-11-10T12:00");
+    expect(featuredShift(splitShifts(all, after).relevant, after)?.schedule.examScheduleId).toBe("live");
+    const closed = all.map((item) => item.schedule.status === "Open" ? { ...item, schedule: { ...item.schedule, status: "Closed" as const } } : item);
+    expect(featuredShift(splitShifts(closed, after).relevant, after)?.schedule.examScheduleId).toBe("later");
     expect(featuredShift([], now)).toBeUndefined();
   });
 });

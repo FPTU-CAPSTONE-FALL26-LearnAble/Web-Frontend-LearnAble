@@ -137,16 +137,17 @@ export function LecturerDashboardRoute() {
   const shifts = useQuery({
     queryKey: ["lecturer", "dashboard", "schedules", today],
     queryFn: () => {
-      const { from, to } = shiftWindow(new Date());
+      const { to } = shiftWindow(new Date());
       return fetchAllPages((Page, PageSize) =>
         getMyExamSchedules({
           Page,
           PageSize,
-          From: from.toISOString(),
+          // Earlier open rooms must remain available, including across midnight.
           To: to.toISOString(),
         }),
       );
     },
+    refetchInterval: 15_000,
   });
   useExpiredSession(
     questions.error ||
@@ -158,6 +159,7 @@ export function LecturerDashboardRoute() {
 
   const { relevant, groups } = splitShifts(shifts.data?.items ?? [], now);
   const featured = featuredShift(relevant, now);
+  const awaitingClosure = featured?.schedule.status === "Open" && new Date(featured.schedule.endsAt).getTime() <= now.getTime();
   const featuredTiming = featured
     ? describeStart(featured.schedule.startsAt, featured.schedule.endsAt, now)
     : null;
@@ -275,13 +277,15 @@ export function LecturerDashboardRoute() {
                             : "text-muted-foreground"
                         }
                       >
-                        {featuredTiming.text}
+                        {awaitingClosure ? "Scheduled time ended · room still open" : featuredTiming.text}
                       </span>
                     </div>
                   </div>
                   <Button size="lg" asChild>
                     <Link to={attendancePath(featured)}>
-                      {featuredTiming.state === "live"
+                      {awaitingClosure
+                        ? "End exam & close room"
+                        : featuredTiming.state === "live"
                         ? "Open attendance"
                         : "View shift"}
                     </Link>

@@ -20,6 +20,16 @@ const assignment = (id: string, startsAt: string, endsAt: string): MyExamSchedul
 });
 
 describe("groupLecturerSchedules", () => {
+  it("keeps an overdue open room in the active section across days until it closes", () => {
+    const item = assignment("overdue", "2026-11-23T08:00:00Z", "2026-11-23T09:00:00Z");
+    const now = new Date("2026-11-24T10:00:00Z");
+    item.schedule.status = "Open";
+    expect(groupLecturerSchedules([item], now).today).toEqual([item]);
+    expect(canAccessExamRoom(item, now)).toBe(true);
+    item.schedule.status = "Closed";
+    expect(groupLecturerSchedules([item], now).past).toEqual([item]);
+  });
+
   it("groups current, upcoming and old assignments with useful ordering", () => {
     const groups = groupLecturerSchedules([
       assignment("oldest", "2026-11-10T08:00:00Z", "2026-11-10T09:00:00Z"),
