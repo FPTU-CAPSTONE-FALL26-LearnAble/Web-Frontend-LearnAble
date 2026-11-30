@@ -143,6 +143,16 @@ function view() {
     </QueryClientProvider>,
   );
 }
+/** Opens a step of the guide from its list, as a student would. */
+async function goToStep(name: string) {
+  const steps = screen.getByRole("navigation", { name: "Steps" });
+  await userEvent.click(within(steps).getByRole("button", { name: new RegExp(name) }));
+}
+/** Step 2, then Voice: the guide moves on to step 3 with the voice controls. */
+async function chooseVoice() {
+  await goToStep("Choose how to ask");
+  await userEvent.click(screen.getByRole("button", { name: "Voice" }));
+}
 async function openConversation() {
   await userEvent.click(await screen.findByRole("button", { name: "Open conversation: What is encapsulation?" }));
   return screen.findByRole("log", { name: "Conversation" });
@@ -171,11 +181,14 @@ describe("AssistantRoute", () => {
     // The Backend lists one course at a time; the first course is shown to start with.
     expect(screen.getByLabelText("Course")).toHaveValue("course-1");
     expect(api.getAssistantConversations).toHaveBeenCalledWith("course-1");
-    expect(within(history).getByRole("button", { name: /New conversation/ })).toBeInTheDocument();
+    // The new-conversation button sits beside the course, ahead of the conversation.
+    expect(screen.getByRole("button", { name: /New conversation/ })).toBeInTheDocument();
+    expect(within(screen.getByRole("log", { name: "Conversation" })).getByText("Ask anything about PRO192 — Object-Oriented Programming.")).toBeInTheDocument();
     // A question can be asked straight away: no separate "create" step.
     expect(screen.getByRole("heading", { level: 2, name: "New conversation — PRO192 — Object-Oriented Programming" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Your question")).toBeEnabled();
     await expectNoAxeViolations(container);
+    await goToStep("Ask your question");
+    expect(screen.getByLabelText("Your question")).toBeEnabled();
   });
 
   it("opens a conversation with labelled speakers, the course and cited sources", async () => {
@@ -191,9 +204,12 @@ describe("AssistantRoute", () => {
     expect(within(sources).getByText(/page 34/)).toBeInTheDocument();
     expect(within(sources).getByRole("link", { name: /Week 3 slides/ })).toHaveAttribute("href", "https://example.com/slides");
     expect(screen.getByText("Course: PRO192 — Object-Oriented Programming")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Open conversation: What is encapsulation?" })).toHaveAttribute("aria-current", "true");
+    // Opening a conversation moves the guide to step 3, with focus in the question box.
+    expect(within(screen.getByRole("navigation", { name: "Steps" })).getByRole("button", { name: /Ask your question/ })).toHaveAttribute("aria-current", "step");
     expect(screen.getByLabelText("Your question")).toHaveFocus();
     await expectNoAxeViolations(container);
+    await goToStep("Choose a course");
+    expect(screen.getByRole("button", { name: "Open conversation: What is encapsulation?" })).toHaveAttribute("aria-current", "true");
   });
 
   it("starts the conversation with the first question, in the chosen course", async () => {
@@ -209,12 +225,15 @@ describe("AssistantRoute", () => {
     await userEvent.selectOptions(screen.getByLabelText("Course"), "course-2");
     expect(screen.getByRole("heading", { level: 2, name: "New conversation — MAD101 — Discrete Mathematics" })).toBeInTheDocument();
 
+    await userEvent.click(screen.getByRole("button", { name: /New conversation/ }));
+    expect(screen.getByLabelText("Your question")).toHaveFocus();
     await userEvent.type(screen.getByLabelText("Your question"), "What is a set?{Enter}");
     await waitFor(() => expect(api.askAssistant).toHaveBeenCalled());
     expect(api.startAssistantConversation).toHaveBeenCalledWith("course-2");
     expect(api.askAssistant.mock.calls[0].slice(0, 2)).toEqual(["c9", "What is a set?"]);
     expect(await screen.findByText("Encapsulation hides state.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: "You — question 1" })).toBeInTheDocument();
+    await goToStep("Choose a course");
     expect(await screen.findByRole("button", { name: /Open conversation/ })).toHaveAttribute("aria-current", "true");
   });
 
@@ -222,6 +241,7 @@ describe("AssistantRoute", () => {
     api.getAssistantConversations.mockResolvedValue([]);
     api.startAssistantConversation.mockRejectedValue(new ApiFailure({ kind: "server", status: 400 }, "A subject is required."));
     view();
+    await userEvent.click(await screen.findByRole("button", { name: /New conversation/ }));
     await userEvent.type(await screen.findByLabelText("Your question"), "Hello{Enter}");
     expect(await screen.findByRole("alert")).toHaveTextContent("A subject is required.");
     expect(api.askAssistant).not.toHaveBeenCalled();
@@ -234,7 +254,11 @@ describe("AssistantRoute", () => {
     view();
     const log = await openConversation();
     const input = screen.getByLabelText("Your question");
-    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    // Send is never greyed out; with nothing typed it says what to do.
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Type your question first.");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(api.askAssistant).not.toHaveBeenCalled();
 
     await userEvent.type(input, "First line{Shift>}{Enter}{/Shift}second line");
     expect(api.askAssistant).not.toHaveBeenCalled();
@@ -242,20 +266,21 @@ describe("AssistantRoute", () => {
 
     expect(api.askAssistant).toHaveBeenCalledTimes(1);
     expect(api.askAssistant.mock.calls[0].slice(0, 2)).toEqual(["c1", "First line\nsecond line"]);
-    expect(input).toHaveValue("");
-    expect(input).toHaveFocus();
+    // Sending moves the guide to step 4; its heading says where the student is.
+    expect(screen.getByRole("heading", { level: 2, name: "Step 4 of 4: Listen to the answer" })).toHaveFocus();
+    expect(screen.getByText("The answer is on its way. It will be read out when it arrives.")).toBeInTheDocument();
     expect(screen.getByText("Searching your course materials…")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Stop waiting for the answer/ })).toBeInTheDocument();
     expect(within(log).getByText(/First line/)).toBeInTheDocument();
     // A second question cannot be sent while the first is waiting.
-    await userEvent.type(input, "Another{Enter}");
+    await goToStep("Ask your question");
+    await userEvent.type(screen.getByLabelText("Your question"), "Another{Enter}");
     expect(api.askAssistant).toHaveBeenCalledTimes(1);
 
     await act(async () => resolve(answer()));
     expect(await within(log).findByText("Encapsulation hides state.")).toBeInTheDocument();
     expect(within(log).getByRole("list", { name: "Sources" })).toBeInTheDocument();
     expect(screen.queryByText("Searching your course materials…")).not.toBeInTheDocument();
-    expect(input).toHaveFocus();
   });
 
   it("marks an answer that cites no sources in words", async () => {
@@ -324,6 +349,7 @@ describe("AssistantRoute", () => {
     api.deleteAssistantConversation.mockResolvedValue(undefined);
     view();
     await openConversation();
+    await goToStep("Choose a course");
     await userEvent.click(screen.getByRole("button", { name: "Delete conversation: What is encapsulation?" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Delete this conversation?" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -343,8 +369,8 @@ describe("AssistantRoute", () => {
     api.askAssistant.mockResolvedValue(answer());
     const { container } = view();
     const log = await openConversation();
-    await userEvent.click(screen.getByRole("button", { name: "Voice" }));
-    expect(screen.getByRole("button", { name: "Voice" })).toHaveAttribute("aria-pressed", "true");
+    await chooseVoice();
+    expect(screen.getByRole("heading", { level: 2, name: "Step 3 of 4: Ask your question" })).toHaveFocus();
     expect(log).toHaveAttribute("aria-live", "off");
     const panel = screen.getByRole("region", { name: "Voice controls" });
     expect(within(panel).getByText("Ready")).toBeInTheDocument();
@@ -378,7 +404,7 @@ describe("AssistantRoute", () => {
     api.getAssistantMessages.mockResolvedValue([]);
     view();
     await openConversation();
-    await userEvent.click(screen.getByRole("button", { name: "Voice" }));
+    await chooseVoice();
     await userEvent.keyboard("{Control>} {/Control}");
     act(() => lastRecognition().onerror?.({ error: "not-allowed" }));
     expect(await screen.findByText(/Microphone access was refused.*use Chat mode/)).toBeInTheDocument();
@@ -390,6 +416,7 @@ describe("AssistantRoute", () => {
     vi.stubGlobal("Audio", FakeAudio);
     view();
     await openConversation();
+    await goToStep("Choose how to ask");
     const voice = screen.getByRole("button", { name: "Voice" });
     expect(voice).toBeDisabled();
     expect(voice).toHaveAccessibleDescription(/this browser does not provide/);
@@ -402,6 +429,7 @@ describe("AssistantRoute", () => {
     });
     view();
     await openConversation();
+    await goToStep("Choose a course");
     await userEvent.selectOptions(screen.getByLabelText("Course"), "course-2");
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Your conversations could not be loaded.");
@@ -410,19 +438,17 @@ describe("AssistantRoute", () => {
     expect(screen.getByRole("heading", { level: 2, name: /^New conversation — MAD101/ })).toBeInTheDocument();
   });
 
-  it("keeps the chosen text size and applies it to questions and answers", async () => {
-    const first = view();
-    const log = await openConversation();
-    expect(within(log).getByText("Encapsulation hides state.")).toHaveClass("text-lg");
-    const sizes = screen.getByRole("group", { name: "Text size" });
-    await userEvent.click(within(sizes).getByRole("button", { name: "Extra large" }));
-    expect(within(sizes).getByRole("button", { name: "Extra large" })).toHaveAttribute("aria-pressed", "true");
-    expect(within(log).getByText("Encapsulation hides state.")).toHaveClass("text-3xl");
-    expect(screen.getByLabelText("Your question")).toHaveClass("text-3xl");
-
-    first.unmount();
+  it("shows questions and answers large, with the sources folded under one summary", async () => {
     view();
-    expect(within(await screen.findByRole("group", { name: "Text size" })).getByRole("button", { name: "Extra large" })).toHaveAttribute("aria-pressed", "true");
+    const log = await openConversation();
+    expect(within(log).getByText("Encapsulation hides state.")).toHaveClass("text-xl");
+    // On screen the heading is just the speaker; the number and sources are for screen readers.
+    const heading = within(log).getByRole("heading", { level: 3, name: "Assistant — answer 1, 2 sources" });
+    expect(heading).toHaveTextContent(/^Assistant/);
+    const summary = within(log).getByText("Grounded in 2 sources");
+    expect(summary.closest("details")).not.toHaveAttribute("open");
+    // The page leaves text size and colours to the Accessibility menu.
+    expect(screen.queryByRole("group", { name: "Text size" })).not.toBeInTheDocument();
   });
 
   it("reads a new answer aloud when the student asked for that", async () => {
@@ -434,17 +460,15 @@ describe("AssistantRoute", () => {
     await userEvent.type(screen.getByLabelText("Your question"), "What is encapsulation?{Enter}");
     await waitFor(() => expect(api.getAssistantMessageAudio).toHaveBeenCalledWith("c1", "m2"));
     await waitFor(() => expect(FakeAudio.instances).toHaveLength(1));
-    // Focus stays in the question box, ready for the next question.
-    expect(screen.getByLabelText("Your question")).toHaveFocus();
   });
 
   it("supports the page shortcuts", async () => {
     view();
     await openConversation();
     await userEvent.keyboard("{Control>}{Shift>}m{/Shift}{/Control}");
-    expect(screen.getByRole("button", { name: "Voice" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("region", { name: "Voice controls" })).toBeInTheDocument();
     await userEvent.keyboard("{Control>}{Shift>}m{/Shift}{/Control}");
-    expect(screen.getByRole("button", { name: "Chat" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("Your question")).toBeInTheDocument();
 
     await userEvent.keyboard("{Control>}{Shift>}l{/Shift}{/Control}");
     await waitFor(() => expect(api.getAssistantMessageAudio).toHaveBeenCalledWith("c1", "m2"));
@@ -457,6 +481,12 @@ describe("AssistantRoute", () => {
 
     await userEvent.keyboard("{Control>}{Shift>}h{/Shift}{/Control}");
     expect(screen.getByRole("heading", { level: 3, name: "Assistant — answer 1, 2 sources" })).toHaveFocus();
+
+    // Ctrl+Shift+← / → step back and forward (outside a text field).
+    await userEvent.keyboard("{Control>}{Shift>}{ArrowLeft}{/Shift}{/Control}");
+    expect(screen.getByRole("heading", { level: 2, name: "Step 2 of 4: Choose how to ask" })).toHaveFocus();
+    await userEvent.keyboard("{Control>}{Shift>}{ArrowRight}{/Shift}{/Control}");
+    expect(screen.getByRole("heading", { level: 2, name: "Step 3 of 4: Ask your question" })).toHaveFocus();
 
     await userEvent.keyboard("{Control>}{Shift>}e{/Shift}{/Control}");
     expect(screen.getByRole("heading", { level: 2, name: /^New conversation — PRO192/ })).toBeInTheDocument();
@@ -509,7 +539,8 @@ describe("AssistantRoute", () => {
     view();
     const log = await openConversation();
     expect(within(log).getByText("Grounded in 2 sources")).toBeInTheDocument();
-    await userEvent.click(within(log).getByRole("button", { name: "Simpler explanation" }));
+    await goToStep("Listen to the answer");
+    await userEvent.click(screen.getByRole("button", { name: "Simpler explanation" }));
     expect(api.askAssistant.mock.calls[0].slice(0, 2)).toEqual([
       "c1",
       "Explain your last answer again in simpler words, with a short example.",
@@ -517,13 +548,12 @@ describe("AssistantRoute", () => {
     expect(await within(log).findByText("It keeps data safe inside an object.")).toBeInTheDocument();
   });
 
-  it("keeps the current keys in view and links to the colour settings", async () => {
+  it("keeps the current keys in view", async () => {
     view();
     await openConversation();
     const keys = screen.getByRole("complementary", { name: "Keys" });
     expect(within(keys).getByText("move through messages")).toBeInTheDocument();
     expect(within(keys).getByText("send")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Colours and contrast" })).toHaveAttribute("href", "/settings/accessibility");
   });
 
   describe("live voice", () => {
@@ -539,7 +569,7 @@ describe("AssistantRoute", () => {
       });
       const { container } = view();
       await openConversation();
-      await userEvent.click(screen.getByRole("button", { name: "Voice" }));
+      await chooseVoice();
       const live = screen.getByRole("region", { name: "Live voice (experimental)" });
       await userEvent.click(within(live).getByRole("button", { name: "Start live voice" }));
 
@@ -567,7 +597,7 @@ describe("AssistantRoute", () => {
       });
       view();
       await screen.findByRole("option", { name: /PRO192/ });
-      await userEvent.click(screen.getByRole("button", { name: "Voice" }));
+      await chooseVoice();
       await userEvent.click(screen.getByRole("button", { name: "Start live voice" }));
       expect(await screen.findByText("Live voice is on. Speak at any time.")).toBeInTheDocument();
       expect(api.startAssistantConversation).toHaveBeenCalledWith("course-1");
@@ -582,7 +612,7 @@ describe("AssistantRoute", () => {
       api.getAssistantMessages.mockResolvedValue([]);
       view();
       await openConversation();
-      await userEvent.click(screen.getByRole("button", { name: "Voice" }));
+      await chooseVoice();
       const live = screen.getByRole("region", { name: "Live voice (experimental)" });
       const start = () => userEvent.click(within(live).getByRole("button", { name: "Start live voice" }));
 
@@ -612,7 +642,7 @@ describe("AssistantRoute", () => {
       api.getAssistantMessages.mockResolvedValue([]);
       view();
       await openConversation();
-      await userEvent.click(screen.getByRole("button", { name: "Voice" }));
+      await chooseVoice();
       const start = screen.getByRole("button", { name: "Start live voice" });
       expect(start).toBeDisabled();
       expect(start).toHaveAccessibleDescription(/this browser does not provide/);
