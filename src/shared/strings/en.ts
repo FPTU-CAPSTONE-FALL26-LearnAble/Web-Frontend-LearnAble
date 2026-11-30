@@ -757,6 +757,24 @@ export const en = {
     },
     announceLoaded: (upcoming: number, past: number) =>
       `Exam schedule loaded: ${upcoming} upcoming, ${past} past`,
+    when: {
+      now: "Happening now",
+      today: "Today",
+      tomorrow: "Tomorrow",
+      days: (n: number) => `In ${n} days`,
+    },
+    laterExams: "Later exams",
+    examLabel: "Exam",
+    checkInHint: "Arrive and check in during this time.",
+    duration: (minutes: number) => {
+      const h = Math.floor(minutes / 60);
+      const m = minutes % 60;
+      const hours = h ? `${h} ${h === 1 ? "hour" : "hours"}` : "";
+      const mins = m ? `${m} ${m === 1 ? "minute" : "minutes"}` : "";
+      return [hours, mins].filter(Boolean).join(" ") || "0 minutes";
+    },
+    showPast: (n: number) => (n === 1 ? "Show 1 past exam" : `Show ${n} past exams`),
+    cancelledNote: "This exam has been cancelled. You do not need to go.",
   },
   notifications: {
     title: "Notifications",

@@ -1,25 +1,24 @@
 import { Ban, CalendarCheck, CircleCheck, CircleHelp, DoorOpen } from "lucide-react";
 import type { ExamSchedule } from "@/api/exams";
-import { cn } from "@/shared/ui/cn";
 import { vi } from "@/shared/strings/vi";
 
-const config: Record<
-  ExamSchedule["status"],
-  { className: string; Icon: typeof Ban }
-> = {
-  Draft: { className: "text-muted-foreground", Icon: CircleHelp },
-  Published: { className: "text-foreground", Icon: CalendarCheck },
-  Open: { className: "text-success-foreground", Icon: DoorOpen },
-  Closed: { className: "text-muted-foreground", Icon: CircleCheck },
-  Cancelled: { className: "text-destructive", Icon: Ban },
+const icons: Record<ExamSchedule["status"], typeof Ban> = {
+  Draft: CircleHelp,
+  Published: CalendarCheck,
+  Open: DoorOpen,
+  Closed: CircleCheck,
+  Cancelled: Ban,
 };
 
-/** Status is always an icon plus words, never colour alone. */
+/**
+ * Status in words and an icon inside a bordered tag, the same tag as on the
+ * Results page. It never relies on colour, so it reads in every contrast theme.
+ */
 export function ScheduleStatus({ status }: { status: ExamSchedule["status"] }) {
-  const { className, Icon } = config[status];
+  const Icon = icons[status];
   return (
-    <span className={cn("inline-flex items-center gap-2 font-semibold", className)}>
-      <Icon aria-hidden className="size-5 shrink-0" />
+    <span className="inline-flex w-fit items-center gap-2 rounded-md border-2 border-foreground px-3 py-1 text-base font-extrabold tracking-wide uppercase">
+      <Icon aria-hidden className="size-5 shrink-0" strokeWidth={2.5} />
       {vi.schedule.status[status]}
     </span>
   );
