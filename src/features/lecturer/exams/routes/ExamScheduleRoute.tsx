@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, Clock3, MapPin, Users } from "lucide-react";
 import { Link } from "react-router";
 import { getMyExamSchedules, type MyExamSchedule } from "@/api/exams";
+import { fetchAllPages } from "@/api/pagination";
 import { useExpiredSession } from "@/features/auth/hooks/useExpiredSession";
 import { getScheduleTiming, scheduleTimingStyle, type ScheduleTiming } from "@/features/lecturer/exams/scheduleTiming";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
@@ -10,14 +11,17 @@ import { Button } from "@/shared/ui/primitives/button";
 import { useNow } from "@/components/workbench/useNow";
 
 const sectionDetails: Record<ScheduleTiming, { title: string; description: string }> = {
-  today: { title: "Today and in progress", description: "Assignments taking place today or currently running." },
+  today: { title: "Today and open rooms", description: "Today's assignments and rooms that still need to be closed, including past shifts." },
   upcoming: { title: "Upcoming exams", description: "Your next published invigilation assignments." },
   past: { title: "Past exams", description: "Completed assignments, newest first." },
 };
 
 export function groupLecturerSchedules(items: MyExamSchedule[], now = new Date()) {
   const groups: Record<ScheduleTiming, MyExamSchedule[]> = { today: [], upcoming: [], past: [] };
-  for (const item of items) groups[getScheduleTiming(item.schedule.startsAt, item.schedule.endsAt, now)].push(item);
+  for (const item of items) {
+    const timing = item.schedule.status === "Open" ? "today" : getScheduleTiming(item.schedule.startsAt, item.schedule.endsAt, now);
+    groups[timing].push(item);
+  }
   groups.today.sort((a, b) => a.schedule.startsAt.localeCompare(b.schedule.startsAt));
   groups.upcoming.sort((a, b) => a.schedule.startsAt.localeCompare(b.schedule.startsAt));
   groups.past.sort((a, b) => b.schedule.startsAt.localeCompare(a.schedule.startsAt));
@@ -76,7 +80,7 @@ function ScheduleCard({ item, timing, now }: { item: MyExamSchedule; timing: Sch
 export function ExamScheduleRoute() {
   useRouteAnnouncer("Exam Schedule", "Exam Schedule");
   const now = useNow(1000);
-  const schedules = useQuery({ queryKey: ["lecturer", "exam-schedules"], queryFn: () => getMyExamSchedules(), refetchInterval: 15_000 });
+  const schedules = useQuery({ queryKey: ["lecturer", "exam-schedules"], queryFn: () => fetchAllPages((Page, PageSize) => getMyExamSchedules({ Page, PageSize })), refetchInterval: 15_000 });
   useExpiredSession(schedules.error);
   if (schedules.isPending) return <p role="status" className="rounded-xl border border-border p-6">Loading assigned exam schedules…</p>;
   if (schedules.error) return <div role="alert" className="rounded-xl border border-destructive p-6 text-destructive"><p className="font-bold">Unable to load your exam schedules.</p><Button className="mt-3" variant="outline" onClick={() => void schedules.refetch()}>Retry</Button></div>;

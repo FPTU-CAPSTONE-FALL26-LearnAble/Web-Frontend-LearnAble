@@ -8,18 +8,19 @@ export const shiftWindow = (now: Date) => dayWindow(now, SHIFT_WINDOW_DAYS);
 
 const time = (value: string) => new Date(value).getTime();
 
-/** The lecturer's shifts from today on, in time order, grouped by day. Cancelled shifts and earlier days are dropped. */
+/** Keep earlier open rooms available until they are explicitly closed. */
 export function splitShifts(shifts: MyExamSchedule[], now: Date) {
   const todayStart = startOfDay(now).getTime();
   const relevant = shifts
-    .filter((item) => item.schedule.status !== "Cancelled" && time(item.schedule.endsAt) >= todayStart)
+    .filter((item) => item.schedule.status !== "Cancelled" && (item.schedule.status === "Open" || time(item.schedule.endsAt) >= todayStart))
     .sort((a, b) => time(a.schedule.startsAt) - time(b.schedule.startsAt));
   return { relevant, groups: groupByDay(relevant, (item) => item.schedule.startsAt) };
 }
 
-/** The shift to feature: the one in progress, otherwise the soonest one still to start. */
+/** Open rooms need attention even after their scheduled end. */
 export function featuredShift(shifts: MyExamSchedule[], now: Date) {
-  return shifts.find((item) => time(item.schedule.endsAt) > now.getTime());
+  return shifts.find((item) => item.schedule.status === "Open")
+    ?? shifts.find((item) => item.schedule.status !== "Closed" && item.schedule.status !== "Cancelled" && time(item.schedule.endsAt) > now.getTime());
 }
 
 export const ROLE_LABEL = { Chief: "Chief invigilator", Assistant: "Assistant invigilator" } as const;
@@ -69,7 +70,7 @@ export function buildOverview(
       key: "shifts",
       label: "Invigilation shifts, next 30 days",
       value: shifts ? String(upcoming.length) : "—",
-      detail: !shifts ? UNAVAILABLE : !next ? "None scheduled" : live ? "One in progress now" : `Next: ${formatDayLabel(dayKey(next.schedule.startsAt), now)}, ${formatClock(next.schedule.startsAt)}`,
+      detail: !shifts ? UNAVAILABLE : !next ? "None scheduled" : next.schedule.status === "Open" && time(next.schedule.endsAt) <= now.getTime() ? "An exam room is awaiting closure" : live ? "One in progress now" : `Next: ${formatDayLabel(dayKey(next.schedule.startsAt), now)}, ${formatClock(next.schedule.startsAt)}`,
       to: "/lecturer/exams",
     },
   ];
