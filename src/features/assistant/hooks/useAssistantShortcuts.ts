@@ -6,6 +6,8 @@ export type AssistantShortcut =
   | "talk"
   | "replay"
   | "latestAnswer"
+  | "previousStep"
+  | "nextStep"
   | "stop"
   | "help";
 
@@ -15,6 +17,9 @@ export type AssistantShortcut =
  *
  * "New conversation" is Ctrl+Shift+E, not Ctrl+Shift+N: Chrome and Edge keep
  * Ctrl+Shift+N for a new private window and never deliver it to the page.
+ *
+ * Ctrl+Shift+← / → move between the guide's steps, except inside a text field,
+ * where they keep selecting words.
  */
 export const ASSISTANT_SHORTCUTS: Record<AssistantShortcut, string> = {
   newConversation: "Ctrl+Shift+E",
@@ -22,6 +27,8 @@ export const ASSISTANT_SHORTCUTS: Record<AssistantShortcut, string> = {
   talk: "Ctrl+Space",
   replay: "Ctrl+Shift+L",
   latestAnswer: "Ctrl+Shift+H",
+  previousStep: "Ctrl+Shift+←",
+  nextStep: "Ctrl+Shift+→",
   stop: "Esc",
   help: "Ctrl+/",
 };
@@ -36,6 +43,11 @@ function match(event: KeyboardEvent): AssistantShortcut | null {
     if (is("KeyM", "m")) return "toggleMode";
     if (is("KeyL", "l")) return "replay";
     if (is("KeyH", "h")) return "latestAnswer";
+    // In a text field Ctrl+Shift+arrow selects a word; leave it to the field.
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      if ((event.target as HTMLElement | null)?.closest?.("textarea, input, select, [contenteditable='true']")) return null;
+      return event.key === "ArrowLeft" ? "previousStep" : "nextStep";
+    }
     return null;
   }
   if (is("Space", " ")) return "talk";

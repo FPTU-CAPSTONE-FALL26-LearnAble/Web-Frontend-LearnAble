@@ -2,7 +2,7 @@ import { forwardRef, useState, type FormEvent, type KeyboardEvent } from "react"
 import { Send } from "lucide-react";
 import { vi } from "@/shared/strings/vi";
 import { Button } from "@/shared/ui/primitives/button";
-import { FIELD, TARGET } from "@/features/assistant/ui";
+import { ACTION, FIELD, READING } from "@/features/assistant/ui";
 
 const t = vi.assistant;
 
@@ -10,20 +10,28 @@ type Props = {
   pending: boolean;
   /** False until a course is chosen: there is nothing to ask about yet. */
   enabled: boolean;
-  textClass: string;
   onSend: (question: string) => void;
 };
 
-/** Enter sends, Shift+Enter starts a new line. Focus stays in the field. */
+/**
+ * Enter sends, Shift+Enter starts a new line. Focus stays in the field.
+ *
+ * Send is never greyed out: a faded button is hard to see and does not say
+ * why it does nothing. Pressing it with nothing to send says so in words.
+ */
 export const ChatComposer = forwardRef<HTMLTextAreaElement, Props>(function ChatComposer(
-  { pending, enabled, textClass, onSend },
+  { pending, enabled, onSend },
   ref,
 ) {
   const [value, setValue] = useState("");
-  const canSend = enabled && value.trim().length > 0 && !pending;
+  const [problem, setProblem] = useState<string | null>(null);
 
   const send = () => {
-    if (!canSend) return;
+    // The answer is still coming; the page already says so.
+    if (pending) return;
+    if (!enabled) return setProblem(t.chooseCourseFirst);
+    if (!value.trim()) return setProblem(t.emptyQuestion);
+    setProblem(null);
     onSend(value.trim());
     setValue("");
   };
@@ -39,8 +47,8 @@ export const ChatComposer = forwardRef<HTMLTextAreaElement, Props>(function Chat
   };
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-2">
-      <label htmlFor="assistant-input" className="font-semibold">
+    <form onSubmit={onSubmit} className="flex flex-col gap-3">
+      <label htmlFor="assistant-input" className="text-xl font-bold">
         {t.inputLabel}
       </label>
       <textarea
@@ -48,15 +56,25 @@ export const ChatComposer = forwardRef<HTMLTextAreaElement, Props>(function Chat
         ref={ref}
         rows={3}
         value={value}
-        onChange={(event) => setValue(event.target.value)}
+        onChange={(event) => {
+          setValue(event.target.value);
+          if (problem) setProblem(null);
+        }}
         onKeyDown={onKeyDown}
-        aria-describedby="assistant-input-hint"
-        className={`${FIELD} ${textClass}`}
+        aria-invalid={problem ? true : undefined}
+        aria-describedby={problem ? "assistant-input-problem assistant-input-hint" : "assistant-input-hint"}
+        className={`${FIELD} ${READING}`}
       />
-      <p id="assistant-input-hint" className="text-muted-foreground">
+      {/* The bottom key bar shows Enter on screen; screen readers hear it here. */}
+      <p id="assistant-input-hint" className="sr-only">
         {t.composerHint}
       </p>
-      <Button type="submit" className={`${TARGET} self-start`} disabled={!canSend}>
+      {problem ? (
+        <p id="assistant-input-problem" role="alert" className="text-lg font-bold text-destructive">
+          {problem}
+        </p>
+      ) : null}
+      <Button type="submit" size="exam" className={`${ACTION} self-start`}>
         <Send aria-hidden />
         {t.send}
       </Button>
