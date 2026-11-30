@@ -115,7 +115,7 @@ describe("StudentNotificationsRoute", () => {
     expect(api.markNotificationRead.mock.calls[0][0]).toBe("n1");
   });
 
-  it("marks everything as read, and disables that when nothing is unread", async () => {
+  it("marks everything as read, and hides that when nothing is unread", async () => {
     api.getMyNotifications.mockResolvedValue({ items: [item(), maintenance] });
     view();
     const all = await screen.findByRole("button", { name: "Mark all as read" });
@@ -124,7 +124,7 @@ describe("StudentNotificationsRoute", () => {
     await userEvent.click(all);
     expect(api.markAllNotificationsRead).toHaveBeenCalledTimes(1);
     expect(await screen.findByText("All notifications are read")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Mark all as read" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Mark all as read" })).not.toBeInTheDocument();
   });
 
   it("says in words when marking as read fails", async () => {
@@ -139,7 +139,7 @@ describe("StudentNotificationsRoute", () => {
     api.getMyNotifications.mockResolvedValue({ items: [] });
     const { container } = view();
     expect(await screen.findByRole("heading", { name: "No notifications" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Mark all as read" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Mark all as read" })).not.toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
 
