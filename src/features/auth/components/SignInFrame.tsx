@@ -5,6 +5,7 @@ import { BrandIdentity } from "@/components/BrandIdentity";
 import { KeyNavBar, type KeyNavAction } from "@/lib/a11y/KeyNavBar";
 import { SkipLink } from "@/shared/a11y/SkipLink";
 import { cn } from "@/shared/ui/cn";
+import { AudioGuide, AudioGuideButton } from "@/lib/a11y/AudioGuide";
 
 const frame = "mx-auto w-full max-w-6xl px-4 sm:px-6 md:px-8";
 
@@ -48,7 +49,10 @@ export function SignInFrame({
           <Link to="/" aria-label="Go to LearnAble home page" className="shrink-0">
             <BrandIdentity prominent />
           </Link>
-          {displayControls}
+          <div className="flex flex-wrap items-center gap-3">
+            <AudioGuideButton />
+            {displayControls}
+          </div>
         </div>
       </header>
 
@@ -76,6 +80,7 @@ export function SignInFrame({
           {aside.children}
         </aside>
       </main>
+      <AudioGuide area="public" />
       <KeyNavBar actions={keyActions} />
     </div>
   );

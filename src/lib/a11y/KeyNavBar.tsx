@@ -57,7 +57,8 @@ export function KeyNavBar({ actions, className }: { actions: readonly KeyNavActi
       className={cn("sticky bottom-0 z-40 border-t-4 border-foreground bg-background text-foreground", className)}
     >
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2 sm:px-6">
-        <ul className="flex flex-wrap gap-2">
+        <p aria-hidden className="text-base font-bold">{vi.app.keys.changePage}:</p>
+        <ul aria-label={vi.app.keys.changePage} className="flex flex-wrap gap-2">
           {actions.map((action) => {
             const current = action.to === pathname;
             return (
@@ -85,7 +86,8 @@ export function KeyNavBar({ actions, className }: { actions: readonly KeyNavActi
             );
           })}
         </ul>
-        <p className="ms-auto flex items-center gap-2 text-sm font-semibold">
+        <p className="ms-auto flex flex-wrap items-center gap-2 text-sm font-semibold">
+          <span className="font-bold">{vi.app.keys.withinPage}:</span>
           <kbd className="rounded border-2 border-foreground px-1.5 font-mono">↑ ↓</kbd>
           {vi.app.keys.moveControls}
         </p>

@@ -10,15 +10,16 @@ import {
 } from "@/shared/ui/primitives/select";
 import { RadioGroup, RadioGroupItem } from "@/shared/ui/primitives/radio-group";
 import { Label } from "@/shared/ui/primitives/label";
+import { Checkbox } from "@/shared/ui/primitives/checkbox";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
-import { announce } from "@/shared/a11y/announcer";
 import { vi } from "@/shared/strings/vi";
+import { confirmAction, playCue, speak, useFeedbackStore, type TypingEchoMode } from "@/lib/a11y/feedback";
 import { ContrastThemePicker } from "@/features/accessibility/components/ContrastThemePicker";
 import {
   TextSizeSelect,
   useSaveStatus,
 } from "@/features/accessibility/components/DisplayControls";
-import { useTtsStore } from "@/features/accessibility/store/ttsStore";
+import { useTtsStore } from "@/lib/a11y/ttsStore";
 import { useEnglishVoices, useViVoices } from "@/features/accessibility/hooks/useViVoices";
 import {
   useAccessibilityProfile,
@@ -37,6 +38,7 @@ export function AccessibilitySettingsRoute() {
   const profileQuery = useAccessibilityProfile();
   const updateMutation = useUpdateAccessibilityProfile();
   const textSizeSave = useSaveStatus();
+  const feedback = useFeedbackStore();
 
   // Đồng bộ hồ sơ server → store cục bộ lần đầu tải
   useEffect(() => {
@@ -65,10 +67,34 @@ export function AccessibilitySettingsRoute() {
     speechSynthesis.speak(utterance);
   };
 
+  // Each switch answers in the way it controls, so the student hears what changed.
+  // The store updates at once, so turning one on is confirmed by the new setting itself;
+  // turning one off is confirmed one last time in the way just turned off.
+  const setSounds = (on: boolean) => {
+    feedback.setSounds(on);
+    if (!on) playCue("cancel", true);
+    confirmAction(on ? vi.a11ySettings.feedbackSoundsOn : vi.a11ySettings.feedbackSoundsOff, {
+      cue: on ? "done" : "cancel",
+    });
+  };
+  const setSpeak = (on: boolean) => {
+    feedback.setSpeak(on);
+    const message = on ? vi.a11ySettings.feedbackSpeakOn : vi.a11ySettings.feedbackSpeakOff;
+    confirmAction(message, { cue: on ? "done" : "cancel" });
+    if (!on) speak(message, { force: true, interrupt: true });
+  };
+
+  const setTypingEcho = (mode: TypingEchoMode) => {
+    feedback.setTypingEcho(mode);
+    confirmAction(vi.a11ySettings.typingEchoSaved(vi.a11ySettings.typingEchoOptions[mode]), {
+      cue: mode === "off" ? "cancel" : "done",
+    });
+  };
+
   const save = () => {
     updateMutation.mutate(
       { ttsVoiceUri: selectedVoice?.voiceURI ?? null, ttsRate: rate },
-      { onSuccess: () => announce(vi.a11ySettings.saved) },
+      { onSuccess: () => confirmAction(vi.a11ySettings.saved) },
     );
   };
 
@@ -96,6 +122,70 @@ export function AccessibilitySettingsRoute() {
               </p>
             ) : null}
             <ContrastThemePicker />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <h2 className="text-2xl font-extrabold tracking-tight">{vi.a11ySettings.feedbackSection}</h2>
+        </CardHeader>
+        <CardContent>
+          <div className="flex flex-col gap-4 text-base">
+            <p className="text-muted-foreground">{vi.a11ySettings.feedbackHint}</p>
+            {(
+              [
+                ["feedback-sounds", feedback.sounds, setSounds, vi.a11ySettings.feedbackSounds, vi.a11ySettings.feedbackSoundsHint],
+                ["feedback-speak", feedback.speak, setSpeak, vi.a11ySettings.feedbackSpeak, vi.a11ySettings.feedbackSpeakHint],
+              ] as const
+            ).map(([id, checked, onChange, label, hint]) => (
+              // The whole row is the target, so it is far larger than 44×44 px.
+              <label
+                key={id}
+                htmlFor={id}
+                className="flex min-h-14 cursor-pointer items-start gap-4 rounded-md border-2 border-border p-4 hover:border-foreground hover:bg-muted has-[:focus-visible]:outline-solid has-[:focus-visible]:outline-4 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring"
+              >
+                <Checkbox
+                  id={id}
+                  className="mt-1"
+                  checked={checked}
+                  // It confirms itself in the way it controls (setSounds / setSpeak).
+                  data-feedback="self"
+                  // Named by its title alone; the hint is its description.
+                  aria-labelledby={`${id}-label`}
+                  aria-describedby={`${id}-hint`}
+                  onCheckedChange={(value) => onChange(value === true)}
+                />
+                <span className="flex flex-col gap-1">
+                  <span id={`${id}-label`} className="text-lg font-bold">
+                    {label}
+                  </span>
+                  <span id={`${id}-hint`} className="text-muted-foreground">
+                    {hint}
+                  </span>
+                </span>
+              </label>
+            ))}
+            <fieldset className="flex flex-col gap-3" aria-describedby="typing-echo-hint">
+              <legend className="mb-1 text-lg font-bold">{vi.a11ySettings.typingEcho}</legend>
+              <p id="typing-echo-hint" className="text-muted-foreground">
+                {vi.a11ySettings.typingEchoHint}
+              </p>
+              <RadioGroup
+                value={feedback.typingEcho}
+                onValueChange={(value) => setTypingEcho(value as TypingEchoMode)}
+              >
+                {(["both", "characters", "off"] as const).map((mode) => (
+                  <div key={mode} className="flex min-h-[44px] items-center gap-3">
+                    {/* It confirms itself in its own words (setTypingEcho). */}
+                    <RadioGroupItem id={`typing-echo-${mode}`} value={mode} data-feedback="self" />
+                    <Label htmlFor={`typing-echo-${mode}`} className="cursor-pointer">
+                      {vi.a11ySettings.typingEchoOptions[mode]}
+                    </Label>
+                  </div>
+                ))}
+              </RadioGroup>
+            </fieldset>
           </div>
         </CardContent>
       </Card>

@@ -2,8 +2,9 @@ import { useCallback, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, NavLink, Outlet, useNavigate } from "react-router";
 import { AccessibilityCard } from "@/features/accessibility/components/AccessibilityCard";
+import { AudioGuide, AudioGuideButton } from "@/lib/a11y/AudioGuide";
 import { getUnreadNotificationCount } from "@/api/notifications";
-import { KeyHints, PAGE_KEYS_SLOT } from "@/lib/a11y/PageKeys";
+import { KeyHints, PAGE_KEYS_SLOT, PAGE_NAV_SLOT } from "@/lib/a11y/PageKeys";
 import { useArrowKeyNavigation } from "@/lib/a11y/useArrowKeyNavigation";
 import { SkipLink } from "@/shared/a11y/SkipLink";
 import { cn } from "@/shared/ui/cn";
@@ -71,6 +72,7 @@ export function AppLayout() {
             >
               {vi.common.logout}
             </button>
+            <AudioGuideButton />
             <AccessibilityCard />
           </div>
         </div>
@@ -103,7 +105,8 @@ export function AppLayout() {
       <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 md:px-8">
         <Outlet context={{ signOut }} />
       </main>
-      {/* Always in view. Page keys and keys that work everywhere are separate, labelled groups. */}
+      <AudioGuide area="student" />
+      {/* Always in view. Two labelled groups: keys that open another page, and keys that move within this one. */}
       <footer
         role="contentinfo"
         className="sticky bottom-0 flex flex-wrap items-center gap-x-8 gap-y-2 border-t-2 border-border bg-background px-6 py-3"
@@ -114,18 +117,19 @@ export function AppLayout() {
           aria-label={vi.app.keys.barLabel}
           className="ms-auto grid gap-x-8 gap-y-2 sm:grid-cols-[auto_auto]"
         >
-          <div className="hidden flex-wrap items-center gap-x-4 gap-y-2 has-[kbd]:flex">
-            <p className="font-semibold text-muted-foreground">{vi.app.keys.page}:</p>
-            <div id={PAGE_KEYS_SLOT} />
+          <div role="group" aria-label={vi.app.keys.changePage} className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <p aria-hidden className="font-bold">{vi.app.keys.changePage}:</p>
+            <KeyHints keys={[[vi.app.keys.backToMenuKey, vi.app.keys.backToMenu]]} />
+            <div id={PAGE_NAV_SLOT} />
           </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:border-s-2 sm:border-border sm:ps-8">
-            <p className="font-semibold text-muted-foreground">{vi.app.keys.everywhere}:</p>
-            <KeyHints
-              keys={[
-                ["↑ ↓", vi.app.keys.moveControls],
-                [vi.app.keys.backToMenuKey, vi.app.keys.backToMenu],
-              ]}
-            />
+          <div
+            role="group"
+            aria-label={vi.app.keys.withinPage}
+            className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:border-s-2 sm:border-border sm:ps-8"
+          >
+            <p aria-hidden className="font-bold">{vi.app.keys.withinPage}:</p>
+            <KeyHints keys={[["↑ ↓", vi.app.keys.moveControls]]} />
+            <div id={PAGE_KEYS_SLOT} />
           </div>
         </div>
       </footer>
