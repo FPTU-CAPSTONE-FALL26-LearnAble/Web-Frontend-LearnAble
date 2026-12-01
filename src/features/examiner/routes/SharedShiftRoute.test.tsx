@@ -17,6 +17,10 @@ const exams = vi.hoisted(() => ({
   publishSharedExamShift: vi.fn(),
   openSharedExamShift: vi.fn(),
   cancelSharedExamShift: vi.fn(async () => ({})),
+  endSharedExamShiftEarly: vi.fn(),
+  getSharedExamShiftImage: vi.fn(),
+  uploadSharedExamShiftImage: vi.fn(),
+  removeSharedExamShiftImage: vi.fn(),
 }));
 vi.mock("@/api/exams", () => exams);
 
@@ -47,6 +51,16 @@ beforeEach(() => {
 });
 
 describe("SharedShiftRoute", () => {
+  it("shows confirmed room closures without marking other rooms closed", async () => {
+    exams.getShiftPaperSelection.mockResolvedValue(attached);
+    exams.getExamSchedule.mockImplementation(async (id: string) => ({ examScheduleId: id, examRoomId: `room-${id}`, roomName: id === "s1" ? "Lab 1" : "Lab 2", status: id === "s1" ? "Closed" : "Open" }));
+    show();
+    const rooms = await screen.findByRole("region", { name: "Rooms and people" });
+    expect(await within(rooms).findByText(/1\/2 rooms closed/)).toBeInTheDocument();
+    expect(within(rooms).getAllByText("Closed")).toHaveLength(1);
+    expect(within(rooms).queryByText("Ready")).not.toBeInTheDocument();
+  });
+
   it("lists every room with its people and says what is wrong with a room", async () => {
     exams.getShiftPaperSelection.mockResolvedValue(attached);
     show();
@@ -89,12 +103,12 @@ describe("SharedShiftRoute", () => {
     expect(await screen.findByText("Schedule list")).toBeInTheDocument();
   });
 
-  it("automatically tries to attach a package to an existing draft shift", async () => {
+  it("does not attach a package while its current status cannot be loaded", async () => {
     exams.getShiftPaperSelection.mockRejectedValue(new Error("Selection not created yet"));
-    exams.selectShiftPaper.mockResolvedValue(attached);
     show();
-    await waitFor(() => expect(exams.selectShiftPaper).toHaveBeenCalledWith("sh", '"s-1"', expect.any(String)));
     expect(await screen.findByText("Status unknown")).toBeInTheDocument();
+    expect(exams.selectShiftPaper).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Attach a package" })).toBeDisabled();
   });
 
   it("carries the shift into the people step once a package is attached", async () => {
@@ -129,6 +143,39 @@ describe("SharedShiftRoute", () => {
     await waitFor(() => expect(exams.releaseShiftPaper).toHaveBeenCalledWith("sh", '"s-1"'));
     expect(exams.cancelSharedExamShift).toHaveBeenCalledWith("sh", '"s-2"');
     expect(await screen.findByText("Schedule list")).toBeInTheDocument();
+  });
+
+  it("ends an open exam only after confirmation", async () => {
+    const user = userEvent.setup();
+    exams.getShiftPaperSelection.mockResolvedValue(attached);
+    const startsAt = new Date(Date.now() - 60_000).toISOString();
+    const endsAt = new Date(Date.now() + 60_000).toISOString();
+    exams.getSharedExamShift.mockResolvedValue({ shiftId: "sh", name: "FE morning", startsAt, endsAt, status: "Open", eTag: '"s-3"', scheduleIds: ["s1"], examSubjectId: "exam-1", imageUrl: null });
+    exams.endSharedExamShiftEarly.mockResolvedValue({ shiftId: "sh", name: "FE morning", startsAt, endsAt, status: "Closed", eTag: '"s-4"', scheduleIds: ["s1"], examSubjectId: "exam-1", imageUrl: null });
+    show();
+    await user.click(await screen.findByRole("button", { name: "End exam now" }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(exams.endSharedExamShiftEarly).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "End exam now" }));
+    await waitFor(() => expect(exams.endSharedExamShiftEarly).toHaveBeenCalledWith("sh", '"s-3"'));
+  });
+
+  it("lets an examiner add an image to an unpublished shift", async () => {
+    const user = userEvent.setup();
+    exams.getShiftPaperSelection.mockResolvedValue(null);
+    exams.uploadSharedExamShiftImage.mockResolvedValue({ shiftId: "sh", name: "FE morning", startsAt: "2026-11-20T09:00:00Z", endsAt: "2026-11-20T10:30:00Z", status: "Draft", eTag: '"s-2"', scheduleIds: ["s1", "s2"], examSubjectId: "exam-1", imageUrl: "/api/v1/exam-shifts/sh/image" });
+    exams.removeSharedExamShiftImage.mockResolvedValue({ shiftId: "sh", name: "FE morning", startsAt: "2026-11-20T09:00:00Z", endsAt: "2026-11-20T10:30:00Z", status: "Draft", eTag: '"s-3"', scheduleIds: ["s1", "s2"], examSubjectId: "exam-1", imageUrl: null });
+    exams.getSharedExamShiftImage.mockResolvedValue({ blob: new Blob(["image"], { type: "image/png" }), fileName: null });
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:shift-image") });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+    show();
+    const panel = await screen.findByRole("region", { name: "Shift image" });
+    await user.upload(within(panel).getByLabelText("Choose an image"), new File(["image"], "shift.png", { type: "image/png" }));
+    await user.click(within(panel).getByRole("button", { name: "Upload image" }));
+    await waitFor(() => expect(exams.uploadSharedExamShiftImage).toHaveBeenCalledWith("sh", expect.objectContaining({ name: "shift.png" }), '"s-1"'));
+    expect(await within(panel).findByAltText("FE morning cover")).toHaveAttribute("src", "blob:shift-image");
+    await user.click(within(panel).getByRole("button", { name: "Remove image" }));
+    await waitFor(() => expect(exams.removeSharedExamShiftImage).toHaveBeenCalledWith("sh", '"s-2"'));
   });
 
   it("shows how far the shift has come", async () => {

@@ -12,6 +12,7 @@ import {
 import { Link } from "react-router";
 import { getMyExamSchedules, type MyExamSchedule } from "@/api/exams";
 import { getMaterials, getQuestions } from "@/api/lecturer";
+import { questionListPrompt } from "@/features/lecturer/questions/model/codingSpokenContent";
 import { fetchAllPages } from "@/api/pagination";
 import {
   AttentionJump,
@@ -32,7 +33,6 @@ import {
   formatDayLabel,
   formatLongDate,
   formatShortDate,
-  greetingFor,
   limitGroups,
   plural,
 } from "@/components/workbench/dashboardTime";
@@ -137,16 +137,17 @@ export function LecturerDashboardRoute() {
   const shifts = useQuery({
     queryKey: ["lecturer", "dashboard", "schedules", today],
     queryFn: () => {
-      const { from, to } = shiftWindow(new Date());
+      const { to } = shiftWindow(new Date());
       return fetchAllPages((Page, PageSize) =>
         getMyExamSchedules({
           Page,
           PageSize,
-          From: from.toISOString(),
+          // Earlier open rooms must remain available, including across midnight.
           To: to.toISOString(),
         }),
       );
     },
+    refetchInterval: 15_000,
   });
   useExpiredSession(
     questions.error ||
@@ -158,6 +159,7 @@ export function LecturerDashboardRoute() {
 
   const { relevant, groups } = splitShifts(shifts.data?.items ?? [], now);
   const featured = featuredShift(relevant, now);
+  const awaitingClosure = featured?.schedule.status === "Open" && new Date(featured.schedule.endsAt).getTime() <= now.getTime();
   const featuredTiming = featured
     ? describeStart(featured.schedule.startsAt, featured.schedule.endsAt, now)
     : null;
@@ -197,12 +199,12 @@ export function LecturerDashboardRoute() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col gap-5 border-b border-border pb-6 md:flex-row md:items-end md:justify-between">
+      <header className="flex flex-col gap-4 border-b border-border pb-6 md:flex-row md:items-end md:justify-between">
         <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-primary lg:text-4xl">
-            {greetingFor(now)}, {user.fullName}.
+          <h1 className="text-3xl font-bold text-primary">
+            Teaching overview
           </h1>
-          <p className="mt-2 text-base text-muted-foreground">
+          <p className="mt-2 text-sm text-muted-foreground">
             {formatLongDate(now)}
           </p>
           {attentionPending || attentionError ? null : (
@@ -235,10 +237,11 @@ export function LecturerDashboardRoute() {
           <DashboardPanel
             title="Next invigilation shift"
             icon={<Clock3 className="size-5" />}
+            iconClassName="text-info-foreground"
             className={
               featuredTiming?.state === "live"
                 ? "border-success-border"
-                : undefined
+                : "border-primary/30"
             }
           >
             <PanelState
@@ -250,7 +253,7 @@ export function LecturerDashboardRoute() {
               {featured && featuredTiming ? (
                 <div className="grid gap-5 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center">
                   <div>
-                    <p className="text-3xl font-semibold tabular-nums">
+                    <p className="text-3xl font-semibold tabular-nums text-primary">
                       {formatClock(featured.schedule.startsAt)}
                     </p>
                     <p className="tabular-nums text-muted-foreground">
@@ -274,13 +277,15 @@ export function LecturerDashboardRoute() {
                             : "text-muted-foreground"
                         }
                       >
-                        {featuredTiming.text}
+                        {awaitingClosure ? "Scheduled time ended · room still open" : featuredTiming.text}
                       </span>
                     </div>
                   </div>
                   <Button size="lg" asChild>
                     <Link to={attendancePath(featured)}>
-                      {featuredTiming.state === "live"
+                      {awaitingClosure
+                        ? "End exam & close room"
+                        : featuredTiming.state === "live"
                         ? "Open attendance"
                         : "View shift"}
                     </Link>
@@ -288,8 +293,7 @@ export function LecturerDashboardRoute() {
                 </div>
               ) : (
                 <EmptyNote
-                  title="You have no upcoming invigilation shifts."
-                  text="Shifts appear here once an examiner assigns you to an exam."
+                  title="No upcoming shift"
                 />
               )}
             </PanelState>
@@ -298,7 +302,8 @@ export function LecturerDashboardRoute() {
           <DashboardPanel
             title="Your schedule"
             icon={<CalendarDays className="size-5" />}
-            action={{ label: "All exams", to: "/lecturer/exams" }}
+            iconClassName="text-info-foreground"
+            action={{ label: "View all", to: "/lecturer/exams" }}
           >
             <PanelState
               pending={shifts.isPending}
@@ -310,7 +315,7 @@ export function LecturerDashboardRoute() {
                 <div className="space-y-5">
                   {shownGroups.map((group) => (
                     <div key={group.key} className="space-y-3">
-                      <h3 className="text-base font-semibold">
+                      <h3 className="text-base font-semibold text-foreground">
                         {formatDayLabel(group.key, now)}
                       </h3>
                       <ul className="divide-y divide-border">
@@ -346,15 +351,13 @@ export function LecturerDashboardRoute() {
                   ))}
                   {hiddenShifts > 0 ? (
                     <p className="text-sm text-muted-foreground">
-                      {plural(hiddenShifts, "more shift")} in the next 30 days.
-                      Open all exams to see them.
+                      {plural(hiddenShifts, "more shift")} · View all exams
                     </p>
                   ) : null}
                 </div>
               ) : (
                 <EmptyNote
-                  title="Nothing is scheduled for you in the next 30 days."
-                  text="Exams you are assigned to invigilate will be listed here by day."
+                  title="No shifts in the next 30 days"
                 />
               )}
             </PanelState>
@@ -363,7 +366,8 @@ export function LecturerDashboardRoute() {
           <DashboardPanel
             title="Question bank"
             icon={<BookOpenText className="size-5" />}
-            action={{ label: "Open bank", to: "/lecturer/questions" }}
+            iconClassName="text-info-foreground"
+            action={{ label: "View all", to: "/lecturer/questions" }}
           >
             <PanelState
               pending={questions.isPending || recentQuestions.isPending}
@@ -400,7 +404,7 @@ export function LecturerDashboardRoute() {
                     {(recentQuestions.data?.items ?? []).map((question) => (
                       <EntityRow
                         key={question.questionId}
-                        title={question.content}
+                        title={questionListPrompt(question.content, question.questionType)}
                         meta={[
                           question.questionType,
                           question.difficulty,
@@ -424,7 +428,6 @@ export function LecturerDashboardRoute() {
               ) : (
                 <EmptyNote
                   title="No questions yet"
-                  text="Create the first one, or import a list from Excel."
                   action={{
                     label: "Create question",
                     to: "/lecturer/questions/new?purpose=exam",
@@ -439,6 +442,7 @@ export function LecturerDashboardRoute() {
           <DashboardPanel
             title="Needs your attention"
             icon={<CircleAlert className="size-5" />}
+            iconClassName="text-warning-foreground"
             id="needs-attention"
           >
             <PanelState
@@ -460,7 +464,8 @@ export function LecturerDashboardRoute() {
           <DashboardPanel
             title="Learning materials"
             icon={<Library className="size-5" />}
-            action={{ label: "Open library", to: "/lecturer/materials" }}
+            iconClassName="text-success-foreground"
+            action={{ label: "View all", to: "/lecturer/materials" }}
           >
             <PanelState
               pending={materials.isPending || recentMaterials.isPending}
@@ -515,7 +520,6 @@ export function LecturerDashboardRoute() {
               ) : (
                 <EmptyNote
                   title="No learning materials yet"
-                  text="Upload the first one for your students."
                   action={{
                     label: "Upload material",
                     to: "/lecturer/materials/new",
@@ -528,6 +532,7 @@ export function LecturerDashboardRoute() {
           <DashboardPanel
             title="Shortcuts"
             icon={<Keyboard className="size-5" />}
+            iconClassName="text-muted-foreground"
           >
             <ShortcutList shortcuts={SHORTCUTS} />
           </DashboardPanel>

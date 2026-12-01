@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Contrast, Keyboard, MessageSquareText, Mic, Square } from "lucide-react";
-import { Link } from "react-router";
+import { ArrowLeft, ArrowRight, MessageSquarePlus, MessageSquareText, Mic, Square } from "lucide-react";
 import { ApiFailure } from "@/api/client";
 import {
   CurriculumLookupFailure,
@@ -14,7 +13,6 @@ import { PageKeys } from "@/lib/a11y/PageKeys";
 import { announce } from "@/shared/a11y/announcer";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { vi } from "@/shared/strings/vi";
-import { cn } from "@/shared/ui/cn";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,6 +30,7 @@ import { ConversationHistory } from "@/features/assistant/components/Conversatio
 import { LiveVoice } from "@/features/assistant/components/LiveVoice";
 import { LATEST_ANSWER_ID, MessageLog } from "@/features/assistant/components/MessageLog";
 import { ShortcutsDialog } from "@/features/assistant/components/ShortcutsDialog";
+import { STEPS, StepGuide, type Step } from "@/features/assistant/components/StepGuide";
 import { VoicePanel, type VoiceState } from "@/features/assistant/components/VoicePanel";
 import {
   messagesKey,
@@ -52,19 +51,16 @@ import {
   type SpeechLanguage,
 } from "@/features/assistant/hooks/useSpeechRecognition";
 import {
+  ACTION,
   FIELD,
-  TARGET,
-  TEXT_SIZE,
   conversationTitle,
   courseNameOf,
-  type TextSize,
 } from "@/features/assistant/ui";
 
 const t = vi.assistant;
 const conversationsKey = (courseId: string | null) => ["assistant", "conversations", courseId];
 
 type Mode = "chat" | "voice";
-const TEXT_SIZES: TextSize[] = ["normal", "large", "xlarge"];
 
 /** SCR-05 — FR-08 (FFCB-139): ask about one course by text or by voice, with cited sources. */
 export function AssistantRoute() {
@@ -98,14 +94,43 @@ export function AssistantRoute() {
 
   const composer = useRef<HTMLTextAreaElement>(null);
   const newButton = useRef<HTMLButtonElement>(null);
+  const stepHeading = useRef<HTMLHeadingElement>(null);
   const focusComposer = useRef(false);
+  const focusStepHeading = useRef(false);
   /** Set when a conversation was deleted: its row, which had focus, no longer exists. */
   const focusNewButton = useRef(false);
   useEffect(() => {
+    if (focusStepHeading.current && stepHeading.current) {
+      focusStepHeading.current = false;
+      stepHeading.current.focus();
+    }
     if (!focusComposer.current || !composer.current) return;
     focusComposer.current = false;
     composer.current.focus();
   });
+
+  // ── The step guide ───────────────────────────────────────────────────────
+  const [step, setStep] = useState<Step>("course");
+  /**
+   * Opens a step and puts focus on its heading, which says "Step n of 4" to a
+   * screen reader. When a field is the obvious next thing (the question box)
+   * focus goes there instead, and the step is announced.
+   */
+  const goTo = useCallback((next: Step, target: "heading" | "composer" = "heading") => {
+    setStep(next);
+    if (target === "composer") {
+      focusComposer.current = true;
+      const n = STEPS.indexOf(next) + 1;
+      announce(t.steps.announce(n, STEPS.length, t.steps.names[next]));
+    } else {
+      focusStepHeading.current = true;
+    }
+  }, []);
+  const stepBy = (delta: number) => {
+    const next = STEPS[STEPS.indexOf(step) + delta];
+    if (!next) return false;
+    goTo(next);
+  };
 
   // ── Voice mode ───────────────────────────────────────────────────────────
   const [voice, setVoice] = useState<VoiceState>("idle");
@@ -113,8 +138,7 @@ export function AssistantRoute() {
   const [transcript, setTranscript] = useState<string | null>(null);
   const [handsFree, setHandsFree] = useState(false);
   const [language, setLanguage] = useState<SpeechLanguage>("vi-VN");
-  // Reading preferences, kept on this device.
-  const [textSize, setTextSize] = useStoredState<TextSize>("learnable.assistant.textSize", "normal");
+  // Kept on this device.
   const [autoRead, setAutoRead] = useStoredState<boolean>("learnable.assistant.autoRead", false);
   /** Bumped by every stop, so a finished step of an abandoned turn does nothing. */
   const turn = useRef(0);
@@ -290,9 +314,9 @@ export function AssistantRoute() {
       if (isBusy) stopAll();
       setMode(next);
       announce(t.modeChanged(next === "chat" ? t.modeChat : t.modeVoice));
-      if (next === "chat") focusComposer.current = true;
+      if (next === "chat" && step === "ask") focusComposer.current = true;
     },
-    [isBusy, mode, speech.supported, stopAll],
+    [isBusy, mode, speech.supported, step, stopAll],
   );
 
   // ── Conversations ────────────────────────────────────────────────────────
@@ -302,16 +326,23 @@ export function AssistantRoute() {
       setConversationId(id);
       setTranscript(null);
       chat.clearFailure();
-      if (mode === "chat") focusComposer.current = true;
     },
-    [chat, isBusy, mode, stopAll],
+    [chat, isBusy, stopAll],
   );
 
   const courseLabel = courses.find((course) => course.courseId === courseId)?.name ?? null;
   const newConversation = () => {
     openConversation(null);
-    focusComposer.current = mode === "chat";
-    announce(courseLabel ? t.newConversationReady(courseLabel) : t.chooseCourseFirst);
+    if (!courseLabel) {
+      announce(t.chooseCourseFirst);
+      return;
+    }
+    announce(t.newConversationReady(courseLabel));
+    goTo("ask", mode === "chat" ? "composer" : "heading");
+  };
+  const reopen = (id: string) => {
+    openConversation(id);
+    goTo("ask", mode === "chat" ? "composer" : "heading");
   };
 
   const remove = useMutation({
@@ -321,10 +352,7 @@ export function AssistantRoute() {
       client.setQueryData<AssistantConversation[]>(conversationsKey(courseId), (current) =>
         (current ?? []).filter((item) => item.conversationId !== target.conversationId),
       );
-      if (target.conversationId === conversationId) {
-        openConversation(null);
-        focusComposer.current = false;
-      }
+      if (target.conversationId === conversationId) openConversation(null);
       setDeleting(null);
       announce(t.deleted);
       focusNewButton.current = true;
@@ -333,9 +361,10 @@ export function AssistantRoute() {
   });
 
   // ── Chat ─────────────────────────────────────────────────────────────────
+  /** Sending moves the guide on to the answer, which is read out when it arrives. */
   const send = (question: string) => {
     void askQuestion(question);
-    composer.current?.focus();
+    goTo("answer");
   };
 
   const messages = chat.messages.data ?? [];
@@ -364,6 +393,8 @@ export function AssistantRoute() {
       if (!isBusy) return false;
       stopAll();
     },
+    previousStep: () => stepBy(-1),
+    nextStep: () => stepBy(1),
     help: () => setShortcutsOpen(true),
   });
 
@@ -385,168 +416,281 @@ export function AssistantRoute() {
   }, [waiting]);
 
   const courseName = conversation ? courseNameOf(conversation, courses) : courseLabel;
+  const stepNumber = STEPS.indexOf(step) + 1;
+  const previousStep = STEPS[stepNumber - 2];
+  const nextStep = STEPS[stepNumber];
 
   return (
-    <div className="flex flex-col gap-6 text-lg">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 tabIndex={-1} className="text-3xl font-bold">
-            {t.title}
-          </h1>
-          <p className="mt-2 text-muted-foreground">{t.intro}</p>
-        </div>
-        <div className="flex flex-wrap items-end gap-4">
-          <div role="group" aria-label={t.textSize} className="flex items-center gap-2">
-            <span aria-hidden className="font-semibold">
-              {t.textSize}
-            </span>
-            {TEXT_SIZES.map((size) => (
-              <Button
-                key={size}
-                variant={textSize === size ? "default" : "outline"}
-                className={TARGET}
-                aria-pressed={textSize === size}
-                onClick={() => {
-                  setTextSize(size);
-                  announce(t.textSizeChanged(t.textSizes[size]));
-                }}
-              >
-                {t.textSizes[size]}
-              </Button>
-            ))}
-          </div>
-          <Button asChild variant="outline" className={TARGET}>
-            <Link to="/settings/accessibility">
-              <Contrast aria-hidden />
-              {t.colourSettings}
-            </Link>
-          </Button>
-          <Button
-            variant="outline"
-            className={TARGET}
-            onClick={() => setShortcutsOpen(true)}
-            aria-keyshortcuts="Control+/"
-          >
-            <Keyboard aria-hidden />
-            {t.shortcuts.open}
-            <kbd className="font-mono text-sm">{ASSISTANT_SHORTCUTS.help}</kbd>
-          </Button>
-        </div>
-      </header>
+    <div className="flex flex-col gap-8 text-lg">
+      <h1 tabIndex={-1} className="text-4xl font-bold">
+        {t.title}
+      </h1>
 
-      {/* The conversation comes first in reading and tab order; the history follows it. */}
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <section aria-labelledby="assistant-conversation" className="flex min-w-0 flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            <label htmlFor="assistant-course" className="font-semibold">
-              {t.historyCourseLabel}
-            </label>
-            <select
-              id="assistant-course"
-              className={FIELD}
-              value={courseId ?? ""}
-              disabled={courses.length === 0}
-              aria-describedby="assistant-course-hint"
-              onChange={(event) => {
-                const next = event.target.value;
-                openConversation(null);
-                focusComposer.current = false;
-                setChosenCourseId(next);
-                const name = courses.find((course) => course.courseId === next)?.name;
-                if (name) announce(t.courseChanged(name));
-              }}
-            >
-              {courses.length === 0 ? <option value="">{t.coursePlaceholder}</option> : null}
-              {courses.map((course) => (
-                <option key={course.courseId} value={course.courseId}>
-                  {course.name}
-                </option>
-              ))}
-            </select>
-            <p id="assistant-course-hint" className="text-muted-foreground">
-              {t.historyCourseHint}
-            </p>
-            {coursesQuery.isPending ? <p role="status">{t.coursesLoading}</p> : null}
-            {coursesQuery.isError ? (
-              <div role="alert" className="flex flex-wrap items-center gap-4">
-                <div>
-                  <p className="font-semibold text-destructive">{t.coursesError}</p>
-                  {coursesQuery.error instanceof CurriculumLookupFailure ? (
-                    <p>
-                      {t.coursesErrorStep[coursesQuery.error.step]}
-                      {coursesQuery.error.reason ? ` (${coursesQuery.error.reason})` : null}
-                    </p>
+      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        {/* Left: the guide. Where the student is, and what to do now. */}
+        <div className="flex flex-col gap-6">
+          <StepGuide current={step} onGo={(next) => goTo(next)} />
+
+          <section
+            aria-labelledby="assistant-step"
+            className="flex flex-col gap-5 rounded-2xl border-2 border-foreground bg-card p-5 text-card-foreground"
+          >
+            <div>
+              <h2 id="assistant-step" ref={stepHeading} tabIndex={-1} className="text-2xl font-bold focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-ring">
+                <span className="sr-only">{`${t.steps.progress(stepNumber, STEPS.length)}: `}</span>
+                {t.steps.names[step]}
+              </h2>
+              <p className="mt-2 text-lg">
+                {step === "course"
+                  ? t.steps.hints.course
+                  : step === "how"
+                    ? t.steps.hints.how
+                    : step === "ask"
+                      ? mode === "chat"
+                        ? t.steps.hints.askChat
+                        : t.steps.hints.askVoice
+                      : waiting
+                        ? t.steps.hints.waiting
+                        : lastAnswer
+                          ? t.steps.hints.answer
+                          : t.steps.hints.noAnswer}
+              </p>
+            </div>
+
+            {step === "course" ? (
+              <>
+                <div className="flex flex-col gap-3">
+                  <label htmlFor="assistant-course" className="text-xl font-bold">
+                    {t.historyCourseLabel}
+                  </label>
+                  <select
+                    id="assistant-course"
+                    className={FIELD}
+                    value={courseId ?? ""}
+                    disabled={courses.length === 0}
+                    aria-describedby="assistant-course-hint"
+                    onChange={(event) => {
+                      // No jump to the next step here: arrowing through a closed
+                      // list changes it on every key press.
+                      const next = event.target.value;
+                      openConversation(null);
+                      setChosenCourseId(next);
+                      const name = courses.find((course) => course.courseId === next)?.name;
+                      if (name) announce(t.courseChanged(name));
+                    }}
+                  >
+                    {courses.length === 0 ? <option value="">{t.coursePlaceholder}</option> : null}
+                    {courses.map((course) => (
+                      <option key={course.courseId} value={course.courseId}>
+                        {course.name}
+                      </option>
+                    ))}
+                  </select>
+                  <p id="assistant-course-hint" className="sr-only">
+                    {t.historyCourseHint}
+                  </p>
+                  {coursesQuery.isPending ? <p role="status">{t.coursesLoading}</p> : null}
+                  {coursesQuery.isError ? (
+                    <div role="alert" className="flex flex-wrap items-center gap-4 rounded-xl border-2 border-destructive p-4">
+                      <div>
+                        <p className="font-bold text-destructive">{t.coursesError}</p>
+                        {coursesQuery.error instanceof CurriculumLookupFailure ? (
+                          <p>
+                            {t.coursesErrorStep[coursesQuery.error.step]}
+                            {coursesQuery.error.reason ? ` (${coursesQuery.error.reason})` : null}
+                          </p>
+                        ) : null}
+                      </div>
+                      <Button variant="outline-strong" size="exam" className={ACTION} onClick={() => coursesQuery.refetch()}>
+                        {vi.common.retry}
+                      </Button>
+                    </div>
                   ) : null}
+                  {coursesQuery.data && courses.length === 0 ? <p className="font-bold">{t.coursesEmpty}</p> : null}
                 </div>
                 <Button
-                  variant="secondary"
-                  className={TARGET}
-                  onClick={() => coursesQuery.refetch()}
+                  ref={newButton}
+                  size="exam"
+                  className={`${ACTION} self-start`}
+                  onClick={newConversation}
+                  aria-keyshortcuts="Control+Shift+E"
                 >
-                  {vi.common.retry}
+                  <MessageSquarePlus aria-hidden />
+                  {t.newConversation}
+                </Button>
+                <ConversationHistory
+                  conversations={conversations.data}
+                  courses={courses}
+                  courseId={courseId}
+                  isPending={conversations.isPending}
+                  isError={conversations.isError}
+                  errorDetail={
+                    conversations.error instanceof ApiFailure ? conversations.error.serverMessage : null
+                  }
+                  onRetry={() => conversations.refetch()}
+                  selectedId={conversationId}
+                  onSelect={reopen}
+                  onDelete={setDeleting}
+                />
+              </>
+            ) : null}
+
+            {step === "how" ? (
+              <>
+                {/* Two big choices; the chosen one is filled and announced as pressed. Choosing moves on. */}
+                <div role="group" aria-label={t.modeLabel} className="grid gap-3 sm:grid-cols-2">
+                  {(["chat", "voice"] as const).map((option) => {
+                    const Icon = option === "chat" ? MessageSquareText : Mic;
+                    return (
+                      <Button
+                        key={option}
+                        variant={mode === option ? "default" : "outline-strong"}
+                        size="exam"
+                        className={ACTION}
+                        aria-pressed={mode === option}
+                        disabled={option === "voice" && !speech.supported}
+                        aria-describedby={
+                          option === "voice" && !speech.supported ? "assistant-voice-unsupported" : undefined
+                        }
+                        onClick={() => {
+                          changeMode(option);
+                          goTo("ask", option === "chat" ? "composer" : "heading");
+                        }}
+                      >
+                        <Icon aria-hidden />
+                        {option === "chat" ? t.modeChat : t.modeVoice}
+                      </Button>
+                    );
+                  })}
+                </div>
+                {!speech.supported ? (
+                  <p id="assistant-voice-unsupported" className="text-base">
+                    {t.voiceUnsupported}
+                  </p>
+                ) : null}
+              </>
+            ) : null}
+
+            {step === "ask" ? (
+              mode === "chat" ? (
+                <>
+                  <ChatComposer ref={composer} pending={waiting} enabled={!!courseId} onSend={send} />
+                  <label className="flex min-h-12 cursor-pointer items-center gap-3 text-lg font-bold">
+                    <input
+                      type="checkbox"
+                      className="size-7 shrink-0 accent-primary focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      checked={autoRead}
+                      onChange={(event) => setAutoRead(event.target.checked)}
+                      aria-describedby="assistant-auto-read-hint"
+                    />
+                    {t.autoRead}
+                  </label>
+                  <p id="assistant-auto-read-hint" className="sr-only">
+                    {t.autoReadHint}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <VoicePanel
+                    state={voice}
+                    error={voiceError}
+                    transcript={transcript}
+                    handsFree={handsFree}
+                    onHandsFreeChange={setHandsFree}
+                    language={language}
+                    onLanguageChange={setLanguage}
+                    onToggleListening={toggleListening}
+                    onStopAll={stopAll}
+                    liveActive={liveState !== "idle"}
+                  />
+                  <LiveVoice
+                    supported={live.supported}
+                    enabled={!!courseId}
+                    state={liveState}
+                    failure={live.failure}
+                    onStart={startLiveVoice}
+                    onStop={endLiveVoice}
+                  />
+                </>
+              )
+            ) : null}
+
+            {step === "answer" ? (
+              <div className="flex flex-col gap-3">
+                {lastAnswer && !waiting ? (
+                  <Button
+                    variant="outline-strong"
+                    size="exam"
+                    className={`${ACTION} justify-start`}
+                    onClick={() => document.getElementById(LATEST_ANSWER_ID)?.focus()}
+                  >
+                    {t.steps.readAnswer}
+                  </Button>
+                ) : null}
+                {lastAnswer && !waiting && courseId ? (
+                  <Button
+                    variant="outline-strong"
+                    size="exam"
+                    className={`${ACTION} justify-start`}
+                    onClick={() => void askQuestion(t.simplerPrompt)}
+                  >
+                    {t.simpler}
+                  </Button>
+                ) : null}
+                <Button
+                  size="exam"
+                  className={`${ACTION} justify-start`}
+                  onClick={() => goTo("ask", mode === "chat" ? "composer" : "heading")}
+                >
+                  <MessageSquarePlus aria-hidden />
+                  {t.steps.askAnother}
                 </Button>
               </div>
             ) : null}
-            {coursesQuery.data && courses.length === 0 ? <p>{t.coursesEmpty}</p> : null}
-          </div>
 
-          <div className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-border pb-4">
-            <div className="min-w-0">
-              <h2 id="assistant-conversation" className="text-2xl font-semibold break-words">
-                {conversation
-                  ? conversationTitle(conversation, courses)
-                  : courseLabel
-                    ? t.newConversationTitle(courseLabel)
-                    : t.newTitle}
-              </h2>
-              {conversation && courseName ? (
-                <p className="mt-1">{t.courseScope(courseName)}</p>
-              ) : null}
-              {!conversation ? (
-                <p className="mt-1 text-muted-foreground">
-                  {courseId ? t.newConversationHint : t.chooseCourseFirst}
-                </p>
+            {/* Back and forward, always available: the steps guide, they do not lock. */}
+            <div className="flex flex-wrap justify-between gap-3 border-t-2 border-border pt-4">
+              {previousStep ? (
+                <Button variant="outline-strong" size="exam" className={ACTION} onClick={() => goTo(previousStep)}>
+                  <ArrowLeft aria-hidden />
+                  {t.steps.previous}
+                </Button>
+              ) : (
+                <span />
+              )}
+              {nextStep ? (
+                <Button variant="outline-strong" size="exam" className={ACTION} onClick={() => goTo(nextStep)}>
+                  {t.steps.next}
+                  <ArrowRight aria-hidden />
+                </Button>
               ) : null}
             </div>
-            <div role="group" aria-label={t.modeLabel} className="flex gap-2">
-              <Button
-                variant={mode === "chat" ? "default" : "outline"}
-                className={TARGET}
-                aria-pressed={mode === "chat"}
-                onClick={() => changeMode("chat")}
-              >
-                <MessageSquareText aria-hidden />
-                {t.modeChat}
-              </Button>
-              <Button
-                variant={mode === "voice" ? "default" : "outline"}
-                className={TARGET}
-                aria-pressed={mode === "voice"}
-                disabled={!speech.supported}
-                aria-describedby={speech.supported ? undefined : "assistant-voice-unsupported"}
-                onClick={() => changeMode("voice")}
-              >
-                <Mic aria-hidden />
-                {t.modeVoice}
-              </Button>
-            </div>
+          </section>
+        </div>
+
+        {/* Right: the conversation, always in view whichever step is open. */}
+        <section
+          aria-labelledby="assistant-conversation"
+          className="flex min-w-0 flex-col gap-6 rounded-2xl border-2 border-border p-5"
+        >
+          <div className="min-w-0 border-b-4 border-foreground pb-3">
+            <h2 id="assistant-conversation" className="text-2xl font-bold break-words">
+              {conversation
+                ? conversationTitle(conversation, courses)
+                : courseLabel
+                  ? t.newConversationTitle(courseLabel)
+                  : t.newTitle}
+            </h2>
+            {conversation && courseName ? <p className="sr-only">{t.courseScope(courseName)}</p> : null}
           </div>
-          {!speech.supported ? (
-            <p id="assistant-voice-unsupported" className="text-muted-foreground">
-              {t.voiceUnsupported}
-            </p>
-          ) : null}
 
           {conversationId && chat.messages.isPending ? (
             <p role="status">{t.messagesLoading}</p>
           ) : null}
           {conversationId && chat.messages.isError ? (
-            <div
-              role="alert"
-              className="flex flex-wrap items-center gap-4 rounded-xl border-2 border-destructive p-4"
-            >
-              <p className="font-semibold text-destructive">{t.messagesError}</p>
-              <Button variant="secondary" className={TARGET} onClick={() => chat.messages.refetch()}>
+            <div role="alert" className="flex flex-wrap items-center gap-4 rounded-xl border-2 border-destructive p-4">
+              <p className="font-bold text-destructive">{t.messagesError}</p>
+              <Button variant="outline-strong" size="exam" className={ACTION} onClick={() => chat.messages.refetch()}>
                 {vi.common.retry}
               </Button>
             </div>
@@ -556,8 +700,7 @@ export function AssistantRoute() {
             <MessageLog
               messages={messages}
               pendingQuestion={chat.pendingQuestion}
-              textSize={textSize}
-              onSimpler={waiting || !courseId ? undefined : () => void askQuestion(t.simplerPrompt)}
+              emptyText={courseLabel ? t.startPrompt(courseLabel) : t.chooseCourseFirst}
               audio={{
                 playingId: audio.playingId,
                 loadingId: audio.loadingId,
@@ -569,102 +712,31 @@ export function AssistantRoute() {
           ) : null}
 
           {waiting ? (
-            <div className="flex flex-wrap items-center gap-4 rounded-xl border-2 border-foreground p-4">
-              <p className={cn("font-semibold", TEXT_SIZE[textSize], "motion-safe:animate-pulse")}>
-                {t.searching}{" "}
-                <span className="font-mono tabular-nums">{t.elapsed(elapsed)}</span>
+            <div className="flex flex-wrap items-center gap-4 rounded-2xl border-4 border-foreground p-5">
+              <p className="text-xl font-bold motion-safe:animate-pulse">
+                {t.searching} <span className="font-mono tabular-nums">{t.elapsed(elapsed)}</span>
               </p>
-              <Button variant="secondary" className={TARGET} onClick={stopAsking}>
+              <Button variant="outline-strong" size="exam" className={ACTION} onClick={stopAsking}>
                 <Square aria-hidden />
                 {t.stop}
-                <kbd className="font-mono text-sm">{ASSISTANT_SHORTCUTS.stop}</kbd>
               </Button>
             </div>
           ) : null}
 
           {chat.failure ? (
-            <div
-              role="alert"
-              className="flex flex-wrap items-center gap-4 rounded-xl border-2 border-destructive p-4"
-            >
-              <p className="font-semibold text-destructive">{chat.failure.message}</p>
+            <div role="alert" className="flex flex-wrap items-center gap-4 rounded-2xl border-4 border-destructive p-5">
+              <p className="text-xl font-bold text-destructive">{chat.failure.message}</p>
               <Button
-                variant="secondary"
-                className={TARGET}
+                variant="outline-strong"
+                size="exam"
+                className={ACTION}
                 onClick={() => void askQuestion(chat.failure!.question)}
               >
                 {t.retry}
               </Button>
             </div>
           ) : null}
-
-          {mode === "chat" ? (
-            <>
-              <ChatComposer
-                ref={composer}
-                pending={waiting}
-                enabled={!!courseId}
-                textClass={TEXT_SIZE[textSize]}
-                onSend={send}
-              />
-              <div>
-                <label className="flex min-h-11 items-center gap-3 font-semibold">
-                  <input
-                    type="checkbox"
-                    className="size-6 accent-primary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                    checked={autoRead}
-                    onChange={(event) => setAutoRead(event.target.checked)}
-                    aria-describedby="assistant-auto-read-hint"
-                  />
-                  {t.autoRead}
-                </label>
-                <p id="assistant-auto-read-hint" className="text-muted-foreground">
-                  {t.autoReadHint}
-                </p>
-              </div>
-            </>
-          ) : (
-            <VoicePanel
-              state={voice}
-              error={voiceError}
-              transcript={transcript}
-              handsFree={handsFree}
-              onHandsFreeChange={setHandsFree}
-              language={language}
-              onLanguageChange={setLanguage}
-              onToggleListening={toggleListening}
-              onStopAll={stopAll}
-              liveActive={liveState !== "idle"}
-            />
-          )}
-          {mode === "voice" ? (
-            <LiveVoice
-              supported={live.supported}
-              enabled={!!courseId}
-              state={liveState}
-              failure={live.failure}
-              onStart={startLiveVoice}
-              onStop={endLiveVoice}
-            />
-          ) : null}
         </section>
-
-        <ConversationHistory
-          ref={newButton}
-          conversations={conversations.data}
-          courses={courses}
-          courseId={courseId}
-          isPending={conversations.isPending}
-          isError={conversations.isError}
-          errorDetail={
-            conversations.error instanceof ApiFailure ? conversations.error.serverMessage : null
-          }
-          onRetry={() => conversations.refetch()}
-          selectedId={conversationId}
-          onSelect={openConversation}
-          onNew={newConversation}
-          onDelete={setDeleting}
-        />
       </div>
 
 <PageKeys
@@ -674,6 +746,7 @@ export function AssistantRoute() {
             : ([ASSISTANT_SHORTCUTS.talk, t.keys.talk] as const),
           ["↑ ↓", t.keys.messages],
           [ASSISTANT_SHORTCUTS.latestAnswer, t.keys.latestAnswer],
+          ["Ctrl+Shift+← →", t.keys.steps],
           [ASSISTANT_SHORTCUTS.stop, t.keys.stop],
           [ASSISTANT_SHORTCUTS.help, t.keys.help],
         ]}
@@ -702,10 +775,11 @@ export function AssistantRoute() {
             </p>
           ) : null}
           <AlertDialogFooter>
-            <AlertDialogCancel className={TARGET}>{vi.common.cancel}</AlertDialogCancel>
+            <AlertDialogCancel size="exam" className={ACTION}>{vi.common.cancel}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              className={TARGET}
+              size="exam"
+              className={ACTION}
               disabled={remove.isPending}
               onClick={(event) => {
                 // Keep the dialog open until the Backend has confirmed.

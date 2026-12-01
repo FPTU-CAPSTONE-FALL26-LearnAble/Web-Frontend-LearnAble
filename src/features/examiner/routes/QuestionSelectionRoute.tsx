@@ -8,12 +8,13 @@ import { fetchAllPages } from "@/api/pagination";
 import { getAvailableExamQuestions, setExamPaperQuestions } from "@/api/exams";
 import { describeError } from "@/app/providers";
 import { QuestionPreviewDialog } from "@/features/lecturer/questions/components/QuestionPreviewDialog";
+import { questionListPrompt } from "@/features/lecturer/questions/model/codingSpokenContent";
 import { PaperBalance } from "@/features/examiner/components/PaperBalance";
 import { QuestionImportDialog } from "@/features/examiner/components/QuestionImportDialog";
 import { computePaperBalance } from "@/features/examiner/workflow/paperBalance";
 import { autoPick } from "@/features/examiner/workflow/autoPick";
 import { operation } from "@/features/examiner/workflow/operationProgress";
-import { PREPARATION_STEPS as steps, usePreparationPaths } from "@/features/examiner/workflow/preparationPaths";
+import { PREPARATION_STEPS, practicePreparationSteps, usePreparationPaths } from "@/features/examiner/workflow/preparationPaths";
 import { useExamPreparationDraft } from "@/features/examiner/workflow/examPreparation";
 import { ApiNotice, PreparationHeader, PreparationSteps } from "@/features/examiner/workflow/PreparationShell";
 import { Badge } from "@/shared/ui/primitives/badge";
@@ -127,9 +128,9 @@ export function QuestionSelectionRoute() {
       );
     });
   }, [allRows, difficultyFilter, draft.examTypeId, readinessFilter, search, typeFilter]);
-  const eligibleRows = rows.filter(
+  const eligibleRows = useMemo(() => rows.filter(
     (item) => item.eligible && eligibilityReasons(item, draft.examTypeId).length === 0,
-  );
+  ), [rows, draft.examTypeId]);
   const eligibleCount = eligibleRows.length;
   const allVisibleEligibleSelected = eligibleRows.length > 0 && eligibleRows.every((item) => selected.has(item.questionId));
   const filtersActive = Boolean(search.trim()) || typeFilter !== "all" || difficultyFilter !== "all" || readinessFilter !== "all";
@@ -157,17 +158,13 @@ export function QuestionSelectionRoute() {
     setDifficultyFilter("all");
     setReadinessFilter("all");
   };
-  const eligibleAll = useMemo(
-    () => allRows.filter((item) => item.eligible && eligibilityReasons(item, draft.examTypeId).length === 0),
-    [allRows, draft.examTypeId],
-  );
   const [autoResult, setAutoResult] = useState<{ summary: string; warnings: string[] } | null>(null);
   const [undoSnapshot, setUndoSnapshot] = useState<typeof draft.selectedQuestions | null>(null);
   const runAutoPick = (target: Record<string, number>, mode: "fill" | "restart") => {
     const byId = new Map(allRows.map((item) => [item.questionId, item]));
     const base = mode === "restart" ? [] : draft.selectedQuestions;
     const result = autoPick({
-      candidates: eligibleAll,
+      candidates: eligibleRows,
       selected: base.map((item) => ({ questionId: item.questionId, difficulty: byId.get(item.questionId)?.difficulty })),
       total: draft.plannedQuestionCount,
       target,
@@ -191,8 +188,8 @@ export function QuestionSelectionRoute() {
     });
   };
   const balance = useMemo(
-    () => computePaperBalance(draft.selectedQuestions, allRows, allRows.filter((item) => item.eligible && eligibilityReasons(item, draft.examTypeId).length === 0)),
-    [allRows, draft.examTypeId, draft.selectedQuestions],
+    () => computePaperBalance(draft.selectedQuestions, allRows, eligibleRows),
+    [allRows, eligibleRows, draft.selectedQuestions],
   );
   const totalScore = draft.selectedQuestions.reduce((sum, item) => sum + item.maxScore, 0);
   const save = useMutation({
@@ -216,7 +213,7 @@ export function QuestionSelectionRoute() {
   if (!draft.examPaperId) return <ApiNotice tone="error">Create an exam configuration and draft paper before selecting questions. <Link className="font-semibold underline" to={paths.setup}>Return to setup</Link>.</ApiNotice>;
   return <main className="space-y-6">
     <PreparationHeader title="Build the exam paper" />
-    <PreparationSteps steps={steps} current={1} />
+    <PreparationSteps steps={draft.purpose === "Practice" ? practicePreparationSteps : PREPARATION_STEPS} current={1} />
     {available.error || subjectTopics.error || activeQuestions.error || save.error ? <ApiNotice tone="error">The question bank or paper update could not be completed. Refresh the question list and try again.</ApiNotice> : null}
     <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
       <section className="examiner-major overflow-hidden">
@@ -271,7 +268,7 @@ export function QuestionSelectionRoute() {
           const topicName = topicNames.get(topicOfQuestion.get(question.questionId) ?? "");
           return <article key={question.questionId} data-selected={eligible && checked ? "true" : undefined} className={`grid gap-4 rounded-xl border border-border bg-card p-5 transition-colors md:grid-cols-[auto_1fr_120px] md:items-start ${eligible && checked ? "border-success-border bg-success/35" : ""}`}>
             <Checkbox aria-label={`Select question ${question.questionId}`} disabled={!eligible} checked={eligible && checked} onCheckedChange={() => setDraft((current) => ({ ...current, selectedQuestions: checked ? current.selectedQuestions.filter((item) => item.questionId !== question.questionId) : [...current.selectedQuestions, { questionId: question.questionId, maxScore: scoreFor(question) }] }))} />
-            <div className="min-w-0"><div className="flex flex-wrap gap-2"><Badge variant="outline">{question.questionType}</Badge><Badge variant="outline">{question.difficulty}</Badge>{eligible ? <Badge variant={checked ? "outline" : "secondary"}>Eligible</Badge> : <Badge variant="destructive">Needs attention</Badge>}</div><h2 className="mt-3 font-semibold leading-relaxed">{question.content ?? "Question content unavailable"}</h2>{reasons.length ? <ul className="mt-3 space-y-1" aria-label="Question eligibility issues">{reasons.map((reason) => <li key={reason} className="flex items-start gap-2 text-sm text-destructive"><CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /><span>{reason}</span></li>)}</ul> : null}{subjectCode || topicName ? <p className="mt-2 text-sm"><span className="font-semibold text-primary">{subjectCode}</span>{subjectCode && topicName ? " · " : ""}{topicName ? <span className="text-muted-foreground">{topicName}</span> : null}</p> : null}<p className="mt-2 text-xs text-muted-foreground" title={question.questionId} aria-label={`Question ID ${question.questionId}`}>{formatQuestionId(question.questionId)}</p><Button type="button" variant="outline" className="mt-3" onClick={() => setPreviewId(question.questionId)}><Eye aria-hidden />Preview<span className="sr-only"> question {formatQuestionId(question.questionId)}</span></Button></div>
+            <div className="min-w-0"><div className="flex flex-wrap gap-2"><Badge variant="outline">{question.questionType}</Badge><Badge variant="outline">{question.difficulty}</Badge>{eligible ? <Badge variant={checked ? "outline" : "secondary"}>Eligible</Badge> : <Badge variant="destructive">Needs attention</Badge>}</div><h2 className={`mt-3 break-words font-semibold leading-relaxed ${question.questionType === "Coding" ? "line-clamp-3" : ""}`}>{questionListPrompt(question.content, question.questionType)}</h2>{reasons.length ? <ul className="mt-3 space-y-1" aria-label="Question eligibility issues">{reasons.map((reason) => <li key={reason} className="flex items-start gap-2 text-sm text-destructive"><CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /><span>{reason}</span></li>)}</ul> : null}{subjectCode || topicName ? <p className="mt-2 text-sm"><span className="font-semibold text-primary">{subjectCode}</span>{subjectCode && topicName ? " · " : ""}{topicName ? <span className="text-muted-foreground">{topicName}</span> : null}</p> : null}<p className="mt-2 text-xs text-muted-foreground" title={question.questionId} aria-label={`Question ID ${question.questionId}`}>{formatQuestionId(question.questionId)}</p><Button type="button" variant="outline" className="mt-3" onClick={() => setPreviewId(question.questionId)}><Eye aria-hidden />Preview<span className="sr-only"> question {formatQuestionId(question.questionId)}</span></Button></div>
             <label className="grid gap-2 text-sm font-semibold">Max score<Input type="number" min={0.01} step="any" disabled={!eligible || !checked} value={checked ? selected.get(question.questionId) : scoreFor(question)} onChange={(event) => setDraft((current) => ({ ...current, selectedQuestions: current.selectedQuestions.map((item) => item.questionId === question.questionId ? { ...item, maxScore: Number(event.target.value) } : item) }))} /></label>
           </article>;
         })}</div>
@@ -313,7 +310,7 @@ export function QuestionSelectionRoute() {
           autoPick={{
             plannedCount: draft.plannedQuestionCount,
             onPlannedCountChange: (plannedQuestionCount) => setDraft((current) => ({ ...current, plannedQuestionCount })),
-            eligibleCount: eligibleAll.length,
+            eligibleCount: eligibleRows.length,
             onAutoPick: runAutoPick,
             result: autoResult,
             canUndo: undoSnapshot !== null,

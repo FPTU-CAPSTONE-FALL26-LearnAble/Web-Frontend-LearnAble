@@ -160,8 +160,8 @@ function HealthSummary() {
   });
   useExpiredAdminSession(health.error);
   return (
-    <Card className="admin-panel shadow-none">
-      <CardContent className="pt-6">
+    <Card>
+      <CardContent>
         <p className="admin-kicker">System status</p>
         {health.isPending || health.error ? (
           <ReadState
@@ -240,22 +240,24 @@ export function AdminDashboardRoute() {
           {adminTools.map((item) => {
             const Icon = item.icon;
             return (
-              <Card key={item.path} className="shadow-none">
-                <CardContent className="flex min-h-28 items-start gap-4 pt-6">
-                  <span className="summary-icon flex size-11 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">
-                    <Icon aria-hidden className="size-5" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <Link
-                      to={item.path}
-                      className="inline-flex min-h-11 items-center font-bold hover:underline"
-                    >
-                      {item.label}
-                      <ArrowRight aria-hidden className="ml-2 size-4" />
-                    </Link>
-                    <p className="text-sm text-muted-foreground">
-                      {item.description}
-                    </p>
+              <Card key={item.path}>
+                <CardContent className="min-h-28">
+                  <div className="flex flex-col items-start gap-4">
+                    <span className="summary-icon flex size-11 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">
+                      <Icon aria-hidden className="size-5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <Link
+                        to={item.path}
+                        className="inline-flex min-h-11 items-center font-bold hover:underline"
+                      >
+                        {item.label}
+                        <ArrowRight aria-hidden className="ml-2 size-4" />
+                      </Link>
+                      <p className="text-sm text-muted-foreground">
+                        {item.description}
+                      </p>
+                    </div>
                   </div>
                 </CardContent>
               </Card>

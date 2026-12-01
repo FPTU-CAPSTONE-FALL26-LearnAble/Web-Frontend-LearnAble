@@ -350,15 +350,15 @@ export function CurriculumsRoute() {
                   Version {row.version}
                 </p>
               </TableCell>
-              <TableCell className="min-w-64 max-w-sm whitespace-normal font-bold leading-relaxed">
-                {row.curriculumName}
+              <TableCell className="min-w-64 max-w-sm whitespace-normal">
+                <span className="font-bold leading-relaxed">{row.curriculumName}</span>
               </TableCell>
               <TableCell className="min-w-44 whitespace-normal">
                 {majorLabel(majorRows, row.majorId) ?? "Not available"}
               </TableCell>
-              <TableCell className="tabular-nums">{row.intakeYear}</TableCell>
-              <TableCell className="min-w-48 tabular-nums">
-                {formatDate(row.effectiveFrom)} → {formatDate(row.effectiveTo)}
+              <TableCell><span className="tabular-nums">{row.intakeYear}</span></TableCell>
+              <TableCell className="min-w-48">
+                <span className="tabular-nums">{formatDate(row.effectiveFrom)} → {formatDate(row.effectiveTo)}</span>
               </TableCell>
               <TableCell>
                 <StatusBadge value={row.status} tone={statusTone(row.status)} />

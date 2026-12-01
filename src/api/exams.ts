@@ -321,6 +321,7 @@ export const updateExamCameraPolicy = (
   });
 
 export type CreateExamSubjectInput = {
+  purpose: "Official" | "Practice";
   subjectId: string;
   examTypeId: string;
   semesterId: string;
@@ -771,6 +772,7 @@ export const sharedExamShiftSchema = z.object({
   eTag: nullableString,
   scheduleIds: z.array(z.string()).nullable().transform((value) => value ?? []),
   examSubjectId: z.string(),
+  imageUrl: nullableString,
 });
 export type SharedExamShift = z.infer<typeof sharedExamShiftSchema>;
 
@@ -804,6 +806,22 @@ export const updateSharedExamShift = (shiftId: string, input: SharedExamShiftInp
 /** Cancels a shift that has not been opened. Its package goes back to the pool. */
 export const cancelSharedExamShift = (shiftId: string, shiftETag?: string | null) =>
   unwrap(`/exam-shifts/${shiftId}/cancel`, sharedExamShiftSchema, { method: "POST", headers: ifMatch(shiftETag) });
+
+/** Ends an open exam early and finalizes its student attempts. */
+export const endSharedExamShiftEarly = (shiftId: string, shiftETag?: string | null) =>
+  unwrap(`/exam-shifts/${shiftId}/end-early`, sharedExamShiftSchema, { method: "POST", headers: ifMatch(shiftETag) });
+
+export const getSharedExamShiftImage = (shiftId: string) =>
+  requestBlob(`/exam-shifts/${shiftId}/image`);
+
+export const uploadSharedExamShiftImage = (shiftId: string, file: File, shiftETag?: string | null) => {
+  const body = new FormData();
+  body.set("File", file);
+  return unwrap(`/exam-shifts/${shiftId}/image`, sharedExamShiftSchema, { method: "PUT", headers: ifMatch(shiftETag), body });
+};
+
+export const removeSharedExamShiftImage = (shiftId: string, shiftETag?: string | null) =>
+  unwrap(`/exam-shifts/${shiftId}/image`, sharedExamShiftSchema, { method: "DELETE", headers: ifMatch(shiftETag) });
 
 /** Ends the exam in one room. Only its chief, only after the shift ended and with no attempt still running. */
 export const closeExamSchedule = (scheduleId: string) =>

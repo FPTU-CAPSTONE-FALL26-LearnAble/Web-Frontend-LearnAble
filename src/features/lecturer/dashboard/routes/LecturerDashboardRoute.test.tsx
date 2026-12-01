@@ -161,12 +161,12 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("LecturerDashboardRoute", () => {
-  it("greets by time of day with today's date", async () => {
+  it("shows the dashboard title and date", async () => {
     renderDashboard();
     expect(
       await screen.findByRole("heading", {
         level: 1,
-        name: "Good morning, Dr. Nguyen Van A.",
+        name: "Teaching overview",
       }),
     ).toBeInTheDocument();
     expect(screen.getByText("Monday, 9 November 2026")).toBeInTheDocument();
@@ -218,8 +218,12 @@ describe("LecturerDashboardRoute", () => {
     ).toHaveAttribute("href", "/lecturer/exams/live/attendance");
   });
 
-  it("features the next shift once nothing is in progress", async () => {
+  it("features the next shift once earlier rooms have been closed", async () => {
     vi.setSystemTime(new Date("2026-11-09T12:00"));
+    api.getMyExamSchedules.mockResolvedValue(page([
+      shift("live", "SWE201 Final", "2026-11-09T09:30", "2026-11-09T11:00", "Closed"),
+      shift("afternoon", "PRF192 Practical", "2026-11-09T14:00", "2026-11-09T15:30", "Published", "Assistant"),
+    ]));
     renderDashboard();
     const next = await screen.findByRole("region", {
       name: "Next invigilation shift",
@@ -255,8 +259,20 @@ describe("LecturerDashboardRoute", () => {
     expect(api.getMyExamSchedules.mock.calls[0][0]).toMatchObject({
       Page: 1,
       PageSize: 100,
-      From: iso("2026-11-09T00:00"),
     });
+    expect(api.getMyExamSchedules.mock.calls[0][0]).not.toHaveProperty("From");
+  });
+
+  it("keeps a previous day's open room visible with a direct closing action", async () => {
+    api.getMyExamSchedules.mockResolvedValue(page([
+      shift("overdue", "CSD201 overdue", "2026-11-08T23:00", "2026-11-09T00:20", "Open"),
+      shift("next", "Next exam", "2026-11-10T09:00", "2026-11-10T10:00", "Published"),
+    ]));
+    renderDashboard();
+    const panel = await screen.findByRole("region", { name: "Next invigilation shift" });
+    expect(await within(panel).findByText("CSD201 overdue")).toBeInTheDocument();
+    expect(within(panel).getByText("Scheduled time ended · room still open")).toBeInTheDocument();
+    expect(within(panel).getByRole("link", { name: "End exam & close room" })).toHaveAttribute("href", "/lecturer/exams/overdue/attendance");
   });
 
   it("stays full of useful content when there is nothing at all", async () => {
@@ -272,12 +288,12 @@ describe("LecturerDashboardRoute", () => {
     );
     expect(
       await within(region("Next invigilation shift")).findByText(
-        "You have no upcoming invigilation shifts.",
+        "No upcoming shift",
       ),
     ).toBeInTheDocument();
     expect(
       within(region("Your schedule")).getByText(
-        "Nothing is scheduled for you in the next 30 days.",
+        "No shifts in the next 30 days",
       ),
     ).toBeInTheDocument();
     expect(
@@ -294,13 +310,11 @@ describe("LecturerDashboardRoute", () => {
     expect(within(region("Shortcuts")).getAllByRole("link")).toHaveLength(5);
   });
 
-  it("explains how shifts arrive when none are assigned", async () => {
+  it("shows a concise state when no shift is assigned", async () => {
     api.getMyExamSchedules.mockResolvedValue(page([]));
     renderDashboard();
     expect(
-      await screen.findByText(
-        "Shifts appear here once an examiner assigns you to an exam.",
-      ),
+      await screen.findByText("No upcoming shift"),
     ).toBeInTheDocument();
   });
 

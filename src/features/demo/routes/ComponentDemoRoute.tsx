@@ -66,6 +66,13 @@ import {
   toast,
 } from "@/shared/ui/primitives";
 import {
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  TabsContent,
+} from "@/shared/ui/primitives/tabs";
+import { ExamComponentShowcase } from "@/features/demo/components/ExamComponentShowcase";
+import {
   InfoIcon,
   AlertTriangleIcon,
   CheckCircle2Icon,
@@ -76,14 +83,16 @@ import {
   ExternalLinkIcon,
   SlidersHorizontalIcon,
   Undo2Icon,
+  PlayIcon,
+  ArrowRightIcon,
+  EyeIcon,
+  PencilIcon,
+  PlusIcon,
+  HeartIcon,
+  EllipsisVerticalIcon,
 } from "lucide-react";
 
 export function ComponentDemoRoute() {
-  const [progressValue, setProgressValue] = useState(65);
-  const [radioValue, setRadioValue] = useState("option-1");
-  const [checkboxChecked, setCheckboxChecked] = useState(true);
-  const [selectValue, setSelectValue] = useState("swp391");
-
   return (
     <div className="min-h-screen bg-background text-foreground">
       {/* Main Header */}
@@ -115,29 +124,61 @@ export function ComponentDemoRoute() {
       </header>
 
       {/* Main Content Area */}
-      <main className="mx-auto max-w-7xl px-6 py-10 sm:px-12 space-y-12">
-        {/* Section 1: Buttons */}
-        <section aria-labelledby="buttons-heading" className="space-y-6">
-          <div className="border-b border-border pb-3">
-            <h2 id="buttons-heading" className="text-2xl font-medium">
-              1. Buttons & Actions
-            </h2>
-            <p className="text-sm text-muted-foreground mt-1">
-              Minimum 44px touch targets, visible focus rings (3px with 2px
-              offset), and semantic color tokens.
-            </p>
-          </div>
+      <main className="mx-auto max-w-7xl px-6 py-10 sm:px-12">
+        <Tabs defaultValue="standard">
+          <TabsList aria-label="Showcase variant" className="mb-6">
+            <TabsTrigger value="standard">Standard</TabsTrigger>
+            <TabsTrigger value="exam">Exam variants</TabsTrigger>
+          </TabsList>
+          <TabsContent value="standard">
+            <StandardShowcase />
+          </TabsContent>
+          <TabsContent value="exam">
+            <ExamComponentShowcase />
+          </TabsContent>
+        </Tabs>
+      </main>
 
-          <div className="grid gap-6 md:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle>Button Variants</CardTitle>
-                <CardDescription>
-                  Decisive actions, secondary surfaces, outlines, and
-                  destructive operations.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-wrap items-center gap-3">
+      {/* Showcase Footer */}
+      <footer className="border-t border-border bg-card py-6 px-6 sm:px-12 text-center text-sm text-muted-foreground">
+        LearnAble Accessible UI System • Powered by Tailwind CSS v4 & Radix
+        Primitives
+      </footer>
+    </div>
+  );
+}
+
+function StandardShowcase() {
+  const [progressValue, setProgressValue] = useState(65);
+  const [radioValue, setRadioValue] = useState("option-1");
+  const [checkboxChecked, setCheckboxChecked] = useState(true);
+  const [selectValue, setSelectValue] = useState("swp391");
+
+  return (
+    <div className="space-y-12">
+      {/* Section 1: Buttons */}
+      <section aria-labelledby="buttons-heading" className="space-y-6">
+        <div className="border-b border-border pb-3">
+          <h2 id="buttons-heading" className="text-2xl font-medium">
+            1. Buttons & Actions
+          </h2>
+          <p className="text-sm text-muted-foreground mt-1">
+            Minimum 44px touch targets, visible focus rings (3px with 2px
+            offset), and semantic color tokens.
+          </p>
+        </div>
+
+        <div className="grid gap-6 md:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle>Button Variants</CardTitle>
+              <CardDescription>
+                Decisive actions, secondary surfaces, outlines, and
+                destructive operations.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-wrap items-center gap-3">
                 <Button variant="default">
                   <SparklesIcon className="mr-1.5 size-4" />
                   Primary Action
@@ -156,38 +197,30 @@ export function ComponentDemoRoute() {
                   Link Button
                   <ExternalLinkIcon className="ml-1.5 size-3.5" />
                 </Button>
-              </CardContent>
-            </Card>
+              </div>
+            </CardContent>
+          </Card>
 
-            <Card>
-              <CardHeader>
-                <CardTitle>Button Sizes & States</CardTitle>
-                <CardDescription>
-                  Standard sizes and interactive disabled/loading states.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-wrap items-center gap-3">
+          <Card>
+            <CardHeader>
+              <CardTitle>Button Sizes & States</CardTitle>
+              <CardDescription>
+                Standard sizes and interactive disabled/loading states.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-wrap items-center gap-3">
                 <Button size="sm">Small (sm)</Button>
                 <Button size="default">Default</Button>
                 <Button size="lg">Large (lg)</Button>
                 <Button size="xl">Extra large (xl)</Button>
                 <Button size="xl">
-                  <span
-                    data-icon="inline-start"
-                    className="material-symbols-outlined text-[20px] leading-none"
-                  >
-                    play_arrow
-                  </span>
+                  <PlayIcon data-icon="inline-start" />
                   Start assessment
                 </Button>
                 <Button size="xl" variant="outline">
                   Continue
-                  <span
-                    data-icon="inline-end"
-                    className="material-symbols-outlined text-[24px] leading-none"
-                  >
-                    arrow_forward
-                  </span>
+                  <ArrowRightIcon data-icon="inline-end" />
                 </Button>
                 <Button size="icon" aria-label="Download attachment">
                   <DownloadIcon className="size-4" />
@@ -199,36 +232,23 @@ export function ComponentDemoRoute() {
                   <DownloadIcon />
                 </Button>
                 <Button size="icon" variant="outline" aria-label="View details">
-                  <span className="material-symbols-outlined text-[20px] leading-none font-[500]">
-                    visibility
-                  </span>
+                  <EyeIcon />
                 </Button>
                 <Button size="icon" variant="secondary" aria-label="Edit item">
-                  <span className="material-symbols-outlined text-[20px] leading-none">
-                    edit
-                  </span>
+                  <PencilIcon />
                 </Button>
                 <Button size="icon" variant="ghost" aria-label="Add item">
-                  <span className="material-symbols-outlined text-[20px] leading-none">
-                    add
-                  </span>
+                  <PlusIcon />
                 </Button>
                 <Button size="icon" variant="ghost" aria-label="Favorite item">
-                  <span
-                    className="material-symbols-outlined text-[20px] leading-none"
-                    style={{ fontVariationSettings: "'FILL' 1" }}
-                  >
-                    favorite
-                  </span>
+                  <HeartIcon className="fill-current" />
                 </Button>
                 <Button
                   size="icon"
                   variant="destructive"
                   aria-label="Delete item"
                 >
-                  <span className="material-symbols-outlined text-[20px] leading-none">
-                    delete
-                  </span>
+                  <Trash2Icon />
                 </Button>
                 <Button
                   size="icon"
@@ -236,41 +256,41 @@ export function ComponentDemoRoute() {
                   aria-label="More actions"
                   disabled
                 >
-                  <span className="material-symbols-outlined text-[20px] leading-none">
-                    more_vert
-                  </span>
+                  <EllipsisVerticalIcon />
                 </Button>
                 <Button disabled>Disabled Action</Button>
                 <Button variant="outline" disabled>
                   Disabled Outline
                 </Button>
-              </CardContent>
-            </Card>
-          </div>
-        </section>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </section>
 
-        {/* Section 2: Form Controls */}
-        <section aria-labelledby="forms-heading" className="space-y-6">
-          <div className="border-b border-border pb-3">
-            <h2 id="forms-heading" className="text-2xl font-medium">
-              2. Form Controls & Inputs
-            </h2>
-            <p className="text-sm text-muted-foreground mt-1">
-              Accessible inputs, textareas, checkboxes, radio groups, and
-              strictly composed select menus.
-            </p>
-          </div>
+      {/* Section 2: Form Controls */}
+      <section aria-labelledby="forms-heading" className="space-y-6">
+        <div className="border-b border-border pb-3">
+          <h2 id="forms-heading" className="text-2xl font-medium">
+            2. Form Controls & Inputs
+          </h2>
+          <p className="text-sm text-muted-foreground mt-1">
+            Accessible inputs, textareas, checkboxes, radio groups, and
+            strictly composed select menus.
+          </p>
+        </div>
 
-          <div className="grid gap-6 md:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle>Text Inputs & Textarea</CardTitle>
-                <CardDescription>
-                  Standard field labeling with placeholder and validation
-                  styling.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
+        <div className="grid gap-6 md:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle>Text Inputs & Textarea</CardTitle>
+              <CardDescription>
+                Standard field labeling with placeholder and validation
+                styling.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="demo-subject-name">Subject Name</Label>
                   <Input
@@ -307,18 +327,20 @@ export function ComponentDemoRoute() {
                     defaultValue="Explain the primary architectural benefits of Microservices over Monolithic architecture in terms of horizontal scalability."
                   />
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </CardContent>
+          </Card>
 
-            <Card>
-              <CardHeader>
-                <CardTitle>Select, Checkboxes & Radio Group</CardTitle>
-                <CardDescription>
-                  Hierarchical select composition and accessible choice
-                  controls.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Select, Checkboxes & Radio Group</CardTitle>
+              <CardDescription>
+                Hierarchical select composition and accessible choice
+                controls.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-6">
                 {/* Select Component Hierarchy */}
                 <div className="space-y-2">
                   <Label id="select-subject-label">Curriculum Subject</Label>
@@ -403,48 +425,52 @@ export function ComponentDemoRoute() {
                     </div>
                   </RadioGroup>
                 </div>
-              </CardContent>
-            </Card>
-          </div>
-        </section>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </section>
 
-        {/* Section 3: Data Display & Feedback */}
-        <section aria-labelledby="data-display-heading" className="space-y-6">
-          <div className="border-b border-border pb-3">
-            <h2 id="data-display-heading" className="text-2xl font-medium">
-              3. Data Display & Status Badges
-            </h2>
-            <p className="text-sm text-muted-foreground mt-1">
-              Semantic status badges, progress meters, avatar groupings, and
-              structured summary cards.
-            </p>
-          </div>
+      {/* Section 3: Data Display & Feedback */}
+      <section aria-labelledby="data-display-heading" className="space-y-6">
+        <div className="border-b border-border pb-3">
+          <h2 id="data-display-heading" className="text-2xl font-medium">
+            3. Data Display & Status Badges
+          </h2>
+          <p className="text-sm text-muted-foreground mt-1">
+            Semantic status badges, progress meters, avatar groupings, and
+            structured summary cards.
+          </p>
+        </div>
 
-          <div className="grid gap-6 md:grid-cols-3">
-            <Card>
-              <CardHeader>
-                <CardTitle>Status Badges</CardTitle>
-                <CardDescription>
-                  Sourced semantic tones with non-color textual cues.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-wrap gap-2.5">
+        <div className="grid gap-6 md:grid-cols-3">
+          <Card>
+            <CardHeader>
+              <CardTitle>Status Badges</CardTitle>
+              <CardDescription>
+                Sourced semantic tones with non-color textual cues.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-wrap gap-2.5">
                 <Badge variant="default">Default Primary</Badge>
                 <Badge variant="secondary">Secondary</Badge>
                 <Badge variant="outline">Outline</Badge>
                 <Badge variant="destructive">Destructive</Badge>
                 <Badge variant="ghost">Ghost</Badge>
-              </CardContent>
-            </Card>
+              </div>
+            </CardContent>
+          </Card>
 
-            <Card>
-              <CardHeader>
-                <CardTitle>Progress Indicator</CardTitle>
-                <CardDescription>
-                  Accessible progress meter with dynamic controls.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Progress Indicator</CardTitle>
+              <CardDescription>
+                Accessible progress meter with dynamic controls.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
                 <div className="flex items-center justify-between text-sm font-medium">
                   <span>Exam Completion</span>
                   <span>{progressValue}%</span>
@@ -473,17 +499,19 @@ export function ComponentDemoRoute() {
                     +15%
                   </Button>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </CardContent>
+          </Card>
 
-            <Card>
-              <CardHeader>
-                <CardTitle>Avatars & Groups</CardTitle>
-                <CardDescription>
-                  User avatars with fallback initials and group clustering.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Avatars & Groups</CardTitle>
+              <CardDescription>
+                User avatars with fallback initials and group clustering.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
                 <div className="flex items-center gap-4">
                   <Avatar size="lg">
                     <AvatarImage
@@ -520,54 +548,56 @@ export function ComponentDemoRoute() {
                     <AvatarGroupCount>+8</AvatarGroupCount>
                   </AvatarGroup>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </section>
+
+      {/* Section 4: Alerts & Toasts */}
+      <section aria-labelledby="alerts-heading" className="space-y-6">
+        <div className="border-b border-border pb-3">
+          <h2 id="alerts-heading" className="text-2xl font-medium">
+            4. Alerts & Notifications
+          </h2>
+          <p className="text-sm text-muted-foreground mt-1">
+            Inline alerts and interactive toast notifications with clear
+            status signals.
+          </p>
+        </div>
+
+        <div className="grid gap-6 md:grid-cols-2">
+          <div className="space-y-4">
+            <Alert>
+              <InfoIcon className="size-4 text-primary" />
+              <AlertTitle>Operational Notice</AlertTitle>
+              <AlertDescription>
+                The examination schedule for Fall 2026 has been published.
+                Room assignments are locked 24 hours prior to shift
+                commencement.
+              </AlertDescription>
+            </Alert>
+
+            <Alert variant="destructive">
+              <AlertTriangleIcon className="size-4" />
+              <AlertTitle>Critical Security Warning</AlertTitle>
+              <AlertDescription>
+                Session draft integrity error detected. Please verify your
+                internet connection before submitting final answers.
+              </AlertDescription>
+            </Alert>
           </div>
-        </section>
 
-        {/* Section 4: Alerts & Toasts */}
-        <section aria-labelledby="alerts-heading" className="space-y-6">
-          <div className="border-b border-border pb-3">
-            <h2 id="alerts-heading" className="text-2xl font-medium">
-              4. Alerts & Notifications
-            </h2>
-            <p className="text-sm text-muted-foreground mt-1">
-              Inline alerts and interactive toast notifications with clear
-              status signals.
-            </p>
-          </div>
-
-          <div className="grid gap-6 md:grid-cols-2">
-            <div className="space-y-4">
-              <Alert>
-                <InfoIcon className="size-4 text-primary" />
-                <AlertTitle>Operational Notice</AlertTitle>
-                <AlertDescription>
-                  The examination schedule for Fall 2026 has been published.
-                  Room assignments are locked 24 hours prior to shift
-                  commencement.
-                </AlertDescription>
-              </Alert>
-
-              <Alert variant="destructive">
-                <AlertTriangleIcon className="size-4" />
-                <AlertTitle>Critical Security Warning</AlertTitle>
-                <AlertDescription>
-                  Session draft integrity error detected. Please verify your
-                  internet connection before submitting final answers.
-                </AlertDescription>
-              </Alert>
-            </div>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Interactive Toast Triggers</CardTitle>
-                <CardDescription>
-                  Trigger accessible Sonner toast alerts with varying semantic
-                  severity.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-wrap gap-3">
+          <Card>
+            <CardHeader>
+              <CardTitle>Interactive Toast Triggers</CardTitle>
+              <CardDescription>
+                Trigger accessible Sonner toast alerts with varying semantic
+                severity.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-wrap gap-3">
                 <Button
                   variant="outline"
                   onClick={() =>
@@ -635,32 +665,34 @@ export function ComponentDemoRoute() {
                   <Undo2Icon className="mr-1.5 size-4" />
                   Action Toast
                 </Button>
-              </CardContent>
-            </Card>
-          </div>
-        </section>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </section>
 
-        {/* Section 5: Overlays & Modals */}
-        <section aria-labelledby="modals-heading" className="space-y-6">
-          <div className="border-b border-border pb-3">
-            <h2 id="modals-heading" className="text-2xl font-medium">
-              5. Overlays, Dialogs & Sheets
-            </h2>
-            <p className="text-sm text-muted-foreground mt-1">
-              Focus-trapped modal dialogs, confirmation alerts, and slide-out
-              navigation sheets.
-            </p>
-          </div>
+      {/* Section 5: Overlays & Modals */}
+      <section aria-labelledby="modals-heading" className="space-y-6">
+        <div className="border-b border-border pb-3">
+          <h2 id="modals-heading" className="text-2xl font-medium">
+            5. Overlays, Dialogs & Sheets
+          </h2>
+          <p className="text-sm text-muted-foreground mt-1">
+            Focus-trapped modal dialogs, confirmation alerts, and slide-out
+            navigation sheets.
+          </p>
+        </div>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Interactive Modals & Drawers</CardTitle>
-              <CardDescription>
-                Test keyboard trap, ESC dismissal, and focus restoration
-                behavior.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-wrap items-center gap-4">
+        <Card>
+          <CardHeader>
+            <CardTitle>Interactive Modals & Drawers</CardTitle>
+            <CardDescription>
+              Test keyboard trap, ESC dismissal, and focus restoration
+              behavior.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-wrap items-center gap-4">
               {/* Standard Dialog */}
               <Dialog>
                 <DialogTrigger asChild>
@@ -770,120 +802,119 @@ export function ComponentDemoRoute() {
                   </SheetFooter>
                 </SheetContent>
               </Sheet>
-            </CardContent>
-          </Card>
-        </section>
+            </div>
+          </CardContent>
+        </Card>
+      </section>
 
-        {/* Section 6: Semantic Table */}
-        <section aria-labelledby="table-heading" className="space-y-6">
-          <div className="border-b border-border pb-3">
-            <h2 id="table-heading" className="text-2xl font-medium">
-              6. Semantic Table
-            </h2>
-            <p className="text-sm text-muted-foreground mt-1">
-              Keyboard-focusable bounded table with aligned numeric data and
-              status cells.
-            </p>
-          </div>
+      {/* Section 6: Semantic Table */}
+      <section aria-labelledby="table-heading" className="space-y-6">
+        <div className="border-b border-border pb-3">
+          <h2 id="table-heading" className="text-2xl font-medium">
+            6. Semantic Table
+          </h2>
+          <p className="text-sm text-muted-foreground mt-1">
+            Keyboard-focusable bounded table with aligned numeric data and
+            status cells.
+          </p>
+        </div>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Examination Shift Schedule</CardTitle>
-              <CardDescription>
-                Example dense table demonstrating tabular alignment and badges.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Table>
-                <TableCaption>
-                  A list of upcoming invigilation shifts for Fall 2026.
-                </TableCaption>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-[120px]">Shift Code</TableHead>
-                    <TableHead>Subject</TableHead>
-                    <TableHead>Date & Time</TableHead>
-                    <TableHead>Room</TableHead>
-                    <TableHead>Candidates</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  <TableRow>
-                    <TableCell className="font-mono font-medium">
-                      EX-2026-01
-                    </TableCell>
-                    <TableCell>Software Architecture (SWA301)</TableCell>
-                    <TableCell>2026-09-24 08:00</TableCell>
-                    <TableCell>AL-204</TableCell>
-                    <TableCell className="tabular-nums">42 / 45</TableCell>
-                    <TableCell>
-                      <Badge variant="default">Open</Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button size="sm" variant="outline">
-                        Inspect
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                  <TableRow>
-                    <TableCell className="font-mono font-medium">
-                      EX-2026-02
-                    </TableCell>
-                    <TableCell>Database Systems (DBI202)</TableCell>
-                    <TableCell>2026-09-24 10:30</TableCell>
-                    <TableCell>AL-208</TableCell>
-                    <TableCell className="tabular-nums">38 / 40</TableCell>
-                    <TableCell>
-                      <Badge variant="secondary">Opening soon</Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button size="sm" variant="outline">
-                        Inspect
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                  <TableRow>
-                    <TableCell className="font-mono font-medium">
-                      EX-2026-03
-                    </TableCell>
-                    <TableCell>Application Development (SWP391)</TableCell>
-                    <TableCell>2026-09-25 14:00</TableCell>
-                    <TableCell>BE-102</TableCell>
-                    <TableCell className="tabular-nums">30 / 30</TableCell>
-                    <TableCell>
-                      <Badge variant="destructive">Closed</Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button size="sm" variant="outline">
-                        Inspect
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                </TableBody>
-                <TableFooter>
-                  <TableRow>
-                    <TableCell colSpan={4}>Total Active Shifts</TableCell>
-                    <TableCell
-                      colSpan={3}
-                      className="text-right font-medium tabular-nums"
-                    >
+        <Card>
+          <CardHeader>
+            <CardTitle>Examination Shift Schedule</CardTitle>
+            <CardDescription>
+              Example dense table demonstrating tabular alignment and badges.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableCaption>
+                A list of upcoming invigilation shifts for Fall 2026.
+              </TableCaption>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-[120px]">Shift Code</TableHead>
+                  <TableHead>Subject</TableHead>
+                  <TableHead>Date & Time</TableHead>
+                  <TableHead>Room</TableHead>
+                  <TableHead>Candidates</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <TableRow>
+                  <TableCell>
+                    <span className="font-mono font-medium">EX-2026-01</span>
+                  </TableCell>
+                  <TableCell>Software Architecture (SWA301)</TableCell>
+                  <TableCell>2026-09-24 08:00</TableCell>
+                  <TableCell>AL-204</TableCell>
+                  <TableCell>
+                    <span className="tabular-nums">42 / 45</span>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="default">Open</Badge>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <Button size="sm" variant="outline">
+                      Inspect
+                    </Button>
+                  </TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell>
+                    <span className="font-mono font-medium">EX-2026-02</span>
+                  </TableCell>
+                  <TableCell>Database Systems (DBI202)</TableCell>
+                  <TableCell>2026-09-24 10:30</TableCell>
+                  <TableCell>AL-208</TableCell>
+                  <TableCell>
+                    <span className="tabular-nums">38 / 40</span>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="secondary">Opening soon</Badge>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <Button size="sm" variant="outline">
+                      Inspect
+                    </Button>
+                  </TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell>
+                    <span className="font-mono font-medium">EX-2026-03</span>
+                  </TableCell>
+                  <TableCell>Application Development (SWP391)</TableCell>
+                  <TableCell>2026-09-25 14:00</TableCell>
+                  <TableCell>BE-102</TableCell>
+                  <TableCell>
+                    <span className="tabular-nums">30 / 30</span>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="destructive">Closed</Badge>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <Button size="sm" variant="outline">
+                      Inspect
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              </TableBody>
+              <TableFooter>
+                <TableRow>
+                  <TableCell colSpan={4}>Total Active Shifts</TableCell>
+                  <TableCell colSpan={3} className="text-right">
+                    <span className="font-medium tabular-nums">
                       3 Shifts (110 Candidates)
-                    </TableCell>
-                  </TableRow>
-                </TableFooter>
-              </Table>
-            </CardContent>
-          </Card>
-        </section>
-      </main>
-
-      {/* Showcase Footer */}
-      <footer className="border-t border-border bg-card py-6 px-6 sm:px-12 text-center text-sm text-muted-foreground">
-        LearnAble Accessible UI System • Powered by Tailwind CSS v4 & Radix
-        Primitives
-      </footer>
+                    </span>
+                  </TableCell>
+                </TableRow>
+              </TableFooter>
+            </Table>
+          </CardContent>
+        </Card>
+      </section>
     </div>
   );
 }

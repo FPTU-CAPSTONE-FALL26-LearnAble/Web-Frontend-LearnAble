@@ -282,13 +282,13 @@ export function SemestersRoute() {
         <TableBody>
           {rows.map((row) => (
             <TableRow key={row.semesterId}>
-              <TableCell className="font-bold">{row.semesterCode}</TableCell>
-              <TableCell className="min-w-56 whitespace-normal font-bold">
-                {row.semesterName}
+              <TableCell><span className="font-bold">{row.semesterCode}</span></TableCell>
+              <TableCell className="min-w-56 whitespace-normal">
+                <span className="font-bold">{row.semesterName}</span>
               </TableCell>
-              <TableCell className="tabular-nums">{row.academicYear}</TableCell>
-              <TableCell className="min-w-48 tabular-nums">
-                {formatDate(row.startDate)} → {formatDate(row.endDate)}
+              <TableCell><span className="tabular-nums">{row.academicYear}</span></TableCell>
+              <TableCell className="min-w-48">
+                <span className="tabular-nums">{formatDate(row.startDate)} → {formatDate(row.endDate)}</span>
               </TableCell>
               <TableCell>
                 <StatusBadge value={row.status} tone={statusTone(row.status)} />

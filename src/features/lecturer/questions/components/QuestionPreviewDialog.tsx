@@ -6,17 +6,19 @@ import { QuestionAudioStatus } from "@/features/lecturer/questions/components/Au
 import { QuestionPreview } from "@/features/lecturer/questions/components/QuestionPreview";
 import { QuestionSequenceAudio } from "@/features/lecturer/questions/components/QuestionSequenceAudio";
 import { readingOrder } from "@/features/lecturer/questions/components/accessibilityReview";
-import { createDraft, type QuestionDraft, type QuestionType } from "@/features/lecturer/questions/model";
+import { createDraft, essayLoadFields, type QuestionDraft, type QuestionType } from "@/features/lecturer/questions/model";
 import { questionPromptWithoutGeneratedDetails } from "@/features/lecturer/questions/model/codingSpokenContent";
+import { loadCodingConfiguration } from "../model/codingConfiguration";
 import { formatQuestionId } from "@/shared/strings/questionId";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/primitives/dialog";
 import { Button } from "@/shared/ui/primitives/button";
 
 /** Shows a saved question exactly as the live review shows it while writing, with its audio playable. */
-export function QuestionPreviewDialog({ questionId, course, topic, onClose }: {
+export function QuestionPreviewDialog({ questionId, course, topic, purpose = "exam", onClose }: {
   questionId: string | null;
   course: string;
   topic: string;
+  purpose?: "exam" | "practice";
   onClose: () => void;
 }) {
   const question = useQuery({
@@ -30,25 +32,23 @@ export function QuestionPreviewDialog({ questionId, course, topic, onClose }: {
   const images = useQuery({ queryKey: ["question-images", questionId], queryFn: () => getQuestionImages(questionId!), enabled: Boolean(questionId), retry: false, meta: { silent: true } });
   const options = useMemo(() => [...(source?.options ?? [])].sort((a, b) => a.displayOrder - b.displayOrder), [source]);
   const draft = useMemo((): QuestionDraft | null => {
-    if (!source) return null;
+    if (!source || (source.questionType === "Coding" && coding.isPending)) return null;
     const type: QuestionType = source.questionType === "Multiple" ? "multiple" : source.questionType === "Essay" ? "essay" : source.questionType === "Coding" ? "code" : "single";
     const difficulty = (["Easy", "Medium", "Hard"].includes(source.difficulty) ? source.difficulty : "Medium") as "Easy" | "Medium" | "Hard";
     const common = { examTypeId: source.examTypeId, course, topic, difficulty, points: String(source.defaultScore), content: source.content };
     const base = createDraft(type, common);
-    if (base.type === "essay") return { ...base, instructions: source.referenceAnswer ?? "" };
+    if (base.type === "essay") return { ...base, instructions: source.referenceAnswer ?? "", ...essayLoadFields(source) };
     if (base.type === "code") {
-      const language = Object.keys(coding.data?.starterCodes ?? {})[0] ?? base.language;
-      const publicTest = coding.data?.testCases?.find((test) => test.isPublic);
-      return { ...base, content: questionPromptWithoutGeneratedDetails(source.content), language, starterCode: coding.data?.starterCodes?.[language] ?? coding.data?.starterCode ?? "", constraints: coding.data?.constraints ?? "", testInput: publicTest?.input ?? "", expectedOutput: publicTest?.expectedOutput ?? "" };
+      return loadCodingConfiguration({ ...base, content: questionPromptWithoutGeneratedDetails(source.content) }, coding.data);
     }
     if (base.type === "single" || base.type === "multiple") {
       return { ...base, options: options.map((option) => ({ text: option.content, description: "", correct: option.isCorrect })) };
     }
     return base;
-  }, [coding.data, course, options, source, topic]);
+  }, [coding.data, coding.isPending, course, options, source, topic]);
   return (
     <Dialog open={Boolean(questionId)} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent data-contrast="yellow" className="max-h-[94vh] overflow-y-auto sm:max-w-6xl">
+      <DialogContent className="max-h-[94vh] overflow-y-auto sm:max-w-6xl">
         {/* The title and description stay for screen readers; the live review below says the rest. */}
         <DialogHeader className="sr-only">
           <DialogTitle>Live review · {questionId ? formatQuestionId(questionId) : "question"}</DialogTitle>
@@ -67,14 +67,15 @@ export function QuestionPreviewDialog({ questionId, course, topic, onClose }: {
           <div className="space-y-5">
             <QuestionPreview
               draft={draft}
-              image=""
               images={images.data?.images ?? []}
               reviewUnavailable={images.isError || images.isPending}
+              codingDetails={coding.data ?? undefined}
               compact
               audio={{
                 question: <QuestionSequenceAudio questionId={questionId} optionIds={options.map((option) => option.optionId)} />,
               }}
             />
+            {purpose === "exam" && draft.type === "code" && !draft.language.startsWith("c-") ? <p role="alert" className="rounded-lg border border-warning-border bg-warning p-3 text-sm text-warning-foreground">This question uses {draft.language}. The current Desktop exam app accepts only C runtimes, so it cannot open this question in an exam.</p> : null}
             {images.isError ? <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">Images and their descriptions could not be checked. <Button variant="outline" onClick={() => void images.refetch()}>Retry image check</Button></div> : null}
             {coding.isError ? <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">Coding instructions could not be loaded. <Button variant="outline" onClick={() => void coding.refetch()}>Retry coding preview</Button></div> : null}
             <section aria-label="Screen reader reading order" className="space-y-2 rounded-xl border border-border p-4">

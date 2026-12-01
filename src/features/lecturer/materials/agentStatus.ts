@@ -8,9 +8,9 @@ export function getAgentStatus(agents: MaterialTtsAgent[], now = Date.now()) {
   const registered = agents.filter(
     (agent) => !agent.revokedAt && Date.parse(agent.expiresAt) > now,
   );
-  const online = registered.some((agent) => {
+  const recentAgent = registered.find((agent) => {
     const lastSeen = Date.parse(agent.lastSeenAt);
     return Number.isFinite(lastSeen) && lastSeen <= now && now - lastSeen < HEARTBEAT_WINDOW_MS;
   });
-  return { registered, online };
+  return { registered, recentAgent };
 }

@@ -15,6 +15,7 @@ import {
   MonitorCog,
 } from "lucide-react";
 import type { User } from "@/api/auth";
+import type { getQuestionAudioGeneration } from "@/api/lecturer";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Avatar, AvatarFallback } from "@/shared/ui/primitives/avatar";
 import { BrandIdentity } from "@/components/BrandIdentity";
@@ -117,12 +118,18 @@ export function LecturerSidebar({
   const [audioGenerating, setAudioGenerating] = useState(false);
   useEffect(() => {
     const checkActiveJobs = () => {
-      const active = queryClient.getQueryCache().findAll({ queryKey: ["material-tts", "batch"] }).some((query) => {
+      const cache = queryClient.getQueryCache();
+      const materialActive = cache.findAll({ queryKey: ["material-tts", "batch"] }).some((query) => {
         if (Date.now() - query.state.dataUpdatedAt > 15_000) return false;
         const batch = query.state.data as MaterialTtsBatch | undefined;
         return batch?.jobs?.some((job) => ["claimed", "processing", "running", "uploading"].includes(job.status?.toLowerCase() ?? ""));
       });
-      setAudioGenerating(active);
+      const questionActive = cache.findAll({ queryKey: ["question-audio-generation", "question"] }).some((query) => {
+        if (Date.now() - query.state.dataUpdatedAt > 15_000) return false;
+        const audio = query.state.data as Awaited<ReturnType<typeof getQuestionAudioGeneration>> | undefined;
+        return audio?.segments?.some((segment) => segment.generationStatus === "Processing");
+      });
+      setAudioGenerating(materialActive || questionActive);
     };
     checkActiveJobs();
     const unsubscribe = queryClient.getQueryCache().subscribe(checkActiveJobs);
@@ -137,16 +144,17 @@ export function LecturerSidebar({
     meta: { silent: true },
   });
   const agentState = ttsAgents.data ? getAgentStatus(ttsAgents.data) : null;
-  const agentStatusLabel = audioGenerating && agentState?.registered.length
-    ? "Generating audio"
+  const hasAudioJob = audioGenerating;
+  const agentStatusLabel = hasAudioJob
+    ? "Audio job in progress"
     : ttsAgents.isPending
     ? "Checking status"
     : ttsAgents.isError
       ? "Status unavailable"
-      : agentState?.online
-        ? "Online"
+      : agentState?.recentAgent
+        ? "Recent server check-in"
         : agentState?.registered.length
-          ? "Paired · no recent signal"
+          ? "Paired · no recent check-in"
           : "Not paired";
   const [questionsOpen, setQuestionsOpen] = useState(questionActive);
   const [examsOpen, setExamsOpen] = useState(examActive);
@@ -216,9 +224,9 @@ export function LecturerSidebar({
           >
             <MonitorCog aria-hidden className="size-5" />
           </NavLink>
-          <span role="status" aria-label={`TTS device: ${agentStatusLabel}`} title={agentStatusLabel} className={cn("size-2 rounded-full", audioGenerating || agentState?.online ? "bg-success-foreground" : agentState?.registered.length ? "bg-warning-foreground" : "bg-muted-foreground")} />
+          <span role="status" aria-label={`TTS device: ${agentStatusLabel}`} title={agentStatusLabel} className={cn("size-2 rounded-full", hasAudioJob ? "bg-success-foreground" : agentState?.recentAgent ? "bg-info-foreground" : agentState?.registered.length ? "bg-warning-foreground" : "bg-muted-foreground")} />
           <a
-            href="/guides/local-tts-lecturer-guide.html"
+            href="/guides/local-tts-lecturer-guide-en.html"
             aria-label="Local TTS Setup Guide"
             title="Local TTS Setup Guide"
             className="grid size-11 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -429,11 +437,11 @@ export function LecturerSidebar({
           <span className="whitespace-nowrap">Pair TTS Device</span>
         </NavLink>
         <div role="status" aria-label={`TTS device: ${agentStatusLabel}`} className="flex items-center gap-2 px-3 pb-2 pl-10 text-xs font-medium">
-          <span aria-hidden className={cn("size-2 shrink-0 rounded-full", audioGenerating || agentState?.online ? "bg-success-foreground" : agentState?.registered.length ? "bg-warning-foreground" : "bg-muted-foreground")} />
-          <span className={cn(audioGenerating || agentState?.online ? "text-success-foreground" : agentState?.registered.length ? "text-warning-foreground" : "text-muted-foreground")}>{agentStatusLabel}</span>
+          <span aria-hidden className={cn("size-2 shrink-0 rounded-full", hasAudioJob ? "bg-success-foreground" : agentState?.recentAgent ? "bg-info-foreground" : agentState?.registered.length ? "bg-warning-foreground" : "bg-muted-foreground")} />
+          <span className={cn(hasAudioJob ? "text-success-foreground" : agentState?.recentAgent ? "text-info-foreground" : agentState?.registered.length ? "text-warning-foreground" : "text-muted-foreground")}>{agentStatusLabel}</span>
         </div>
         <a
-          href="/guides/local-tts-lecturer-guide.html"
+          href="/guides/local-tts-lecturer-guide-en.html"
           onClick={onNavigate}
           aria-label="Local TTS Setup Guide"
           className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-3 focus-visible:ring-ring/50"

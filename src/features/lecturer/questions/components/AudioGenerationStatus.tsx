@@ -64,7 +64,7 @@ type PanelFilters = { subjectId?: string; topicId?: string; examTypeId?: string 
  * Audio progress for everything matching the filters. The Backend summarises one subject at a time,
  * so with no subject chosen the panel asks for each subject in `subjectIds` and adds them up.
  */
-export function AudioGenerationPanel({ filters, subjectIds = [], questionProgress }: { filters: PanelFilters; subjectIds?: string[]; questionProgress?: QuestionProgress }) {
+export function AudioGenerationPanel({ filters, subjectIds = [], questionProgress, compact = false, matchingQuestions }: { filters: PanelFilters; subjectIds?: string[]; questionProgress?: QuestionProgress; compact?: boolean; matchingQuestions?: number }) {
   const queryClient = useQueryClient();
   const scopes: PanelFilters[] = filters.subjectId ? [filters] : subjectIds.map((subjectId) => ({ ...filters, subjectId }));
   const results = useQueries({
@@ -119,6 +119,28 @@ export function AudioGenerationPanel({ filters, subjectIds = [], questionProgres
     : data
       ? [["Ready", data.ready], ["Waiting", data.pending], ["Creating", data.processing], ["Failed", data.failed], ["Missing", data.missing]] as const
       : [];
+  if (compact) {
+    const compactCounts = byQuestion
+      ? [["Audio ready", byQuestion.ready], ["In progress", byQuestion.waiting], ["Failed", byQuestion.failed], ["No audio", byQuestion.none]] as const
+      : data ? [["Ready", data.ready], ["In progress", data.pending + data.processing], ["Failed", data.failed], ["Missing", data.missing]] as const
+        : [["Audio ready", null], ["In progress", null], ["Failed", null], ["No audio", null]] as const;
+    const dots = ["bg-success-border", "bg-warning-foreground", "bg-destructive", "bg-muted-foreground"];
+    const hasFooter = questionProgress?.loading || (!data && !byQuestion && loading) || (byQuestion?.checking ?? 0) > 0 || (data && unfinished > 0) || failedToLoad;
+    return <section aria-label="Audio generation status" className="overflow-hidden rounded-xl border-2 border-border bg-card">
+      {matchingQuestions === undefined ? <h2 className="flex items-center gap-2 border-b border-border px-5 py-3 text-sm font-semibold text-primary"><AudioLines aria-hidden className="size-4" />Audio segments</h2> : null}
+      <dl aria-live="polite" className={`grid grid-cols-2 ${matchingQuestions !== undefined ? "sm:grid-cols-5" : "sm:grid-cols-4"}`}>
+        {matchingQuestions !== undefined ? <div className="col-span-2 bg-muted/30 px-5 py-4 sm:col-span-1"><dt className="text-xs font-semibold text-muted-foreground">Matching questions</dt><dd className="mt-1 text-2xl font-bold tabular-nums">{questionProgress?.loading ? "—" : matchingQuestions}</dd></div> : null}
+        {compactCounts.map(([label, count], index) => <div key={label} className="border-t border-border px-5 py-4 sm:border-t-0 sm:border-l"><dt className="flex items-center gap-2 text-xs font-medium text-muted-foreground"><span aria-hidden className={`size-1.5 shrink-0 rounded-full ${dots[index]}`} />{label}</dt><dd className={`mt-1 text-2xl font-semibold tabular-nums ${label === "Failed" && count && count > 0 ? "text-destructive" : "text-foreground"}`}>{count ?? "—"}</dd></div>)}
+      </dl>
+      {hasFooter ? <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border px-5 py-3">
+        {questionProgress?.loading || (!data && !byQuestion && loading) ? <span role="status" className="mr-auto text-sm text-muted-foreground">Checking audio…</span> : null}
+        {byQuestion && byQuestion.checking > (byQuestion.unavailable ?? 0) ? <span className="mr-auto text-sm text-muted-foreground">Checking {byQuestion.checking - (byQuestion.unavailable ?? 0)}…</span> : null}
+        {(byQuestion?.unavailable ?? 0) > 0 ? <span className="mr-auto text-sm text-muted-foreground">Unavailable: {byQuestion?.unavailable}</span> : null}
+        {data && unfinished > 0 ? <Button type="button" variant="outline" size="xl" disabled={!data.workerEnabled || retry.isPending} onClick={() => retry.mutate()}><RotateCcw aria-hidden />{retry.isPending ? "Queueing…" : `Retry audio (${unfinished})`}</Button> : null}
+        {failedToLoad ? <Button type="button" variant="outline" size="xl" onClick={() => { void Promise.all(results.filter((result) => result.isError).map((result) => result.refetch())); }}>Refresh audio</Button> : null}
+      </div> : null}
+    </section>;
+  }
   return (
     <section aria-label="Audio generation status" className="space-y-3 rounded-xl border border-border p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -142,7 +164,6 @@ export function AudioGenerationPanel({ filters, subjectIds = [], questionProgres
         ) : null}
       </div>
       {loading && !data ? <div role="status" aria-label="Checking the audio queue" className="h-16 animate-pulse rounded-lg bg-muted" /> : null}
-      {failedToLoad ? <p className="text-sm text-destructive">Some audio status could not be loaded. Refresh this page to check again.</p> : null}
       {!data && byQuestion && (byQuestion.unavailable ?? 0) > 0 ? <p className="text-sm text-destructive">Audio status is unavailable for {byQuestion.unavailable} {byQuestion.unavailable === 1 ? "question" : "questions"}. The server may be having trouble; try again later.</p> : null}
       {!data && byQuestion && byQuestion.checking === 0 ? (
         <dl aria-live="polite" className="grid grid-cols-2 gap-2 sm:grid-cols-4">

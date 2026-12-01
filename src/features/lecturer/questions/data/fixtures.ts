@@ -45,7 +45,7 @@ export const bankQuestions: BankQuestion[] = [
     id: "SWE-MATH-0912",
     content:
       "Calculate system reliability using the given failure probability and mean time between failures.",
-    type: "math",
+    type: "essay",
     status: "Needs review",
     course: "SWE201",
     topic: topics[0],
@@ -69,7 +69,7 @@ export const bankQuestions: BankQuestion[] = [
     id: "SWE-DIAG-7719",
     content:
       "Identify the CPU bottleneck in the system diagram and describe the corresponding audio pattern.",
-    type: "diagram",
+    type: "essay",
     status: "Active",
     course: "SWE201",
     topic: topics[0],
@@ -139,7 +139,7 @@ export const bankQuestions: BankQuestion[] = [
     id: "SWE-MATH-0913",
     content:
       "Express the availability of two independent services as a probability formula.",
-    type: "math",
+    type: "essay",
     status: "Active",
     course: "SWE201",
     topic: topics[0],
@@ -151,7 +151,7 @@ export const bankQuestions: BankQuestion[] = [
     id: "SWE-DIAG-7720",
     content:
       "Describe the request flow through this service architecture diagram.",
-    type: "diagram",
+    type: "essay",
     status: "Needs review",
     course: "SWP391",
     topic: topics[0],

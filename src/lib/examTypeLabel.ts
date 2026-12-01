@@ -1,5 +1,14 @@
 type ExamTypeLike = { examTypeId: string; code?: string | null; name?: string | null };
 
+export function isPracticeExamType(examType: ExamTypeLike) {
+  const label = `${examType.code ?? ""} ${examType.name ?? ""}`.trim().toLowerCase();
+  return /(^|[\s_-])practice([\s_-]|$)/.test(label);
+}
+
+export function examTypesForPurpose<T extends ExamTypeLike>(examTypes: T[], purpose: "exam" | "practice") {
+  return examTypes.filter((examType) => purpose === "practice" ? isPracticeExamType(examType) : !isPracticeExamType(examType));
+}
+
 /** Environment markers the Backend appends to names on non-production data, such as "Final (development)". */
 const ENVIRONMENT_SUFFIX = /\s*\((?:development|dev|test|testing|staging)\)\s*$/i;
 const ENVIRONMENT_PREFIX = /^(?:dev|test|staging)[_\s-]+/i;

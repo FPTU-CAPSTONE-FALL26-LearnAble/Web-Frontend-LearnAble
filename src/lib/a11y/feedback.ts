@@ -1,0 +1,175 @@
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import { announce, onAnnounce } from "@/shared/a11y/announcer";
+import { useTtsStore } from "@/lib/a11y/ttsStore";
+
+/**
+ * Audio feedback for every action, so a student who cannot see the screen
+ * hears that a key did something.
+ *
+ * - Every confirmation is written to the aria-live region, so a screen reader
+ *   reads it. That stays the one channel for screen-reader speech.
+ * - "Read confirmations aloud" (off by default) speaks them with the voice and
+ *   speed chosen in Settings, for students who do not run a screen reader.
+ *   With a screen reader on as well, each message would be heard twice.
+ * - "Sounds" (on by default) plays a short tone: rising when an action is done,
+ *   falling when it is cancelled, low when something went wrong. A tone does
+ *   not talk over a screen reader.
+ */
+/** How much of what the student types is read back: each character and the whole entry, characters only, or none. */
+export type TypingEchoMode = "both" | "characters" | "off";
+
+type FeedbackState = {
+  speak: boolean;
+  sounds: boolean;
+  typingEcho: TypingEchoMode;
+  setSpeak: (speak: boolean) => void;
+  setSounds: (sounds: boolean) => void;
+  setTypingEcho: (typingEcho: TypingEchoMode) => void;
+};
+
+export const useFeedbackStore = create<FeedbackState>()(
+  persist(
+    (set) => ({
+      speak: false,
+      sounds: true,
+      typingEcho: "both",
+      setSpeak: (speak) => set({ speak }),
+      setSounds: (sounds) => set({ sounds }),
+      setTypingEcho: (typingEcho) => set({ typingEcho }),
+    }),
+    { name: "learnable.feedback" },
+  ),
+);
+
+/**
+ * press: a control was activated · done: an action finished · move: a new page
+ * or box opened · cancel: backed out · error: it failed.
+ */
+export type Cue = "press" | "done" | "move" | "cancel" | "error";
+
+/** Each cue as notes of [frequency in Hz, length in seconds]. */
+const CUES: Record<Cue, readonly (readonly [number, number])[]> = {
+  press: [[880, 0.035]],
+  done: [
+    [660, 0.07],
+    [990, 0.1],
+  ],
+  move: [[520, 0.05]],
+  cancel: [
+    [520, 0.07],
+    [390, 0.1],
+  ],
+  error: [
+    [220, 0.12],
+    [220, 0.12],
+  ],
+};
+
+let audio: AudioContext | null = null;
+
+/** Plays a cue's tone, if sounds are on and the browser can play audio. */
+export function playCue(cue: Cue, force = false): void {
+  if (!force && !useFeedbackStore.getState().sounds) return;
+  const Context = typeof window === "undefined" ? undefined : window.AudioContext;
+  if (!Context) return;
+  try {
+    audio ??= new Context();
+    if (audio.state === "suspended") void audio.resume();
+    let start = audio.currentTime + 0.01;
+    for (const [frequency, length] of CUES[cue]) {
+      const tone = audio.createOscillator();
+      const volume = audio.createGain();
+      tone.type = "sine";
+      tone.frequency.value = frequency;
+      // A soft start and end, so the tone does not click.
+      volume.gain.setValueAtTime(0, start);
+      volume.gain.linearRampToValueAtTime(0.18, start + 0.01);
+      volume.gain.linearRampToValueAtTime(0, start + length);
+      tone.connect(volume).connect(audio.destination);
+      tone.start(start);
+      tone.stop(start + length + 0.02);
+      start += length + 0.03;
+    }
+  } catch {
+    // No audio device, or the browser blocked it: the words still reach the screen reader.
+  }
+}
+
+function pickVoice(): SpeechSynthesisVoice | null {
+  const voices = speechSynthesis.getVoices();
+  const { voiceUri } = useTtsStore.getState();
+  return (
+    voices.find((voice) => voice.voiceURI === voiceUri) ??
+    voices.find((voice) => voice.lang.toLowerCase().startsWith("en")) ??
+    null
+  );
+}
+
+/**
+ * Reads a message aloud when "Read confirmations aloud" is on. `interrupt`
+ * stops what is still being read, for a new page that makes it stale.
+ */
+export function speak(message: string, { interrupt = false, force = false } = {}): void {
+  if (!force && !useFeedbackStore.getState().speak) return;
+  if (typeof speechSynthesis === "undefined" || typeof SpeechSynthesisUtterance === "undefined") return;
+  const utterance = new SpeechSynthesisUtterance(message);
+  const voice = pickVoice();
+  if (voice) {
+    utterance.voice = voice;
+    utterance.lang = voice.lang;
+  } else {
+    utterance.lang = "en-US";
+  }
+  utterance.rate = useTtsStore.getState().rate;
+  if (interrupt) speechSynthesis.cancel();
+  speechSynthesis.speak(utterance);
+}
+
+/** Stops whatever LearnAble is reading aloud, at once. */
+export function stopSpeaking(): void {
+  if (typeof speechSynthesis === "undefined") return;
+  speechSynthesis.cancel();
+}
+
+/**
+ * Ctrl on its own, or Esc, stops LearnAble's voice from any page. Ctrl is the
+ * key screen readers use to stop talking, so it is the one students already
+ * know. Neither key is taken from anything else: Esc still closes a dialog,
+ * Ctrl still starts a shortcut. Mount once, near the root.
+ */
+export function listenForStopKeys(): () => void {
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Control" || event.key === "Escape") stopSpeaking();
+  };
+  document.addEventListener("keydown", onKeyDown, true);
+  return () => document.removeEventListener("keydown", onKeyDown, true);
+}
+
+/**
+ * Confirms an action: a tone, and the words.
+ *
+ * `live: false` is for words a screen reader already reads by itself, such as
+ * the heading of a page that just opened or the title of a dialog that took
+ * focus: they are only read aloud for students who turned that on.
+ */
+export function confirmAction(
+  message: string,
+  { cue = "done", live = true, interrupt = false }: { cue?: Cue; live?: boolean; interrupt?: boolean } = {},
+): void {
+  // An urgent announcement plays the error tone by itself (listenForAnnouncements).
+  if (!(live && cue === "error")) playCue(cue);
+  if (live) announce(message, { assertive: cue === "error" });
+  else speak(message, { interrupt });
+}
+
+/**
+ * Reads every announcement aloud when that is turned on, and plays the error
+ * tone for an urgent one. Mount once, near the root. Returns the unsubscribe.
+ */
+export function listenForAnnouncements(): () => void {
+  return onAnnounce((message, { assertive }) => {
+    if (assertive) playCue("error");
+    speak(message, { interrupt: assertive });
+  });
+}

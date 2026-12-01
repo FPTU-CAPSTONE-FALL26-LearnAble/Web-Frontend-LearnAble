@@ -380,7 +380,7 @@ export function StudentProfilesRoute() {
                 {curriculumLabel(curriculumRows, row.curriculumId) ??
                   "Not available"}
               </TableCell>
-              <TableCell className="tabular-nums">{row.intakeYear}</TableCell>
+              <TableCell><span className="tabular-nums">{row.intakeYear}</span></TableCell>
               <TableCell>
                 <StatusBadge
                   value={row.enrollmentStatus}

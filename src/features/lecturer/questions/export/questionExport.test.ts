@@ -9,7 +9,7 @@ const question = (overrides: Partial<ManagedQuestion> = {}): ManagedQuestion => 
   subjectCode: "SWE201",
   subjectName: "Software Architecture",
   topic: "Microservices",
-  type: "Single Choice",
+  type: "Single",
   difficulty: "Medium",
   score: 1,
   status: "Draft",

@@ -21,6 +21,14 @@ function show(element: ReactNode) {
 }
 
 describe("AudioGenerationPanel", () => {
+  it("combines the question count and audio counts without individual statistic cards", () => {
+    show(<AudioGenerationPanel compact matchingQuestions={40} filters={{}} questionProgress={{ loading: false, total: 40, ready: 8, waiting: 30, failed: 1, none: 1, checking: 0 }} />);
+    expect(screen.getByText("Matching questions").nextElementSibling).toHaveTextContent("40");
+    expect(screen.getByText("Audio ready").nextElementSibling).toHaveTextContent("8");
+    expect(screen.getByText("In progress").nextElementSibling).toHaveTextContent("30");
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
   beforeEach(() => vi.clearAllMocks());
 
   it("shows loaded question progress without requesting every subject summary", () => {
@@ -54,7 +62,7 @@ describe("AudioGenerationPanel", () => {
   it("counts questions, not audio segments, when it is given question progress", async () => {
     api.getQuestionAudioGenerationSummary.mockResolvedValue({ ...baseSummary, questions: 40, totalSegments: 194, ready: 40, pending: 153, processing: 1, failed: 0, missing: 0 });
     show(<AudioGenerationPanel filters={{ subjectId: "subject" }} questionProgress={{ loading: false, total: 40, ready: 8, waiting: 30, failed: 1, none: 1, checking: 0 }} />);
-    expect(await screen.findByText("8 of 40 questions have all their audio ready. Updating automatically.")).toBeInTheDocument();
+    expect(await screen.findByRole("progressbar", { name: "Audio segments ready" })).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Audio segments ready" })).toHaveAttribute("aria-valuenow", "20");
     expect(screen.getByText("No audio")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry failed and create missing (2)" })).toBeEnabled();

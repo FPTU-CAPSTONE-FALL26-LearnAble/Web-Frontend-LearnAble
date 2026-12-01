@@ -1,5 +1,5 @@
 import type { MyExamSchedule } from "@/api/exams";
-import { canTakeAttendance, groupLecturerSchedules } from "./ExamScheduleRoute";
+import { canAccessExamRoom, canTakeAttendance, groupLecturerSchedules } from "./ExamScheduleRoute";
 
 const assignment = (id: string, startsAt: string, endsAt: string): MyExamSchedule => ({
   schedule: {
@@ -20,6 +20,16 @@ const assignment = (id: string, startsAt: string, endsAt: string): MyExamSchedul
 });
 
 describe("groupLecturerSchedules", () => {
+  it("keeps an overdue open room in the active section across days until it closes", () => {
+    const item = assignment("overdue", "2026-11-23T08:00:00Z", "2026-11-23T09:00:00Z");
+    const now = new Date("2026-11-24T10:00:00Z");
+    item.schedule.status = "Open";
+    expect(groupLecturerSchedules([item], now).today).toEqual([item]);
+    expect(canAccessExamRoom(item, now)).toBe(true);
+    item.schedule.status = "Closed";
+    expect(groupLecturerSchedules([item], now).past).toEqual([item]);
+  });
+
   it("groups current, upcoming and old assignments with useful ordering", () => {
     const groups = groupLecturerSchedules([
       assignment("oldest", "2026-11-10T08:00:00Z", "2026-11-10T09:00:00Z"),
@@ -39,5 +49,17 @@ describe("groupLecturerSchedules", () => {
 
     expect(canTakeAttendance(item, new Date("2026-11-23T08:40:00Z"))).toBe(true);
     expect(canTakeAttendance(item, new Date("2026-11-23T08:20:00Z"))).toBe(false);
+  });
+
+  it("keeps an ended open room accessible for closing and a closed room readable", () => {
+    const item = assignment("past", "2026-11-23T08:00:00Z", "2026-11-23T09:00:00Z");
+    const now = new Date("2026-11-23T10:00:00Z");
+    item.schedule.status = "Open";
+    expect(canTakeAttendance(item, now)).toBe(false);
+    expect(canAccessExamRoom(item, now)).toBe(true);
+    item.schedule.status = "Closed";
+    expect(canAccessExamRoom(item, now)).toBe(true);
+    item.schedule.status = "Cancelled";
+    expect(canAccessExamRoom(item, now)).toBe(false);
   });
 });

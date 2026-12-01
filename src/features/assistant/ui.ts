@@ -5,15 +5,16 @@ import { vi } from "@/shared/strings/vi";
 export const TARGET = "min-h-11 min-w-11";
 
 export const FIELD =
-  "min-h-11 w-full rounded-md border-2 border-border bg-background px-3 py-2 text-base text-foreground focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring";
+  "min-h-14 w-full rounded-lg border-2 border-foreground bg-background px-4 py-2 text-xl text-foreground focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:border-border";
 
-export type TextSize = "normal" | "large" | "xlarge";
-/** Reading size of questions and answers; low-vision students pick what they can read. */
-export const TEXT_SIZE: Record<TextSize, string> = {
-  normal: "text-lg",
-  large: "text-2xl",
-  xlarge: "text-3xl",
-};
+/**
+ * Questions and answers. One large size; the student makes it larger still
+ * with the text size in the Accessibility menu, which scales the whole page.
+ */
+export const READING = "text-xl leading-relaxed md:text-2xl";
+
+/** The text of a main action button, used with the primitive's `exam` size. */
+export const ACTION = "text-lg font-bold";
 
 export type AssistantCourse = { courseId: string; name: string };
 

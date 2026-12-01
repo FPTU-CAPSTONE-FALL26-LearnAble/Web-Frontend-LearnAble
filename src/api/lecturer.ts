@@ -37,6 +37,8 @@ async function command(path: string, init: RequestInit & { json?: unknown }) {
   return response.data;
 }
 
+export type EssayAnswerFormat = "Text" | "PlantUml";
+
 export type CreateQuestionInput = {
   examTypeId: string;
   topicId: string;
@@ -47,6 +49,8 @@ export type CreateQuestionInput = {
   referenceAnswer?: string | null;
   gradingCriteria?: string | null;
   maxWords?: number | null;
+  /** Essay only. The backend stores a missing format as "Text". */
+  answerFormat?: EssayAnswerFormat | null;
   audioHintText?: string | null;
   sourceType?: "Manual" | "Import";
 };

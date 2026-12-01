@@ -44,6 +44,8 @@ import { readingOrder } from "@/features/lecturer/questions/components/accessibi
 import {
   createDraft,
   draftKey,
+  essayLoadFields,
+  essaySaveFields,
   examTypesForPurpose,
   questionTypes,
   readDraft,
@@ -64,6 +66,7 @@ import { getExamTypes } from "@/api/exams";
 import { QuestionAudioActions, QuestionAudioStatus } from "@/features/lecturer/questions/components/AudioGenerationStatus";
 import { QuestionImagesManager } from "@/features/lecturer/questions/components/QuestionImagesManager";
 import { getCodingLanguages, getCodingQuestion, saveCodingQuestion, validateCodingQuestion } from "@/api/coding";
+import { codingConfiguration, loadCodingConfiguration } from "../model/codingConfiguration";
 import { codingSpokenContent, questionPromptWithoutGeneratedDetails } from "@/features/lecturer/questions/model/codingSpokenContent";
 
 export function CreateQuestionRoute() {
@@ -88,10 +91,13 @@ export function CreateQuestionRoute() {
   const editCoding = useQuery({ queryKey: ["coding-question", editingId], queryFn: () => getCodingQuestion(editingId), enabled: Boolean(editingId) && editQuestion.data?.questionType === "Coding", retry: false, meta: { silent: true } });
   const editImages = useQuery({ queryKey: ["question-images", editingId], queryFn: () => getQuestionImages(editingId), enabled: Boolean(editingId), retry: false, meta: { silent: true } });
   const codingLanguages = useQuery({ queryKey: ["coding-languages"], queryFn: getCodingLanguages, enabled: draft.type === "code", retry: false });
+  const availableCodingLanguages = useMemo(() => purpose === "exam"
+    ? (codingLanguages.data ?? []).filter((language) => language.startsWith("c-"))
+    : codingLanguages.data ?? [], [codingLanguages.data, purpose]);
   useEffect(() => {
-    if (draft.type !== "code" || !codingLanguages.data?.length || codingLanguages.data.includes(draft.language)) return;
-    setDraft((current) => current.type === "code" ? { ...current, language: codingLanguages.data![0] } : current);
-  }, [codingLanguages.data, draft]);
+    if (editingId || draft.type !== "code" || draft.starterCode.trim() || !availableCodingLanguages.length || availableCodingLanguages.includes(draft.language)) return;
+    setDraft((current) => current.type === "code" ? { ...current, language: availableCodingLanguages[0], starterCode: "" } : current);
+  }, [availableCodingLanguages, draft, editingId]);
   const academic = useAcademicOptions();
   const examTypes = useQuery({
     queryKey: ["exam-types", "active"],
@@ -149,7 +155,7 @@ export function CreateQuestionRoute() {
     JSON.stringify(draft) !== saved || !!files.image || !!files.audio || selectedOptionAudio.current.size > 0;
   const blocker = useBlocker(() => dirty && !savedNavigation.current);
   useEffect(() => {
-    if (!editingId || !editQuestion.data || loadedEditRef.current === editingId || (editQuestion.data.questionType === "Coding" && editCoding.isPending)) return;
+    if (!editingId || !editQuestion.data || loadedEditRef.current === editingId || (editQuestion.data.questionType === "Coding" && (editCoding.isPending || editCoding.isError))) return;
     const topic = (academic.topics.data?.items ?? []).find((item) => item.topicId === editQuestion.data?.topicId);
     const subject = subjects.find((item) => item.subjectId === topic?.subjectId);
     if (!topic || !subject) return;
@@ -164,14 +170,14 @@ export function CreateQuestionRoute() {
     };
     const type: QuestionType = source.questionType === "Multiple" ? "multiple" : source.questionType === "Essay" ? "essay" : source.questionType === "Coding" ? "code" : "single";
     const loaded = type === "essay"
-      ? { ...createDraft("essay", common), instructions: source.referenceAnswer ?? "" }
-      : type === "code" ? (() => { const base = createDraft("code", common); if (base.type !== "code") return base; const language = Object.keys(editCoding.data?.starterCodes ?? {})[0] ?? base.language; const publicTest = editCoding.data?.testCases?.find((test) => test.isPublic) ?? editCoding.data?.testCases?.[0]; const hiddenTest = editCoding.data?.testCases?.find((test) => !test.isPublic) ?? editCoding.data?.testCases?.[1]; return { ...base, content: questionPromptWithoutGeneratedDetails(source.content), language, starterCode: editCoding.data?.starterCodes?.[language] ?? editCoding.data?.starterCode ?? "", constraints: editCoding.data?.constraints ?? "", testInput: publicTest?.input ?? "", expectedOutput: publicTest?.expectedOutput ?? "", hiddenTestInput: hiddenTest?.input ?? "", hiddenExpectedOutput: hiddenTest?.expectedOutput ?? "" }; })()
+      ? { ...createDraft("essay", common), instructions: source.referenceAnswer ?? "", ...essayLoadFields(source) }
+      : type === "code" ? (() => { const base = createDraft("code", { ...common, content: questionPromptWithoutGeneratedDetails(source.content) }); return base.type === "code" ? loadCodingConfiguration(base, editCoding.data) : base; })()
       : { ...createDraft(type, common), options: source.options.map((option) => ({ text: option.content, description: "", correct: option.isCorrect })) };
     setDraft(loaded);
     setSaved(JSON.stringify(loaded));
     setRestored(false);
     loadedEditRef.current = editingId;
-  }, [academic.topics.data?.items, editCoding.data, editCoding.isPending, editQuestion.data, editingId, subjects]);
+  }, [academic.topics.data?.items, editCoding.data, editCoding.isPending, editCoding.isError, editQuestion.data, editingId, subjects]);
   useEffect(() => {
     const handler = (event: BeforeUnloadEvent) => {
       if (dirty) {
@@ -282,8 +288,7 @@ export function CreateQuestionRoute() {
           difficulty: draft.difficulty,
           defaultScore: Number(draft.points),
           referenceAnswer: draft.type === "essay" ? draft.instructions : null,
-          gradingCriteria: null,
-          maxWords: draft.type === "essay" ? 1000 : null,
+          ...(draft.type === "essay" ? essaySaveFields(draft) : { gradingCriteria: null, maxWords: null }),
         };
       const optionInputs = draft.type === "single" || draft.type === "multiple"
         ? draft.options.map((option, index) => ({ content: option.text.trim(), isCorrect: option.correct, displayOrder: index + 1 }))
@@ -324,20 +329,7 @@ export function CreateQuestionRoute() {
       );
       if (draft.type === "code") {
         try {
-          await saveCodingQuestion(question.questionId, {
-            inputDescription: "Input is supplied through standard input.",
-            outputDescription: "Write the expected value to standard output.",
-            constraints: draft.constraints,
-            starterCode: draft.starterCode,
-            starterCodes: { [draft.language]: draft.starterCode },
-            cpuSeconds: 2,
-            wallSeconds: 5,
-            memoryKb: 128000,
-            testCases: [
-              { input: draft.testInput, expectedOutput: draft.expectedOutput, weight: 50, isPublic: true },
-              { input: draft.hiddenTestInput, expectedOutput: draft.hiddenExpectedOutput, weight: 50, isPublic: false },
-            ],
-          });
+          await saveCodingQuestion(question.questionId, codingConfiguration(draft));
           await validateCodingQuestion(question.questionId);
         } catch (error) {
           throw new Error(`The question was saved, but its Coding setup needs attention. ${describeError(error)}`);
@@ -388,11 +380,15 @@ export function CreateQuestionRoute() {
     },
   });
   const submit = () => {
-    if (draft.type === "code" && (!codingLanguages.data?.length || !codingLanguages.data.includes(draft.language))) {
-      setMessage("Choose an available coding runtime before saving. Refresh when the execution service is ready.");
+    if (editingId && editQuestion.data?.questionType === "Coding" && (editCoding.isPending || editCoding.isError)) {
+      setMessage("Load the existing Coding settings before saving this question.");
       return;
     }
-    const problems = validateDraft(draft, !!files.image);
+    if (draft.type === "code" && !availableCodingLanguages.includes(draft.language)) {
+      setMessage(purpose === "exam" ? "Choose a C runtime supported by the Desktop exam app before saving." : "Choose an available coding runtime before saving. Refresh when the execution service is ready.");
+      return;
+    }
+    const problems = validateDraft(draft);
     setErrors(problems);
     if (problems.length) {
       requestAnimationFrame(() => errorRef.current?.focus());
@@ -446,6 +442,7 @@ export function CreateQuestionRoute() {
           </AlertDescription>
         </Alert>
       )}
+      {editingId && editQuestion.data?.questionType === "Coding" && editCoding.isError ? <div role="alert" className="space-y-3 rounded-xl border border-destructive p-4 text-sm text-destructive"><p>Coding settings could not be loaded. Retry before saving to keep the existing test cases.</p><Button type="button" variant="outline" onClick={() => void editCoding.refetch()}>Retry coding settings</Button></div> : null}
       {message && (
         <Alert role="status">
           <AlertTitle>Question Studio</AlertTitle>
@@ -547,13 +544,12 @@ export function CreateQuestionRoute() {
               <legend className="mb-3 text-sm font-semibold">
                 Question type
               </legend>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {Object.entries(questionTypes).map(([type, label]) => (
                   <Button
                     key={type}
                     variant="outline"
                     aria-pressed={draft.type === type}
-                    disabled={!(["single", "multiple", "essay", "code"] as string[]).includes(type)}
                     className={`h-auto min-h-14 justify-start gap-2 whitespace-normal px-3 text-left text-xs ${draft.type === type ? "border-primary bg-accent text-primary ring-1 ring-primary" : ""}`}
                     onClick={() => {
                       if (draft.type !== type)
@@ -566,12 +562,10 @@ export function CreateQuestionRoute() {
                         multiple: ListChecks,
                         essay: FileText,
                         code: Terminal,
-                        math: Sigma,
-                        diagram: AudioLines,
                       }[type as QuestionType];
                       return <Icon aria-hidden className="size-5 shrink-0" />;
                     })()}
-                    <span>{label}{!(["single", "multiple", "essay", "code"] as string[]).includes(type) ? " · unavailable" : ""}</span>
+                    <span>{label}</span>
                   </Button>
                 ))}
               </div>
@@ -653,12 +647,14 @@ export function CreateQuestionRoute() {
             {editingId ? <QuestionImagesManager questionId={editingId} /> : <p className="rounded-xl border border-border bg-secondary p-4 text-sm text-muted-foreground">Save the question first, then reopen it to add images and accessible descriptions.</p>}
             <QuestionTypeForm
               draft={draft}
-              codingLanguages={codingLanguages.data ?? []}
+              codingLanguages={availableCodingLanguages}
+              backendCodingLanguages={codingLanguages.data ?? []}
+              desktopExamOnly={purpose === "exam"}
+              currentLanguage={draft.type === "code" ? draft.language : undefined}
               codingLanguagesPending={codingLanguages.isPending}
               codingLanguagesError={codingLanguages.error ? describeError(codingLanguages.error) : undefined}
               onRetryCodingLanguages={() => void codingLanguages.refetch()}
               onChange={update}
-              onFile={onFile}
               onOptionAudio={onOptionAudio}
               onRemoveOption={removeOptionAudio}
               optionAudioNames={optionAudioNames}
@@ -712,7 +708,7 @@ export function CreateQuestionRoute() {
           label="Live student review"
           className="studio-pane space-y-6"
         >
-          <QuestionPreview key={draft.type} draft={draft} image={files.image} images={editImages.data?.images ?? []} reviewUnavailable={Boolean(editingId) && (editImages.isError || editImages.isPending)} />
+          <QuestionPreview key={draft.type} draft={draft} images={editImages.data?.images ?? []} reviewUnavailable={Boolean(editingId) && (editImages.isError || editImages.isPending)} />
           <section aria-label="Screen reader reading order" className="space-y-2 rounded-xl border border-border p-4">
             <h3 className="text-sm font-bold">How a screen reader reads this</h3>
             <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
@@ -732,7 +728,8 @@ export function CreateQuestionRoute() {
             disabled={
               saveQuestion.isPending ||
               (Boolean(editingId) && editQuestion.isPending) ||
-              (draft.type === "code" && (codingLanguages.isPending || !codingLanguages.data?.length))
+              (draft.type === "code" && (codingLanguages.isPending || !availableCodingLanguages.length)) ||
+              (Boolean(editingId) && editQuestion.data?.questionType === "Coding" && (editCoding.isPending || editCoding.isError))
             }
             onClick={submit}
           >

@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import {
   QueryCache,
   QueryClient,
@@ -9,6 +9,9 @@ import { Toaster, toast } from "@/shared/ui/primitives/toast";
 import { announce } from "@/shared/a11y/announcer";
 import { vi } from "@/shared/strings/vi";
 import { ApiFailure } from "@/api/client";
+import { listenForActions } from "@/lib/a11y/actionFeedback";
+import { listenForTyping } from "@/lib/a11y/typingEcho";
+import { listenForAnnouncements, listenForStopKeys, playCue, speak } from "@/lib/a11y/feedback";
 
 /** Mọi lỗi query đều announce — lỗi im lặng là vô hình với sinh viên khiếm thị (§10). */
 export function describeError(error: unknown): string {
@@ -44,6 +47,9 @@ const queryClient = new QueryClient({
       const message = describeError(error);
       // Toast tự có aria-live — không gọi announce() song song để NVDA khỏi đọc hai lần.
       toast({ title: vi.common.error, description: message, variant: "error" });
+      // The toast is read by a screen reader; the tone and the opt-in voice are for everyone else.
+      playCue("error");
+      speak(message);
     },
   }),
   defaultOptions: {
@@ -63,6 +69,13 @@ const queryClient = new QueryClient({
 export { announce };
 
 export function Providers({ children }: { children: ReactNode }) {
+  // Every announcement and every action is confirmed with a tone, and in words when
+  // "Read confirmations aloud" is on (lib/a11y/feedback, lib/a11y/actionFeedback).
+  useEffect(listenForAnnouncements, []);
+  useEffect(listenForActions, []);
+  // Ctrl or Esc stops the voice at once.
+  useEffect(listenForStopKeys, []);
+  useEffect(listenForTyping, []);
   return (
     <QueryClientProvider client={queryClient}>
       <LiveRegion />

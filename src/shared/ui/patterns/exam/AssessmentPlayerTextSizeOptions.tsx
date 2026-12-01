@@ -1,6 +1,5 @@
 import { Check } from "lucide-react";
 import { Button } from "@/shared/ui/primitives/button";
-import { cn } from "@/shared/ui/cn";
 import { vi } from "@/shared/strings/vi";
 import { handleRadioGroupKeyDown } from "./radio-group-keys";
 
@@ -38,13 +37,9 @@ export function AssessmentPlayerTextSizeOptions({
               onKeyDown={(event) =>
                 handleRadioGroupKeyDown(event, TEXT_SCALES, value, onChange)
               }
-              variant="ghost"
-              size="xl"
-              className={cn(
-                "min-h-[54px] w-full justify-between rounded-none px-5 text-base font-normal hover:bg-muted/60",
-                selected &&
-                  "bg-player-accent-soft font-semibold text-player-accent-soft-foreground hover:bg-player-accent-soft",
-              )}
+              variant="option"
+              size="row"
+              className="w-full"
               onClick={() => onChange?.(scale)}
             >
               <span className="flex items-center gap-4">

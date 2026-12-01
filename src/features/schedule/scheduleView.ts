@@ -36,3 +36,35 @@ export function groupSchedules(items: MyExamSchedule[], now: number = Date.now()
       .sort((a, b) => time(b, "startsAt") - time(a, "startsAt")),
   };
 }
+
+export type ExamWhen =
+  | { kind: "now" }
+  | { kind: "today" }
+  | { kind: "tomorrow" }
+  | { kind: "days"; days: number };
+
+const startOfDay = (time: number) => {
+  const date = new Date(time);
+  date.setHours(0, 0, 0, 0);
+  return date.getTime();
+};
+
+/**
+ * When an exam is, in the words a student would use: "Happening now",
+ * "Today", "Tomorrow" or "In 3 days". Null once it has ended. Counted in
+ * calendar days of the device's time zone, not in 24-hour blocks.
+ */
+export function examWhen(startsAt: string, endsAt: string, now: number = Date.now()): ExamWhen | null {
+  const start = new Date(startsAt).getTime();
+  const end = new Date(endsAt).getTime();
+  if (end < now) return null;
+  if (start <= now) return { kind: "now" };
+  const days = Math.round((startOfDay(start) - startOfDay(now)) / 86_400_000);
+  if (days <= 0) return { kind: "today" };
+  if (days === 1) return { kind: "tomorrow" };
+  return { kind: "days", days };
+}
+
+/** Length of an exam in whole minutes. */
+export const examMinutes = (startsAt: string, endsAt: string) =>
+  Math.max(0, Math.round((new Date(endsAt).getTime() - new Date(startsAt).getTime()) / 60_000));
