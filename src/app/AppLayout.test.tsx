@@ -23,7 +23,7 @@ function view() {
             element: (
               <>
                 <h1>Schedule</h1>
-                <PageKeys keys={[["Enter", "open"]]} />
+                <PageKeys keys={[["Enter", "open"]]} navigation={[["1–9", "jump directly"]]} />
               </>
             ),
           },
@@ -113,15 +113,18 @@ describe("AppLayout student navigation", () => {
     expect(await screen.findByRole("heading", { name: "Main menu" })).toBeInTheDocument();
   });
 
-  it("shows the page's keys and the keys that work everywhere as separate groups in the bottom bar", async () => {
+  it("splits the bottom bar into keys that change page and keys that move within the page", async () => {
     vi.mocked(getUnreadNotificationCount).mockResolvedValue({ unreadCount: 0 });
     view();
     const bar = within(screen.getByRole("contentinfo")).getByRole("group", { name: "Keyboard keys" });
-    const page = within(bar).getByText("On this page:").parentElement!;
-    const everywhere = within(bar).getByText("On every page:").parentElement!;
-    expect(within(page).getByText("open")).toBeInTheDocument();
-    expect(within(page).queryByText("back to menu")).not.toBeInTheDocument();
-    expect(within(everywhere).getByText("Alt+H")).toBeInTheDocument();
-    expect(within(everywhere).getByText("back to menu")).toBeInTheDocument();
+    const change = within(bar).getByRole("group", { name: "Change page" });
+    const within_ = within(bar).getByRole("group", { name: "Move on this page" });
+    // Opening another page: back to the menu, and the menu's number keys.
+    expect(within(change).getByText("back to menu")).toBeInTheDocument();
+    expect(await within(change).findByText("jump directly")).toBeInTheDocument();
+    // Moving inside the page: the arrows and the page's own keys.
+    expect(within(within_).getByText("next or previous control")).toBeInTheDocument();
+    expect(within(within_).getByText("open")).toBeInTheDocument();
+    expect(within(within_).queryByText("back to menu")).not.toBeInTheDocument();
   });
 });

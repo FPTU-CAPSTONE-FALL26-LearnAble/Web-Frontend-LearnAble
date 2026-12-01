@@ -2,8 +2,10 @@ import type { ReactNode } from "react";
 import { CircleAlert, Eye, EyeOff } from "lucide-react";
 import { Link } from "react-router";
 import { BrandIdentity } from "@/components/BrandIdentity";
+import { KeyNavBar, type KeyNavAction } from "@/lib/a11y/KeyNavBar";
 import { SkipLink } from "@/shared/a11y/SkipLink";
 import { cn } from "@/shared/ui/cn";
+import { AudioGuide, AudioGuideButton } from "@/lib/a11y/AudioGuide";
 
 const frame = "mx-auto w-full max-w-6xl px-4 sm:px-6 md:px-8";
 
@@ -20,6 +22,8 @@ type SignInFrameProps = {
   /** The form and anything that belongs with it. */
   children: ReactNode;
   aside: { titleId: string; title: string; image?: string; children: ReactNode };
+  /** The buttons and keys in the bottom bar. */
+  keyActions: readonly KeyNavAction[];
 };
 
 /**
@@ -27,7 +31,16 @@ type SignInFrameProps = {
  * form in a bordered panel, and a quieter side panel after it. The form comes
  * first in reading and Tab order, and stacks above the side panel on phones.
  */
-export function SignInFrame({ displayControls, titleId, eyebrow, title, intro, children, aside }: SignInFrameProps) {
+export function SignInFrame({
+  displayControls,
+  titleId,
+  eyebrow,
+  title,
+  intro,
+  children,
+  aside,
+  keyActions,
+}: SignInFrameProps) {
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
       <SkipLink />
@@ -36,7 +49,10 @@ export function SignInFrame({ displayControls, titleId, eyebrow, title, intro, c
           <Link to="/" aria-label="Go to LearnAble home page" className="shrink-0">
             <BrandIdentity prominent />
           </Link>
-          {displayControls}
+          <div className="flex flex-wrap items-center gap-3">
+            <AudioGuideButton />
+            {displayControls}
+          </div>
         </div>
       </header>
 
@@ -64,6 +80,8 @@ export function SignInFrame({ displayControls, titleId, eyebrow, title, intro, c
           {aside.children}
         </aside>
       </main>
+      <AudioGuide area="public" />
+      <KeyNavBar actions={keyActions} />
     </div>
   );
 }

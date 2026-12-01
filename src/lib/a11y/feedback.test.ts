@@ -1,0 +1,119 @@
+import { announce, onAnnounce } from "@/shared/a11y/announcer";
+import { confirmAction, listenForAnnouncements, useFeedbackStore } from "@/lib/a11y/feedback";
+import { useTtsStore } from "@/lib/a11y/ttsStore";
+
+const spoken: SpeechSynthesisUtterance[] = [];
+const tones: number[] = [];
+
+class FakeUtterance {
+  text: string;
+  voice: SpeechSynthesisVoice | null = null;
+  lang = "";
+  rate = 1;
+  constructor(text: string) {
+    this.text = text;
+  }
+}
+
+class FakeAudioContext {
+  currentTime = 0;
+  state = "running";
+  destination = {};
+  createOscillator() {
+    const node = {
+      type: "",
+      frequency: { value: 0 },
+      connect: (next: unknown) => next,
+      start: () => tones.push(node.frequency.value),
+      stop: () => {},
+    };
+    return node;
+  }
+  createGain() {
+    return {
+      gain: { setValueAtTime: () => {}, linearRampToValueAtTime: () => {} },
+      connect: (next: unknown) => next,
+    };
+  }
+}
+
+let stopListening = () => {};
+
+beforeAll(() => {
+  vi.stubGlobal("SpeechSynthesisUtterance", FakeUtterance);
+  vi.stubGlobal("speechSynthesis", {
+    getVoices: () => [{ voiceURI: "en-1", lang: "en-US", name: "English" }],
+    speak: (utterance: SpeechSynthesisUtterance) => spoken.push(utterance),
+    cancel: () => {},
+  });
+  vi.stubGlobal("AudioContext", FakeAudioContext);
+});
+
+afterAll(() => vi.unstubAllGlobals());
+
+beforeEach(() => {
+  spoken.length = 0;
+  tones.length = 0;
+  useFeedbackStore.setState({ speak: false, sounds: true });
+  useTtsStore.setState({ voiceUri: null, rate: 1.25 });
+  stopListening = listenForAnnouncements();
+});
+
+afterEach(() => stopListening());
+
+describe("audio feedback", () => {
+  it("confirms an action with a rising tone and words for the screen reader, without its own voice by default", () => {
+    const heard: string[] = [];
+    const stop = onAnnounce((message) => heard.push(message));
+    confirmAction("Marked as read");
+    stop();
+    expect(heard).toEqual(["Marked as read"]);
+    expect(tones).toEqual([660, 990]);
+    expect(spoken).toHaveLength(0);
+  });
+
+  it("reads every announcement aloud with the chosen speed once that is turned on", () => {
+    useFeedbackStore.setState({ speak: true });
+    announce("Saved");
+    expect(spoken.map((utterance) => utterance.text)).toEqual(["Saved"]);
+    expect(spoken[0].rate).toBe(1.25);
+    expect(spoken[0].lang).toBe("en-US");
+  });
+
+  it("keeps words the screen reader already reads out of the live region, but still reads them aloud when asked", () => {
+    useFeedbackStore.setState({ speak: true });
+    const heard: string[] = [];
+    const stop = onAnnounce((message) => heard.push(message));
+    confirmAction("Exam schedule page", { cue: "move", live: false });
+    stop();
+    expect(heard).toEqual([]);
+    expect(spoken.map((utterance) => utterance.text)).toEqual(["Exam schedule page"]);
+    expect(tones).toEqual([520]);
+  });
+
+  it("plays the low tone once for an urgent announcement, and nothing when sounds are off", () => {
+    confirmAction("Could not save", { cue: "error" });
+    expect(tones).toEqual([220, 220]);
+    tones.length = 0;
+    useFeedbackStore.setState({ sounds: false });
+    confirmAction("Cancelled", { cue: "cancel" });
+    expect(tones).toEqual([]);
+  });
+});
+
+describe("stop keys", () => {
+  it("stops the voice on Ctrl or Esc, and leaves the key to the page", async () => {
+    const { listenForStopKeys } = await import("@/lib/a11y/feedback");
+    const cancel = vi.fn();
+    vi.stubGlobal("speechSynthesis", { cancel, speak: vi.fn(), getVoices: () => [] });
+    const stop = listenForStopKeys();
+    const ctrl = new KeyboardEvent("keydown", { key: "Control", bubbles: true, cancelable: true });
+    document.body.dispatchEvent(ctrl);
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+    expect(cancel).toHaveBeenCalledTimes(2);
+    expect(ctrl.defaultPrevented).toBe(false);
+    stop();
+    vi.unstubAllGlobals();
+  });
+});

@@ -215,11 +215,10 @@ export function StudentHomeRoute() {
       </div>
 
 <PageKeys
-        keys={[
-          ["↑ ↓", t.keys.move],
-          ["Enter", t.keys.open],
-          ["1–9", t.keys.jump],
-        ]}
+        // ↑ ↓ is already listed by the layout for every page.
+        keys={[["Enter", t.keys.open]]}
+        // The number keys open another page, so they are listed under "Change page".
+        navigation={[["1–9", t.keys.jump]]}
       />
     </div>
   );
