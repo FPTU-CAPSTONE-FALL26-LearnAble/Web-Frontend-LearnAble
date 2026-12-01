@@ -91,6 +91,12 @@ export const en = {
       moveControls: "next or previous control",
       backToMenuKey: "Alt+H",
     },
+    /** The language switch; each language's own name is always shown in that language. */
+    language: {
+      label: "Language",
+      changed: "Language: English",
+      shortcut: "Alt+L",
+    },
   },
   home: {
     title: "Main menu",
@@ -202,6 +208,7 @@ export const en = {
     previous: "Previous step",
     repeat: "Hear this step again",
     stop: "Stop speaking",
+    continue: "Continue speaking",
     finish: "Finish",
     closed: "Audio guide closed",
     keysLabel: "Keys in this guide",
@@ -209,13 +216,14 @@ export const en = {
       ["Space or →", "next step"],
       ["←", "previous step"],
       ["R", "hear again"],
-      ["S or Ctrl", "stop speaking"],
+      ["S", "stop or continue speaking"],
+      ["Ctrl", "stop speaking"],
       ["Esc", "close"],
     ] as const,
     steps: {
       welcome: {
         title: "Welcome",
-        text: "Welcome to the LearnAble audio guide. It has 6 short steps. Press Space or the Right arrow for the next step, the Left arrow to go back, R to hear a step again, S to stop speaking, and Escape to close the guide. On any page, press Control to stop LearnAble speaking.",
+        text: "Welcome to the LearnAble audio guide. It has 6 short steps. Press Space or the Right arrow for the next step, the Left arrow to go back, R to hear a step again, S to stop speaking and S again to continue, and Escape to close the guide. On any page, press Control to stop LearnAble speaking.",
       },
       changePagePublic: {
         title: "Change page",
@@ -235,7 +243,7 @@ export const en = {
       },
       speech: {
         title: "Spoken confirmations",
-        text: "LearnAble can also say what happens: the name of each page, the control you reach, and what is under the mouse. Press T to turn this on or off. While you type, it reads each character, then spells the whole entry when you pause. Press Alt and R to hear what a field holds. If you use a screen reader, keep it off, or you will hear everything twice.",
+        text: "LearnAble can also say what happens: the name of each page, the control you reach, and what is under the mouse. Press T to turn this on or off. While you type, it reads each character, then spells the whole entry when you pause. Press Alt and R to hear what a field holds. Press Alt and L to switch between English and Vietnamese. If you use a screen reader, keep it off, or you will hear everything twice.",
       },
       keys: {
         title: "Keys at the bottom",
@@ -288,10 +296,10 @@ export const en = {
     },
     ttsSection: "Text-to-speech voice",
     ttsVoice: "Voice",
-    englishOnly: "English voices are available. Vietnamese voices are temporarily unavailable.",
+    englishOnly: "English voices are shown. To use a Vietnamese voice, switch the language to Tiếng Việt.",
     noEnVoice: "No English text-to-speech voice is installed on this device.",
-    unavailable: "Temporarily unavailable",
-    vietnameseUnavailable: "Vietnamese — temporarily unavailable",
+    unavailable: "Switch the language to Tiếng Việt to use it",
+    vietnameseUnavailable: "Vietnamese — switch the language to Tiếng Việt to use it",
     ttsRate: "Reading speed",
     ttsRateValue: (rate: string) => `${rate} times normal speed`,
     ttsPreview: "Preview voice",

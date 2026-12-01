@@ -1,12 +1,13 @@
+import { localDateFormat } from "@/shared/strings/catalog";
 import type { MyExamSchedule } from "@/api/exams";
 
-const dateFormat = new Intl.DateTimeFormat("en-GB", {
+const dateFormat = localDateFormat({
   weekday: "long",
   day: "numeric",
   month: "long",
   year: "numeric",
 });
-const timeFormat = new Intl.DateTimeFormat("en-GB", {
+const timeFormat = localDateFormat({
   hour: "2-digit",
   minute: "2-digit",
   hour12: false,

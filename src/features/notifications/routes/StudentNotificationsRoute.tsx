@@ -1,3 +1,4 @@
+import { localDateFormat } from "@/shared/strings/catalog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, CalendarDays, CheckCheck, Mail, MailOpen, type LucideIcon } from "lucide-react";
 import { Link } from "react-router";
@@ -16,7 +17,7 @@ import { vi } from "@/shared/strings/vi";
 type InboxItem = z.infer<typeof inboxNotificationSchema>;
 
 const t = vi.notifications;
-const receivedFormat = new Intl.DateTimeFormat("en-GB", {
+const receivedFormat = localDateFormat({
   day: "numeric",
   month: "long",
   year: "numeric",

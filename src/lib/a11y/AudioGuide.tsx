@@ -3,16 +3,19 @@ import {
   ArrowLeft,
   ArrowRight,
   Headphones,
+  Play,
   RotateCcw,
   Square,
   Volume2,
 } from "lucide-react";
 import { create } from "zustand";
 import {
+  continueSpeaking,
   playCue,
   speak,
   stopSpeaking,
   useFeedbackStore,
+  useSpeechStore,
   type Cue,
 } from "@/lib/a11y/feedback";
 import { vi } from "@/shared/strings/vi";
@@ -94,13 +97,16 @@ export function AudioGuideButton({ className }: { className?: string }) {
  * turn spoken confirmations on. Each step is read aloud as it opens, and shown
  * in large type with its place in the guide for students who see a little.
  *
- * Space or → next · ← previous · R again · S or Ctrl stop speaking · Esc close · 1–5 play a sound ·
+ * Space or → next · ← previous · R again · S stop, then continue, speaking · Ctrl stop speaking ·
+ * Esc close · 1–5 play a sound ·
  * T turn spoken confirmations on or off. G opens it from any page.
  */
 export function AudioGuide({ area }: { area: GuideArea }) {
   const { open, setOpen } = useAudioGuideStore();
   const [index, setIndex] = useState(0);
   const speech = useFeedbackStore((state) => state.speak);
+  /** Stopped part way: S, or the same button, picks it up again from that word. */
+  const stopped = useSpeechStore((state) => state.status === "stopped");
   const setSpeech = useFeedbackStore((state) => state.setSpeak);
   const body = useRef<HTMLDivElement>(null);
   const step = STEPS[index];
@@ -151,6 +157,10 @@ export function AudioGuide({ area }: { area: GuideArea }) {
     playCue(cue, true);
     window.setTimeout(() => say(t.cues[cue as keyof typeof t.cues]), 250);
   };
+  const stopOrContinue = () => {
+    if (stopped) continueSpeaking();
+    else stopSpeaking();
+  };
   const toggleSpeech = () => {
     const on = !speech;
     setSpeech(on);
@@ -167,7 +177,7 @@ export function AudioGuide({ area }: { area: GuideArea }) {
     if ((key === " " && !onButton) || key === "ArrowRight") go(index + 1);
     else if (key === "ArrowLeft") go(index - 1);
     else if (key.toLowerCase() === "r") say(`${copy.title}. ${copy.text}`);
-    else if (key.toLowerCase() === "s") stopSpeaking();
+    else if (key.toLowerCase() === "s") stopOrContinue();
     else if (key === "Enter" && last && !onButton) close();
     else if (step === "sounds" && /^[1-5]$/.test(key))
       demo(CUES[Number(key) - 1]);
@@ -281,13 +291,25 @@ export function AudioGuide({ area }: { area: GuideArea }) {
                 <RotateCcw aria-hidden className="size-6" />
                 {t.repeat}
               </button>
-            <button type="button" className={action} onClick={stopSpeaking}>
-              <Square aria-hidden className="size-6" />
-              {t.stop}
-              <kbd aria-hidden className="rounded border-2 border-current px-1.5 font-mono text-base">
-                S
-              </kbd>
-            </button>
+              <button
+                type="button"
+                className={action}
+                aria-keyshortcuts="S"
+                onClick={stopOrContinue}
+              >
+                {stopped ? (
+                  <Play aria-hidden className="size-6" />
+                ) : (
+                  <Square aria-hidden className="size-6" />
+                )}
+                {stopped ? t.continue : t.stop}
+                <kbd
+                  aria-hidden
+                  className="rounded border-2 border-current px-1.5 font-mono text-base"
+                >
+                  S
+                </kbd>
+              </button>
               <button
                 type="button"
                 className={cn(action, "ms-auto bg-foreground text-background")}

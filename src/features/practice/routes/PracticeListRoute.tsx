@@ -1,3 +1,4 @@
+import { dateLocale } from "@/shared/strings/catalog";
 import { ArrowRight, CalendarClock, Clock } from "lucide-react";
 import { Link } from "react-router";
 import { describeError } from "@/app/providers";
@@ -20,7 +21,7 @@ export function sessionState(session: PracticeSession, now = Date.now()): Sessio
 }
 
 const formatDate = (value: string) =>
-  new Date(value).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+  new Date(value).toLocaleString(dateLocale(), { dateStyle: "medium", timeStyle: "short" });
 
 /** Open sessions first, then those about to open, then the closed ones. */
 const ORDER: Record<SessionState, number> = { open: 0, upcoming: 1, closed: 2 };

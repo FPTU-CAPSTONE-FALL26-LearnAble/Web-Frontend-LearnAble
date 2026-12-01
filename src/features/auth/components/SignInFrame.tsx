@@ -6,6 +6,8 @@ import { KeyNavBar, type KeyNavAction } from "@/lib/a11y/KeyNavBar";
 import { SkipLink } from "@/shared/a11y/SkipLink";
 import { cn } from "@/shared/ui/cn";
 import { AudioGuide, AudioGuideButton } from "@/lib/a11y/AudioGuide";
+import { studentLoginCopy } from "@/features/auth/studentLoginCopy";
+import { LanguageSwitch } from "@/lib/i18n/LanguageSwitch";
 
 const frame = "mx-auto w-full max-w-6xl px-4 sm:px-6 md:px-8";
 
@@ -46,10 +48,11 @@ export function SignInFrame({
       <SkipLink />
       <header className="border-b-4 border-foreground">
         <div className={cn(frame, "flex flex-wrap items-center justify-between gap-4 py-4")}>
-          <Link to="/" aria-label="Go to LearnAble home page" className="shrink-0">
+          <Link to="/" aria-label={studentLoginCopy.homeLabel} className="shrink-0">
             <BrandIdentity prominent />
           </Link>
           <div className="flex flex-wrap items-center gap-3">
+            <LanguageSwitch />
             <AudioGuideButton />
             {displayControls}
           </div>
@@ -115,7 +118,7 @@ export function ShowPasswordToggle({
       className="inline-flex min-h-11 items-center gap-2 self-start rounded-md px-1 text-base font-bold underline decoration-2 underline-offset-4 hover:decoration-4"
     >
       {shown ? <EyeOff aria-hidden className="size-5" /> : <Eye aria-hidden className="size-5" />}
-      Show password
+      {studentLoginCopy.showPassword}
     </button>
   );
 }

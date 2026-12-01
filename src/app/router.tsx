@@ -1,6 +1,7 @@
-import { createBrowserRouter, Navigate, useParams } from "react-router";
+import { createBrowserRouter, Navigate, useParams, type RouteObject } from "react-router";
 import { lazy, Suspense } from "react";
 import { AppLayout } from "@/app/AppLayout";
+import { LocaleRoot } from "@/app/LocaleRoot";
 import { RequireAuth } from "@/features/auth/components/RequireAuth";
 import { RequireStudent } from "@/features/auth/components/RequireStudent";
 import { LoginRoute } from "@/features/auth/routes/LoginRoute";
@@ -139,7 +140,7 @@ function LegacyParameterizedRedirect({
   );
 }
 
-export const router = createBrowserRouter([
+const routes: RouteObject[] = [
   {
     // The public site: one page per question, sharing a header and footer.
     element: <PublicLayout />,
@@ -449,4 +450,7 @@ export const router = createBrowserRouter([
       },
     ],
   },
-]);
+];
+
+/** Every route sits under LocaleRoot, which puts the copy in the chosen language first. */
+export const router = createBrowserRouter([{ element: <LocaleRoot />, children: routes }]);

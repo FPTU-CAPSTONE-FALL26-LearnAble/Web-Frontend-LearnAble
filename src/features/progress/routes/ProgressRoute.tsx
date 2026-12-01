@@ -1,3 +1,4 @@
+import { dateLocale } from "@/shared/strings/catalog";
 import { Check, X } from "lucide-react";
 import { Link } from "react-router";
 import { describeError } from "@/app/providers";
@@ -9,7 +10,7 @@ import { vi } from "@/shared/strings/vi";
 const t = vi.progress;
 
 const formatDate = (value: string) =>
-  new Date(value).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+  new Date(value).toLocaleString(dateLocale(), { dateStyle: "medium", timeStyle: "short" });
 
 const button =
   "inline-flex min-h-14 w-fit items-center justify-center rounded-md border-4 border-foreground px-6 text-xl font-extrabold underline-offset-4 hover:underline";

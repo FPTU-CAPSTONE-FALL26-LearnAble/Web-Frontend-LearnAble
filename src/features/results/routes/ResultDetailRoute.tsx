@@ -1,3 +1,4 @@
+import { localDateFormat } from "@/shared/strings/catalog";
 import { Link, useParams } from "react-router";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { vi } from "@/shared/strings/vi";
@@ -8,7 +9,7 @@ import { useMyExamSchedules } from "@/features/schedule/api/useMyExamSchedules";
 import { formatExamDate, formatExamTime } from "@/features/schedule/scheduleView";
 
 const t = vi.results;
-const dateTimeFormat = new Intl.DateTimeFormat("en-GB", {
+const dateTimeFormat = localDateFormat({
   dateStyle: "long",
   timeStyle: "short",
 });
