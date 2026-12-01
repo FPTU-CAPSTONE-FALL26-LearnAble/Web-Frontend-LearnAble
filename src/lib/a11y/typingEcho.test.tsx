@@ -100,6 +100,16 @@ describe("reading back typing", () => {
     expect(spoken).toEqual([]);
   });
 
+  it("reads nothing back on a lecturer's page", async () => {
+    window.history.pushState({}, "", "/lecturer/questions/exam");
+    render(<input aria-label="Question title" defaultValue="Q1" />);
+    await userEvent.type(screen.getByLabelText("Question title"), "2");
+    screen.getByLabelText("Question title").focus();
+    await userEvent.keyboard("{Alt>}r{/Alt}");
+    window.history.pushState({}, "", "/");
+    expect(spoken).toEqual([]);
+  });
+
   it("reads the field with Alt+R, even with spoken confirmations off", async () => {
     useFeedbackStore.setState({ speak: false });
     render(

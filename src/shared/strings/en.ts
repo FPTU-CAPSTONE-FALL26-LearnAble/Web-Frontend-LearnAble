@@ -202,6 +202,7 @@ export const en = {
     previous: "Previous step",
     repeat: "Hear this step again",
     stop: "Stop speaking",
+    continue: "Continue speaking",
     finish: "Finish",
     closed: "Audio guide closed",
     keysLabel: "Keys in this guide",
@@ -209,13 +210,14 @@ export const en = {
       ["Space or →", "next step"],
       ["←", "previous step"],
       ["R", "hear again"],
-      ["S or Ctrl", "stop speaking"],
+      ["S", "stop or continue speaking"],
+      ["Ctrl", "stop speaking"],
       ["Esc", "close"],
     ] as const,
     steps: {
       welcome: {
         title: "Welcome",
-        text: "Welcome to the LearnAble audio guide. It has 6 short steps. Press Space or the Right arrow for the next step, the Left arrow to go back, R to hear a step again, S to stop speaking, and Escape to close the guide. On any page, press Control to stop LearnAble speaking.",
+        text: "Welcome to the LearnAble audio guide. It has 6 short steps. Press Space or the Right arrow for the next step, the Left arrow to go back, R to hear a step again, S to stop speaking and S again to continue, and Escape to close the guide. On any page, press Control to stop LearnAble speaking.",
       },
       changePagePublic: {
         title: "Change page",

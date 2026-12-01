@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { announce, onAnnounce } from "@/shared/a11y/announcer";
+import { onStudentFacingPage } from "@/lib/a11y/area";
 import { useTtsStore } from "@/lib/a11y/ttsStore";
 
 /**
@@ -15,6 +16,9 @@ import { useTtsStore } from "@/lib/a11y/ttsStore";
  * - "Sounds" (on by default) plays a short tone: rising when an action is done,
  *   falling when it is cancelled, low when something went wrong. A tone does
  *   not talk over a screen reader.
+ *
+ * None of it plays on lecturer, examiner, staff or admin pages (area.ts): they
+ * are sighted workspaces.
  */
 /** How much of what the student types is read back: each character and the whole entry, characters only, or none. */
 export type TypingEchoMode = "both" | "characters" | "off";
@@ -70,6 +74,7 @@ let audio: AudioContext | null = null;
 
 /** Plays a cue's tone, if sounds are on and the browser can play audio. */
 export function playCue(cue: Cue, force = false): void {
+  if (!onStudentFacingPage()) return;
   if (!force && !useFeedbackStore.getState().sounds) return;
   const Context = typeof window === "undefined" ? undefined : window.AudioContext;
   if (!Context) return;
@@ -107,13 +112,39 @@ function pickVoice(): SpeechSynthesisVoice | null {
 }
 
 /**
+ * Whether LearnAble is talking: "stopped" means the student stopped it part
+ * way, and continueSpeaking() can pick it up again.
+ */
+export const useSpeechStore = create<{ status: "idle" | "speaking" | "stopped" }>(() => ({ status: "idle" }));
+
+/** The message being read, and where it has got to (the start of the word being spoken). */
+let active: { utterance: SpeechSynthesisUtterance; text: string; at: number } | null = null;
+/** What was left unsaid when the student stopped. */
+let remaining = "";
+
+/**
  * Reads a message aloud when "Read confirmations aloud" is on. `interrupt`
  * stops what is still being read, for a new page that makes it stale.
  */
 export function speak(message: string, { interrupt = false, force = false } = {}): void {
+  if (!onStudentFacingPage()) return;
   if (!force && !useFeedbackStore.getState().speak) return;
   if (typeof speechSynthesis === "undefined" || typeof SpeechSynthesisUtterance === "undefined") return;
+  // Something new to say: whatever was stopped earlier is no longer picked up again.
+  remaining = "";
   const utterance = new SpeechSynthesisUtterance(message);
+  utterance.onstart = () => {
+    active = { utterance, text: message, at: 0 };
+    useSpeechStore.setState({ status: "speaking" });
+  };
+  utterance.onboundary = (event) => {
+    if (active?.utterance === utterance) active.at = event.charIndex;
+  };
+  utterance.onend = utterance.onerror = () => {
+    if (active?.utterance !== utterance) return;
+    active = null;
+    useSpeechStore.setState({ status: "idle" });
+  };
   const voice = pickVoice();
   if (voice) {
     utterance.voice = voice;
@@ -126,10 +157,24 @@ export function speak(message: string, { interrupt = false, force = false } = {}
   speechSynthesis.speak(utterance);
 }
 
-/** Stops whatever LearnAble is reading aloud, at once. */
+/** Stops whatever LearnAble is reading aloud, at once, and remembers where, for continueSpeaking(). */
 export function stopSpeaking(): void {
   if (typeof speechSynthesis === "undefined") return;
+  if (active) remaining = active.text.slice(active.at).trim();
+  active = null;
   speechSynthesis.cancel();
+  useSpeechStore.setState({ status: remaining ? "stopped" : "idle" });
+}
+
+/**
+ * Picks up what stopSpeaking() cut off, from the word it stopped on. A voice
+ * that does not report its position starts that message again from the top.
+ * Returns false when there is nothing to continue.
+ */
+export function continueSpeaking(): boolean {
+  if (!remaining) return false;
+  speak(remaining, { force: true, interrupt: true });
+  return true;
 }
 
 /**
