@@ -141,3 +141,27 @@ describe("voice", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("staff pages", () => {
+  it("plays nothing and says nothing on lecturer, examiner, staff and admin pages", () => {
+    const said: string[] = [];
+    vi.stubGlobal("SpeechSynthesisUtterance", class {
+      voice: unknown = null;
+      lang = "";
+      rate = 1;
+      constructor(public text: string) {}
+    });
+    vi.stubGlobal("speechSynthesis", { getVoices: () => [], cancel: vi.fn(), speak: (u: { text: string }) => said.push(u.text) });
+    useFeedbackStore.setState({ speak: true });
+    for (const path of ["/lecturer/dashboard", "/examiner/schedule", "/staff/exam-rooms", "/admin/users", "/login"]) {
+      window.history.pushState({}, "", path);
+      speak("Lecturer dashboard page", { force: true });
+    }
+    expect(said).toEqual([]);
+    window.history.pushState({}, "", "/schedule");
+    speak("Exam schedule page");
+    expect(said).toEqual(["Exam schedule page"]);
+    window.history.pushState({}, "", "/");
+    vi.unstubAllGlobals();
+  });
+});

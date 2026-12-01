@@ -204,6 +204,7 @@ export const viVN: Catalog<EnStrings> = {
     previous: "Bước trước",
     repeat: "Nghe lại bước này",
     stop: "Dừng đọc",
+    continue: "Đọc tiếp",
     finish: "Hoàn tất",
     closed: "Đã đóng hướng dẫn",
     keysLabel: "Phím trong hướng dẫn",
@@ -211,13 +212,14 @@ export const viVN: Catalog<EnStrings> = {
       ["Space hoặc →", "bước tiếp"],
       ["←", "bước trước"],
       ["R", "nghe lại"],
-      ["S hoặc Ctrl", "dừng đọc"],
+      ["S", "dừng hoặc đọc tiếp"],
+      ["Ctrl", "dừng đọc"],
       ["Esc", "đóng"],
     ],
     steps: {
       welcome: {
         title: "Chào mừng",
-        text: "Chào mừng bạn đến với phần hướng dẫn bằng âm thanh của LearnAble. Có 6 bước ngắn. Bấm phím cách hoặc mũi tên phải để sang bước tiếp, mũi tên trái để quay lại, R để nghe lại, S để dừng đọc và Escape để đóng hướng dẫn. Ở bất kỳ trang nào, bấm Control để LearnAble ngừng đọc.",
+        text: "Chào mừng bạn đến với phần hướng dẫn bằng âm thanh của LearnAble. Có 6 bước ngắn. Bấm phím cách hoặc mũi tên phải để sang bước tiếp, mũi tên trái để quay lại, R để nghe lại, S để dừng đọc và bấm S lần nữa để đọc tiếp, Escape để đóng hướng dẫn. Ở bất kỳ trang nào, bấm Control để LearnAble ngừng đọc.",
       },
       changePagePublic: {
         title: "Chuyển trang",
