@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, NavLink, Outlet, useNavigate } from "react-router";
 import { AccessibilityCard } from "@/features/accessibility/components/AccessibilityCard";
 import { AudioGuide, AudioGuideButton } from "@/lib/a11y/AudioGuide";
+import { LanguageSwitch } from "@/lib/i18n/LanguageSwitch";
 import { getUnreadNotificationCount } from "@/api/notifications";
 import { KeyHints, PAGE_KEYS_SLOT, PAGE_NAV_SLOT } from "@/lib/a11y/PageKeys";
 import { useArrowKeyNavigation } from "@/lib/a11y/useArrowKeyNavigation";
@@ -11,7 +12,8 @@ import { cn } from "@/shared/ui/cn";
 import { vi } from "@/shared/strings/vi";
 import { useAuthStore } from "@/features/auth/store/authStore";
 
-const navItems = [
+/** Built on each render, so the names follow the chosen language. */
+const navItems = () => [
   { to: "/home", label: vi.app.nav.home },
   { to: "/practice", label: vi.app.nav.practice },
   { to: "/assistant", label: vi.app.nav.assistant },
@@ -72,6 +74,7 @@ export function AppLayout() {
             >
               {vi.common.logout}
             </button>
+            <LanguageSwitch />
             <AudioGuideButton />
             <AccessibilityCard />
           </div>
@@ -79,7 +82,7 @@ export function AppLayout() {
         {/* The page that is open is marked by a thick bar under its name, not by colour alone. */}
         <nav aria-label={vi.app.name} className="border-t-2 border-border">
           <div className="mx-auto flex max-w-7xl flex-wrap gap-x-1 px-2 sm:px-4 md:px-6">
-            {navItems.map((item) => (
+            {navItems().map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}

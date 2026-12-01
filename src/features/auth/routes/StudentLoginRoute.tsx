@@ -15,36 +15,35 @@ import { FieldError, ShowPasswordToggle, SignInFrame, signInTextLink } from "@/f
 import { useLogin } from "@/features/auth/api/useLogin";
 import { getRoleDestination, normalizeSupportedRole } from "@/features/auth/roleRouting";
 import { useAuthStore } from "@/features/auth/store/authStore";
+import { studentLoginCopy } from "@/features/auth/studentLoginCopy";
 
-const studentLoginSchema = z.object({
-  identifier: z.string().trim().min(1, "Enter your university email or student ID."),
-  password: z.string().min(1, "Enter your password."),
-});
+const t = studentLoginCopy;
 
-type StudentLoginForm = z.infer<typeof studentLoginSchema>;
+/** Built when the page opens, so its messages are in the language chosen then. */
+const studentLoginSchema = () =>
+  z.object({
+    identifier: z.string().trim().min(1, t.identifierRequired),
+    password: z.string().min(1, t.passwordRequired),
+  });
+
+type StudentLoginForm = z.infer<ReturnType<typeof studentLoginSchema>>;
 
 /** Alt chords, so they work while the cursor is in a field. */
-const keyActions = [
-  { shortcut: "Alt+H", label: "Home page", to: "/" },
-  { shortcut: "Alt+S", label: "Staff sign-in", to: "/login" },
-];
-
-const afterSignIn = [
-  "Practise with the same player used in real exams",
-  "See your exam schedule, results and notifications",
-  "Your text size and colours follow you to the desktop app",
+const keyActions = () => [
+  { shortcut: "Alt+H", label: t.keys.home, to: "/" },
+  { shortcut: "Alt+S", label: t.keys.staff, to: "/login" },
 ];
 
 function describeLoginError(error: unknown) {
   if (error instanceof ApiFailure) {
     if (error.detail.kind === "unauthorized") {
-      return "The university email, student ID, or password is incorrect.";
+      return t.errInvalid;
     }
     if (error.detail.kind === "network") {
-      return "We could not reach the server. Check your connection and try again.";
+      return t.errNetwork;
     }
   }
-  return "The server could not complete sign-in. Please try again.";
+  return t.errServer;
 }
 
 export function getStudentPostLoginDestination(requestedPath?: string) {
@@ -62,7 +61,8 @@ export function StudentLoginRoute({
   /** The Accessibility card; the router passes it in, since features do not import each other. */
   displayControls?: ReactNode;
 }) {
-  useRouteAnnouncer("Student sign in — LearnAble", "Student sign in");
+  useRouteAnnouncer(t.pageTitle, t.title);
+  const [schema] = useState(studentLoginSchema);
   const navigate = useNavigate();
   const location = useLocation();
   const logout = useAuthStore((state) => state.logout);
@@ -74,7 +74,7 @@ export function StudentLoginRoute({
     handleSubmit,
     formState: { errors },
   } = useForm<StudentLoginForm>({
-    resolver: zodResolver(studentLoginSchema),
+    resolver: zodResolver(schema),
     defaultValues: { identifier: "", password: "" },
   });
 
@@ -91,7 +91,7 @@ export function StudentLoginRoute({
         onSuccess: (user) => {
           if (normalizeSupportedRole(user.role) !== "student") {
             logout();
-            const message = "This sign-in page is for Student accounts. Use the staff sign-in for your account type.";
+            const message = t.notStudent;
             setAccountError(message);
             announce(message, { assertive: true });
             return;
@@ -107,19 +107,19 @@ export function StudentLoginRoute({
   return (
     <SignInFrame
       displayControls={displayControls}
-      keyActions={keyActions}
+      keyActions={keyActions()}
       titleId="student-login-title"
-      eyebrow="For students"
-      title="Student sign in"
-      intro={<p>Use the account your university gave you.</p>}
+      eyebrow={t.eyebrow}
+      title={t.title}
+      intro={<p>{t.intro}</p>}
       aside={{
         titleId: "student-login-after",
-        title: "After you sign in",
+        title: t.afterTitle,
         image: "/assets/landing/inclusive-learning.png",
         children: (
           <>
             <ul className="flex flex-col gap-4">
-              {afterSignIn.map((item) => (
+              {t.after.map((item) => (
                 <li key={item} className="flex items-start gap-3 leading-relaxed">
                   <Check aria-hidden className="mt-1 size-6 shrink-0" strokeWidth={3} />
                   {item}
@@ -127,9 +127,9 @@ export function StudentLoginRoute({
               ))}
             </ul>
             <div className="mt-2 flex flex-col gap-1 border-t-2 border-background pt-6">
-              <p>Lecturer, examiner or university staff?</p>
+              <p>{t.staffQuestion}</p>
               <Link to="/login" className={signInTextLink}>
-                Use the staff sign-in
+                {t.staffLink}
               </Link>
             </div>
           </>
@@ -139,10 +139,10 @@ export function StudentLoginRoute({
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-6">
         <div className="flex flex-col gap-2">
           <Label htmlFor="student-identifier">
-            <span className="text-lg font-bold">University email or student ID</span>
+            <span className="text-lg font-bold">{t.identifier}</span>
           </Label>
           <p id="student-identifier-hint" className="text-base leading-relaxed">
-            For example name@fpt.edu.vn, or your student ID.
+            {t.identifierHint}
           </p>
           <Input
             id="student-identifier"
@@ -159,7 +159,7 @@ export function StudentLoginRoute({
 
         <div className="flex flex-col gap-2">
           <Label htmlFor="student-password">
-            <span className="text-lg font-bold">Password</span>
+            <span className="text-lg font-bold">{t.password}</span>
           </Label>
           <Input
             id="student-password"
@@ -182,13 +182,13 @@ export function StudentLoginRoute({
         {visibleError ? (
           <Alert variant="destructive">
             <Info aria-hidden />
-            <AlertTitle>Unable to sign in</AlertTitle>
+            <AlertTitle>{t.errorTitle}</AlertTitle>
             <AlertDescription>{visibleError}</AlertDescription>
           </Alert>
         ) : null}
 
         <Button type="submit" size="xl" disabled={loginMutation.isPending}>
-          <span className="text-lg font-bold">{loginMutation.isPending ? "Signing in…" : "Sign in"}</span>
+          <span className="text-lg font-bold">{loginMutation.isPending ? t.submitting : t.submit}</span>
           {loginMutation.isPending ? null : <ArrowRight aria-hidden />}
         </Button>
       </form>
@@ -196,7 +196,7 @@ export function StudentLoginRoute({
       <div className="flex gap-3 border-t-2 border-border pt-6">
         <KeyRound aria-hidden className="mt-1 size-6 shrink-0" />
         <p className="leading-relaxed">
-          <span className="font-bold">Forgot your password?</span> Contact Student Services or campus IT to reset it.
+          <span className="font-bold">{t.forgotTitle}</span> {t.forgotBody}
         </p>
       </div>
     </SignInFrame>

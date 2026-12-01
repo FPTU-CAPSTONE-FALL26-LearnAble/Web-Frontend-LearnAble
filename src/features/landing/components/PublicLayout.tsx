@@ -8,6 +8,7 @@ import { publicKeyActions, publicPages, site } from "@/features/landing/content"
 import { cta } from "@/features/landing/components/publicStyles";
 import { GUEST, useDisplayPreferenceScope } from "@/lib/a11y/displayPreferences";
 import { AudioGuide, AudioGuideButton } from "@/lib/a11y/AudioGuide";
+import { LanguageSwitch } from "@/lib/i18n/LanguageSwitch";
 import { KeyNavBar } from "@/lib/a11y/KeyNavBar";
 import { SkipLink } from "@/shared/a11y/SkipLink";
 import { cn } from "@/shared/ui/cn";
@@ -38,6 +39,7 @@ export function PublicLayout() {
               <Link to="/student/login" className={cn(cta.base, cta.primary)}>
                 {site.signIn} <ArrowRight aria-hidden className="size-6" strokeWidth={3} />
               </Link>
+              <LanguageSwitch />
               <AudioGuideButton />
               <AccessibilityCard />
             </div>
@@ -79,7 +81,7 @@ export function PublicLayout() {
         </footer>
 
         {/* Every page is one button away, each with its own key. */}
-        <KeyNavBar actions={publicKeyActions} />
+        <KeyNavBar actions={publicKeyActions()} />
         <AudioGuide area="public" />
       </div>
     </>

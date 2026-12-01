@@ -91,6 +91,12 @@ export const en = {
       moveControls: "next or previous control",
       backToMenuKey: "Alt+H",
     },
+    /** The language switch; each language's own name is always shown in that language. */
+    language: {
+      label: "Language",
+      changed: "Language: English",
+      shortcut: "Alt+L",
+    },
   },
   home: {
     title: "Main menu",
@@ -235,7 +241,7 @@ export const en = {
       },
       speech: {
         title: "Spoken confirmations",
-        text: "LearnAble can also say what happens: the name of each page, the control you reach, and what is under the mouse. Press T to turn this on or off. While you type, it reads each character, then spells the whole entry when you pause. Press Alt and R to hear what a field holds. If you use a screen reader, keep it off, or you will hear everything twice.",
+        text: "LearnAble can also say what happens: the name of each page, the control you reach, and what is under the mouse. Press T to turn this on or off. While you type, it reads each character, then spells the whole entry when you pause. Press Alt and R to hear what a field holds. Press Alt and L to switch between English and Vietnamese. If you use a screen reader, keep it off, or you will hear everything twice.",
       },
       keys: {
         title: "Keys at the bottom",
@@ -288,10 +294,10 @@ export const en = {
     },
     ttsSection: "Text-to-speech voice",
     ttsVoice: "Voice",
-    englishOnly: "English voices are available. Vietnamese voices are temporarily unavailable.",
+    englishOnly: "English voices are shown. To use a Vietnamese voice, switch the language to Tiếng Việt.",
     noEnVoice: "No English text-to-speech voice is installed on this device.",
-    unavailable: "Temporarily unavailable",
-    vietnameseUnavailable: "Vietnamese — temporarily unavailable",
+    unavailable: "Switch the language to Tiếng Việt to use it",
+    vietnameseUnavailable: "Vietnamese — switch the language to Tiếng Việt to use it",
     ttsRate: "Reading speed",
     ttsRateValue: (rate: string) => `${rate} times normal speed`,
     ttsPreview: "Preview voice",

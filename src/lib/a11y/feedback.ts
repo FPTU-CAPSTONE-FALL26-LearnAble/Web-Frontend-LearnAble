@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { announce, onAnnounce } from "@/shared/a11y/announcer";
 import { useTtsStore } from "@/lib/a11y/ttsStore";
+import { getLocale } from "@/shared/strings/catalog";
 
 /**
  * Audio feedback for every action, so a student who cannot see the screen
@@ -96,14 +97,17 @@ export function playCue(cue: Cue, force = false): void {
   }
 }
 
+/**
+ * The voice for the interface language: the one chosen in Settings when it
+ * speaks that language, or else the first voice that does. English words read
+ * by a Vietnamese voice (or the other way round) are hard to follow.
+ */
 function pickVoice(): SpeechSynthesisVoice | null {
   const voices = speechSynthesis.getVoices();
+  const language = getLocale();
   const { voiceUri } = useTtsStore.getState();
-  return (
-    voices.find((voice) => voice.voiceURI === voiceUri) ??
-    voices.find((voice) => voice.lang.toLowerCase().startsWith("en")) ??
-    null
-  );
+  const speaks = (voice: SpeechSynthesisVoice) => voice.lang.toLowerCase().startsWith(language);
+  return voices.find((voice) => voice.voiceURI === voiceUri && speaks(voice)) ?? voices.find(speaks) ?? null;
 }
 
 /**
@@ -119,7 +123,7 @@ export function speak(message: string, { interrupt = false, force = false } = {}
     utterance.voice = voice;
     utterance.lang = voice.lang;
   } else {
-    utterance.lang = "en-US";
+    utterance.lang = getLocale() === "vi" ? "vi-VN" : "en-US";
   }
   utterance.rate = useTtsStore.getState().rate;
   if (interrupt) speechSynthesis.cancel();

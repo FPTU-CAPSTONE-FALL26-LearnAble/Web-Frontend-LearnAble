@@ -1,5 +1,5 @@
 import { announce, onAnnounce } from "@/shared/a11y/announcer";
-import { confirmAction, listenForAnnouncements, useFeedbackStore } from "@/lib/a11y/feedback";
+import { confirmAction, listenForAnnouncements, speak, useFeedbackStore } from "@/lib/a11y/feedback";
 import { useTtsStore } from "@/lib/a11y/ttsStore";
 
 const spoken: SpeechSynthesisUtterance[] = [];
@@ -114,6 +114,30 @@ describe("stop keys", () => {
     expect(cancel).toHaveBeenCalledTimes(2);
     expect(ctrl.defaultPrevented).toBe(false);
     stop();
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("voice", () => {
+  it("speaks Vietnamese with a Vietnamese voice once the language is Vietnamese", async () => {
+    const { setLocale } = await import("@/shared/strings/catalog");
+    const english = { voiceURI: "en", lang: "en-US" };
+    const vietnamese = { voiceURI: "vi", lang: "vi-VN" };
+    const said: { voice: unknown; lang: string }[] = [];
+    vi.stubGlobal("SpeechSynthesisUtterance", class {
+      voice: unknown = null;
+      lang = "";
+      rate = 1;
+      constructor(public text: string) {}
+    });
+    vi.stubGlobal("speechSynthesis", { getVoices: () => [english, vietnamese], cancel: vi.fn(), speak: (u: { voice: unknown; lang: string }) => said.push(u) });
+    useFeedbackStore.setState({ speak: true });
+    setLocale("vi");
+    speak("Xin chào");
+    setLocale("en");
+    speak("Hello");
+    expect(said.map((u) => u.voice)).toEqual([vietnamese, english]);
+    expect(said[0].lang).toBe("vi-VN");
     vi.unstubAllGlobals();
   });
 });
