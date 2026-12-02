@@ -19,6 +19,21 @@ export const en = {
       /** The control the keyboard reached, and the one under the pointer. */
       focused: (name: string, kind: string) => (kind ? `${name}, ${kind}` : name),
       hovering: (name: string, kind: string) => (kind ? `Hovering over ${name}, ${kind}` : `Hovering over ${name}`),
+      /** The parts of a page, said once it has opened and again on Alt+W. */
+      sections: (names: readonly string[], more: number) => {
+        const count = names.length + more;
+        return `${count} ${count === 1 ? "section" : "sections"}: ${names.join(", ")}${more ? `, and ${more} more` : ""}.`;
+      },
+      /** A page that is one list: its items, briefly. */
+      items: (names: readonly string[], more: number) =>
+        `List of ${names.length + more}: ${names.join(", ")}${more ? `, and ${more} more` : ""}.`,
+      /** Said before the control when the keyboard moves into another part of the page. */
+      inSection: (name: string) => `${name} section`,
+      /** Where an item sits in its list. */
+      position: (n: number, total: number) => `${n} of ${total}`,
+      /** Alt+W: the page, the part of it, and the control the keyboard is on. */
+      whereAmI: (page: string, section: string, control: string) =>
+        [page, section && `${section} section`, control].filter(Boolean).join(". "),
       /** Reading back what the student types. */
       typing: {
         space: "space",
@@ -235,7 +250,7 @@ export const en = {
       },
       move: {
         title: "Move on a page",
-        text: "To move around a page, press the Down arrow for the next control, and the Up arrow for the previous one. Tab and Shift Tab work too. Press Enter to use the control you are on.",
+        text: "To move around a page, press the Down arrow for the next control, and the Up arrow for the previous one. Tab and Shift Tab work too. Press Enter to use the control you are on. Press Alt and W at any time to hear which page and section you are in, and what the page holds.",
       },
       sounds: {
         title: "Sounds",
