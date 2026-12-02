@@ -959,6 +959,7 @@ export const applyExamShiftAllocation = (
 
 export const examInvigilatorCandidateSchema = z.object({
   lecturerId: z.string(), userCode: nullableString, fullName: nullableString, departmentId: nullableString,
+  avatarUrl: nullableString,
 });
 export type ExamInvigilatorCandidate = z.infer<typeof examInvigilatorCandidateSchema>;
 

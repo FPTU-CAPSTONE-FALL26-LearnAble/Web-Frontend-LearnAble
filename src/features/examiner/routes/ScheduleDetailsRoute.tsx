@@ -4,7 +4,8 @@ import { ArrowRight, CalendarClock, CalendarRange, MapPin } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { getRoomSeats } from "@/api/admin";
 import { ApiFailure } from "@/api/client";
-import { getSemesters } from "@/api/catalog";
+import { fetchAllPages } from "@/api/pagination";
+import { getSemesters, getSubjects } from "@/api/catalog";
 import { createSharedExamShift, getExamRooms, getExamSchedule, getExamSubjects, getSealedExamPapers, getSharedExamShift, previewSharedExamShift, selectShiftPaper, updateSharedExamShift, type SharedExamShiftInput } from "@/api/exams";
 import { describeError } from "@/app/providers";
 import { toast } from "@/shared/ui/primitives/toast";
@@ -41,6 +42,8 @@ export function ScheduleDetailsRoute() {
   // With ?edit=<shift id> the page changes a shift that has no package-bound people yet instead of creating one.
   const [params] = useSearchParams();
   const editId = params.get("edit") ?? "";
+  const [subjectFilter, setSubjectFilter] = useState("all");
+  const subjectCatalog = useQuery({ queryKey: ["catalog", "subjects", "schedule-filter"], queryFn: () => fetchAllPages((PageNumber, PageSize) => getSubjects({ PageNumber, PageSize })) });
   const attachOperationId = useRef(crypto.randomUUID());
   const [createdWithoutPackage, setCreatedWithoutPackage] = useState<{ shiftId: string; message: string } | null>(null);
   const editShift = useQuery({ queryKey: ["examiner", "shift-package", editId, "shift"], queryFn: () => getSharedExamShift(editId), enabled: Boolean(editId), meta: { silent: true } });
@@ -86,11 +89,13 @@ export function ScheduleDetailsRoute() {
     const paper = handedOverPapers.data?.find((item) => item.examSubjectId === examSubjectId);
     return {
       examSubjectId,
+      subjectId: subject?.subjectId ?? paper?.subjectId,
       name: subject?.name ?? paper?.name ?? examSubjectId,
       durationMinutes: subject?.durationMinutes ?? paper?.durationMinutes ?? 0,
       semesterId: subject?.semesterId ?? paper?.semesterId ?? "",
     };
   });
+  const visibleExams = schedulableExams.filter((exam) => subjectFilter === "all" || exam.subjectId === subjectFilter);
   const selectedExam = schedulableExams.find((item) => item.examSubjectId === draft.examSubjectId);
   const selectedPackageCount = (handedOverPapers.data ?? []).filter((paper) => paper.examSubjectId === draft.examSubjectId).length;
   const selectedSemester = semesters.data?.items.find((item) => item.semesterId === selectedExam?.semesterId);
@@ -141,7 +146,7 @@ export function ScheduleDetailsRoute() {
     onSuccess: ({ shift, packageAttached, attachError }) => {
       setDraft((current) => ({ ...current, sharedShiftId: shift.shiftId }));
       if (editId) {
-        toast({ title: "Shift updated", description: "The rooms and times of the shift were changed." });
+        toast({ title: "Shift updated", description: "Continue to the package and people step." });
       } else if (packageAttached) {
         toast({ title: "Shift and package ready", description: "The matching sealed package was attached automatically. Next, add the students and invigilators." });
         void navigate(`/examiner/schedule/shared/${shift.shiftId}`);
@@ -157,7 +162,7 @@ export function ScheduleDetailsRoute() {
           variant: "error",
         });
       }
-      if (editId) void navigate(`/examiner/schedule/shared/${shift.shiftId}`);
+      if (editId) void navigate("/examiner/schedule/new/candidates");
     },
     onError: (error) => toast({ title: editId ? "The shift could not be updated" : "The shift could not be created", description: describeError(error), variant: "error" }),
   });
@@ -183,10 +188,15 @@ export function ScheduleDetailsRoute() {
     }}>
       <section className="examiner-major p-6">
         <div className="flex items-center gap-3"><CalendarClock className="size-5 text-primary" /><h2 className="text-xl font-semibold">Exam and time window</h2></div>
-        <div className="mt-6 grid gap-5 sm:grid-cols-2">
-          <Field label="Exam configuration" hint="Choose an exam that has at least one sealed package handed over by a lecturer."><Select value={draft.examSubjectId} disabled={Boolean(editId) || Boolean(createdWithoutPackage)} onValueChange={(examSubjectId) => { setCreatedWithoutPackage(null); setDraft((value) => ({ ...value, examSubjectId })); }}><SelectTrigger className="w-full"><SelectValue placeholder="Select handed-over exam" /></SelectTrigger><SelectContent>{schedulableExams.map((item) => <SelectItem key={item.examSubjectId} value={item.examSubjectId}>{item.name}</SelectItem>)}</SelectContent></Select></Field>
-          <Field label="Shift name" hint="A short name for this room-bound exam shift."><Input value={draft.shiftName} onChange={(event) => setDraft((value) => ({ ...value, shiftName: event.target.value }))} placeholder="Morning shift · Room A302" /></Field>
+        <div className="mt-6 grid items-start gap-5 sm:grid-cols-2">
+          <Field label="Subject"><Select value={subjectFilter} disabled={Boolean(editId) || Boolean(createdWithoutPackage) || subjectCatalog.isPending} onValueChange={(subjectId) => {
+            setSubjectFilter(subjectId);
+            if (subjectId !== "all" && selectedExam?.subjectId !== subjectId) setDraft((value) => ({ ...value, examSubjectId: "" }));
+          }}><SelectTrigger size="exam" className="w-full"><SelectValue placeholder="Select a subject" /></SelectTrigger><SelectContent><SelectItem value="all">All subjects</SelectItem>{(subjectCatalog.data?.items ?? []).map((subject) => <SelectItem key={subject.subjectId} value={subject.subjectId}>{subject.subjectCode}{subject.subjectNameEn ? ` · ${subject.subjectNameEn}` : ""}</SelectItem>)}</SelectContent></Select>{subjectCatalog.error ? <span role="alert" className="text-xs text-destructive">Subjects could not be loaded. Reload to try again.</span> : null}</Field>
+          <Field label="Exam configuration"><Select value={draft.examSubjectId} disabled={Boolean(editId) || Boolean(createdWithoutPackage)} onValueChange={(examSubjectId) => { setCreatedWithoutPackage(null); setDraft((value) => ({ ...value, examSubjectId })); }}><SelectTrigger size="exam" className="w-full"><SelectValue placeholder="Select handed-over exam" /></SelectTrigger><SelectContent>{visibleExams.map((item) => <SelectItem key={item.examSubjectId} value={item.examSubjectId}>{item.name}</SelectItem>)}</SelectContent></Select>{subjectFilter !== "all" && handedOverPapers.isSuccess && subjects.isSuccess && !visibleExams.length ? <span role="status" className="text-xs text-muted-foreground">No handed-over exams for this subject.</span> : null}</Field>
+          <Field label="Shift name" hint="A short name for this room-bound exam shift."><Input size="exam" value={draft.shiftName} onChange={(event) => setDraft((value) => ({ ...value, shiftName: event.target.value }))} placeholder="Morning shift · Room A302" /></Field>
           <DateTimeField
+            size="exam"
             label="Shift starts"
             value={draft.startsAt}
             onChange={(startsAt) => setDraft((value) => ({
@@ -197,11 +207,11 @@ export function ScheduleDetailsRoute() {
               entryClosesAt: copyLocalDate(startsAt, value.entryClosesAt),
             }))}
           />
-          <DateTimeField label="Shift ends" value={draft.endsAt} onChange={(endsAt) => setDraft((value) => ({ ...value, endsAt }))} />
-          <DateTimeField label="Entry opens" value={draft.entryOpensAt} onChange={(entryOpensAt) => setDraft((value) => ({ ...value, entryOpensAt }))} />
-          <DateTimeField label="Entry closes" value={draft.entryClosesAt} onChange={(entryClosesAt) => setDraft((value) => ({ ...value, entryClosesAt }))} />
+          <DateTimeField size="exam" label="Shift ends" value={draft.endsAt} onChange={(endsAt) => setDraft((value) => ({ ...value, endsAt }))} />
+          <DateTimeField size="exam" label="Entry opens" value={draft.entryOpensAt} onChange={(entryOpensAt) => setDraft((value) => ({ ...value, entryOpensAt }))} />
+          <DateTimeField size="exam" label="Entry closes" value={draft.entryClosesAt} onChange={(entryClosesAt) => setDraft((value) => ({ ...value, entryClosesAt }))} />
         </div>
-        {selectedExam && !editId ? <div className="mt-5 rounded-xl border border-warning-foreground/30 bg-warning p-4 text-warning-foreground"><strong className="block">{selectedPackageCount} sealed exam package{selectedPackageCount === 1 ? " has" : "s have"} been submitted</strong><p className="mt-1 text-sm">When you create the shift, LearnAble will attach an available package automatically. If every package is already in use, you can release one from another draft shift or ask the lecturer to submit a new package.</p></div> : null}
+        {selectedExam && !editId ? <div className="mt-5 rounded-xl border border-warning-foreground/30 bg-warning p-4 text-warning-foreground"><strong className="block">{selectedPackageCount} sealed exam package{selectedPackageCount === 1 ? " has" : "s have"} been submitted</strong></div> : null}
         {selectedSemester ? <div className="mt-5 flex items-start gap-3 rounded-xl border border-border bg-secondary/50 p-4"><CalendarRange className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden /><div><strong className="block">{selectedSemester.semesterName} · {selectedSemester.academicYear}</strong><span className="text-sm text-muted-foreground">Valid scheduling period: {formatDateOnly(selectedSemester.startDate)} – {formatDateOnly(selectedSemester.endDate)}</span></div></div> : null}
       </section>
       <aside className="examiner-panel p-6">
@@ -236,7 +246,7 @@ export function ScheduleDetailsRoute() {
         {validationError
           ? <ApiNotice tone="error">{validationError}</ApiNotice>
           : <ApiNotice>{`${draft.examRoomIds.length} room${draft.examRoomIds.length === 1 ? "" : "s"} selected. Each room remains independently assignable and publishable.`}</ApiNotice>}
-        <Button type="submit" className="mt-6 w-full" disabled={saveShift.isPending || Boolean(createdWithoutPackage) || Boolean(editId && !editShift.data)}>{saveShift.isPending ? "Saving the shift…" : createdWithoutPackage ? "Shift created — resolve package" : editId ? "Save the shift" : "Create the shift"}<ArrowRight /></Button>
+        <Button type="submit" className="mt-6 w-full" disabled={saveShift.isPending || Boolean(createdWithoutPackage) || Boolean(editId && !editShift.data)}>{saveShift.isPending ? "Saving the shift…" : createdWithoutPackage ? "Shift created — resolve package" : editId ? "Save and continue" : "Create the shift"}<ArrowRight /></Button>
       </aside>
     </form>
   </main>;

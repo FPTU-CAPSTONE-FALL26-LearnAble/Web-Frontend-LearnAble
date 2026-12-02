@@ -6,7 +6,7 @@ export function PreparationHeader({ title, description }: { title: string; descr
 }
 
 export function PreparationSteps({ steps, current }: { steps: string[]; current: number }) {
-  return <ol aria-label="Preparation progress" className="grid gap-2 md:grid-cols-4">{steps.map((step, index) => <li key={step} className={cn("flex min-h-11 items-center gap-3 rounded-xl border px-3 text-sm font-semibold", index === current ? "border-primary bg-primary/10 text-primary" : index < current ? "border-success-border bg-success text-success-foreground" : "border-border bg-card text-muted-foreground")}><span className="grid size-6 shrink-0 place-items-center rounded-full border border-current">{index < current ? <Check className="size-4" /> : <Circle className="size-3 fill-current" />}</span>{step}</li>)}</ol>;
+  return <ol aria-label="Preparation progress" className="grid gap-2 md:auto-cols-fr md:grid-flow-col">{steps.map((step, index) => <li key={step} className={cn("flex min-h-11 items-center gap-3 rounded-xl border px-3 text-sm font-semibold", index === current ? "border-primary bg-primary/10 text-primary" : index < current ? "border-success-border bg-success text-success-foreground" : "border-border bg-card text-muted-foreground")}><span className="grid size-6 shrink-0 place-items-center rounded-full border border-current">{index < current ? <Check className="size-4" /> : <Circle className="size-3 fill-current" />}</span>{step}</li>)}</ol>;
 }
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {

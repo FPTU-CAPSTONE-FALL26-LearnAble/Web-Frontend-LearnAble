@@ -1,5 +1,5 @@
 import { codingPointErrors } from "./codingPoints";
-export { examTypesForPurpose, isPracticeExamType } from "@/lib/examTypeLabel";
+export { activeExamTypes } from "@/lib/examTypeLabel";
 
 export const questionTypes = {
   single: "Single",

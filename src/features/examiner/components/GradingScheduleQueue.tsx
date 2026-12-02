@@ -1,12 +1,38 @@
+import { useId, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { CalendarClock, CheckCircle2, MapPin } from "lucide-react";
+import { ArrowRight, CalendarClock, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, MapPin, Search } from "lucide-react";
 import { getSemesters } from "@/api/catalog";
 import { getExamSchedules, type ExamSchedule } from "@/api/exams";
 import { getExamGradebook, type ExamGradebook } from "@/api/grading";
-import { Badge } from "@/shared/ui/primitives/badge";
+import { fetchAllPages } from "@/api/pagination";
 import { Button } from "@/shared/ui/primitives/button";
+import { Input } from "@/shared/ui/primitives/input";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/shared/ui/primitives/dialog";
 
 const time = (value: string) => new Date(value).getTime();
+const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().trim();
+type Summary = Pick<ExamGradebook, "submitted" | "ungraded" | "needsManual" | "canRelease">;
+type RoomGradebook = { schedule: ExamSchedule; gradebook: ExamGradebook };
+type ShiftGradebooks = { id: string; rooms: RoomGradebook[]; summary: Summary };
+const stage = (gradebook: Summary) => gradebook.needsManual > 0 ? "Needs grading" : gradebook.canRelease ? "Ready to release" : "Needs review";
+
+function groupGradebooks(entries: RoomGradebook[]) {
+  const groups = new Map<string, ShiftGradebooks>();
+  for (const entry of entries) {
+    const id = `${entry.schedule.examShiftId || entry.schedule.examScheduleId}:${entry.schedule.examSubjectId ?? ""}`;
+    let group = groups.get(id);
+    if (!group) {
+      group = { id, rooms: [], summary: { submitted: 0, ungraded: 0, needsManual: 0, canRelease: true } };
+      groups.set(id, group);
+    }
+    group.rooms.push(entry);
+    group.summary.submitted += entry.gradebook.submitted;
+    group.summary.ungraded += entry.gradebook.ungraded;
+    group.summary.needsManual += entry.gradebook.needsManual;
+    group.summary.canRelease = group.summary.canRelease && entry.gradebook.canRelease;
+  }
+  return [...groups.values()];
+}
 
 export function currentSemester<
   T extends { startDate: string; endDate: string; status: string },
@@ -69,6 +95,11 @@ export function GradingScheduleQueue({
   selectedId: string;
   onSelect: (scheduleId: string) => void;
 }) {
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
+  const fieldId = useId();
   const now = new Date();
   const semesters = useQuery({
     queryKey: ["catalog", "semesters", "grading-queue"],
@@ -77,7 +108,7 @@ export function GradingScheduleQueue({
   const semester = currentSemester(semesters.data?.items ?? [], now);
   const schedules = useQuery({
     queryKey: ["examiner", "grading-schedules", semester?.semesterId],
-    queryFn: () => getExamSchedules({ PageSize: 100 }),
+    queryFn: () => fetchAllPages((Page, PageSize) => getExamSchedules({ Page, PageSize })),
     enabled: Boolean(semester),
   });
   const eligible = (schedules.data?.items ?? [])
@@ -97,33 +128,48 @@ export function GradingScheduleQueue({
     .filter(({ result }) => needsGrading(result.data));
   const pending =
     semesters.isPending ||
-    schedules.isPending ||
+    (Boolean(semester) && schedules.isPending) ||
     gradebooks.some((result) => result.isPending);
   const error =
     semesters.error ||
     schedules.error ||
     gradebooks.find((result) => result.error)?.error;
+  const groups = groupGradebooks(queue.map(({ schedule, result }) => ({ schedule, gradebook: result.data! })));
+  const filtered = groups.filter((group) =>
+    group.rooms.some(({ schedule }) => normalize(`${schedule.examName ?? "Unnamed exam"} ${schedule.roomName ?? ""}`).includes(normalize(search))) &&
+    (!status || stage(group.summary) === status),
+  );
+  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(page, pages);
+  const shown = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const pageNumbers = [...new Set([1, ...Array.from({ length: 5 }, (_, index) => Math.max(1, Math.min(currentPage - 2, pages - 4)) + index).filter((number) => number <= pages), pages])].sort((a, b) => a - b);
+  const retry = () => {
+    if (semesters.isError) void semesters.refetch();
+    if (semester) void schedules.refetch();
+    gradebooks.filter((result) => result.isError).forEach((result) => void result.refetch());
+  };
 
   return (
-    <section aria-labelledby="grading-queue-title" className="overflow-hidden rounded-xl border-2 border-border bg-card">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
+    <section aria-labelledby="grading-queue-title" className="overflow-hidden rounded-xl border border-border bg-card">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-4 sm:px-5">
         <div>
           <h2
             id="grading-queue-title"
-            className="text-base font-semibold"
+            className="text-base font-bold text-primary"
           >
             Grading queue
           </h2>
+          {!pending && !error && semester ? <p className="mt-1 text-xs text-muted-foreground">{groups.length} exam shift{groups.length === 1 ? "" : "s"} · {queue.length} room{queue.length === 1 ? "" : "s"} awaiting results</p> : null}
         </div>
         {semester ? (
-          <Badge variant="outline">
+          <p className="text-xs font-medium text-muted-foreground">
             {semester.semesterName} · {semester.academicYear}
-          </Badge>
+          </p>
         ) : null}
       </div>
 
       {pending ? (
-        <div role="status" className="grid gap-4 lg:grid-cols-2">
+        <div role="status" className="grid gap-4 p-6">
           <span className="sr-only">Loading grading queue…</span>
           {[0, 1].map((item) => (
             <div
@@ -138,8 +184,8 @@ export function GradingScheduleQueue({
           role="alert"
           className="rounded-xl border border-destructive p-5 text-destructive"
         >
-          The current-semester grading queue could not be loaded. Refresh the
-          page and try again.
+          <p>The grading queue could not be loaded.</p>
+          <Button size="exam" variant="outline" className="mt-3" onClick={retry}>Try again</Button>
         </div>
       ) : !semester ? (
         <div className="rounded-xl border border-warning bg-warning p-5 text-warning-foreground">
@@ -151,49 +197,92 @@ export function GradingScheduleQueue({
           <div>
             <p className="font-bold">No grading is waiting</p>
             <p className="mt-1 text-sm">
-              Every completed exam with submissions in this semester has been
-              graded or released.
+              No completed exam rooms with unreleased submissions were found in this semester.
             </p>
           </div>
         </div>
       ) : (
-        <div className="max-h-80 overflow-y-auto">
-          {queue.map(({ schedule, result }) => (
+        <>
+          <div className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
+            <div className="min-w-0 flex-1 basis-64"><label htmlFor={`${fieldId}-search`} className="sr-only">Search exams</label><div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden /><Input id={`${fieldId}-search`} size="exam" className="pl-10" value={search} maxLength={200} placeholder="Search exam name or room…" onChange={(event) => { setSearch(event.target.value); setPage(1); }} /></div></div>
+            <div className="min-w-40 flex-1 sm:max-w-52"><label htmlFor={`${fieldId}-status`} className="sr-only">Review status</label><select id={`${fieldId}-status`} className="min-h-11 w-full rounded-md border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}><option value="">All review statuses</option>{["Needs grading", "Needs review", "Ready to release"].map((value) => <option key={value} value={value}>{value}</option>)}</select></div>
+            {search || status ? <Button size="exam" variant="ghost" onClick={() => { setSearch(""); setStatus(""); setPage(1); }}>Clear filters</Button> : null}
+          </div>
+          <div aria-hidden className="hidden grid-cols-[minmax(0,1fr)_8.5rem_repeat(3,4rem)_8.5rem_10rem] items-center gap-3 border-y border-border bg-muted/30 px-5 py-3 text-xs font-bold text-foreground xl:grid"><span>Exam & room</span><span>Exam date</span><span className="text-center">Submitted</span><span className="text-center">Ungraded</span><span className="text-center">Manual</span><span>Review status</span><span className="text-right">Action</span></div>
+          <div aria-label="Exams awaiting results" className="divide-y divide-border">
+          {shown.map((group) => (
             <ScheduleCard
-              key={schedule.examScheduleId}
-              schedule={schedule}
-              gradebook={result.data!}
-              selected={selectedId === schedule.examScheduleId}
+              key={group.id}
+              group={group}
+              selectedId={selectedId}
               onSelect={onSelect}
             />
           ))}
-        </div>
+          {!filtered.length ? <div className="space-y-3 px-6 py-10 text-center"><p className="font-semibold">No exams match your filters</p><p className="text-sm text-muted-foreground">Try another exam name, room or status.</p></div> : null}
+          </div>
+          <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 sm:px-5">
+            <label htmlFor={`${fieldId}-size`} className="flex items-center gap-2 text-xs text-muted-foreground">Rows per page<select id={`${fieldId}-size`} value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} className="min-h-11 rounded-md border border-input bg-card px-2 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring">{[5, 10, 20].map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
+            <p role="status" className="text-sm text-muted-foreground">{filtered.length ? `${(currentPage - 1) * pageSize + 1}–${Math.min(currentPage * pageSize, filtered.length)} of ${filtered.length}` : "0"} exam shift{filtered.length === 1 ? "" : "s"}</p>
+            <nav aria-label="Grading queue pages" className="flex flex-wrap items-center gap-1">
+              <Button size="icon-exam" variant="outline" aria-label="Previous page" disabled={currentPage === 1 || !filtered.length} onClick={() => setPage(currentPage - 1)}><ChevronLeft aria-hidden /></Button>
+              {pageNumbers.map((number, index) => <span key={number} className="flex items-center gap-1">{index > 0 && number - pageNumbers[index - 1] > 1 ? <span className="px-1 text-muted-foreground" aria-hidden>…</span> : null}<Button size="icon-exam" variant={number === currentPage ? "default" : "ghost"} aria-label={`Page ${number}`} aria-current={number === currentPage ? "page" : undefined} disabled={!filtered.length} onClick={() => setPage(number)}>{number}</Button></span>)}
+              <Button size="icon-exam" variant="outline" aria-label="Next page" disabled={currentPage === pages || !filtered.length} onClick={() => setPage(currentPage + 1)}><ChevronRight aria-hidden /></Button>
+            </nav>
+          </footer>
+        </>
       )}
     </section>
   );
 }
 
 function ScheduleCard({
-  schedule,
-  gradebook,
-  selected,
+  group,
+  selectedId,
   onSelect,
 }: {
-  schedule: ExamSchedule;
-  gradebook: ExamGradebook;
-  selected: boolean;
+  group: ShiftGradebooks;
+  selectedId: string;
   onSelect: (scheduleId: string) => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const [roomSearch, setRoomSearch] = useState("");
+  const searchId = useId();
+  const schedule = group.rooms[0].schedule;
+  const gradebook = group.summary;
+  const multiple = group.rooms.length > 1;
+  const selected = group.rooms.some((room) => room.schedule.examScheduleId === selectedId);
+  const matching = group.rooms.filter((room) => normalize(room.schedule.roomName ?? "Room not reported").includes(normalize(roomSearch)));
+  const action = <Button size="exam" variant="outline" className="col-span-2 w-fit justify-self-end sm:col-span-1" aria-label={multiple ? `View ${group.rooms.length} room gradebooks for ${schedule.examName ?? "Unnamed exam"}` : `Open gradebook for ${schedule.examName ?? "Unnamed exam"}, ${schedule.roomName ?? "room not reported"}`} onClick={multiple ? undefined : () => onSelect(schedule.examScheduleId)}>{multiple ? "View rooms" : selected ? "Opened" : "Open"}{multiple ? <ChevronDown aria-hidden /> : <ArrowRight aria-hidden />}</Button>;
   return (
-    <article className={`grid items-center gap-4 border-b border-border p-4 last:border-b-0 lg:grid-cols-[minmax(0,1fr)_auto_auto] ${selected ? "bg-primary/5" : "bg-card"}`}>
-      <div className="min-w-0"><h3 className="break-words text-base font-semibold">{schedule.examName ?? "Unnamed exam"}</h3>
-        <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
-          <p className="flex items-center gap-2"><CalendarClock className="size-4 shrink-0" aria-hidden />{formatDate(schedule.startsAt)} · {formatTime(schedule.startsAt)}–{formatTime(schedule.endsAt)}</p>
-          <p className="flex items-center gap-2"><MapPin className="size-4 shrink-0" aria-hidden />{schedule.roomName ?? "Room not reported"}</p>
+    <article className={`grid grid-cols-2 items-center gap-3 px-4 py-4 sm:px-5 xl:grid-cols-[minmax(0,1fr)_8.5rem_repeat(3,4rem)_8.5rem_10rem] ${selected ? "bg-accent" : "bg-card hover:bg-muted/20"}`}>
+      <div className="col-span-2 min-w-0 sm:col-span-1"><h3 className="break-words text-sm font-bold text-primary">{schedule.examName ?? "Unnamed exam"}</h3>
+        <div className="mt-1 text-xs text-muted-foreground">
+          <p className="flex items-center gap-1.5"><MapPin className="size-3.5 shrink-0" aria-hidden />{multiple ? `${group.rooms.length} rooms awaiting results` : schedule.roomName ?? "Room not reported"}</p>
         </div>
       </div>
-      <dl className="flex gap-6 text-sm">{[["Submitted", gradebook.submitted], ["Ungraded", gradebook.ungraded], ["Manual", gradebook.needsManual]].map(([label, value]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 font-bold tabular-nums">{value}</dd></div>)}</dl>
-      <div className="flex flex-wrap items-center gap-3"><Badge variant="outline">{gradebook.needsManual > 0 ? "Needs grading" : gradebook.canRelease ? "Ready to release" : "Needs review"}</Badge><Button variant={selected ? "outline" : "default"} aria-pressed={selected} onClick={() => onSelect(schedule.examScheduleId)}>{selected ? "Gradebook open" : "Open gradebook"}</Button></div>
+      <div className="col-span-2 flex items-start gap-2 text-xs sm:col-span-1"><CalendarClock className="mt-0.5 size-4 shrink-0 text-muted-foreground xl:hidden" aria-hidden /><div><p className="font-medium">{formatDate(schedule.startsAt)}</p><p className="mt-1 tabular-nums text-muted-foreground">{formatTime(schedule.startsAt)}–{formatTime(schedule.endsAt)}</p></div></div>
+      <dl className="col-span-2 grid grid-cols-3 gap-3 text-sm xl:col-span-3">{[["Submitted", gradebook.submitted], ["Ungraded", gradebook.ungraded], ["Manual", gradebook.needsManual]].map(([label, value]) => <div key={label} className="xl:text-center"><dt className="text-xs text-muted-foreground xl:sr-only">{label}</dt><dd className={`mt-1 font-semibold tabular-nums xl:mt-0 ${label !== "Submitted" && Number(value) > 0 ? "text-warning-foreground" : ""}`}>{value}</dd></div>)}</dl>
+      <div><ReviewStatus summary={gradebook} /></div>
+      {multiple ? <Dialog open={open} onOpenChange={(next) => { setOpen(next); if (next) setRoomSearch(""); }}>
+        <DialogTrigger asChild>{action}</DialogTrigger>
+        <DialogContent closeButtonSize="icon-exam" className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader><DialogTitle variant="accent">Room gradebooks</DialogTitle><DialogDescription>{schedule.examName ?? "Unnamed exam"} · {formatDate(schedule.startsAt)} · {group.rooms.length} rooms awaiting results. Scores below are shown per room.</DialogDescription></DialogHeader>
+          <Button size="exam" variant="secondary" className="w-fit" onClick={() => { setOpen(false); onSelect(schedule.examScheduleId); }}>Assign graders for entire shift<ArrowRight aria-hidden /></Button>
+          <label htmlFor={searchId} className="space-y-2 text-sm font-semibold">Search rooms<Input id={searchId} size="exam" value={roomSearch} maxLength={200} onChange={(event) => setRoomSearch(event.target.value)} placeholder="Room name" /></label>
+          <p role="status" className="text-xs text-muted-foreground">{matching.length} of {group.rooms.length} rooms</p>
+          <ul aria-label="Room gradebooks" className="max-h-80 divide-y divide-border overflow-y-auto rounded-lg border border-border">
+            {matching.map(({ schedule: room, gradebook: result }) => <li key={room.examScheduleId} className="space-y-3 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="font-bold">{room.roomName ?? "Room not reported"}</h4><ReviewStatus summary={result} /></div>
+              <div className="flex flex-wrap items-center justify-between gap-3"><dl className="flex gap-5 text-sm">{[["Submitted", result.submitted], ["Ungraded", result.ungraded], ["Manual", result.needsManual]].map(([label, value]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="font-bold tabular-nums">{value}</dd></div>)}</dl><Button size="exam" variant="outline" className="ml-auto w-fit" aria-label={`Open gradebook for ${room.examName ?? "Unnamed exam"}, ${room.roomName ?? "room not reported"}`} onClick={() => { setOpen(false); onSelect(room.examScheduleId); }}>Open<ArrowRight aria-hidden /></Button></div>
+            </li>)}
+            {!matching.length ? <li className="p-4 text-sm text-muted-foreground">No rooms match your search.</li> : null}
+          </ul>
+        </DialogContent>
+      </Dialog> : action}
     </article>
   );
+}
+
+function ReviewStatus({ summary }: { summary: Summary }) {
+  return <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold ${summary.canRelease && !summary.needsManual ? "bg-success text-success-foreground" : "bg-warning text-warning-foreground"}`}><span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden />{stage(summary)}</span>;
 }

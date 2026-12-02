@@ -1,3 +1,4 @@
+import { localDateFormat } from "@/shared/strings/catalog";
 import type { AssistantConversation } from "@/api/learningAssistant";
 import { vi } from "@/shared/strings/vi";
 
@@ -18,7 +19,7 @@ export const ACTION = "text-lg font-bold";
 
 export type AssistantCourse = { courseId: string; name: string };
 
-const dateFormat = new Intl.DateTimeFormat("en-GB", {
+const dateFormat = localDateFormat({
   day: "numeric",
   month: "short",
   year: "numeric",

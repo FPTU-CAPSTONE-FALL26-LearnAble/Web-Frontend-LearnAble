@@ -55,7 +55,22 @@ describe("SeatingPlan", () => {
 
   it("also lists the seats as a table for people who do not read the drawing", () => {
     render(<SeatingPlan {...props} />);
-    const list = screen.getByRole("table", { name: "Seat of each student in A302 · Lab A302" });
-    expect(within(list).getAllByRole("row").map((row) => row.textContent)).toEqual(["SeatStudent", "A1Tran Quoc Toan", "B1Ronal Do"]);
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    expect(screen.getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("list", { name: "Seats of A302 · Lab A302" })).not.toBeInTheDocument();
+    const list = screen.getByRole("table", { name: "Seats of A302 · Lab A302" });
+    expect(within(list).getAllByRole("row").map((row) => row.textContent)).toEqual(["SeatStudentStatus", "A1Tran Quoc ToanSeated", "A2—Free", "B1Ronal DoSeated", "B2—Not usable"]);
+    fireEvent.click(screen.getByRole("button", { name: "Diagram" }));
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Seat A1, Tran Quoc Toan")).toBeInTheDocument();
+  });
+
+  it("keeps the list mode when changing rooms and only lists seats from that room", () => {
+    render(<SeatingPlan {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    fireEvent.click(screen.getByRole("button", { name: "B204" }));
+    const list = screen.getByRole("table", { name: "Seats of B204 · Lab B204" });
+    expect(within(list).getByText("Nguyen Van Muoi")).toBeInTheDocument();
+    expect(within(list).queryByText("Tran Quoc Toan")).not.toBeInTheDocument();
   });
 });

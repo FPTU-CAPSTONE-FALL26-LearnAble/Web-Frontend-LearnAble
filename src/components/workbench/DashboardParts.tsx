@@ -13,6 +13,7 @@ export function DashboardPanel({
   title,
   icon,
   iconClassName,
+  titleClassName,
   action,
   id,
   className,
@@ -21,6 +22,7 @@ export function DashboardPanel({
   title: string;
   icon?: ReactNode;
   iconClassName?: string;
+  titleClassName?: string;
   action?: { label: string; to: string };
   id?: string;
   className?: string;
@@ -49,7 +51,7 @@ export function DashboardPanel({
               {icon}
             </span>
           ) : null}
-          <h2 id={headingId} className="text-base font-bold text-foreground">
+          <h2 id={headingId} className={cn("text-base font-bold text-foreground", titleClassName)}>
             {title}
           </h2>
         </div>

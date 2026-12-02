@@ -1,6 +1,7 @@
+import { PlantUmlAnswer } from "@/features/lecturer/exams/components/PlantUmlAnswer";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ClipboardCheck, Save } from "lucide-react";
+import { ChevronLeft, ChevronRight, ClipboardCheck, Save } from "lucide-react";
 import { ApiFailure } from "@/api/client";
 import { getLecturerAttemptGrading, getLecturerGradingAssignments, gradeEssayQuestion, updateMarkingCompletion, type ExamGradingDetail } from "@/api/grading";
 import { Badge } from "@/shared/ui/primitives/badge";
@@ -19,25 +20,41 @@ type ScoreDraft = { score: string; feedback: string };
 const savedDraft = (question: Question): ScoreDraft => ({ score: question.score == null ? "" : String(question.score), feedback: question.feedback ?? "" });
 const validScore = (draft: ScoreDraft, question: Question) => draft.score.trim() !== "" && Number.isFinite(Number(draft.score)) && Number(draft.score) >= 0 && Number(draft.score) <= question.maxScore;
 
-function EssayEditor({ question, draft, onChange, onSave, busy }: { question: Question; draft: ScoreDraft; onChange: (draft: ScoreDraft) => void; onSave: () => void; busy: boolean }) {
+function EssayEditor({ question, draft, onChange, busy }: { question: Question; draft: ScoreDraft; onChange: (draft: ScoreDraft) => void; busy: boolean }) {
   const { score, feedback } = draft;
   const setScore = (value: string) => onChange({ ...draft, score: value });
   const setFeedback = (value: string) => onChange({ ...draft, feedback: value });
   const valid = validScore(draft, question);
-  return <Card className="shadow-none"><CardHeader><div className="flex flex-wrap items-center justify-between gap-3"><CardTitle>Question {question.position}</CardTitle><Badge variant="outline">Maximum {question.maxScore} points</Badge></div></CardHeader><CardContent className="space-y-5"><div><p className="font-semibold">{question.content}</p><p className="mt-2 whitespace-pre-wrap rounded-lg bg-muted p-4 text-sm">{question.answerText || "No written answer was submitted."}</p></div>{question.referenceAnswer ? <div><h3 className="text-sm font-bold">Reference answer</h3><p className="mt-1 text-sm text-muted-foreground">{question.referenceAnswer}</p></div> : null}{question.gradingCriteria ? <div><h3 className="text-sm font-bold">Grading criteria</h3><p className="mt-1 text-sm text-muted-foreground">{question.gradingCriteria}</p></div> : null}<div className="grid gap-4 sm:grid-cols-[180px_minmax(0,1fr)]"><label htmlFor={`score-${question.attemptQuestionId}`} className="space-y-2 text-sm font-semibold">Score<Input id={`score-${question.attemptQuestionId}`} type="number" min={0} max={question.maxScore} step="0.25" disabled={busy} value={score} onChange={(event) => setScore(event.target.value)} /></label><label htmlFor={`feedback-${question.attemptQuestionId}`} className="space-y-2 text-sm font-semibold">Feedback<Textarea id={`feedback-${question.attemptQuestionId}`} disabled={busy} value={feedback} onChange={(event) => setFeedback(event.target.value)} placeholder="Feedback visible in the grading record" /></label></div><Button disabled={!valid || busy} onClick={onSave}><Save aria-hidden />Save score</Button></CardContent></Card>;
+  return <Card className="shadow-none"><CardHeader><div className="flex flex-wrap items-center justify-between gap-3"><CardTitle className="text-primary">Question {question.position}</CardTitle><Badge variant="outline">Max {question.maxScore} points</Badge></div></CardHeader><CardContent className="space-y-5"><div><p className="font-semibold">{question.content}</p>{question.answerFormat === "PlantUml" || /^\s*@startuml\b/i.test(question.answerText ?? "") ? <PlantUmlAnswer source={question.answerText ?? ""} label={`Question ${question.position}: submitted diagram`} /> : <p className="mt-2 whitespace-pre-wrap rounded-lg bg-muted p-4 text-sm">{question.answerText || "No written answer was submitted."}</p>}</div>{question.referenceAnswer ? <details><summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">Reference answer</summary><div><h3 className="text-sm font-bold">Reference answer</h3><p className="mt-1 text-sm text-muted-foreground">{question.referenceAnswer}</p></div></details> : null}{question.gradingCriteria ? <div><h3 className="text-sm font-bold">Grading criteria</h3><p className="mt-1 text-sm text-muted-foreground">{question.gradingCriteria}</p></div> : null}<div className="grid items-start gap-4 border-t border-border pt-4 sm:grid-cols-[9rem_minmax(0,1fr)]">
+    <div className="space-y-2">
+      <label htmlFor={`score-${question.attemptQuestionId}`} className="block text-sm font-semibold">Score</label>
+      <Input size="exam" id={`score-${question.attemptQuestionId}`} type="number" min={0} max={question.maxScore} step="0.25" disabled={busy} value={score} aria-invalid={score.trim() !== "" && !valid} aria-describedby={`score-range-${question.attemptQuestionId}`} placeholder="0" onChange={(event) => setScore(event.target.value)} />
+      <p id={`score-range-${question.attemptQuestionId}`} className={`text-xs ${score.trim() !== "" && !valid ? "text-destructive" : "text-muted-foreground"}`}>0–{question.maxScore} points</p>
+    </div>
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2"><label htmlFor={`feedback-${question.attemptQuestionId}`} className="text-sm font-semibold">Feedback</label><span className="text-xs text-muted-foreground">Optional</span></div>
+      <Textarea size="exam" rows={2} id={`feedback-${question.attemptQuestionId}`} disabled={busy} value={feedback} onChange={(event) => setFeedback(event.target.value)} placeholder="Add a short comment…" />
+    </div>
+  </div></CardContent></Card>;
 }
 
 export function LecturerGradingRoute() {
   const [selectedAttemptId, setAttemptId] = useState("");
   const [filter, setFilter] = useState("pending");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [drafts, setDrafts] = useState<Record<string, ScoreDraft>>({});
   const [savedCount, setSavedCount] = useState(0);
   const assignments = useQuery({ queryKey: ["lecturer", "grading-assignments"], queryFn: getLecturerGradingAssignments });
   const items = assignments.data?.items ?? [];
   const pendingCount = items.filter((item) => !item.markingCompletedAt).length;
-  const visible = items.filter((item) => filter === "all" || (filter === "completed" ? Boolean(item.markingCompletedAt) : !item.markingCompletedAt));
+  const visible = items.filter((item) => (filter === "all" || (filter === "completed" ? Boolean(item.markingCompletedAt) : !item.markingCompletedAt)) && item.attemptId.toLowerCase().includes(search.trim().toLowerCase()));
+  const totalPages = Math.max(1, Math.ceil(visible.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const pageItems = visible.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const attemptId = items.some((item) => item.attemptId === selectedAttemptId) ? selectedAttemptId : (items.find((item) => !item.markingCompletedAt) ?? items[0])?.attemptId ?? "";
-  const detail = useQuery({ queryKey: ["lecturer", "grading", attemptId], queryFn: () => getLecturerAttemptGrading(attemptId), enabled: Boolean(attemptId) });
+  const detail = useQuery({ queryKey: ["lecturer", "grading", attemptId], queryFn: () => getLecturerAttemptGrading(attemptId), enabled: Boolean(attemptId), staleTime: 60_000 });
   const client = useQueryClient();
   const completion = useMutation({
     mutationFn: (completed: boolean) => updateMarkingCompletion(attemptId, detail.data!.revision, completed, completed ? "All assigned Essay answers have been reviewed." : "Marking reopened for correction."),
@@ -70,31 +87,62 @@ export function LecturerGradingRoute() {
     onError: (error) => toast({ title: "Saving stopped", description: message(error, "Some scores could not be saved. Your remaining edits are kept; try again."), variant: "error" }),
     onSettled: async () => { await client.invalidateQueries({ queryKey: ["lecturer", "grading", attemptId] }); },
   });
-  return <main className="space-y-6">
-    <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
+  const busy = saveScores.isPending || completion.isPending;
+  const selectedIndex = visible.findIndex((item) => item.attemptId === attemptId);
+  const openAttempt = (id: string) => {
+    if (busy) return;
+    setAttemptId(id);
+    const index = visible.findIndex((item) => item.attemptId === id);
+    if (index >= 0) setPage(Math.floor(index / pageSize) + 1);
+  };
+  const pendingDrafts = new Set(Object.keys(drafts).map((key) => key.split(":")[0]));
+  return <main className="space-y-5">
+    <header className="flex flex-wrap items-start justify-between gap-4 pb-1">
       <div><h1 className="text-3xl font-extrabold tracking-tight text-primary">Essay grading</h1></div>
-      <Button variant="outline" onClick={() => void assignments.refetch()}>Refresh assignments</Button>
+      <Button size="exam" variant="outline" disabled={busy} onClick={() => void assignments.refetch()}>Refresh</Button>
     </header>
-    <div className="grid items-start gap-6 xl:grid-cols-[20rem_minmax(0,1fr)]">
-      <aside aria-label="Grading assignments" className="overflow-hidden rounded-xl border-2 border-border bg-card">
-        <div className="space-y-4 border-b border-border p-5"><div className="flex items-center justify-between gap-3"><h2 className="font-bold">Assigned to you</h2><Badge variant="outline">{items.length} attempts</Badge></div><p className="text-sm text-muted-foreground">{pendingCount} pending · {items.length - pendingCount} completed</p>
-          <div className="flex flex-wrap gap-2" aria-label="Filter assignments">{[["pending", "Pending"], ["completed", "Completed"], ["all", "All"]].map(([value, label]) => <Button key={value} variant={filter === value ? "default" : "outline"} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</Button>)}</div>
+    <div className="grid items-start gap-5 lg:grid-cols-[19rem_minmax(0,1fr)]">
+      <aside aria-label="Grading assignments" className="min-w-0 overflow-hidden rounded-xl border border-border bg-card lg:sticky lg:top-4">
+        <div className="space-y-3 border-b border-border p-4">
+          <div className="flex items-center justify-between gap-3"><h2 className="font-bold text-primary">Papers</h2><span className="text-sm tabular-nums text-muted-foreground">{items.length}</span></div>
+          <p className="text-xs text-muted-foreground">{pendingCount} pending · {items.length - pendingCount} completed</p>
+          <label className="block space-y-2 text-sm font-semibold">Status<select aria-label="Filter assignments" value={filter} disabled={busy} onChange={(event) => { setFilter(event.target.value); setPage(1); }} className="min-h-11 w-full rounded-md border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring"><option value="pending">Pending</option><option value="completed">Completed</option><option value="all">All</option></select></label>
+          <Input size="exam" aria-label="Search attempt ID" placeholder="Search attempt ID" value={search} disabled={busy} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
         </div>
-        {assignments.isPending ? <div role="status" className="space-y-3 p-5"><p className="text-sm text-muted-foreground">Loading your assignments…</p><div className="h-20 animate-pulse rounded-lg bg-muted" /><div className="h-20 animate-pulse rounded-lg bg-muted" /></div>
-          : assignments.error ? <p role="alert" className="p-5 text-sm text-destructive">{message(assignments.error, "Your assignments could not be loaded. Select Refresh assignments to retry.")}</p>
-          : <ul className="max-h-[65vh] divide-y divide-border overflow-y-auto">{visible.map((assignment) => <li key={assignment.attemptId}><button type="button" disabled={saveScores.isPending || completion.isPending} aria-pressed={attemptId === assignment.attemptId} onClick={() => setAttemptId(assignment.attemptId)} className={`w-full space-y-2 p-5 text-left transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[-2px] ${attemptId === assignment.attemptId ? "bg-primary/5" : ""}`}><div className="flex flex-wrap items-center justify-between gap-2"><span className="font-semibold">Assignment {items.indexOf(assignment) + 1}</span><span className={`text-xs font-semibold ${assignment.markingCompletedAt ? "text-success-foreground" : "text-muted-foreground"}`}>{assignment.markingCompletedAt ? "Completed" : "Needs marking"}</span></div><p className="break-all text-xs text-muted-foreground">Attempt {assignment.attemptId.slice(0, 8).toUpperCase()}</p>{assignment.assignedAt ? <p className="text-xs text-muted-foreground">Assigned {new Date(assignment.assignedAt).toLocaleDateString("en-GB")}</p> : null}{assignment.assignmentNote ? <p className="break-words text-sm">{assignment.assignmentNote}</p> : null}</button></li>)}</ul>}
-        {assignments.isSuccess && !visible.length ? <p className="p-5 text-sm text-muted-foreground">{items.length ? "No assignments in this filter. Choose All to see your other work." : "No attempts have been assigned to your account yet. An Examiner must assign marking before it appears here."}</p> : null}
+        {assignments.isPending ? <p role="status" className="p-4 text-sm text-muted-foreground">Loading assignments…</p> : assignments.error ? <p role="alert" className="p-4 text-sm text-destructive">Assignments unavailable. Refresh to try again.</p> : <>
+          <ul className="max-h-[55vh] divide-y divide-border overflow-y-auto">{pageItems.map((assignment) => {
+            return <li key={assignment.attemptId}><button type="button" disabled={busy} aria-pressed={attemptId === assignment.attemptId} aria-label={`Paper ${items.indexOf(assignment) + 1} · ${assignment.attemptId.slice(0, 8).toUpperCase()}`} onClick={() => openAttempt(assignment.attemptId)} className={`w-full space-y-1.5 px-4 py-3 text-left transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring ${attemptId === assignment.attemptId ? "bg-accent" : ""}`}>
+              <span className="flex items-start justify-between gap-2"><strong className="min-w-0 break-words text-sm">Paper {items.indexOf(assignment) + 1}</strong><span className="shrink-0 text-xs text-muted-foreground">{assignment.markingCompletedAt ? "Completed" : "Pending"}</span></span>
+              <span className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span>Attempt {assignment.attemptId.slice(0, 8).toUpperCase()}</span>{pendingDrafts.has(assignment.attemptId) ? <span className="font-semibold text-primary">Unsaved</span> : null}</span>
+            </button></li>;
+          })}</ul>
+          {!visible.length ? <p className="p-5 text-sm text-muted-foreground">{items.length ? "No matching papers." : "No papers assigned yet."}</p> : null}
+          {items.length > 5 ? <footer className="space-y-3 border-t border-border p-3">
+            <div className="flex items-center justify-between gap-2"><label className="flex items-center gap-2 text-xs text-muted-foreground">Per page<select aria-label="Assignments per page" value={pageSize} disabled={busy} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} className="min-h-11 rounded-md border border-input bg-card px-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring">{[5, 10].map((size) => <option key={size} value={size}>{size}</option>)}</select></label><span className="text-xs tabular-nums text-muted-foreground">{visible.length ? (currentPage - 1) * pageSize + 1 : 0}–{Math.min(currentPage * pageSize, visible.length)} of {visible.length}</span></div>
+            {totalPages > 1 ? <div className="flex items-center justify-between gap-2"><Button size="icon-exam" variant="outline" aria-label="Previous assignment page" disabled={busy || currentPage === 1} onClick={() => setPage(currentPage - 1)}><ChevronLeft aria-hidden /></Button><span className="text-xs text-muted-foreground">Page {currentPage} / {totalPages}</span><Button size="icon-exam" variant="outline" aria-label="Next assignment page" disabled={busy || currentPage === totalPages} onClick={() => setPage(currentPage + 1)}><ChevronRight aria-hidden /></Button></div> : null}
+          </footer> : null}
+        </>}
       </aside>
-      <div className="min-w-0 space-y-5">
-        {detail.data && !detail.data.markingCompletedAt ? <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-border bg-card p-4" aria-label="Save all grading changes"><div><p role="status" className="text-sm font-semibold">{saveScores.isPending ? `Saving scores… ${savedCount} saved` : changed.length ? `${changed.length} question(s) with unsaved changes` : "All changes saved"}</p>{invalid.length ? <p role="alert" className="mt-1 text-sm text-destructive">Check scores for question(s) {invalid.map((question) => question.position).join(", ")}. Each score must be between 0 and its maximum.</p> : null}{saveScores.isError ? <p role="alert" className="mt-1 text-sm text-destructive">{savedCount} saved before stopping. Remaining edits are kept. {saveScores.error instanceof ApiFailure ? saveScores.error.serverMessage ?? "Try again after refreshing the result." : "Try Save all scores again."}</p> : null}</div><Button disabled={!changed.length || invalid.length > 0 || saveScores.isPending || completion.isPending || detail.isFetching} onClick={() => saveScores.mutate(changed)}><Save aria-hidden />{saveScores.isPending ? "Saving…" : "Save all scores"}</Button></section> : null}
-        {!attemptId ? <section className="rounded-xl border-2 border-border p-8 sm:p-12"><ClipboardCheck className="size-9 text-primary" aria-hidden /><h2 className="mt-5 text-xl font-semibold">{assignments.isPending ? "Preparing your grading workspace" : "Your grading workspace"}</h2><p className="mt-2 max-w-prose text-sm leading-relaxed text-muted-foreground">Assigned attempts appear on the left. The first pending attempt opens automatically, so you can start marking straight away.</p></section>
-          : detail.isPending ? <div role="status" className="space-y-4 rounded-xl border-2 border-border p-6"><p>Loading assigned answers…</p><div className="h-28 animate-pulse rounded-lg bg-muted" /></div>
+      <div className="min-w-0 space-y-4">
+        {!attemptId ? <section className="rounded-xl border border-border p-8 sm:p-12"><ClipboardCheck className="size-9 text-primary" aria-hidden /><h2 className="mt-5 text-xl font-semibold">{assignments.isPending ? "Preparing your grading workspace" : "Your grading workspace"}</h2><p className="mt-2 max-w-prose text-sm leading-relaxed text-muted-foreground">Assigned attempts appear on the left. The first pending attempt opens automatically, so you can start marking straight away.</p></section>
+          : detail.isPending ? <div role="status" className="space-y-4 rounded-xl border border-border p-6"><p>Loading assigned answers…</p><div className="h-28 animate-pulse rounded-lg bg-muted" /></div>
           : detail.error || !detail.data ? <div role="alert" className="space-y-4 rounded-xl border-2 border-destructive p-5"><p className="text-sm text-destructive">{message(detail.error, "The assigned attempt could not be loaded.")}</p><Button variant="outline" onClick={() => void detail.refetch()}>Retry loading answers</Button></div>
-          : <><section className="space-y-5 rounded-xl border-2 border-border bg-card p-5 sm:p-6"><div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="text-xl font-bold">{detail.data.studentName}</h2><p className="mt-2 text-sm text-muted-foreground">{essays.length} Essay questions · {essays.length - unscored} scored · {unscored} remaining</p></div><Badge variant="outline">{detail.data.markingCompletedAt ? "Marking completed" : "Marking in progress"}</Badge></div>
-              <dl className="flex flex-wrap gap-x-10 gap-y-4 text-sm"><div><dt className="text-muted-foreground">Automatic score</dt><dd className="mt-1 text-lg font-semibold">{detail.data.autoScore ?? "Pending"}</dd></div><div><dt className="text-muted-foreground">Manual score</dt><dd className="mt-1 text-lg font-semibold">{detail.data.manualScore ?? "Pending"}</dd></div><div><dt className="text-muted-foreground">Current total</dt><dd className="mt-1 text-lg font-semibold">{detail.data.totalScore ?? "Pending"} / {detail.data.maxScore}</dd></div></dl></section>
-            {detail.data.markingCompletedAt ? <p className="rounded-xl border border-success-border bg-success p-4 text-sm text-success-foreground">Marking is complete. The Examiner can review and release the result. Reopen marking below if a correction is needed.</p> : essays.map((question) => <EssayEditor key={attemptId + question.attemptQuestionId} question={question} draft={drafts[`${attemptId}:${question.attemptQuestionId}`] ?? savedDraft(question)} onChange={(draft) => setDrafts((current) => ({ ...current, [`${attemptId}:${question.attemptQuestionId}`]: draft }))} onSave={() => saveScores.mutate([question])} busy={saveScores.isPending || completion.isPending} />)}
-            {!essays.length ? <p className="rounded-xl border-2 border-border p-6 text-sm text-muted-foreground">There are no Essay questions in this attempt.</p> : null}
-            <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border-2 border-border p-5"><div><h3 className="font-semibold">Finish marking</h3><p className="mt-1 max-w-prose text-sm text-muted-foreground">{unscored ? "Save a score for every Essay answer before confirming completion." : "All Essay answers have a score. Confirm completion to hand the result back to the Examiner."}</p></div><Button variant={detail.data.markingCompletedAt ? "outline" : "default"} disabled={completion.isPending || saveScores.isPending || changed.length > 0 || detail.isFetching || (!detail.data.markingCompletedAt && unscored > 0)} onClick={() => completion.mutate(!detail.data!.markingCompletedAt)}>{completion.isPending ? "Saving…" : detail.data.markingCompletedAt ? "Reopen marking" : "Confirm marking complete"}</Button></section>
+          : <><section aria-label="Paper overview" className="overflow-hidden rounded-xl border border-border bg-card">
+            <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+              <div className="min-w-0"><div className="flex flex-wrap items-center gap-3"><h2 className="text-xl font-bold">Paper {items.findIndex((item) => item.attemptId === attemptId) + 1}</h2><Badge variant="outline">{detail.data.markingCompletedAt ? "Completed" : "In progress"}</Badge></div><p className="mt-1 text-xs text-muted-foreground">{attemptId.slice(0, 8).toUpperCase()} · {essays.length - unscored}/{essays.length} questions scored</p></div>
+              {visible.length > 1 ? <nav aria-label="Browse assigned papers" className="flex items-center gap-2"><span className="mr-1 text-xs tabular-nums text-muted-foreground">{selectedIndex >= 0 ? `${selectedIndex + 1} / ${visible.length}` : "Outside filter"}</span><Button size="icon-exam" aria-label="Previous paper" variant="outline" disabled={busy || selectedIndex <= 0} onClick={() => openAttempt(visible[selectedIndex - 1].attemptId)}><ChevronLeft aria-hidden /></Button><Button size="icon-exam" aria-label="Next paper" variant="outline" disabled={busy || selectedIndex < 0 || selectedIndex >= visible.length - 1} onClick={() => openAttempt(visible[selectedIndex + 1].attemptId)}><ChevronRight aria-hidden /></Button></nav> : null}
+            </header>
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-border px-5 py-4">
+              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2"><p className="text-sm text-muted-foreground">Total <strong className="ml-2 text-xl text-foreground">{detail.data.totalScore ?? "—"}<span className="ml-1 text-sm font-normal text-muted-foreground">/ {detail.data.maxScore}</span></strong></p><span className="text-xs text-muted-foreground">Auto {detail.data.autoScore ?? "—"} · Manual {detail.data.manualScore ?? "—"}</span></div>
+              <div className="flex flex-wrap items-center gap-2">
+                {!detail.data.markingCompletedAt ? <Button size="exam" variant="outline" disabled={!changed.length || invalid.length > 0 || busy || detail.isFetching} onClick={() => saveScores.mutate(changed)}><Save aria-hidden />{saveScores.isPending ? "Saving…" : "Save all scores"}</Button> : null}
+                <Button size="exam" variant={detail.data.markingCompletedAt ? "outline" : "default"} disabled={busy || changed.length > 0 || detail.isFetching || (!detail.data.markingCompletedAt && unscored > 0)} onClick={() => completion.mutate(!detail.data!.markingCompletedAt)}>{completion.isPending ? "Saving…" : detail.data.markingCompletedAt ? "Reopen marking" : "Confirm marking complete"}</Button>
+              </div>
+            </div>
+            {!detail.data.markingCompletedAt && (saveScores.isPending || changed.length > 0 || !unscored || saveScores.isError) ? <div aria-label="Save all grading changes" className="border-t border-border px-5 py-2 text-xs text-muted-foreground">{saveScores.isPending || changed.length || !unscored ? <p role="status">{saveScores.isPending ? `Saving… ${savedCount} saved` : changed.length ? `${changed.length} unsaved changes` : "All changes saved"}</p> : null}{invalid.length ? <p role="alert" className="py-1 text-destructive">Check scores for question(s) {invalid.map((question) => question.position).join(", ")}.</p> : null}{saveScores.isError ? <p role="alert" className="py-1 text-destructive">{savedCount} saved. Remaining edits are kept. {message(saveScores.error, "Try saving again.")}</p> : null}</div> : null}
+          </section>
+            {!detail.data.markingCompletedAt ? essays.map((question) => <EssayEditor key={attemptId + question.attemptQuestionId} question={question} draft={drafts[`${attemptId}:${question.attemptQuestionId}`] ?? savedDraft(question)} onChange={(draft) => setDrafts((current) => ({ ...current, [`${attemptId}:${question.attemptQuestionId}`]: draft }))} busy={busy} />) : null}
+            {!essays.length ? <p className="rounded-xl border border-border p-6 text-sm text-muted-foreground">There are no Essay questions in this attempt.</p> : null}
           </>}
       </div>
     </div>

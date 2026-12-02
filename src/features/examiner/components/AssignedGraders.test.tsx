@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { AssignedGraders } from "./AssignedGraders";
@@ -11,14 +11,27 @@ vi.mock("@/api/grading", () => ({ getScheduleGradingAssignments: vi.fn(async () 
 ] })) }));
 
 describe("Assigned graders summary", () => {
-  it("shows saved lecturer details and confirmation counts without choosing a new grader", async () => {
+  it("shows lecturer identity and confirmation status without the repeated counts", async () => {
     render(<QueryClientProvider client={new QueryClient()}><AssignedGraders scheduleId="s1" candidates={[{ lecturerId: "l1", userCode: "LEC0002", fullName: "Lecturer Two", departmentId: null }]} /></QueryClientProvider>);
     expect(await screen.findByText("Lecturer Two")).toBeInTheDocument();
     expect(screen.getByText("LEC0002")).toBeInTheDocument();
-    expect(screen.getByText("2 assigned · 1 confirmed · 1 awaiting confirmation")).toBeInTheDocument();
-    expect(screen.getByText("1 assigned · 1 confirmed · 0 awaiting confirmation")).toBeInTheDocument();
+    expect(screen.queryByText("2 assigned · 1 confirmed · 1 awaiting confirmation")).not.toBeInTheDocument();
+    expect(screen.getByText("Awaiting confirmation")).toBeInTheDocument();
+    expect(screen.getByText("Marking confirmed")).toBeInTheDocument();
+    expect(screen.getByText("LT")).toBeInTheDocument();
     expect(screen.getByText("Lecturer code unavailable")).toBeInTheDocument();
     expect(screen.getByText("Check reasoning")).toBeInTheDocument();
     expect(screen.getByText("1 attempt(s) still have no assigned Lecturer.")).toBeInTheDocument();
+  });
+  it("loads the assigned lecturer photo and falls back to initials if it fails", async () => {
+    const { container } = render(<QueryClientProvider client={new QueryClient()}><AssignedGraders scheduleId="s1" candidates={[{ lecturerId: "l1", userCode: "LEC0002", fullName: "Lecturer Two", departmentId: null, avatarUrl: "https://example.com/lecturer.jpg" }]} /></QueryClientProvider>);
+    await screen.findByText("Lecturer Two");
+    const photo = container.querySelector("img");
+    expect(photo).toHaveAttribute("src", "https://example.com/lecturer.jpg");
+    expect(photo).toHaveAttribute("alt", "");
+    fireEvent.error(photo!);
+    expect(container.querySelector("img")).not.toBeInTheDocument();
+    expect(screen.getByText("LT")).toBeInTheDocument();
+    expect(screen.getByText("Awaiting confirmation")).toBeInTheDocument();
   });
 });

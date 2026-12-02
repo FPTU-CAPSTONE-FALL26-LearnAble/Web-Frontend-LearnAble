@@ -59,7 +59,7 @@ describe("LecturerSidebar question audio activity", () => {
 describe("LecturerSidebar collapsed", () => {
   afterEach(() => vi.mocked(getUnreadNotificationCount).mockResolvedValue({ unreadCount: 0 }));
 
-  const destinations = ["Dashboard", "Exam Questions", "Practice Questions", "Learning Materials", "Exam Papers", "Sealed Packages", "Exam Schedule", "Essay Grading", "Notifications"];
+  const destinations = ["Dashboard", "Question Bank", "Learning Materials", "Exam Papers", "Sealed Packages", "Exam Schedule", "Essay Grading", "Notifications"];
 
   it("keeps every destination one click away as an icon with a name", () => {
     renderSidebar("/lecturer/dashboard", { collapsed: true, onToggleCollapsed: vi.fn() });
@@ -72,7 +72,7 @@ describe("LecturerSidebar collapsed", () => {
 
   it("marks the current page", () => {
     renderSidebar("/lecturer/questions/practice", { collapsed: true, onToggleCollapsed: vi.fn() });
-    expect(screen.getByRole("link", { name: "Practice Questions" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Question Bank" })).toHaveAttribute("aria-current", "page");
   });
 
   it("opens again from the toggle and can be folded from the full sidebar", async () => {
@@ -103,25 +103,19 @@ describe("LecturerSidebar collapsed", () => {
   });
 });
 
-describe("LecturerSidebar question management", () => {
-  it("opens automatically and marks the matching question child active", () => {
-    renderSidebar("/lecturer/questions/practice");
-    expect(
-      screen.getByRole("button", { name: "Question Management" }),
-    ).toHaveAttribute("aria-expanded", "true");
-    expect(
-      screen.getByRole("link", { name: "Practice Questions" }),
-    ).toHaveAttribute("aria-current", "page");
+describe("LecturerSidebar question bank", () => {
+  it.each(["/lecturer/questions", "/lecturer/questions/new", "/lecturer/questions/import", "/lecturer/questions/practice", "/lecturer/questions/exam"])("marks the unified bank active at %s", (path) => {
+    renderSidebar(path);
+    expect(screen.getByRole("link", { name: "Question Bank" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Question Bank" })).toHaveAttribute("href", "/lecturer/questions");
+    expect(screen.queryByRole("link", { name: "Practice Questions" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Exam Questions" })).not.toBeInTheDocument();
   });
 
-  it("can collapse and expand the question group", async () => {
-    const actor = userEvent.setup();
+  it("opens the bank directly from the dashboard", () => {
     renderSidebar("/lecturer/dashboard");
-    const group = screen.getByRole("button", { name: "Question Management" });
-    expect(group).toHaveAttribute("aria-expanded", "false");
-    await actor.click(group);
-    expect(group).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("link", { name: "Exam Questions" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Question Bank" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Question Management" })).not.toBeInTheDocument();
   });
 });
 

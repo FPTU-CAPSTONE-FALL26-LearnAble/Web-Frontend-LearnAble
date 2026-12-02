@@ -156,6 +156,7 @@ export const curriculumSchema = z
 
 export const adminUserSchema = z
   .object({
+    avatarUrl: z.string().nullish(),
     revision: z.string().nullable().optional(),
     userId: z.string(),
     universityId: z.string(),

@@ -50,25 +50,10 @@ const defaults = {
   difficulty: "all",
   status: "all",
 };
-const views = {
-  exam: {
-    title: "Exam Questions",
-    description:
-      "Manage questions prepared for formal examinations and assessment papers.",
-    usageLabel: "Exam usage",
-    usedLabel: "Used in exams",
-    usedColumn: "Used in exams",
-    empty: "No exam questions match your filters.",
-  },
-  practice: {
-    title: "Practice Questions",
-    description:
-      "Manage questions students use for guided practice and self-review.",
-    usageLabel: "Practice usage",
-    usedLabel: "Used in practice sets",
-    usedColumn: "Practice sets",
-    empty: "No practice questions match your filters.",
-  },
+const view = {
+  title: "Question Bank",
+  usedColumn: "Used in papers",
+  empty: "No questions match your filters.",
 };
 
 export function QuestionBankRoute({
@@ -76,7 +61,6 @@ export function QuestionBankRoute({
 }: {
   purpose?: QuestionPurpose;
 }) {
-  const view = views[purpose];
   useRouteAnnouncer(view.title, view.title);
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
@@ -229,9 +213,9 @@ export function QuestionBankRoute({
   };
   return (
     <div className="space-y-6">
-      <PageHeading title={view.title} description={purpose === "exam" ? undefined : view.description}>
+      <PageHeading title={view.title}>
         <Button size="xl" variant="outline" asChild>
-          <Link to={`/lecturer/questions/import?purpose=${purpose}${chosenSubject ? `&subjectId=${encodeURIComponent(chosenSubject.subjectId)}` : ""}`}>
+          <Link to={`/lecturer/questions/import${chosenSubject ? `?subjectId=${encodeURIComponent(chosenSubject.subjectId)}` : ""}`}>
             <Upload aria-hidden />
             Import
           </Link>
@@ -247,16 +231,16 @@ export function QuestionBankRoute({
           }}
         />
         <Button size="xl" asChild>
-          <Link to={`/lecturer/questions/new?purpose=${purpose}`}>
+          <Link to="/lecturer/questions/new">
             <Plus aria-hidden />
-            Create {purpose} question
+            Create question
           </Link>
         </Button>
       </PageHeading>
       <div ref={setAudioProgressTarget} className="empty:hidden" />
       {examTypes.isSuccess && purposeExamTypes.length === 0 && (
         <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          No active {purpose === "practice" ? "practice" : "exam"} category is available. Ask an administrator to review the exam type settings.
+          No active exam type is available. Ask an administrator to enable one.
         </div>
       )}
       {filters.examType && (filters.subject !== "all" || subjects.length > 0) ? (
@@ -287,7 +271,7 @@ export function QuestionBankRoute({
                 className="absolute left-3 top-3 size-5 text-muted-foreground"
               />
               <Input
-                aria-label={`Search ${purpose} questions`}
+                aria-label="Search questions"
                 placeholder="Search question content or ID"
                 className="pl-10"
                 value={query}
@@ -500,7 +484,7 @@ export function QuestionBankRoute({
                 <TableCell>
                   <div className="flex gap-2">
                     <Button variant="outline" onClick={() => setPreviewId(q.id)}>Preview</Button>
-                    {q.status !== "Archived" ? <Button variant="outline" asChild><Link to={`/lecturer/questions/new?purpose=${purpose}&edit=${q.id}`}>Edit</Link></Button> : null}
+                    {q.status !== "Archived" ? <Button variant="outline" asChild><Link to={`/lecturer/questions/new?edit=${encodeURIComponent(q.id)}`}>Edit</Link></Button> : null}
                     {q.status === "Active" ? <Button variant="outline" disabled={statusMutation.isPending} onClick={() => statusMutation.mutate({ id: q.id, status: "Archived" })}>Archive</Button> : null}
                     {q.status === "Draft" ? <Button variant="success" disabled={statusMutation.isPending} onClick={() => statusMutation.mutate({ id: q.id, status: "Active" })}>Activate</Button> : null}
                   </div>

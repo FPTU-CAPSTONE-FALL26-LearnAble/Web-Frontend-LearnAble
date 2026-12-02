@@ -21,7 +21,7 @@ it("makes saved Vietnamese voices unavailable while previewing and saving an Eng
   render(<QueryClientProvider client={client}><main><AccessibilitySettingsRoute /></main></QueryClientProvider>);
   await waitFor(() => expect(fetch).toHaveBeenCalled());
   await waitFor(() => expect(JSON.parse(localStorage.getItem("learnable.tts")!).state.voiceUri).toBe("en-voice"));
-  expect(screen.getByText(/Vietnamese.*temporarily unavailable/i)).toBeVisible();
+  expect(screen.getByText(/To use a Vietnamese voice, switch the language/i)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Preview voice" }));
   expect(speak).toHaveBeenCalledWith(expect.objectContaining({ lang: "en-US", voice: english }));
   fireEvent.click(screen.getByRole("combobox", { name: "Voice" }));

@@ -1,12 +1,8 @@
-type ExamTypeLike = { examTypeId: string; code?: string | null; name?: string | null };
+type ExamTypeLike = { examTypeId: string; code?: string | null; name?: string | null; isActive?: boolean };
 
-export function isPracticeExamType(examType: ExamTypeLike) {
-  const label = `${examType.code ?? ""} ${examType.name ?? ""}`.trim().toLowerCase();
-  return /(^|[\s_-])practice([\s_-]|$)/.test(label);
-}
-
-export function examTypesForPurpose<T extends ExamTypeLike>(examTypes: T[], purpose: "exam" | "practice") {
-  return examTypes.filter((examType) => purpose === "practice" ? isPracticeExamType(examType) : !isPracticeExamType(examType));
+/** Exam type classifies reusable questions. Practice/Official is a separate paper purpose. */
+export function activeExamTypes<T extends ExamTypeLike>(examTypes: T[]) {
+  return examTypes.filter((examType) => examType.isActive !== false);
 }
 
 /** Environment markers the Backend appends to names on non-production data, such as "Final (development)". */

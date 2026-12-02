@@ -23,6 +23,7 @@ import {
   SummaryCard,
 } from "@/components/workbench/Workbench";
 import { ChoiceField, TextField } from "@/components/workbench/Fields";
+import { PersonAvatar } from "@/components/workbench/PersonAvatar";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { describeError } from "@/app/providers";
 import { useAuthStore } from "@/features/auth/store/authStore";
@@ -416,6 +417,7 @@ export function LecturerProfilesRoute() {
             (row) => ({
               value: row.userId,
               label: `${row.userCode} · ${row.fullName}`,
+              leading: <PersonAvatar name={row.fullName} avatarUrl={row.avatarUrl} />,
             }),
           )}
           onChange={(value) => setDraft((old) => ({ ...old, userId: value }))}

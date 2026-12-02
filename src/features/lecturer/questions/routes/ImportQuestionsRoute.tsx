@@ -25,7 +25,6 @@ function failureMessage(error: unknown, fallback: string) {
 
 export function ImportQuestionsRoute() {
   const [params] = useSearchParams();
-  const purpose = params.get("purpose") === "practice" ? "practice" : "exam";
   const [subjectId, setSubjectId] = useState(params.get("subjectId") ?? "");
   const [importedSubjectId, setImportedSubjectId] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -67,8 +66,8 @@ export function ImportQuestionsRoute() {
   const busy = review.isPending || submit.isPending;
   const issues = validation ? [...validation.errors, ...validation.warnings] : [];
   return <div className="space-y-6">
-    <Breadcrumb parent={purpose === "practice" ? "Practice Questions" : "Exam Questions"} path={`/lecturer/questions/${purpose}`} current="Import questions" currentClassName="text-primary" />
-    <PageHeading title="Import questions"><Button size="xl" variant="outline" asChild><Link to={`/lecturer/questions/${purpose}`}>Back to question bank</Link></Button><QuestionTemplateButton subjects={subjects} subjectId={subjectId} onSubjectChange={changeSubject} disabled={busy} /></PageHeading>
+    <Breadcrumb parent="Question Bank" path="/lecturer/questions" current="Import questions" currentClassName="text-primary" />
+    <PageHeading title="Import questions"><Button size="xl" variant="outline" asChild><Link to="/lecturer/questions">Back to question bank</Link></Button><QuestionTemplateButton subjects={subjects} subjectId={subjectId} onSubjectChange={changeSubject} disabled={busy} /></PageHeading>
     {error ? <div role="alert" className="flex gap-3 rounded-xl border border-destructive p-4 text-destructive"><AlertCircle className="size-5 shrink-0" aria-hidden /><p className="font-semibold">{error}</p></div> : null}
     {importedSubjectId ? <AudioGenerationPanel compact filters={{ subjectId: importedSubjectId }} /> : null}
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">

@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Clock3, FileQuestion, PackageCheck, Star, Tag } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router";
@@ -20,13 +20,20 @@ export function ShiftPackagePanel({
   scheduleLabel,
   scheduleNote,
   scheduleProblems = [],
+  topContent,
+  overview,
+  compact = false,
 }: {
   shiftId: string;
   scheduleStatus: string;
   scheduleLabel?: string;
   scheduleNote?: string;
   scheduleProblems?: string[];
+  topContent?: ReactNode;
+  overview?: ReactNode;
+  compact?: boolean;
 }) {
+  const compactLayout = Boolean(overview || compact);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -39,6 +46,7 @@ export function ShiftPackagePanel({
     queries: (shift.data?.scheduleIds ?? []).map((scheduleId) => ({
       queryKey: ["examiner", "shared-room", scheduleId, "validation"],
       queryFn: () => getScheduleValidation(scheduleId),
+      enabled: shift.data?.status === "Draft",
       meta: { silent: true },
     })),
   });
@@ -101,19 +109,24 @@ export function ShiftPackagePanel({
             ? "Attached to draft"
             : "Waiting for package";
   return (
-    <section aria-label="Exam package" className="overflow-hidden rounded-2xl border border-border bg-card">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border p-5">
+    <section aria-label="Exam package" className={`overflow-hidden rounded-2xl border border-border bg-card ${overview ? "grid lg:grid-cols-2" : ""}`}>
+      {topContent ? <div className="border-b border-border p-4 sm:p-5 lg:col-span-2">{topContent}</div> : null}
+      {overview ? <div className="min-w-0 border-b border-border p-4 sm:p-5 lg:border-b-0 lg:border-r">{overview}</div> : null}
+      <div className={`min-w-0 ${overview ? "flex flex-col bg-muted/10 p-4 sm:p-5" : ""}`}>
+      <div className={`flex flex-wrap items-center justify-between gap-3 ${overview ? "mb-3" : compactLayout ? "px-4 pt-3" : "border-b border-border p-5"}`}>
         <div className="flex items-center gap-3">
-          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-secondary text-primary">
+          <span className={compactLayout ? "text-primary" : "grid size-11 shrink-0 place-items-center rounded-xl bg-secondary text-primary"}>
             <PackageCheck className="size-5" aria-hidden />
           </span>
           <div>
-            <h2 className="text-lg font-bold">Exam package</h2>
-            <p className="text-sm font-medium text-muted-foreground">{packageState}</p>
+            <h2 className={compactLayout ? "text-base font-bold text-primary" : "text-lg font-bold"}>Exam package</h2>
+            {!compactLayout ? <p className="text-sm font-medium text-muted-foreground">{packageState}</p> : null}
           </div>
         </div>
-        {shift.data && location.pathname !== `/examiner/schedule/shared/${shiftId}` ? <Button variant="outline" asChild><Link to={`/examiner/schedule/shared/${shiftId}`}>Manage whole shift</Link></Button> : null}
-        {selection.isError ? <Badge variant="outline">Status unknown</Badge> : attached ? <Badge>Package attached</Badge> : <Badge variant="outline">No package</Badge>}
+        <div className="flex flex-wrap items-center gap-3">
+          {selection.isError ? <Badge variant="outline">Status unknown</Badge> : attached ? !compactLayout ? <Badge>Package attached</Badge> : null : <Badge variant="outline">No package</Badge>}
+          {shift.data && location.pathname !== `/examiner/schedule/shared/${shiftId}` ? <Button size="exam" variant="outline" asChild><Link to={`/examiner/schedule/shared/${shiftId}`}>Manage whole shift</Link></Button> : null}
+        </div>
       </div>
       {loading ? <div role="status" aria-label="Loading the package" className="m-5 h-24 animate-pulse rounded-xl bg-muted" /> : null}
       {selection.isError || shift.isError ? (
@@ -121,15 +134,22 @@ export function ShiftPackagePanel({
       ) : null}
       {!loading && !selection.isError ? (
         attached ? (
-          <div className="p-5">
+          <div className={overview ? "pb-4" : compactLayout ? "px-4 pb-4 pt-2" : "p-5"}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className="text-xl font-bold">{details?.name ?? "Sealed package"}</p>
-                <p className="mt-1 text-sm text-muted-foreground">Attached {when(attached.selectedAt)}</p>
+                <p className={compactLayout ? "break-words text-xl font-bold" : "text-xl font-bold"}>{details?.name ?? "Sealed package"}</p>
+                {!compactLayout ? <p className="mt-1 text-sm text-muted-foreground">Attached {when(attached.selectedAt)}</p> : null}
               </div>
               {details ? <Badge variant="outline">Version {details.versionNumber}</Badge> : null}
             </div>
-            {details ? (
+            {details && compactLayout ? <>
+              <dl aria-label="Package summary" className="mt-3 grid grid-cols-3 gap-3 border-y border-border py-3">
+                <div><dt className="text-xs font-medium text-muted-foreground">Questions</dt><dd className="mt-1 font-bold tabular-nums">{details.questionCount}</dd></div>
+                <div><dt className="text-xs font-medium text-muted-foreground">Total score</dt><dd className="mt-1 font-bold tabular-nums">{details.totalScore} points</dd></div>
+                <div><dt className="text-xs font-medium text-muted-foreground">Duration</dt><dd className="mt-1 font-bold tabular-nums">{details.durationMinutes} minutes</dd></div>
+              </dl>
+              <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-success-foreground"><CheckCircle2 className="size-4" aria-hidden />Verified package</p>
+            </> : details ? (
               <dl className="mt-5 grid border-y border-border sm:grid-cols-2 xl:grid-cols-4">
                 <div className="flex items-center gap-3 py-4 sm:pr-4 xl:border-r xl:border-border">
                   <FileQuestion className="size-5 shrink-0 text-primary" aria-hidden />
@@ -159,7 +179,7 @@ export function ShiftPackagePanel({
         )
       ) : null}
       {attached && shiftStatus === "Draft" ? (
-        <div className="space-y-2 border-t border-border p-5">
+        <div className={overview ? "mt-auto space-y-2 border-t border-border pt-3" : "space-y-2 border-t border-border p-5"}>
           <div className="flex flex-wrap items-center gap-2">
             {readyToPublish ? <Button disabled={publishShift.isPending} onClick={() => publishShift.mutate()}>{publishShift.isPending ? "Publishing…" : "Publish shift"}</Button> : <Button disabled>{checkingReadiness ? "Checking people setup…" : "Complete people setup first"}</Button>}
             <span className="text-sm text-muted-foreground">{readyToPublish ? "Publishing locks the package for this shift." : "Import students and invigilators for every room before publishing."}</span>
@@ -168,12 +188,12 @@ export function ShiftPackagePanel({
         </div>
       ) : null}
       {attached && shiftStatus === "Published" ? (
-        <div className="flex flex-wrap items-center gap-2 border-t border-border p-5">
+        <div className={overview ? "mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-3" : "flex flex-wrap items-center gap-2 border-t border-border p-5"}>
           <Button disabled={openShift.isPending} onClick={() => openShift.mutate()}>{openShift.isPending ? "Opening…" : "Open exam for every room"}</Button>
         </div>
       ) : null}
       {!locked && shiftStatus !== "Published" ? (
-        <div className="flex flex-wrap gap-2 border-t border-border p-5">
+        <div className={overview ? "mt-3 flex flex-wrap gap-2 border-t border-border pt-3" : "flex flex-wrap gap-2 border-t border-border p-5"}>
           {attached ? (
             <Button variant="outline" disabled={release.isPending || !shift.data} onClick={() => release.mutate()}>{release.isPending ? "Releasing…" : "Release package"}</Button>
           ) : (
@@ -181,7 +201,10 @@ export function ShiftPackagePanel({
           )}
         </div>
       ) : null}
-      {scheduleStatus !== "Draft" && scheduleLabel ? (
+      {overview && scheduleStatus !== "Draft" && scheduleLabel ? <details className="border-t border-border px-4">
+        <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">{scheduleStatus === "Open" ? "Room closing information" : "Schedule information"}</summary>
+        <p className="pb-4 text-sm leading-relaxed text-muted-foreground">{scheduleNote}</p>
+      </details> : scheduleStatus !== "Draft" && scheduleLabel ? (
         <div className="flex items-start gap-3 border-t border-border p-5">
           <CheckCircle2 className="mt-0.5 size-6 shrink-0 text-success-foreground" aria-hidden />
           <div className="min-w-0">
@@ -198,6 +221,7 @@ export function ShiftPackagePanel({
           </div>
         </div>
       ) : null}
+      </div>
     </section>
   );
 }

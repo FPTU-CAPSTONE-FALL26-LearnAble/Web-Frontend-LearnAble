@@ -1,6 +1,7 @@
-import { createBrowserRouter, Navigate, useParams } from "react-router";
+import { createBrowserRouter, Navigate, useParams, type RouteObject } from "react-router";
 import { lazy, Suspense } from "react";
 import { AppLayout } from "@/app/AppLayout";
+import { LocaleRoot } from "@/app/LocaleRoot";
 import { RequireAuth } from "@/features/auth/components/RequireAuth";
 import { RequireStudent } from "@/features/auth/components/RequireStudent";
 import { LoginRoute } from "@/features/auth/routes/LoginRoute";
@@ -38,6 +39,7 @@ import { PracticeSessionsRoute } from "@/features/lecturer/practice/routes/Pract
 import { CodingJobsRoute } from "@/features/shared/CodingJobsRoute";
 import { ExamScheduleRoute } from "@/features/lecturer/exams/routes/ExamScheduleRoute";
 import { SharedShiftRoute } from "@/features/examiner/routes/SharedShiftRoute";
+import { ExaminerProfileRoute } from "@/features/examiner/routes/ExaminerProfileRoute";
 import { SealPaperRoute } from "@/features/lecturer/exams/routes/SealPaperRoute";
 import { SealedPapersRoute } from "@/features/lecturer/exams/routes/SealedPapersRoute";
 import { AttendanceRoute } from "@/features/lecturer/exams/routes/AttendanceRoute";
@@ -139,7 +141,7 @@ function LegacyParameterizedRedirect({
   );
 }
 
-export const router = createBrowserRouter([
+const routes: RouteObject[] = [
   {
     // The public site: one page per question, sharing a header and footer.
     element: <PublicLayout />,
@@ -186,15 +188,15 @@ export const router = createBrowserRouter([
               },
               {
                 path: "/lecturer/questions",
-                element: <Navigate to="/lecturer/questions/exam" replace />,
+                element: <QuestionBankRoute />,
               },
               {
                 path: "/lecturer/questions/exam",
-                element: <QuestionBankRoute purpose="exam" />,
+                element: <Navigate to="/lecturer/questions" replace />,
               },
               {
                 path: "/lecturer/questions/practice",
-                element: <QuestionBankRoute purpose="practice" />,
+                element: <Navigate to="/lecturer/questions" replace />,
               },
               {
                 path: "/lecturer/questions/new",
@@ -330,6 +332,7 @@ export const router = createBrowserRouter([
                 path: "/examiner/dashboard",
                 element: <ExaminerDashboardRoute />,
               },
+              { path: "/examiner/profile", element: <ExaminerProfileRoute /> },
               { path: "/examiner/sealed-papers", element: <SealedPapersRoute /> },
               { path: "/examiner/schedule/shared/:shiftId", element: <SharedShiftRoute /> },
               {
@@ -449,4 +452,7 @@ export const router = createBrowserRouter([
       },
     ],
   },
-]);
+];
+
+/** Every route sits under LocaleRoot, which puts the copy in the chosen language first. */
+export const router = createBrowserRouter([{ element: <LocaleRoot />, children: routes }]);

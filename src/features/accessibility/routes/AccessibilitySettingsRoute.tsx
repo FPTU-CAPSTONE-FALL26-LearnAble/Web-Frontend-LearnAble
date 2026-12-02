@@ -13,6 +13,7 @@ import { Label } from "@/shared/ui/primitives/label";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { vi } from "@/shared/strings/vi";
+import { getLocale } from "@/shared/strings/catalog";
 import { confirmAction, playCue, speak, useFeedbackStore, type TypingEchoMode } from "@/lib/a11y/feedback";
 import { ContrastThemePicker } from "@/features/accessibility/components/ContrastThemePicker";
 import {
@@ -32,8 +33,12 @@ const RATES = ["0.75", "1", "1.25", "1.5"] as const;
 export function AccessibilitySettingsRoute() {
   useRouteAnnouncer(vi.a11ySettings.pageTitle, vi.a11ySettings.title);
 
-  const voices = useEnglishVoices();
+  // Voices for the interface language; the other language's voices are listed but cannot be chosen.
+  const englishVoices = useEnglishVoices();
   const vietnameseVoices = useViVoices();
+  const inVietnamese = getLocale() === "vi";
+  const voices = inVietnamese ? vietnameseVoices : englishVoices;
+  const otherVoices = inVietnamese ? englishVoices : vietnameseVoices;
   const { voiceUri, rate, setVoiceUri, setRate } = useTtsStore();
   const profileQuery = useAccessibilityProfile();
   const updateMutation = useUpdateAccessibilityProfile();
@@ -204,8 +209,8 @@ export function AccessibilitySettingsRoute() {
                 <SelectTrigger id="tts-voice-select"><SelectValue placeholder={vi.a11ySettings.ttsVoice} /></SelectTrigger>
                 <SelectContent>
                   {voices.map((voice) => <SelectItem key={voice.voiceURI} value={voice.voiceURI}>{voice.name}</SelectItem>)}
-                  {vietnameseVoices.map((voice) => <SelectItem key={voice.voiceURI} value={voice.voiceURI} disabled>{voice.name} — {vi.a11ySettings.unavailable}</SelectItem>)}
-                  {vietnameseVoices.length === 0 ? <SelectItem value="vi-unavailable" disabled>{vi.a11ySettings.vietnameseUnavailable}</SelectItem> : null}
+                  {otherVoices.map((voice) => <SelectItem key={voice.voiceURI} value={voice.voiceURI} disabled>{voice.name} — {vi.a11ySettings.unavailable}</SelectItem>)}
+                  {otherVoices.length === 0 ? <SelectItem value="vi-unavailable" disabled>{vi.a11ySettings.vietnameseUnavailable}</SelectItem> : null}
                 </SelectContent>
               </Select>
             </div>

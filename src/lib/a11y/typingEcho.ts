@@ -1,5 +1,6 @@
 import { nameOf, kindOf } from "@/lib/a11y/actionFeedback";
 import { playCue, speak, useFeedbackStore, type TypingEchoMode } from "@/lib/a11y/feedback";
+import { onStudentFacingPage } from "@/lib/a11y/area";
 import { asField, describeValue, isPassword, isText, sayChar, type Field } from "@/lib/a11y/spell";
 import { vi } from "@/shared/strings/vi";
 
@@ -22,7 +23,8 @@ import { vi } from "@/shared/strings/vi";
  *
  * Spoken only when "Read confirmations aloud" is on: a screen reader already
  * echoes typing by itself, and the two would talk over each other. Alt+R is
- * always answered, since the student asked for it.
+ * always answered, since the student asked for it. Nothing here runs on
+ * lecturer, examiner, staff or admin pages (area.ts).
  */
 
 const t = vi.app.feedback.typing;
@@ -49,7 +51,7 @@ export function listenForTyping(): () => void {
 
   const onInput = (event: Event) => {
     const field = asField(event.target);
-    if (!field) return;
+    if (!field || !onStudentFacingPage()) return;
     const previous = before.get(field) ?? "";
     const current = field.value;
     before.set(field, current);
@@ -99,7 +101,7 @@ export function listenForTyping(): () => void {
   // Alt+R: read the field you are in. The physical key, since Option+R types "®" on a Mac.
   const onKeyDown = (event: KeyboardEvent) => {
     if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    if (event.code !== "KeyR") return;
+    if (event.code !== "KeyR" || !onStudentFacingPage()) return;
     const field = asField(document.activeElement);
     if (!field) return;
     event.preventDefault();

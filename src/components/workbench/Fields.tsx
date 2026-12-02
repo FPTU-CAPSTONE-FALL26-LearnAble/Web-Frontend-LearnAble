@@ -8,7 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/shared/ui/primitives/select";
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 export function ChoiceField({
   label,
   value,
@@ -20,7 +20,7 @@ export function ChoiceField({
 }: {
   label: string;
   value: string;
-  options: (string | { value: string; label: string })[];
+  options: (string | { value: string; label: string; leading?: ReactNode })[];
   onChange: (value: string) => void;
   disabled?: boolean;
   placeholder?: string;
@@ -47,7 +47,7 @@ export function ChoiceField({
                 : option;
             return (
               <SelectItem key={item.value} value={item.value}>
-                {item.label}
+                {"leading" in item && item.leading ? <span className="flex min-w-0 items-center gap-2">{item.leading}<span className="truncate">{item.label}</span></span> : item.label}
               </SelectItem>
             );
           })}
