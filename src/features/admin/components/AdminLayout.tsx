@@ -12,6 +12,7 @@ import {
 import { useAuthStore } from "@/features/auth/store/authStore";
 import { SkipLink } from "@/shared/a11y/SkipLink";
 import { AdminSidebar } from "./AdminSidebar";
+import { useNewContactRequestCount } from "./UniversityRequestSurfaces";
 import "./admin-theme.css";
 
 export function AdminLayout() {
@@ -20,8 +21,10 @@ export function AdminLayout() {
   const logout = useAuthStore((state) => state.logout);
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const newRequests = useNewContactRequestCount();
   const props = {
     activePath: pathname,
+    counts: { "/admin/university-requests": newRequests },
     user,
     onSignOut: () => {
       logout();
