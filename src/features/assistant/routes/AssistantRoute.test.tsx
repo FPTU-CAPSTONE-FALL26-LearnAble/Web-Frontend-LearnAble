@@ -283,6 +283,29 @@ describe("AssistantRoute", () => {
     expect(screen.queryByText("Searching your course materials…")).not.toBeInTheDocument();
   });
 
+  it("keeps the conversation going: a follow-up is typed on the answer step, in the same conversation", async () => {
+    api.getAssistantMessages.mockResolvedValue([]);
+    api.askAssistant
+      .mockResolvedValueOnce(answer())
+      .mockResolvedValueOnce(answer({ messageId: "m4", text: "Here is an example in Java.", sources: [] }));
+    const { container } = view();
+    const log = await openConversation();
+    await userEvent.type(screen.getByLabelText("Your question"), "What is encapsulation?{Enter}");
+    expect(await within(log).findByText("Encapsulation hides state.")).toBeInTheDocument();
+
+    // No detour back to step 3: the follow-up box is right under the answer's actions.
+    expect(screen.getByRole("heading", { level: 2, name: "Step 4 of 4: Listen to the answer" })).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Ask a follow-up question"), "Give me an example{Enter}");
+    expect(api.askAssistant).toHaveBeenCalledTimes(2);
+    expect(api.askAssistant.mock.calls[1].slice(0, 2)).toEqual(["c1", "Give me an example"]);
+    expect(await within(log).findByText("Here is an example in Java.")).toBeInTheDocument();
+    expect(within(log).getByRole("heading", { level: 3, name: "You — question 2" })).toBeInTheDocument();
+    // Focus stays in the box, ready for the next one.
+    expect(screen.getByLabelText("Ask a follow-up question")).toHaveFocus();
+    expect(screen.getByLabelText("Ask a follow-up question")).toHaveValue("");
+    await expectNoAxeViolations(container);
+  });
+
   it("marks an answer that cites no sources in words", async () => {
     api.getAssistantMessages.mockResolvedValue([message({}), answer({ sources: [], limitations: ["Nothing was found in the materials."] })]);
     view();
