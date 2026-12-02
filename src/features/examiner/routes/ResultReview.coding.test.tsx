@@ -129,7 +129,7 @@ it("polls pending jobs, updates scores on completion, and stops polling", async 
 it("invalidates the open review after automatic grading", async () => {
   api.gradebook.mockResolvedValue({ registered: 1, submitted: 1, needsManual: 0, unreviewed: 1,
     revision: "rev1", pendingIntegrityReviews: 0, invalidated: 0, blockingReasons: [], canRelease: false,
-    results: { items: [{ enrollmentId: "e1", attemptId: "a1", fullName: "An" }] } });
+    results: { items: [{ enrollmentId: "e1", attemptId: "a1", fullName: "An", attemptStatus: "Submitted" }] } });
   api.autoGrade.mockResolvedValue({ graded: 1, unchanged: 0 });
   render(<QueryClientProvider client={makeClient()}><MemoryRouter initialEntries={["/examiner/results/sc1"]}><Routes>
     <Route path="/examiner/results/:scheduleId" element={<GradeReleaseRoute />} />
