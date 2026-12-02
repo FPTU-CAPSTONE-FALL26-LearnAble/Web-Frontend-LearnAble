@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import {
@@ -6,6 +7,7 @@ import {
   AudioLines,
   Building2,
   GraduationCap,
+  Inbox,
   Keyboard,
   LibraryBig,
   University,
@@ -22,7 +24,7 @@ import {
   getStudentProfiles,
   getUniversities,
 } from "@/api/admin";
-import { getSystemHealth } from "@/api/adminSystem";
+import { getMonitoring } from "@/api/adminSystem";
 import { Button } from "@/shared/ui/primitives/button";
 import { Card, CardContent } from "@/shared/ui/primitives/card";
 import {
@@ -32,7 +34,13 @@ import {
 } from "@/components/workbench/Workbench";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { adminKeys, useExpiredAdminSession } from "../api/useAdminData";
-import { HealthBadge, formatDateTime } from "../components/SystemSurfaces";
+import {
+  HealthBadge,
+  MonitoringAlerts,
+  formatDateTime,
+  formatDuration,
+  metric,
+} from "../components/SystemSurfaces";
 
 /**
  * System-wide report (FR-27). Since 05/11/2026 the academic records behind
@@ -96,6 +104,12 @@ const adminTools = [
     icon: University,
   },
   {
+    label: "University requests",
+    description: "Review registrations sent from the home page and set each university up.",
+    path: "/admin/university-requests",
+    icon: Inbox,
+  },
+  {
     label: "User accounts",
     description: "Create Staff accounts and manage every other role.",
     path: "/admin/users",
@@ -103,7 +117,7 @@ const adminTools = [
   },
   {
     label: "System monitoring",
-    description: "Service health, response times and current usage.",
+    description: "API and database status, request metrics and alerts.",
     path: "/admin/monitoring",
     icon: Activity,
   },
@@ -153,37 +167,76 @@ function CountTile({
   );
 }
 
-function HealthSummary() {
-  const health = useQuery({
-    queryKey: adminKeys.list("system-health", ["dashboard"]),
-    queryFn: getSystemHealth,
+function Stat({ term, children }: { term: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-sm font-semibold text-muted-foreground">{term}</dt>
+      <dd className="mt-1 text-lg font-extrabold tabular-nums">{children}</dd>
+    </div>
+  );
+}
+
+/** FR-28 at a glance, from `GET /monitoring`; the full view is on the monitoring page. */
+function MonitoringSummary() {
+  const monitoring = useQuery({
+    queryKey: adminKeys.list("monitoring", ["dashboard"]),
+    queryFn: getMonitoring,
   });
-  useExpiredAdminSession(health.error);
+  useExpiredAdminSession(monitoring.error);
+  const data = monitoring.data;
+  const windowText = data?.metrics ? formatDuration(data.metrics.windowSeconds) : null;
   return (
     <Card>
       <CardContent>
-        <p className="admin-kicker">System status</p>
-        {health.isPending || health.error ? (
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="admin-kicker">System status</h2>
+            {data && (
+              <p className="text-sm text-muted-foreground">
+                Checked {formatDateTime(data.timestamp)}
+              </p>
+            )}
+          </div>
+          <Button asChild variant="outline">
+            <Link to="/admin/monitoring">
+              Open monitoring
+              <ArrowRight aria-hidden />
+            </Link>
+          </Button>
+        </div>
+        {monitoring.isPending || monitoring.error ? (
           <ReadState
-            pending={health.isPending}
-            error={health.error}
-            retry={() => void health.refetch()}
+            pending={monitoring.isPending}
+            error={monitoring.error}
+            retry={() => void monitoring.refetch()}
           />
         ) : (
-          <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-3">
-            <HealthBadge status={health.data.status} />
-            <p className="text-sm text-muted-foreground">
-              {health.data.services.filter((s) => s.status === "Healthy").length}{" "}
-              of {health.data.services.length} services healthy · checked{" "}
-              {formatDateTime(health.data.checkedAt)}
-            </p>
-            <Button asChild variant="outline" className="ml-auto">
-              <Link to="/admin/monitoring">
-                Open monitoring
-                <ArrowRight aria-hidden />
-              </Link>
-            </Button>
-          </div>
+          <>
+            <dl className="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+              <Stat term="API">
+                <HealthBadge status={monitoring.data.status} />
+              </Stat>
+              <Stat term="Database">
+                <HealthBadge status={monitoring.data.databaseStatus} />
+              </Stat>
+              <Stat term="Running for">{formatDuration(monitoring.data.uptimeSeconds)}</Stat>
+              <Stat term={windowText ? `Requests, last ${windowText}` : "Requests"}>
+                {metric(monitoring.data.metrics?.requests)}
+              </Stat>
+              <Stat term="Error rate">
+                {metric(monitoring.data.metrics?.errorRatePercent, "%", 2)}
+              </Stat>
+              <Stat term="Average response">
+                {metric(monitoring.data.metrics?.averageDurationMs, " ms")}
+              </Stat>
+            </dl>
+            <div className="mt-5 space-y-2">
+              <h3 className="text-sm font-bold">
+                Alerts{monitoring.data.alerts?.length ? ` (${monitoring.data.alerts.length})` : ""}
+              </h3>
+              <MonitoringAlerts alerts={monitoring.data.alerts} />
+            </div>
+          </>
         )}
       </CardContent>
     </Card>
@@ -213,7 +266,7 @@ export function AdminDashboardRoute() {
         </Button>
       </PageHeading>
 
-      <HealthSummary />
+      <MonitoringSummary />
 
       <section aria-labelledby="totals-heading" className="space-y-3">
         <h2 id="totals-heading" className="text-lg font-bold">

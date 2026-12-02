@@ -49,6 +49,9 @@ import { AdminLayout } from "@/features/admin/components/AdminLayout";
 import { RequireAdmin } from "@/features/admin/components/RequireAdmin";
 import { AdminDashboardRoute } from "@/features/admin/routes/AdminDashboardRoute";
 import { UniversitiesRoute } from "@/features/admin/routes/UniversitiesRoute";
+import { UniversityRequestsRoute } from "@/features/admin/routes/UniversityRequestsRoute";
+import { UniversityRequestDetailRoute } from "@/features/admin/routes/UniversityRequestDetailRoute";
+import { UniversitySetupRoute } from "@/features/admin/routes/UniversitySetupRoute";
 import { SystemMonitoringRoute } from "@/features/admin/routes/SystemMonitoringRoute";
 import { VoiceSettingsRoute } from "@/features/admin/routes/VoiceSettingsRoute";
 import { ExamShortcutsRoute } from "@/features/admin/routes/ExamShortcutsRoute";
@@ -259,6 +262,9 @@ const routes: RouteObject[] = [
               },
               { path: "/admin/dashboard", element: <AdminDashboardRoute /> },
               { path: "/admin/universities", element: <UniversitiesRoute /> },
+              { path: "/admin/university-requests", element: <UniversityRequestsRoute /> },
+              { path: "/admin/university-requests/:requestId", element: <UniversityRequestDetailRoute /> },
+              { path: "/admin/university-requests/:requestId/setup", element: <UniversitySetupRoute /> },
               { path: "/admin/users", element: <UsersRoute /> },
               { path: "/admin/monitoring", element: <SystemMonitoringRoute /> },
               {

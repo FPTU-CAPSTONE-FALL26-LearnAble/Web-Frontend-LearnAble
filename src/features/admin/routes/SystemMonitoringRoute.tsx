@@ -3,25 +3,16 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
   Gauge,
+  MemoryStick,
   Pause,
   Play,
   RefreshCw,
   ServerCrash,
   Timer,
-  Users,
 } from "lucide-react";
-import { getSystemHealth } from "@/api/adminSystem";
+import { getMonitoring } from "@/api/adminSystem";
 import { Button } from "@/shared/ui/primitives/button";
 import { Card, CardContent } from "@/shared/ui/primitives/card";
-import { Progress } from "@/shared/ui/primitives/progress";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/shared/ui/primitives/table";
 import {
   PageHeading,
   ReadState,
@@ -31,38 +22,36 @@ import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { adminKeys, useExpiredAdminSession } from "../api/useAdminData";
 import {
   HealthBadge,
+  MonitoringAlerts,
+  formatBytes,
   formatDateTime,
+  formatDuration,
   metric,
 } from "../components/SystemSurfaces";
 
 /** Refresh cadence while live updates are on. */
 export const MONITORING_REFRESH_MS = 30_000;
 
-/** FR-28 — performance, availability and usage (FFCB-152). */
+/** FR-28 — API and database status, recent request metrics and alerts, from `GET /monitoring`. */
 export function SystemMonitoringRoute() {
   useRouteAnnouncer("System monitoring · LearnAble Admin", "System monitoring");
   // WCAG 2.2.2: content that updates on its own must be pausable.
   const [live, setLive] = useState(true);
-  const health = useQuery({
-    queryKey: adminKeys.list("system-health", ["monitoring"]),
-    queryFn: getSystemHealth,
+  const monitoring = useQuery({
+    queryKey: adminKeys.list("monitoring", ["monitoring"]),
+    queryFn: getMonitoring,
     refetchInterval: live ? MONITORING_REFRESH_MS : false,
   });
-  useExpiredAdminSession(health.error);
-  const data = health.data;
-  const storagePercent =
-    data?.usage.storageUsedGb != null && data.usage.storageQuotaGb
-      ? Math.min(
-          100,
-          Math.round((data.usage.storageUsedGb / data.usage.storageQuotaGb) * 100),
-        )
-      : null;
+  useExpiredAdminSession(monitoring.error);
+  const data = monitoring.data;
+  const metrics = data?.metrics;
+  const windowText = metrics ? formatDuration(metrics.windowSeconds) : null;
 
   return (
     <div className="space-y-6">
       <PageHeading
         title="System monitoring"
-        description="Service health, response times and current usage across every university."
+        description="API and database status, recent request metrics and active alerts."
       >
         <Button
           variant="outline"
@@ -73,13 +62,13 @@ export function SystemMonitoringRoute() {
           {live ? "Pause live updates" : "Resume live updates"}
         </Button>
         <Button
-          onClick={() => void health.refetch()}
-          disabled={health.isFetching}
+          onClick={() => void monitoring.refetch()}
+          disabled={monitoring.isFetching}
         >
           <RefreshCw
             aria-hidden
             className={
-              health.isFetching
+              monitoring.isFetching
                 ? "animate-spin motion-reduce:animate-none"
                 : undefined
             }
@@ -88,11 +77,11 @@ export function SystemMonitoringRoute() {
         </Button>
       </PageHeading>
 
-      {(health.isPending || health.error) && (
+      {(monitoring.isPending || monitoring.error) && (
         <ReadState
-          pending={health.isPending}
-          error={health.error}
-          retry={() => void health.refetch()}
+          pending={monitoring.isPending}
+          error={monitoring.error}
+          retry={() => void monitoring.refetch()}
         />
       )}
 
@@ -100,134 +89,87 @@ export function SystemMonitoringRoute() {
         <>
           <Card>
             <CardContent>
-              <p className="admin-kicker">Overall status</p>
-              <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-3">
-                <HealthBadge status={data.status} />
-                <p className="text-sm text-muted-foreground">
-                  Last checked {formatDateTime(data.checkedAt)}.{" "}
-                  {live
-                    ? `Updates every ${MONITORING_REFRESH_MS / 1000} seconds.`
-                    : "Live updates are paused."}
-                </p>
-              </div>
+              <h2 className="admin-kicker">Overall status</h2>
+              <dl className="mt-3 flex flex-wrap items-center gap-x-8 gap-y-3">
+                <div className="flex items-center gap-2">
+                  <dt className="font-semibold">API</dt>
+                  <dd>
+                    <HealthBadge status={data.status} />
+                  </dd>
+                </div>
+                <div className="flex items-center gap-2">
+                  <dt className="font-semibold">Database</dt>
+                  <dd>
+                    <HealthBadge status={data.databaseStatus} />
+                  </dd>
+                </div>
+              </dl>
+              <p className="mt-3 text-sm text-muted-foreground">
+                Last checked {formatDateTime(data.timestamp)}.{" "}
+                {live
+                  ? `Updates every ${MONITORING_REFRESH_MS / 1000} seconds.`
+                  : "Live updates are paused."}
+              </p>
             </CardContent>
           </Card>
 
-          <section aria-labelledby="performance-heading" className="space-y-3">
-            <h2 id="performance-heading" className="text-lg font-bold">
-              Performance and availability
+          <section aria-labelledby="requests-heading" className="space-y-3">
+            <h2 id="requests-heading" className="text-lg font-bold">
+              {windowText ? `Requests in the last ${windowText}` : "Requests"}
             </h2>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <SummaryCard
-                label="Availability (30 days)"
-                value={metric(data.uptimePercent30d, "%", 2)}
-                detail="Share of time the API answered health checks"
+                label="Requests"
+                value={metric(metrics?.requests)}
+                detail="Requests the API answered"
+                icon={<Gauge aria-hidden className="size-5" />}
+              />
+              <SummaryCard
+                label="Server errors"
+                value={metric(metrics?.serverErrors)}
+                detail="Requests answered with a 5xx error"
+                icon={<ServerCrash aria-hidden className="size-5" />}
+              />
+              <SummaryCard
+                label="Error rate"
+                value={metric(metrics?.errorRatePercent, "%", 2)}
+                detail="Share of requests that failed on the server"
                 icon={<Activity aria-hidden className="size-5" />}
               />
               <SummaryCard
                 label="Average response"
-                value={metric(data.performance.averageResponseMs, " ms")}
-                detail={`95th percentile: ${metric(data.performance.p95ResponseMs, " ms")}`}
+                value={metric(metrics?.averageDurationMs, " ms")}
+                detail="Mean time to answer a request"
                 icon={<Timer aria-hidden className="size-5" />}
               />
-              <SummaryCard
-                label="Error rate"
-                value={metric(data.performance.errorRatePercent, "%", 2)}
-                detail="Requests answered with a server error"
-                icon={<ServerCrash aria-hidden className="size-5" />}
-              />
-              <SummaryCard
-                label="Requests per minute"
-                value={metric(data.performance.requestsPerMinute)}
-                detail="Average over the last five minutes"
-                icon={<Gauge aria-hidden className="size-5" />}
-              />
             </div>
           </section>
 
-          <section className="min-w-0 overflow-hidden rounded-2xl border border-border">
-            <div className="border-b border-border p-5">
-              <h2 className="text-lg font-bold">Services</h2>
-            </div>
-            <Table containerLabel="Service health table">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Service</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Latency</TableHead>
-                  <TableHead>Details</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.services.map((service) => (
-                  <TableRow key={service.name}>
-                    <TableCell><span className="font-bold">{service.name}</span></TableCell>
-                    <TableCell>
-                      <HealthBadge status={service.status} />
-                    </TableCell>
-                    <TableCell>
-                      <span className="tabular-nums">{metric(service.latencyMs, " ms")}</span>
-                    </TableCell>
-                    <TableCell className="whitespace-normal">
-                      {service.message ?? "No issues reported"}
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {!data.services.length && (
-                  <TableRow>
-                    <TableCell colSpan={4} className="h-32 text-center">
-                      No services reported by the health check.
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </section>
-
-          <section aria-labelledby="usage-heading" className="space-y-3">
-            <h2 id="usage-heading" className="text-lg font-bold">
-              Usage right now
+          <section aria-labelledby="server-heading" className="space-y-3">
+            <h2 id="server-heading" className="text-lg font-bold">
+              API server
             </h2>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <SummaryCard
-                label="Signed-in users"
-                value={metric(data.usage.activeUsers)}
-                detail="Sessions active in the last 15 minutes"
-                icon={<Users aria-hidden className="size-5" />}
-              />
-              <SummaryCard
-                label="Exam sessions in progress"
-                value={metric(data.usage.activeExamSessions)}
-                detail="Students currently taking an exam"
+                label="Running for"
+                value={formatDuration(data.uptimeSeconds)}
+                detail="Time since the API last started"
                 icon={<Timer aria-hidden className="size-5" />}
               />
               <SummaryCard
-                label="Active universities"
-                value={metric(data.usage.activeUniversities)}
-                detail="Tenants with at least one active session"
-                icon={<Activity aria-hidden className="size-5" />}
+                label="Memory in use"
+                value={formatBytes(data.workingSetBytes)}
+                detail="Working set of the API process"
+                icon={<MemoryStick aria-hidden className="size-5" />}
               />
-              <Card className="min-w-0">
-                <CardContent>
-                  <p className="text-sm font-semibold text-muted-foreground">
-                    Storage used
-                  </p>
-                  <p className="text-xl font-extrabold tabular-nums sm:text-2xl">
-                    {metric(data.usage.storageUsedGb, " GB", 1)}
-                    <span className="text-sm font-semibold text-muted-foreground">
-                      {" "}
-                      of {metric(data.usage.storageQuotaGb, " GB")}
-                    </span>
-                  </p>
-                  {storagePercent !== null && (
-                    <Progress
-                      value={storagePercent}
-                      aria-label={`Storage used: ${storagePercent}%`}
-                    />
-                  )}
-                </CardContent>
-              </Card>
             </div>
+          </section>
+
+          <section aria-labelledby="alerts-heading" className="space-y-3">
+            <h2 id="alerts-heading" className="text-lg font-bold">
+              Alerts{data.alerts?.length ? ` (${data.alerts.length})` : ""}
+            </h2>
+            <MonitoringAlerts alerts={data.alerts} />
           </section>
         </>
       )}

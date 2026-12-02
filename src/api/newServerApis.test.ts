@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { applyExamShiftAllocation, createDraftFromSealedPaper, getSealedExamPaper, previewExamShiftAllocation } from "./exams";
 import { createAttemptRecording, getRecordingPolicy, submitRecordingConsent } from "./proctoring";
 import { createShortcut, deleteShortcut, getShortcutCatalog, updateShortcut } from "./shortcuts";
+import { getMonitoring } from "./adminSystem";
 
 const client = vi.hoisted(() => ({ request: vi.fn(), requestBlob: vi.fn() }));
 vi.mock("@/api/client", async (importOriginal) => {
@@ -15,6 +16,17 @@ describe("new server API contracts", () => {
   beforeEach(() => {
     client.request.mockReset();
     client.requestBlob.mockReset();
+  });
+
+  it("reads system monitoring from GET /monitoring, keeping free-text statuses as sent", async () => {
+    const data = {
+      timestamp: "2026-12-02T15:37:54.953Z", status: "healthy", databaseStatus: "healthy", uptimeSeconds: 12.5,
+      workingSetBytes: 1024, metrics: { windowSeconds: 300, requests: 4, serverErrors: 0, errorRatePercent: 0, averageDurationMs: 12 },
+      alerts: [{ code: "X", severity: "warning", message: null }],
+    };
+    client.request.mockResolvedValueOnce(envelope(data));
+    await expect(getMonitoring()).resolves.toEqual(data);
+    expect(client.request).toHaveBeenCalledWith("/monitoring", expect.anything());
   });
 
   it("previews and applies a shift allocation with the plan hash and ETag", async () => {

@@ -1,4 +1,5 @@
 import { confirmAction, playCue, speak, type Cue } from "@/lib/a11y/feedback";
+import { pageSections, positionOf, sectionOf, type PageOutline } from "@/lib/a11y/pageOutline";
 import { asField, describeValue } from "@/lib/a11y/spell";
 import { vi } from "@/shared/strings/vi";
 
@@ -10,6 +11,11 @@ import { vi } from "@/shared/strings/vi";
  * Moving between controls with Tab or the arrow keys names the control
  * reached and its kind ("Password, password field"), and resting the mouse on
  * a control does the same ("Hovering over Sign in, button"), in words only.
+ *
+ * Blind-first orientation, kept short: a page that opens says its name, then
+ * its parts ("3 sections: Upcoming, Past, Filters"); moving into another part
+ * says that part's name once ("Upcoming section. View details, button, 2 of
+ * 5"); and Alt+W says where the student is, at any time.
  *
  * Each action plays a short tone (Sounds, on by default) and, when "Read
  * confirmations aloud" is on, says what happened: "Send", "Large, selected",
@@ -175,6 +181,9 @@ function leavesPage(element: Element): boolean {
   }
 }
 
+const describeOutline = ({ kind, names, more }: PageOutline) =>
+  kind === "sections" ? t.sections(names, more) : t.items(names, more);
+
 /** "Exam schedule — LearnAble" → "Exam schedule". */
 const pageName = (title: string) => squash(title.split(/\s+[—–-]\s+/)[0]);
 
@@ -221,8 +230,22 @@ export function listenForActions(): () => void {
   // in words only: a tone on every step would be noise. Focus that a page moves
   // by itself, such as onto a new page's heading, is not a step the student took.
   let keyMove = false;
+  /** The part of the page last named, so it is said once on the way in, not on every step. */
+  let lastSection = "";
   const onKeyDown = (event: KeyboardEvent) => {
     keyMove = /^(Tab|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Home|End)$/.test(event.key);
+    // Alt+W, "where am I": the page, the part of it and the control, then what the page holds.
+    // `code`, not `key`: on a Mac, Alt+W types "∑".
+    if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === "KeyW") {
+      event.preventDefault();
+      const focused = document.activeElement;
+      const onControl = focused && focused !== document.body && focused.matches(`${CONTROL}, input, select, textarea`);
+      const section = focused && focused !== document.body ? sectionOf(focused) : "";
+      const outline = pageSections();
+      const here = t.whereAmI(t.opened(pageName(document.title)), section, onControl ? t.focused(nameOf(focused), kindOf(focused)) : "");
+      playCue("move");
+      speak(outline.names.length ? `${here}. ${describeOutline(outline)}` : here, { force: true, interrupt: true });
+    }
   };
   const onFocus = (event: FocusEvent) => {
     if (!keyMove) return;
@@ -235,7 +258,15 @@ export function listenForActions(): () => void {
     // A field that already holds something says what, so the student can check it.
     const field = asField(target);
     const value = field && field.value ? describeValue(field) : "";
-    speak([t.focused(name, kindOf(target)), value].filter(Boolean).join(", "), { interrupt: true });
+    const place = positionOf(target);
+    const control = [t.focused(name, kindOf(target)), place && t.position(place.n, place.total), value]
+      .filter(Boolean)
+      .join(", ");
+    // Entering another part of the page names it first, once.
+    const section = sectionOf(target);
+    const entered = section && section !== lastSection ? t.inSection(section) : "";
+    lastSection = section;
+    speak(entered ? `${entered}. ${control}` : control, { interrupt: true });
   };
 
   // Resting the mouse on a control names it: "Hovering over Password, password field".
@@ -275,9 +306,18 @@ export function listenForActions(): () => void {
     const page = pageName(document.title);
     if (!page || page === lastPage) return;
     lastPage = page;
+    lastSection = "";
     cancelHover();
     confirmAction(t.opened(page), { cue: "move", live: false, interrupt: true });
+    // Then what the page holds, once it has drawn: its parts, by their headings.
+    window.clearTimeout(outlineTimer);
+    outlineTimer = window.setTimeout(() => {
+      if (pageName(document.title) !== page) return;
+      const outline = pageSections();
+      if (outline.names.length) speak(describeOutline(outline));
+    }, 900);
   };
+  let outlineTimer: number | undefined;
   const observer = typeof MutationObserver === "undefined" ? null : new MutationObserver(onTitle);
   observer?.observe(document.head, { subtree: true, childList: true, characterData: true });
 
@@ -288,6 +328,7 @@ export function listenForActions(): () => void {
   document.addEventListener("pointermove", onPointerMove, true);
   return () => {
     cancelHover();
+    window.clearTimeout(outlineTimer);
     document.removeEventListener("pointermove", onPointerMove, true);
     document.removeEventListener("click", onClick, true);
     document.removeEventListener("change", onChange, true);

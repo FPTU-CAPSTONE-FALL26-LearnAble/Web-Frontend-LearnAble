@@ -7,6 +7,8 @@ import { ACTION, FIELD, READING } from "@/features/assistant/ui";
 const t = vi.assistant;
 
 type Props = {
+  /** Defaults to "Your question"; the answer step calls it a follow-up. */
+  label?: string;
   pending: boolean;
   /** False until a course is chosen: there is nothing to ask about yet. */
   enabled: boolean;
@@ -20,7 +22,7 @@ type Props = {
  * why it does nothing. Pressing it with nothing to send says so in words.
  */
 export const ChatComposer = forwardRef<HTMLTextAreaElement, Props>(function ChatComposer(
-  { pending, enabled, onSend },
+  { label = t.inputLabel, pending, enabled, onSend },
   ref,
 ) {
   const [value, setValue] = useState("");
@@ -49,7 +51,7 @@ export const ChatComposer = forwardRef<HTMLTextAreaElement, Props>(function Chat
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-3">
       <label htmlFor="assistant-input" className="text-xl font-bold">
-        {t.inputLabel}
+        {label}
       </label>
       <textarea
         id="assistant-input"

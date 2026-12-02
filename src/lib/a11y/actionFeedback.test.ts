@@ -195,3 +195,67 @@ it("prefers aria-label and cuts very long names", () => {
   expect(nameOf(labelled)).toBe("Mark as read: Exam");
   expect(nameOf(long)).toHaveLength(78);
 });
+
+it("says a new page's parts once it has drawn, by their headings, briefly", async () => {
+  document.title = "Home — LearnAble";
+  stop();
+  stop = listenForActions();
+  document.body.innerHTML = `
+    <main>
+      <h1>Exam schedule</h1>
+      <section aria-labelledby="up"><h2 id="up">Upcoming</h2></section>
+      <section><h2>Past <svg></svg></h2></section>
+      <h2 hidden>Hidden</h2>
+      <div role="dialog"><h2>Dialog title</h2></div>
+      <h2>Filters</h2>
+    </main>`;
+  document.title = "Exam schedule — LearnAble";
+  await vi.waitFor(() => expect(spoken).toEqual(["Exam schedule page"]));
+  vi.advanceTimersByTime(1000);
+  expect(spoken).toEqual(["Exam schedule page", "3 sections: Upcoming, Past, Filters."]);
+});
+
+it("names the part of the page the keyboard moves into, once, and an item's place in its list", () => {
+  document.body.innerHTML = `
+    <nav aria-label="Site pages"><ul><li><a href="/a">Home</a></li><li><a href="/b">Practice</a></li></ul></nav>
+    <main><section aria-labelledby="up"><h2 id="up">Upcoming</h2>
+      <ul><li><button>PRO192</button></li><li><button>MAD101</button></li><li><button>ENG111</button></li></ul>
+    </section></main>`;
+  const step = (element: Element) => {
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    (element as HTMLElement).focus();
+  };
+  const [home, practice] = document.querySelectorAll("a");
+  const [first, second] = document.querySelectorAll("button");
+  step(home);
+  step(practice);
+  step(first);
+  step(second);
+  expect(spoken).toEqual([
+    "Site pages section. Home, link, 1 of 2",
+    "Practice, link, 2 of 2",
+    "Upcoming section. PRO192, button, 1 of 3",
+    "MAD101, button, 2 of 3",
+  ]);
+});
+
+it("Alt+W says the page, the part and the control, then the page's parts, even with reading aloud off", () => {
+  useFeedbackStore.setState({ speak: false });
+  document.title = "Exam schedule — LearnAble";
+  document.body.innerHTML = `
+    <main><section aria-labelledby="up"><h2 id="up">Upcoming</h2><button>PRO192</button></section><h2>Past</h2></main>`;
+  document.querySelector("button")!.focus();
+  const key = new KeyboardEvent("keydown", { key: "∑", code: "KeyW", altKey: true, bubbles: true, cancelable: true });
+  document.dispatchEvent(key);
+  expect(key.defaultPrevented).toBe(true);
+  expect(spoken).toEqual(["Exam schedule page. Upcoming section. PRO192, button. 2 sections: Upcoming, Past."]);
+});
+
+it("says a page that is one list as its items, not as sections", () => {
+  document.title = "Exam results — LearnAble";
+  document.body.innerHTML = `<main><h1>Exam results</h1><ul>
+    <li><article><h2>DBI202 — Midterm Exam</h2></article></li>
+    <li><article><h2>CSD201 — Midterm Exam</h2></article></li></ul></main>`;
+  document.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW", altKey: true, bubbles: true }));
+  expect(spoken).toEqual(["Exam results page. List of 2: DBI202 — Midterm Exam, CSD201 — Midterm Exam."]);
+});

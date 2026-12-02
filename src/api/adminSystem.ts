@@ -5,13 +5,13 @@ import { envelopeFailure, request } from "@/api/client";
  * System administration contract (role Admin, after the 05/11/2026 split that
  * moved academic data to University Staff).
  *
- * These endpoints are NOT in the deployed OpenAPI document yet:
- *   - FR-35 voice settings      → FFCB-203 (backend)
- *   - FR-28 system health       → FFCB-151 (DevOps monitoring)
- * The shapes below are the proposal handed to backend; `src/mocks/adminSystem.ts`
- * serves them when `VITE_USE_MSW=true`. Until the API ships, a real call
- * fails and the page shows its error state instead of invented data.
+ * Voice settings (FR-35 → FFCB-203) are NOT in the deployed OpenAPI document
+ * yet: the shape below is the proposal handed to backend, and
+ * `src/mocks/adminSystem.ts` serves it when `VITE_USE_MSW=true`. Until that API
+ * ships, a real call fails and the page shows its error state instead of
+ * invented data.
  *
+ * System monitoring (FR-28) is deployed as `GET /monitoring`.
  * Exam keyboard shortcuts (FR-52) are deployed and live in `src/api/shortcuts.ts`.
  *
  * Every response uses the same `{ success, message, data, errors }` envelope as
@@ -95,42 +95,43 @@ export const getVoiceSettings = () =>
 export const saveVoiceSettings = (body: VoiceSettingsBody) =>
   write("/admin/voice-settings", voiceSettingsSchema, body);
 
-/* -------------------------------------------------------- system health */
+/* ----------------------------------------------------------- monitoring */
 
-export const healthStatuses = ["Healthy", "Degraded", "Down"] as const;
-export type HealthStatus = (typeof healthStatuses)[number];
-
-export const serviceHealthSchema = z.object({
-  name: z.string(),
-  status: z.enum(healthStatuses),
-  latencyMs: z.number().nullable(),
-  message: z.string().nullable(),
+/**
+ * The server sends `status`, `databaseStatus` and `severity` as free text
+ * (`/health` answers `"healthy"`), so they stay strings here and the screen
+ * maps the words it recognises; see `healthLevel` in `SystemSurfaces`.
+ */
+export const monitoringAlertSchema = z.object({
+  code: z.string().nullish(),
+  severity: z.string().nullish(),
+  message: z.string().nullish(),
 });
 
-export const systemHealthSchema = z.object({
-  status: z.enum(healthStatuses),
-  checkedAt: z.string(),
-  /** Availability over the last 30 days, 0–100. */
-  uptimePercent30d: z.number().nullable(),
-  services: z.array(serviceHealthSchema),
-  performance: z.object({
-    averageResponseMs: z.number().nullable(),
-    p95ResponseMs: z.number().nullable(),
-    errorRatePercent: z.number().nullable(),
-    requestsPerMinute: z.number().nullable(),
-  }),
-  usage: z.object({
-    activeUsers: z.number().nullable(),
-    activeExamSessions: z.number().nullable(),
-    activeUniversities: z.number().nullable(),
-    storageUsedGb: z.number().nullable(),
-    storageQuotaGb: z.number().nullable(),
-  }),
+export const requestMetricsSchema = z.object({
+  /** Length of the recent window the counts below cover. */
+  windowSeconds: z.number(),
+  requests: z.number(),
+  serverErrors: z.number(),
+  /** 0–100. */
+  errorRatePercent: z.number(),
+  averageDurationMs: z.number(),
 });
 
-export type ServiceHealth = z.infer<typeof serviceHealthSchema>;
-export type SystemHealth = z.infer<typeof systemHealthSchema>;
+export const monitoringSchema = z.object({
+  timestamp: z.string(),
+  status: z.string().nullish(),
+  databaseStatus: z.string().nullish(),
+  /** Time since the API process started. */
+  uptimeSeconds: z.number(),
+  /** Memory the API process holds. */
+  workingSetBytes: z.number(),
+  metrics: requestMetricsSchema.nullish(),
+  alerts: z.array(monitoringAlertSchema).nullish(),
+});
 
-/** GET /admin/system/health */
-export const getSystemHealth = () =>
-  read("/admin/system/health", systemHealthSchema);
+export type MonitoringAlert = z.infer<typeof monitoringAlertSchema>;
+export type Monitoring = z.infer<typeof monitoringSchema>;
+
+/** GET /monitoring — API status, database status, recent request metrics and active alerts. */
+export const getMonitoring = () => read("/monitoring", monitoringSchema);
