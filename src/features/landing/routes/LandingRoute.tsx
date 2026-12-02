@@ -1,6 +1,7 @@
 import { ArrowRight } from "lucide-react";
 import { Link } from "react-router";
 import { PublicPage } from "@/features/landing/components/PublicPage";
+import { UniversityRequestSection } from "@/features/landing/components/UniversityRequestSection";
 import { cta, sectionTitle } from "@/features/landing/components/publicStyles";
 import { home } from "@/features/landing/content";
 import { cn } from "@/shared/ui/cn";
@@ -40,6 +41,8 @@ export function LandingRoute() {
           ))}
         </ul>
       </section>
+
+      <UniversityRequestSection />
 
       {/* Inverted band: ink becomes the fill, so it follows every colour theme. */}
       <section
