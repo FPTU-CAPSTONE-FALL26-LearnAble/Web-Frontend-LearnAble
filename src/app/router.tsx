@@ -104,6 +104,7 @@ import { PublicLayout } from "@/features/landing/components/PublicLayout";
 import { ChallengesRoute } from "@/features/landing/routes/ChallengesRoute";
 import { HowItWorksRoute } from "@/features/landing/routes/HowItWorksRoute";
 import { LandingRoute } from "@/features/landing/routes/LandingRoute";
+import { UniversityRegistrationRoute } from "@/features/landing/routes/UniversityRegistrationRoute";
 import { PublicAccessibilityRoute } from "@/features/landing/routes/PublicAccessibilityRoute";
 import { SolutionRoute } from "@/features/landing/routes/SolutionRoute";
 import { NotificationsRoute } from "@/features/notifications/routes/NotificationsRoute";
@@ -154,6 +155,7 @@ const routes: RouteObject[] = [
       { path: "/solution", element: <SolutionRoute /> },
       { path: "/how-it-works", element: <HowItWorksRoute /> },
       { path: "/accessibility", element: <PublicAccessibilityRoute /> },
+      { path: "/register-university", element: <UniversityRegistrationRoute /> },
     ],
   },
   { path: "/demo/components", element: <ComponentDemoRoute /> },
