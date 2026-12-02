@@ -21,6 +21,14 @@ export const viVN: Catalog<EnStrings> = {
       opening: (name: string) => `Đang mở ${name}`,
       focused: (name: string, kind: string) => (kind ? `${name}, ${kind}` : name),
       hovering: (name: string, kind: string) => (kind ? `Đang trỏ vào ${name}, ${kind}` : `Đang trỏ vào ${name}`),
+      sections: (names: readonly string[], more: number) =>
+        `${names.length + more} phần: ${names.join(", ")}${more ? `, và ${more} phần khác` : ""}.`,
+      items: (names: readonly string[], more: number) =>
+        `Danh sách ${names.length + more} mục: ${names.join(", ")}${more ? `, và ${more} mục khác` : ""}.`,
+      inSection: (name: string) => `Phần ${name}`,
+      position: (n: number, total: number) => `${n} trên ${total}`,
+      whereAmI: (page: string, section: string, control: string) =>
+        [page, section && `Phần ${section}`, control].filter(Boolean).join(". "),
       typing: {
         space: "dấu cách",
         empty: "trống",
@@ -231,7 +239,7 @@ export const viVN: Catalog<EnStrings> = {
       },
       move: {
         title: "Di chuyển trong trang",
-        text: "Để di chuyển trong trang, bấm mũi tên xuống để tới điều khiển tiếp theo, mũi tên lên để về điều khiển trước. Phím Tab và Shift Tab cũng dùng được. Bấm Enter để dùng điều khiển đang chọn.",
+        text: "Để di chuyển trong trang, bấm mũi tên xuống để tới điều khiển tiếp theo, mũi tên lên để về điều khiển trước. Phím Tab và Shift Tab cũng dùng được. Bấm Enter để dùng điều khiển đang chọn. Bấm Alt và W bất cứ lúc nào để nghe mình đang ở trang nào, phần nào, và trang có những gì.",
       },
       sounds: {
         title: "Âm thanh",
