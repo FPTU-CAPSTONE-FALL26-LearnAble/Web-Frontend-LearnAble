@@ -39,6 +39,7 @@ import { PracticeSessionsRoute } from "@/features/lecturer/practice/routes/Pract
 import { CodingJobsRoute } from "@/features/shared/CodingJobsRoute";
 import { ExamScheduleRoute } from "@/features/lecturer/exams/routes/ExamScheduleRoute";
 import { SharedShiftRoute } from "@/features/examiner/routes/SharedShiftRoute";
+import { ExaminerProfileRoute } from "@/features/examiner/routes/ExaminerProfileRoute";
 import { SealPaperRoute } from "@/features/lecturer/exams/routes/SealPaperRoute";
 import { SealedPapersRoute } from "@/features/lecturer/exams/routes/SealedPapersRoute";
 import { AttendanceRoute } from "@/features/lecturer/exams/routes/AttendanceRoute";
@@ -187,15 +188,15 @@ const routes: RouteObject[] = [
               },
               {
                 path: "/lecturer/questions",
-                element: <Navigate to="/lecturer/questions/exam" replace />,
+                element: <QuestionBankRoute />,
               },
               {
                 path: "/lecturer/questions/exam",
-                element: <QuestionBankRoute purpose="exam" />,
+                element: <Navigate to="/lecturer/questions" replace />,
               },
               {
                 path: "/lecturer/questions/practice",
-                element: <QuestionBankRoute purpose="practice" />,
+                element: <Navigate to="/lecturer/questions" replace />,
               },
               {
                 path: "/lecturer/questions/new",
@@ -331,6 +332,7 @@ const routes: RouteObject[] = [
                 path: "/examiner/dashboard",
                 element: <ExaminerDashboardRoute />,
               },
+              { path: "/examiner/profile", element: <ExaminerProfileRoute /> },
               { path: "/examiner/sealed-papers", element: <SealedPapersRoute /> },
               { path: "/examiner/schedule/shared/:shiftId", element: <SharedShiftRoute /> },
               {

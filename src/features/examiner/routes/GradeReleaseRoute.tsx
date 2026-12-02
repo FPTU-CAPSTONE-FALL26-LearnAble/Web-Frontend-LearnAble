@@ -1,29 +1,33 @@
-import { useEffect, useState } from "react";
+import { approvalBlockers, approveAndReleaseResults } from "@/features/examiner/workflow/approveResults";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router";
 import {
+  ArrowLeft,
   Calculator,
+  CalendarDays,
+  Clock,
+  MapPin,
   CheckCircle2,
   Send,
   ShieldAlert,
-  UserRoundCheck,
+  Users,
 } from "lucide-react";
+import { getExamSchedule, getSharedExamShift } from "@/api/exams";
 import { ApiFailure } from "@/api/client";
-import { GraderAssignmentPanel } from "@/features/examiner/components/GraderAssignmentPanel";
-import { AssignedGraders } from "@/features/examiner/components/AssignedGraders";
+import { getAttemptCodingReview, isCodingReviewPending } from "@/api/codingReview";
+import { ReviewQuestion } from "@/features/examiner/components/ReviewQuestion";
+import { AttemptRecordingsPanel } from "@/features/examiner/components/AttemptRecordingsPanel";
+import { reviewPoints } from "@/features/examiner/components/CodingReviewResults";
+import { ShiftGraderAssignmentPanel } from "@/features/examiner/components/ShiftGraderAssignmentPanel";
 import { GradingScheduleQueue } from "@/features/examiner/components/GradingScheduleQueue";
 import {
-  assignScheduleGrader,
   autoGradeExamSchedule,
   getAttemptGrading,
   getExamGradebook,
-  getGraderCandidates,
-  releaseExamResults,
-  reviewAttemptResult,
 } from "@/api/grading";
 import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
-import { Checkbox } from "@/shared/ui/primitives/checkbox";
 import {
   Select,
   SelectContent,
@@ -31,7 +35,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/shared/ui/primitives/select";
-import { Textarea } from "@/shared/ui/primitives/textarea";
 import { toast } from "@/shared/ui/primitives/toast";
 
 function message(error: unknown, fallback: string) {
@@ -43,6 +46,13 @@ function message(error: unknown, fallback: string) {
     );
   return fallback;
 }
+
+const attendanceLabels: Record<string, string> = {
+  NotCheckedIn: "Not checked in",
+  Present: "Present",
+  Absent: "Absent",
+  CheckedOut: "Checked out",
+};
 
 export function ResultReview({
   attemptId,
@@ -56,39 +66,27 @@ export function ResultReview({
     queryKey: ["examiner", "grading-detail", attemptId],
     queryFn: () => getAttemptGrading(attemptId),
   });
-  const [reviewed, setReviewed] = useState(false);
-  const [note, setNote] = useState("");
-  const [questionFilter, setQuestionFilter] = useState("all");
-  useEffect(() => {
-    if (detail.data) {
-      setReviewed(Boolean(detail.data.reviewedAt));
-      setNote(detail.data.reviewNote ?? "");
-    }
-  }, [detail.data]);
-  const save = useMutation({
-    mutationFn: () =>
-      reviewAttemptResult(attemptId, detail.data!.revision, {
-        reviewed,
-        note: note.trim() || null,
-      }),
-    onSuccess: async () => {
-      toast({
-        title: "Review saved",
-        description: "The attempt review status has been updated.",
-      });
-      await Promise.all([
-        client.invalidateQueries({
-          queryKey: ["examiner", "grading-detail", attemptId],
-        }),
-        client.invalidateQueries({ queryKey: ["examiner", "gradebook"] }),
-      ]);
-    },
-    onError: (error) =>
-      toast({
-        title: "Review could not be saved",
-        description: message(error, "Refresh the result and try again."),
-      }),
+  const coding = useQuery({
+    queryKey: ["examiner", "coding-review", attemptId],
+    queryFn: () => getAttemptCodingReview(attemptId),
+    enabled: detail.data?.attemptStatus === "Submitted" && detail.data.questions.some((question) => question.questionType === "Coding"),
+    retry: false,
+    meta: { silent: true },
+    refetchInterval: (query) => !query.state.error && isCodingReviewPending(query.state.data) ? 3000 : false,
   });
+  const wasGrading = useRef(false);
+  useEffect(() => {
+    if (!coding.data) return;
+    const pending = isCodingReviewPending(coding.data);
+    if (wasGrading.current && !pending) {
+      void client.invalidateQueries({ queryKey: ["examiner", "grading-detail", attemptId] });
+      void client.invalidateQueries({ queryKey: ["examiner", "gradebook"] });
+      void client.invalidateQueries({ queryKey: ["examiner", "coding-history", attemptId] });
+      void client.invalidateQueries({ queryKey: ["examiner", "coding-submission", attemptId] });
+    }
+    wasGrading.current = pending;
+  }, [attemptId, client, coding.data]);
+  const [questionFilter, setQuestionFilter] = useState("all");
   if (detail.isPending)
     return (
       <p role="status" className="rounded-xl border border-border p-5">
@@ -106,94 +104,79 @@ export function ResultReview({
     );
   const questions = detail.data.questions;
   const pending = questions.filter((question) => question.score == null).length;
+  const scores = [
+    { label: "Total score", value: detail.data.totalScore, maximum: detail.data.maxScore },
+    { label: "Automatic score", value: detail.data.autoScore },
+    { label: "Manual score", value: detail.data.manualScore },
+  ];
   const shown = questions.filter((question) => questionFilter === "all" || questionFilter === "pending" && question.score == null || questionFilter === "graded" && question.score != null);
   return (
-    <section aria-label="Attempt review" className="overflow-hidden rounded-xl border-2 border-border bg-card">
-      <div className="space-y-5 border-b border-border p-5 sm:p-6">
+    <section aria-label="Attempt review" className="min-w-0 overflow-hidden rounded-xl border border-border bg-card">
+      <div className="space-y-4 border-b border-border p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold">
+          <h2 className="text-xl font-semibold text-primary">
             {detail.data.studentName} · Answer review
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            {questions.length} questions · {questions.length - pending} scored · {pending} awaiting a score
+            {questions.length} {questions.length === 1 ? "question" : "questions"} · {questions.length - pending} scored · {pending} awaiting a score
           </p>
         </div>
-        <Button variant="outline" onClick={onClose}>
+        <Button size="exam" variant="outline" onClick={onClose}>
           Close review
         </Button>
       </div>
-      <dl className="flex flex-wrap gap-x-10 gap-y-4 text-sm">
-        {[ ["Automatic score", detail.data.autoScore], ["Manual score", detail.data.manualScore], ["Total score", detail.data.totalScore] ].map(([label, value]) => <div key={String(label)}><dt className="text-muted-foreground">{label}</dt><dd className="mt-1 text-xl font-bold tabular-nums">{value ?? "Pending"}{label === "Total score" ? ` / ${detail.data.maxScore}` : ""}</dd></div>)}
+      <dl className="flex flex-wrap gap-x-8 gap-y-3 text-sm">
+        {scores.map(({ label, value, maximum }) => <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="mt-1 text-lg font-semibold tabular-nums">{reviewPoints(value)}{maximum != null ? ` / ${reviewPoints(maximum)}` : ""}</dd></div>)}
       </dl>
       {pending > 0 ? <p role="status" className="rounded-lg border border-warning-border bg-warning p-4 text-sm text-warning-foreground">{pending} question(s) still need a score. For Essay questions, assign a Lecturer to mark them and confirm completion before reviewing the final result.</p> : null}
-      <div className="max-w-xs"><label htmlFor="review-question-filter" className="mb-2 block text-sm font-semibold">Show questions</label><Select value={questionFilter} onValueChange={setQuestionFilter}><SelectTrigger id="review-question-filter"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All questions ({questions.length})</SelectItem><SelectItem value="pending">Awaiting score ({pending})</SelectItem><SelectItem value="graded">Scored ({questions.length - pending})</SelectItem></SelectContent></Select></div>
+      <div className="max-w-xs"><label htmlFor="review-question-filter" className="mb-2 block text-sm font-semibold">Show questions</label><Select value={questionFilter} onValueChange={setQuestionFilter}><SelectTrigger size="exam" id="review-question-filter"><SelectValue /></SelectTrigger><SelectContent size="exam"><SelectItem value="all">All questions ({questions.length})</SelectItem><SelectItem value="pending">Awaiting score ({pending})</SelectItem><SelectItem value="graded">Scored ({questions.length - pending})</SelectItem></SelectContent></Select></div>
       </div>
       <div className="divide-y divide-border">
         {shown.map((question) => (
-          <article
+          <ReviewQuestion
             key={question.attemptQuestionId}
-            className="space-y-4 p-5 sm:p-6"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-semibold text-muted-foreground">Question {question.position}</span><Badge variant="outline">{question.questionType === "Essay" ? "Essay" : question.questionType}</Badge><Badge variant={question.score == null ? "secondary" : "outline"}>{question.score == null ? "Awaiting score" : "Scored"}</Badge></div>
-              <p className={`shrink-0 rounded-lg px-3 py-2 text-sm font-bold tabular-nums ${question.score == null ? "bg-warning text-warning-foreground" : "bg-secondary text-foreground"}`}>{question.score ?? "Pending"} / {question.maxScore}</p>
-            </div>
-            <h3 className="max-w-prose whitespace-pre-wrap break-words text-base font-semibold leading-relaxed">{question.content}</h3>
-            {question.options.length ? <ul aria-label={`Answer options for question ${question.position}`} className="grid gap-2 sm:grid-cols-2">{question.options.map((option) => { const selected = question.selectedOptionIds.includes(option.optionId); return <li key={option.optionId} className={`rounded-lg border p-3 text-sm ${option.isCorrect ? "border-success-border bg-success text-success-foreground" : "border-border"}`}><p className="whitespace-pre-wrap break-words">{option.content}</p><p className="mt-2 text-xs font-semibold">{selected ? "Student selected" : "Not selected"}{option.isCorrect ? " · Correct answer" : ""}</p></li>; })}</ul> : null}
-            {question.answerText || question.questionType === "Essay" ? <div className="rounded-lg bg-muted/50 p-4"><p className="mb-2 text-sm font-semibold text-muted-foreground">Student answer</p><p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{question.answerText || "No written answer submitted."}</p></div> : null}
-            {question.referenceAnswer || question.gradingCriteria ? <details className="rounded-lg border border-border px-4"><summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">Reference answer & marking guidance</summary><div className="space-y-3 pb-4 text-sm leading-relaxed">{question.referenceAnswer ? <p className="whitespace-pre-wrap">{question.referenceAnswer}</p> : null}{question.gradingCriteria ? <p className="whitespace-pre-wrap text-muted-foreground">{question.gradingCriteria}</p> : null}</div></details> : null}
-            {question.feedback ? (
-              <p className="mt-1 text-sm text-muted-foreground">
-                Feedback: {question.feedback}
-              </p>
-            ) : null}
-          </article>
+            attemptId={attemptId}
+            attemptSubmitted={detail.data.attemptStatus === "Submitted"}
+            question={question}
+            codingResult={coding.data?.questions.find((item) => item.questionId === question.attemptQuestionId)}
+            codingLoading={coding.isPending}
+            codingError={coding.isError}
+            codingFailure={coding.error}
+            onRetryCoding={() => void coding.refetch()}
+          />
         ))}
         {!shown.length ? <p className="p-6 text-sm text-muted-foreground">No questions match this filter.</p> : null}
       </div>
-      <div className="space-y-4 border-t-2 border-border bg-muted/20 p-5 sm:p-6">
-      <h3 className="font-semibold">Examiner confirmation</h3>
-      <p className="text-sm text-muted-foreground">Confirm your review after checking the scores. This records your review; publishing results is a separate step.</p>
-      <div className="grid gap-4 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-start">
-        <label
-          htmlFor="attempt-reviewed"
-          className="flex min-h-11 items-center gap-3 text-sm font-semibold"
-        >
-          <Checkbox
-            id="attempt-reviewed"
-            checked={reviewed}
-            onCheckedChange={(value) => setReviewed(value === true)}
-          />
-          Mark reviewed
-        </label>
-        <label
-          htmlFor="attempt-review-note"
-          className="space-y-2 text-sm font-semibold"
-        >
-          Review note
-          <Textarea
-            id="attempt-review-note"
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            placeholder="Optional examiner review note"
-          />
-        </label>
-      </div>
-      <Button disabled={save.isPending} onClick={() => save.mutate()}>
-        {save.isPending ? "Saving…" : "Save review"}
-      </Button>
-      {save.isError ? <p role="alert" className="text-sm text-destructive">{save.error instanceof ApiFailure && save.error.serverMessage ? save.error.serverMessage : message(save.error, "Review could not be saved. Refresh the result and check that grading is complete.")}</p> : null}
+      <div className="border-t border-border p-4 sm:p-6">
+        <AttemptRecordingsPanel attemptId={attemptId} />
       </div>
     </section>
   );
 }
 
+function GradebookContext({ scheduleId }: { scheduleId: string }) {
+  const schedule = useQuery({ queryKey: ["examiner", "shared-room", scheduleId, "schedule"], queryFn: () => getExamSchedule(scheduleId), meta: { silent: true } });
+  const shiftId = schedule.data?.examShiftId ?? "";
+  const shift = useQuery({ queryKey: ["examiner", "shift-package", shiftId, "shift"], queryFn: () => getSharedExamShift(shiftId), enabled: Boolean(shiftId), meta: { silent: true } });
+  const item = schedule.data;
+  if (!item) return <h1 className="text-3xl font-extrabold tracking-tight text-primary">{schedule.isPending ? "Loading exam…" : "Exam information unavailable"}</h1>;
+  const formatTime = (value: string) => new Date(value).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return <div aria-label="Gradebook exam information" className="min-w-0 space-y-3">
+    <h1 className="break-words text-3xl font-extrabold tracking-tight text-primary">{item.examName ?? shift.data?.name ?? "Exam shift"}</h1>
+    <dl className="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
+      {shift.data?.name && shift.data.name !== item.examName ? <div className="flex items-baseline gap-2"><dt className="text-muted-foreground">Shift</dt><dd className="font-semibold">{shift.data.name}</dd></div> : null}
+      <div className="flex items-center gap-2"><dt><MapPin className="size-4 text-primary" aria-hidden /><span className="sr-only">Room</span></dt><dd className="font-semibold">{item.roomName ?? "Exam room"}</dd></div>
+      <div className="flex items-center gap-2"><dt><CalendarDays className="size-4 text-primary" aria-hidden /><span className="sr-only">Date</span></dt><dd className="font-semibold tabular-nums">{new Date(item.startsAt).toLocaleDateString("en-GB")}</dd></div>
+      <div className="flex items-center gap-2"><dt><Clock className="size-4 text-primary" aria-hidden /><span className="sr-only">Time</span></dt><dd className="font-semibold tabular-nums">{formatTime(item.startsAt)}–{formatTime(item.endsAt)}</dd></div>
+    </dl>
+  </div>;
+
+}
+
 export function GradeReleaseRoute() {
   const { scheduleId = "" } = useParams();
   const navigate = useNavigate();
-  const [lecturerId, setLecturerId] = useState("");
-  const [overwriteExisting, setOverwriteExisting] = useState(false);
   const [reviewAttemptId, setReviewAttemptId] = useState("");
   const client = useQueryClient();
   const gradebook = useQuery({
@@ -201,11 +184,11 @@ export function GradeReleaseRoute() {
     queryFn: () => getExamGradebook(scheduleId),
     enabled: Boolean(scheduleId),
   });
-  const candidates = useQuery({
-    queryKey: ["examiner", "grader-candidates", scheduleId],
-    queryFn: () => getGraderCandidates(scheduleId),
-    enabled: Boolean(scheduleId),
-  });
+  const sampleAttemptId = gradebook.data?.results.items.find((row) => row.attemptId && row.attemptStatus === "Submitted")?.attemptId ?? "";
+  const questionTypes = useQuery({ queryKey: ["examiner", "grading-detail", sampleAttemptId], queryFn: () => getAttemptGrading(sampleAttemptId), enabled: Boolean(sampleAttemptId), retry: false, meta: { silent: true } });
+  const canAutoGrade = questionTypes.data?.questions.some((question) => ["Single", "Multiple", "Coding"].includes(question.questionType)) ?? false;
+  const manualOnly = Boolean(questionTypes.data?.questions.length) && questionTypes.data!.questions.every((question) => question.questionType === "Essay");
+  const needsInitialization = manualOnly && ((gradebook.data?.ungraded ?? 0) > 0 || (gradebook.data?.results.items.some((row) => row.attemptStatus === "Submitted" && (!row.gradingStatus || row.gradingStatus === "Pending")) ?? false));
   const refresh = () =>
     Promise.all([
       client.invalidateQueries({
@@ -215,14 +198,16 @@ export function GradeReleaseRoute() {
         queryKey: ["examiner", "gradebook-summary", scheduleId],
       }),
       client.invalidateQueries({ queryKey: ["examiner", "grading-assignments", scheduleId] }),
+      client.invalidateQueries({ queryKey: ["examiner", "grading-detail"] }),
+      client.invalidateQueries({ queryKey: ["examiner", "coding-review"] }),
     ]);
   const autoGrade = useMutation({
     mutationFn: () =>
       autoGradeExamSchedule(scheduleId, gradebook.data!.revision),
     onSuccess: async (result) => {
       toast({
-        title: "Automatic grading complete",
-        description: `${result.graded} attempts graded; ${result.unchanged} unchanged.`,
+        title: manualOnly ? "Manual grading ready" : "Automatic grading complete",
+        description: manualOnly ? "Lecturers can now score the assigned answers." : `${result.graded} attempts graded; ${result.unchanged} unchanged.`,
       });
       await refresh();
     },
@@ -232,43 +217,25 @@ export function GradeReleaseRoute() {
         description: message(error, "Refresh the gradebook and try again."),
       }),
   });
-  const assign = useMutation({
-    mutationFn: () =>
-      assignScheduleGrader(scheduleId, gradebook.data!.revision, {
-        lecturerId,
-        overwriteExisting,
-      }),
-    onSuccess: async (result) => {
-      const changed = result.assignedCount + result.reassignedCount;
-      toast({
-        title: changed ? "Essay grader assigned" : "No assignments changed",
-        description: result.eligibleAttempts === 0
-          ? "There are no eligible Essay attempts in this schedule. Selecting a Lecturer does not create an assignment without an eligible attempt."
-          : `${result.assignedCount} assigned, ${result.reassignedCount} reassigned, ${result.unchangedCount} unchanged.`,
-      });
-      await refresh();
-    },
-    onError: (error) =>
-      toast({
-        title: "Assignment could not be saved",
-        description: message(error, "Refresh the gradebook and try again."),
-      }),
-  });
+  const [approvalProgress, setApprovalProgress] = useState({ done: 0, total: 0 });
   const release = useMutation({
-    mutationFn: () => releaseExamResults(scheduleId, gradebook.data!.revision),
-    onSuccess: async (result) => {
+    mutationFn: () => {
+      setApprovalProgress({ done: 0, total: 0 });
+      return approveAndReleaseResults(scheduleId, (done, total) => setApprovalProgress({ done, total }));
+    },
+    onSuccess: (result) => {
       toast({
         title: "Results released",
         description: `${result.submittedResults} submitted results are now released.`,
       });
-      await refresh();
     },
+    onSettled: refresh,
     onError: (error) =>
       toast({
-        title: "Results could not be released",
+        title: "Approval stopped",
         description: message(
           error,
-          "Resolve the remaining blockers and try again.",
+          error instanceof Error && !(error instanceof ApiFailure) ? error.message : "Resolve the remaining blockers and try again. Saved reviews are kept.",
         ),
       }),
   });
@@ -285,11 +252,14 @@ export function GradeReleaseRoute() {
     : [];
   return (
     <main className="space-y-6">
-      <header className="border-b border-border pb-5">
-        {scheduleId ? <Link to="/examiner/results" className="mb-3 inline-flex min-h-11 items-center text-sm font-semibold text-muted-foreground underline-offset-4 hover:underline">Back to grading queue</Link> : null}
-        <h1 className="text-3xl font-extrabold tracking-tight text-primary">
-          {scheduleId ? "Exam gradebook" : "Grade review & release"}
-        </h1>
+      <header className={scheduleId ? "border-b border-border pb-5" : "space-y-2"}>
+        {scheduleId ? <Link to="/examiner/results" className="mb-3 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-muted-foreground underline-offset-4 hover:underline"><ArrowLeft className="size-4" aria-hidden />Back to grading queue</Link> : null}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+        {scheduleId ? <GradebookContext key={scheduleId} scheduleId={scheduleId} /> : <h1 className="text-3xl font-extrabold tracking-tight text-primary">Grade review & release</h1>}
+        {scheduleId && data && !gradebook.isError && !data.releasedAt && (canAutoGrade || needsInitialization) ? <Button size="exam" disabled={autoGrade.isPending || release.isPending} onClick={() => autoGrade.mutate()}><Calculator aria-hidden />{autoGrade.isPending ? manualOnly ? "Preparing…" : "Grading…" : manualOnly ? "Prepare manual grading" : "Run automatic grading"}</Button> : null}
+        {sampleAttemptId && questionTypes.isError ? <Button size="exam" variant="outline" onClick={() => void questionTypes.refetch()}>Retry grading checks</Button> : null}
+        </div>
+        {!scheduleId ? <p className="text-sm text-muted-foreground">Review completed exams, check outstanding marks and publish results.</p> : null}
       </header>
       {!scheduleId ? <GradingScheduleQueue selectedId="" onSelect={(value) => navigate(`/examiner/results/${encodeURIComponent(value)}`)} /> : null}
       {!scheduleId ? null : gradebook.isPending ? (
@@ -341,94 +311,25 @@ export function GradeReleaseRoute() {
               </Button>
             </div>
           ) : null}
-          <div className="space-y-4">
-            <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border-2 border-border px-5 py-4">
-              <div><h2 className="flex items-center gap-2 font-semibold"><Calculator className="size-5 text-primary" aria-hidden />Automatic grading</h2><p className="mt-1 text-sm text-muted-foreground">Calculate objective-question scores for submitted attempts.</p></div>
-                <Button
-                  disabled={autoGrade.isPending}
-                  onClick={() => autoGrade.mutate()}
-                >
-                  {autoGrade.isPending ? "Grading…" : "Run automatic grading"}
-                </Button>
-            </section>
-            <section className="overflow-hidden rounded-xl border-2 border-border bg-card">
-              <header className="border-b border-border px-5 py-4"><h2 className="flex items-center gap-2 font-semibold">
-                  <UserRoundCheck className="size-5 text-primary" aria-hidden />
-                  Essay graders
-                </h2></header>
-              <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)]">
-                <div className="min-w-0 p-5">
-                <AssignedGraders scheduleId={scheduleId} candidates={candidates.data?.items ?? []} />
-                {assign.isSuccess ? <div role="status" className={`mt-4 rounded-lg border p-4 text-sm ${assign.data.assignedCount + assign.data.reassignedCount > 0 ? "border-success-border bg-success text-success-foreground" : "border-warning-border bg-warning text-warning-foreground"}`}><p className="font-semibold">{assign.data.assignedCount + assign.data.reassignedCount > 0 ? "Assignment saved" : "No assignments changed"}</p><p className="mt-1">{assign.data.eligibleAttempts} eligible · {assign.data.assignedCount} assigned · {assign.data.reassignedCount} reassigned · {assign.data.unchangedCount} unchanged</p>{assign.data.eligibleAttempts === 0 ? <p className="mt-2">No Essay attempts are eligible for assignment in this schedule. Check the selected exam and submitted answers.</p> : assign.data.assignedCount + assign.data.reassignedCount === 0 ? <p className="mt-2">Existing assignments were kept. Check the current grader before choosing Replace existing assignments.</p> : null}</div> : null}
-                </div>
-                <div className="min-w-0 space-y-4 border-t border-border bg-muted/30 p-5 lg:border-l lg:border-t-0"><h3 className="text-sm font-semibold">Assign a Lecturer</h3>
-                <Select value={lecturerId} onValueChange={setLecturerId}>
-                  <SelectTrigger className="w-full" aria-label="Essay grader" disabled={candidates.isPending || candidates.isError || !candidates.data?.items.length || assign.isPending}>
-                    <SelectValue placeholder={candidates.isPending ? "Loading lecturers…" : "Choose a Lecturer"} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {candidates.data?.items.map((candidate) => (
-                      <SelectItem
-                        key={candidate.lecturerId}
-                        value={candidate.lecturerId}
-                      >
-                        {candidate.fullName} · {candidate.userCode}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <label
-                  htmlFor="overwrite-grading-assignments"
-                  className="flex min-h-11 items-center gap-3 text-sm"
-                >
-                  <Checkbox
-                    id="overwrite-grading-assignments"
-                    checked={overwriteExisting}
-                    onCheckedChange={(value) =>
-                      setOverwriteExisting(value === true)
-                    }
-                  />
-                  Replace existing assignments
-                </label>
-                {candidates.isError ? <p role="alert" className="text-sm text-destructive">Lecturers could not be loaded. <button type="button" className="min-h-11 underline underline-offset-4" onClick={() => void candidates.refetch()}>Try again</button></p> : candidates.isSuccess && !candidates.data.items.length ? <p className="text-sm text-muted-foreground">No eligible Lecturer is available for this schedule.</p> : null}
-                <Button
-                  className="w-full"
-                  disabled={!lecturerId || assign.isPending || candidates.isPending || candidates.isError}
-                  onClick={() => assign.mutate()}
-                >
-                  {assign.isPending
-                    ? "Assigning…"
-                    : overwriteExisting ? "Update assignments" : "Assign Lecturer"}
-                </Button>
-                {assign.isError ? <p role="alert" className="text-sm text-destructive">{assign.error instanceof ApiFailure ? assign.error.serverMessage ?? "Assignment could not be saved. Try again." : "Assignment could not be saved. Try again."}</p> : null}
-                </div>
-              </div>
-            </section>
-          </div>
-          <GraderAssignmentPanel
-            scheduleId={scheduleId}
-            rows={data.results.items}
-            candidates={candidates.data?.items ?? []}
-            onChanged={refresh}
-          />
-          {!data.blockingReasons.length ? (
+          <ShiftGraderAssignmentPanel key={scheduleId} scheduleId={scheduleId} onChanged={refresh} />
+          {approvalBlockers(data).length === 0 ? (
             <p className="flex items-center gap-2 rounded-xl border border-success-border p-4 font-semibold">
               <CheckCircle2
                 className="size-5 text-success-foreground"
                 aria-hidden
               />
-              All submitted results are ready to release.
+              All submitted results are ready to approve and release.
             </p>
           ) : null}
           <section className="overflow-hidden rounded-xl border-2 border-border">
-            <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3"><h2 className="font-semibold">Student results</h2><Button variant="outline" onClick={() => void refresh()}>Refresh gradebook</Button></header>
+            <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3"><h2 className="flex items-center gap-2 font-semibold text-primary"><Users className="size-5" aria-hidden />Student results</h2><Button variant="outline" onClick={() => void refresh()}>Refresh gradebook</Button></header>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[1120px] text-sm">
                 <thead className="bg-muted/50 text-left">
                   <tr>
                     <th className="p-3">Student</th>
                     <th className="p-3">Attempt</th>
-                    <th className="p-3">Participation</th>
+                    <th className="p-3">Attendance</th>
                     <th className="p-3">Integrity</th>
                     <th className="p-3">Automatic</th>
                     <th className="p-3">Manual</th>
@@ -451,10 +352,7 @@ export function GradeReleaseRoute() {
                         {row.attemptStatus ?? "Not started"}
                       </td>
                       <td className="p-3">
-                        {row.participationLabel ??
-                          row.participationStatus ??
-                          row.attendanceStatus ??
-                          "Not available"}
+                        {attendanceLabels[row.attendanceStatus ?? ""] ?? "Not available"}
                       </td>
                       <td className="p-3">
                         <Badge variant="outline">
@@ -497,14 +395,17 @@ export function GradeReleaseRoute() {
           </section>
           {reviewAttemptId ? (
             <ResultReview
+              key={reviewAttemptId}
               attemptId={reviewAttemptId}
               onClose={() => setReviewAttemptId("")}
             />
           ) : null}
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground">Review confirmation and publication are completed together.</p>
             <Button
+              size="exam"
               disabled={
-                !data.canRelease ||
+                approvalBlockers(data).length > 0 || (!data.canRelease && !data.blockingReasons.includes("REVIEW_INCOMPLETE")) || autoGrade.isPending ||
                 release.isPending ||
                 Boolean(data.releasedAt)
               }
@@ -514,9 +415,10 @@ export function GradeReleaseRoute() {
               {data.releasedAt
                 ? "Results released"
                 : release.isPending
-                  ? "Releasing…"
-                  : "Release results"}
+                  ? `Approving… ${approvalProgress.done}/${approvalProgress.total}`
+                  : "Approve & release results"}
             </Button>
+            {release.isError ? <p role="alert" className="w-full text-sm text-destructive">{message(release.error, release.error instanceof Error ? release.error.message : "Approval stopped. Saved reviews are kept. Refresh and try again.")}</p> : null}
           </div>
         </>
       )}

@@ -48,9 +48,14 @@ export function AttemptRecordingsPanel({ attemptId }: { attemptId: string }) {
   };
   return (
     <section className="space-y-4 rounded-xl border border-border p-5">
-      <div className="flex items-center gap-2">
-        <Camera className="size-5 text-primary" aria-hidden />
-        <h2 className="text-lg font-semibold">Proctoring recordings</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Camera className="size-5 text-primary" aria-hidden />
+          <h2 className="text-lg font-semibold">Proctoring recordings</h2>
+        </div>
+        <Button size="exam" variant="outline" disabled={recordings.isFetching} onClick={() => void recordings.refetch()}>
+          {recordings.isFetching ? "Refreshing…" : "Refresh recordings"}
+        </Button>
       </div>
       {recordings.isPending ? (
         <div

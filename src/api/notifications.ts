@@ -20,7 +20,7 @@ export const managedNotificationSchema = z.object({
   audience: z.object({ type: z.string(), userIds: z.array(z.string()), roles: z.array(z.string()) }), status: z.string(),
   publishedAt: z.string().nullable(), expiresAt: z.string().nullable(), createdAt: z.string(), updatedAt: z.string(), revision: z.string(),
 });
-export const notificationRecipientSchema = z.object({ userId: z.string(), userCode: z.string(), name: z.string(), email: z.string(), role: z.string(), receivedAt: z.string().nullable(), readAt: z.string().nullable() });
+export const notificationRecipientSchema = z.object({ avatarUrl: z.string().nullish(), userId: z.string(), userCode: z.string(), name: z.string(), email: z.string(), role: z.string(), receivedAt: z.string().nullable(), readAt: z.string().nullable() });
 export type ManagedNotification = z.infer<typeof managedNotificationSchema>;
 export type NotificationWriteInput = {
   title: string;

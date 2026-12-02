@@ -272,9 +272,11 @@ export function ExaminerSidebar({
           />
         </nav>
         <div className="flex shrink-0 flex-col items-center gap-2 border-t border-border pt-3">
-          <Avatar title={user.fullName}>
-            <AvatarFallback>{initials}</AvatarFallback>
-          </Avatar>
+          <NavLink to="/examiner/profile" onClick={onNavigate} aria-label={`Open ${user.fullName}'s profile`} className={({ isActive }) => cn("flex min-h-11 min-w-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50", isActive && "bg-sidebar-accent")}>
+            <Avatar title={user.fullName}>
+              <AvatarFallback>{initials}</AvatarFallback>
+            </Avatar>
+          </NavLink>
           <SidebarRailButton
             label="Sign out"
             icon={LogOut}
@@ -356,20 +358,15 @@ export function ExaminerSidebar({
       </nav>
       <div className="shrink-0 border-t border-border pt-3">
         <div className="flex items-center gap-3">
-          <Avatar>
-            <AvatarFallback>{initials}</AvatarFallback>
-          </Avatar>
-          <div className="min-w-0 flex-1">
-            <p
-              className="line-clamp-2 wrap-anywhere text-sm font-bold"
-              title={user.fullName}
-            >
-              {user.fullName}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              FPT University examiner
-            </p>
-          </div>
+          <NavLink to="/examiner/profile" onClick={onNavigate} aria-label={`Open ${user.fullName}'s profile`} className={({ isActive }) => cn("flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 hover:bg-sidebar-accent/50", isActive && "bg-sidebar-accent")}>
+            <Avatar>
+              <AvatarFallback>{initials}</AvatarFallback>
+            </Avatar>
+            <span className="min-w-0 flex-1">
+              <span className="line-clamp-2 wrap-anywhere text-sm font-bold" title={user.fullName}>{user.fullName}</span>
+              <span className="block text-xs text-muted-foreground">View profile</span>
+            </span>
+          </NavLink>
           <Button
             size="icon"
             variant="ghost"

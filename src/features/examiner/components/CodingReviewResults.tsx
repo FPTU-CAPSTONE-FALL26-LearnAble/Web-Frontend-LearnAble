@@ -1,0 +1,75 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { ApiFailure } from "@/api/client";
+import { getCodingSubmission, getCodingSubmissionHistory, type CodingQuestionReview } from "@/api/codingReview";
+import { ScrollRegion } from "@/components/workbench/Workbench";
+import { Button } from "@/shared/ui/primitives/button";
+
+const number = new Intl.NumberFormat("en", { maximumFractionDigits: 2 });
+export const reviewPoints = (value: number | null | undefined) => value == null ? "Pending" : number.format(value);
+const processingLabels: Record<string, string> = {
+  Pending: "Waiting to be graded", Dispatching: "Preparing to grade", Running: "Grading in progress",
+  Completed: "Grading complete", InfrastructureFailed: "Grading could not be completed",
+};
+
+function ReviewError({ failure, onRetry }: { failure: unknown; onRetry: () => void }) {
+  const status = failure instanceof ApiFailure && failure.detail.kind === "server" ? failure.detail.status : null;
+  const blocked = status === 403 || status === 409;
+  return <div role="alert" className="space-y-2">
+    <p>{status === 403 ? "You do not have permission to review this coding submission."
+      : status === 409 ? "Code review is available after the student submits the attempt. Refresh the gradebook to check its current status."
+        : "Coding review could not be loaded. Please try again."}</p>
+    {!blocked ? <Button size="exam" variant="outline" onClick={onRetry}>Retry coding review</Button> : null}
+  </div>;
+}
+
+function SourceCode({ attemptId, questionId, submissionId }: { attemptId: string; questionId: string; submissionId: string }) {
+  const code = useQuery({ queryKey: ["examiner", "coding-submission", attemptId, questionId, submissionId], queryFn: () => getCodingSubmission(attemptId, questionId, submissionId), retry: false, meta: { silent: true } });
+  if (code.isPending) return <p role="status">Loading submitted code…</p>;
+  if (code.isError) return <div role="alert"><p>Submitted code could not be loaded.</p><Button variant="outline" size="exam" onClick={() => void code.refetch()}>Retry source code</Button></div>;
+  return <div className="space-y-2">
+    <p className="text-sm text-muted-foreground">Submission #{code.data.submission.sequence} · {code.data.submission.languageCode} · {code.data.usedForGrading ? "Used for grading" : "Not used for grading"}</p>
+    <ScrollRegion label="Submitted source code" className="max-h-96 overflow-auto rounded-lg border border-border bg-muted/40 p-4 focus-visible:outline-2 focus-visible:outline-ring"><pre className="font-mono text-sm leading-relaxed">{code.data.sourceCode || "(empty)"}</pre></ScrollRegion>
+  </div>;
+}
+
+function SubmissionHistory({ attemptId, questionId, gradedSubmissionId }: { attemptId: string; questionId: string; gradedSubmissionId?: string }) {
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<string | null>(null);
+  const history = useQuery({ queryKey: ["examiner", "coding-history", attemptId, questionId, page], queryFn: () => getCodingSubmissionHistory(attemptId, questionId, page), retry: false, meta: { silent: true } });
+  if (history.isPending) return <p role="status">Loading submission history…</p>;
+  if (history.isError) return <div role="alert"><p>Submission history could not be loaded.</p><Button variant="outline" size="exam" onClick={() => void history.refetch()}>Retry history</Button></div>;
+  return <div className="space-y-4">
+    {history.data.items.length === 0 ? <p>No submissions recorded.</p> : <ul className="divide-y divide-border rounded-lg border border-border">
+      {history.data.items.map((submission) => <li key={submission.submissionId} className="flex flex-wrap items-center justify-between gap-3 p-3">
+        <div className="space-y-1"><p className="text-sm font-semibold">#{submission.sequence} · {submission.isRun ? "Test run · Not used for grading" : submission.submissionId === gradedSubmissionId ? "Submission · Used for grading" : "Earlier submission"} · {submission.languageCode}</p><p className="text-sm text-muted-foreground">{processingLabels[submission.status] ?? submission.status} · {submission.isRun ? "Run score" : "Submission score"}: {reviewPoints(submission.score)} · {new Date(submission.createdAt).toLocaleString()}</p>{submission.errorCode ? <p className="text-sm text-destructive">{submission.errorCode}</p> : null}</div>
+        <Button size="exam" variant="outline" onClick={() => setSelected(submission.submissionId)}>View code #{submission.sequence}</Button>
+      </li>)}
+    </ul>}
+    <div className="flex flex-wrap items-center justify-between gap-2"><Button size="exam" variant="outline" disabled={!history.data.hasPreviousPage} onClick={() => { setPage(page - 1); setSelected(null); }}>Previous</Button><span className="text-sm">Page {page} · {history.data.totalCount} submissions</span><Button size="exam" variant="outline" disabled={!history.data.hasNextPage} onClick={() => { setPage(page + 1); setSelected(null); }}>Next</Button></div>
+    {selected ? <SourceCode key={selected} attemptId={attemptId} questionId={questionId} submissionId={selected} /> : null}
+  </div>;
+}
+
+export function CodingReviewResults({ attemptId, result, loading, error, failure, onRetry }: {
+  attemptId: string; result: CodingQuestionReview | undefined; loading: boolean; error: boolean; failure?: unknown; onRetry: () => void;
+}) {
+  const [showCode, setShowCode] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const submission = result?.gradedSubmission;
+  return <section aria-label="Grading results" className="space-y-3">
+    <h4 className="font-semibold">Coding review</h4>
+    {loading ? <p role="status">Loading coding review…</p> : error ? <ReviewError failure={failure} onRetry={onRetry} />
+      : !result ? <p role="status" className="text-sm text-muted-foreground">Coding review is currently unavailable. The recorded question score is still shown above.</p> : <>
+        {submission ? <div className="grid gap-3 rounded-lg border border-border bg-muted/30 p-4 sm:grid-cols-3">
+          <div><p className="text-xs text-muted-foreground">Used for grading</p><p className="font-semibold">Submission #{submission.sequence} · {submission.languageCode}</p></div>
+          <div><p className="text-xs text-muted-foreground">Processing status</p><p role="status" className="font-semibold">{processingLabels[submission.status] ?? submission.status}</p>{submission.errorCode ? <p className="text-sm text-destructive">{submission.errorCode}</p> : null}</div>
+          <div><p className="text-xs text-muted-foreground">Submission score</p><p className="font-semibold">{reviewPoints(submission.score)} / {reviewPoints(result.maxScore)}</p></div>
+        </div> : <p>No code was submitted for grading.</p>}
+        {submission?.score != null && submission.score !== result.recordedScore ? <p role="status" className="rounded-lg bg-muted/30 p-3 text-sm">The submission score differs from the recorded question grade. Run automatic grading and refresh the gradebook to update the recorded grade.</p> : null}
+        <p className="text-sm text-muted-foreground">Only the overall coding score is available. Results and points for individual test cases are not available.</p>
+        {submission ? <details onToggle={(event) => setShowCode(event.currentTarget.open)} className="border-t border-border"><summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">Submitted code</summary>{showCode ? <SourceCode attemptId={attemptId} questionId={result.questionId} submissionId={submission.submissionId} /> : null}</details> : null}
+        <details onToggle={(event) => setShowHistory(event.currentTarget.open)} className="border-t border-border"><summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">Submission history</summary>{showHistory ? <SubmissionHistory attemptId={attemptId} questionId={result.questionId} gradedSubmissionId={submission?.submissionId} /> : null}</details>
+      </>}
+  </section>;
+}

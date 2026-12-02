@@ -61,7 +61,7 @@ export const gradingAssignmentSchema = z.object({
   attemptId: z.string(), revision: z.string(), lecturerId: z.string().nullable(), assignedBy: z.string().nullable(), assignedAt: z.string().nullable(), assignmentNote: z.string().nullable(),
   gradingStatus: z.string().nullable().optional(), markingCompletedAt: z.string().nullable().optional(), markingCompletedBy: z.string().nullable().optional(),
 });
-export const graderCandidateSchema = z.object({ lecturerId: z.string(), userCode: z.string(), fullName: z.string(), departmentId: z.string().nullable() });
+export const graderCandidateSchema = z.object({ lecturerId: z.string(), userCode: z.string(), fullName: z.string(), departmentId: z.string().nullable(), avatarUrl: z.string().nullish() });
 
 export const getExamGradebook = (scheduleId: string, page = 1, pageSize = 100) =>
   unwrap(`/examschedules/${scheduleId}/results?Page=${page}&PageSize=${pageSize}`, gradebookSchema);
@@ -88,7 +88,8 @@ export async function reviewAttemptResult(attemptId: string, revision: string, i
   const response = await request(`/exam-attempts/${attemptId}/grading/review`, emptySuccessSchema, { method: "PUT", headers: revisionHeaders(attemptId, revision), json: input });
   if (response && !response.success) throw new ApiFailure({ kind: "server", status: 200, message: response.message ?? undefined, errors: response.errors ?? undefined });
 }
-export const getLecturerGradingAssignments = () => unwrap("/lecturer/grading-assignments?Page=1&PageSize=100", pageSchema(gradingAssignmentSchema));
+export const getLecturerGradingAssignments = () =>
+  fetchAllPages((page, pageSize) => unwrap(`/lecturer/grading-assignments?Page=${page}&PageSize=${pageSize}`, pageSchema(gradingAssignmentSchema)));
 export const getLecturerAttemptGrading = (attemptId: string) => unwrap(`/lecturer/exam-attempts/${attemptId}/grading`, gradingDetailSchema);
 export const gradeEssayQuestion = async (attemptId: string, questionId: string, revision: string, input: { score?: number | null; feedback?: string | null }) => {
   const response = await request(`/lecturer/exam-attempts/${attemptId}/grading/questions/${questionId}`, emptySuccessSchema, { method: "PUT", headers: revisionHeaders(attemptId, revision), json: input });

@@ -6,7 +6,6 @@ import {
   ClipboardCheck,
   FileQuestion,
   FileStack,
-  GraduationCap,
   PackageCheck,
   Bell,
   LayoutDashboard,
@@ -48,16 +47,7 @@ interface LecturerSidebarProps {
 }
 
 const questionLinks = [
-  {
-    label: "Exam Questions",
-    path: "/lecturer/questions/exam",
-    icon: FileQuestion,
-  },
-  {
-    label: "Practice Questions",
-    path: "/lecturer/questions/practice",
-    icon: GraduationCap,
-  },
+  { label: "Question Bank", path: "/lecturer/questions", icon: FileQuestion },
 ];
 
 const examLinks = [
@@ -156,11 +146,8 @@ export function LecturerSidebar({
         : agentState?.registered.length
           ? "Paired · no recent check-in"
           : "Not paired";
-  const [questionsOpen, setQuestionsOpen] = useState(questionActive);
   const [examsOpen, setExamsOpen] = useState(examActive);
-  useEffect(() => {
-    if (questionActive) setQuestionsOpen(true);
-  }, [questionActive]);
+
   useEffect(() => {
     if (examActive) setExamsOpen(true);
   }, [examActive]);
@@ -300,58 +287,19 @@ export function LecturerSidebar({
             </NavLink>
           );
         })}
-        <div>
-          <button
-            type="button"
-            aria-expanded={questionsOpen}
-            aria-controls="lecturer-question-navigation"
-            onClick={() => setQuestionsOpen((value) => !value)}
-            className={cn(
-              "flex min-h-11 w-full items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-sm font-semibold transition-colors",
-              questionActive
-                ? "border-sidebar-primary/30 bg-sidebar-accent text-sidebar-accent-foreground"
-                : "border-transparent text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
-            )}
-          >
-            <FileQuestion aria-hidden className="size-5 shrink-0" />
-            <span className="flex-1">Question Management</span>
-            <ChevronDown
-              aria-hidden
-              className={cn(
-                "size-4 transition-transform duration-200 motion-reduce:transition-none",
-                questionsOpen && "rotate-180",
-              )}
-            />
-          </button>
-          {questionsOpen ? (
-            <div
-              id="lecturer-question-navigation"
-              className="ml-4 mt-0.5 space-y-0.5 border-l border-border pl-2"
-            >
-              {questionLinks.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <NavLink
-                    key={item.path}
-                    to={item.path}
-                    onClick={onNavigate}
-                    className={({ isActive }) =>
-                      cn(
-                        "flex min-h-11 items-center gap-2 rounded-lg border px-2.5 py-2 text-sm font-semibold transition-colors",
-                        isActive
-                          ? "border-sidebar-primary/30 bg-sidebar-accent text-sidebar-accent-foreground"
-                          : "border-transparent text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
-                      )
-                    }
-                  >
-                    <Icon aria-hidden className="size-4 shrink-0" />
-                    {item.label}
-                  </NavLink>
-                );
-              })}
-            </div>
-          ) : null}
-        </div>
+        <NavLink
+          to="/lecturer/questions"
+          onClick={onNavigate}
+          className={cn(
+            "flex min-h-11 w-full items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-sm font-semibold transition-colors",
+            questionActive
+              ? "border-sidebar-primary/30 bg-sidebar-accent text-sidebar-accent-foreground"
+              : "border-transparent text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
+          )}
+        >
+          <FileQuestion aria-hidden className="size-5 shrink-0" />
+          <span>Question Bank</span>
+        </NavLink>
         <div>
           <button
             type="button"

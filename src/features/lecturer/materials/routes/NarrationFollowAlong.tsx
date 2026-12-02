@@ -16,7 +16,7 @@ export function NarrationFollowAlong({ value, audioText, currentTime, duration, 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const backdropRef = useRef<HTMLPreElement>(null);
   const activeRef = useRef<HTMLElement>(null);
-  const matchesAudio = Boolean(audioText && value.trim() === audioText.trim());
+  const matchesAudio = Boolean(audioText && value.replace(/\s/gu, "") === audioText.replace(/\s/gu, ""));
   const sentences = useMemo(() => splitNarration(value), [value]);
   const activeIndex = matchesAudio ? sentenceAtTime(sentences, currentTime, duration) : -1;
   const activeSentence = activeIndex >= 0 ? sentences[activeIndex] : undefined;
@@ -31,10 +31,10 @@ export function NarrationFollowAlong({ value, audioText, currentTime, duration, 
     backdrop.scrollTop = target;
   }, [activeIndex, value]);
 
-  return <div className="space-y-2">
-    <label htmlFor="tts-text" className="text-sm font-semibold text-foreground">Text spoken by TTS · {pageLabel}</label>
+  return <div className="flex flex-col gap-2">
+    <label htmlFor="tts-text" className="text-sm font-bold text-foreground">Narration text · {pageLabel}</label>
     <div className="relative">
-      <pre ref={backdropRef} aria-hidden="true" className="pointer-events-none absolute inset-0 m-0 overflow-hidden whitespace-pre-wrap break-words rounded-md border border-transparent px-2.5 py-2 font-sans text-base leading-relaxed text-foreground [scrollbar-gutter:stable] md:text-sm">
+      <pre ref={backdropRef} aria-hidden="true" className="pointer-events-none absolute inset-0 m-0 overflow-hidden whitespace-pre-wrap break-words rounded-md border border-transparent px-3 py-3 font-sans text-base leading-7 text-foreground [scrollbar-gutter:stable]">
         {activeSentence ? <>{value.slice(0, activeSentence.start)}<mark ref={activeRef} className="rounded-sm bg-primary/25 font-semibold text-foreground ring-1 ring-primary">{value.slice(activeSentence.start, activeSentence.end)}</mark>{value.slice(activeSentence.end)}{"\n"}</> : <>{value}{"\n"}</>}
       </pre>
       <Textarea
@@ -42,7 +42,7 @@ export function NarrationFollowAlong({ value, audioText, currentTime, duration, 
         id="tts-text"
         variant="narration-overlay"
         aria-label={`Editable narration text for ${pageLabel}`}
-        className="relative h-56 min-h-56 resize-y overflow-auto [field-sizing:fixed] [scrollbar-gutter:stable]"
+        className="relative h-80 min-h-80 resize-y overflow-auto [field-sizing:fixed] [scrollbar-gutter:stable]"
         value={value}
         maxLength={100000}
         onChange={(event) => onChange(event.target.value)}

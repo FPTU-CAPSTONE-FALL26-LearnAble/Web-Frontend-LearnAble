@@ -93,6 +93,11 @@ describe("ExaminerSidebar collapsed", () => {
     );
   });
 
+  it("marks the profile shortcut as the current page", () => {
+    renderSidebar("/examiner/profile", { collapsed: true, onToggleCollapsed: vi.fn() });
+    expect(screen.getByRole("link", { name: `Open ${user.fullName}'s profile` })).toHaveAttribute("aria-current", "page");
+  });
+
   it("reports unread notifications on the icon", async () => {
     vi.mocked(getUnreadNotificationCount).mockResolvedValue({ unreadCount: 3 });
     renderSidebar("/examiner/dashboard", {
@@ -141,6 +146,7 @@ describe("ExaminerSidebar collapsed", () => {
     });
     await person.click(screen.getByRole("button", { name: "Sign out" }));
     expect(onSignOut).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("link", { name: `Open ${user.fullName}'s profile` })).toHaveAttribute("href", "/examiner/profile");
   });
 });
 
@@ -192,6 +198,7 @@ describe("ExaminerSidebar", () => {
   it("shows the account once, with the full name", () => {
     renderSidebar("/examiner/dashboard");
     expect(screen.getAllByText(user.fullName)).toHaveLength(1);
+    expect(screen.getByRole("link", { name: `Open ${user.fullName}'s profile` })).toHaveAttribute("href", "/examiner/profile");
   });
 
   it("opens only the group of the current page", () => {

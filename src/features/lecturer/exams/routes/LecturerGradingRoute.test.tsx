@@ -22,10 +22,12 @@ describe("Lecturer marking workspace", () => {
     });
     render(<QueryClientProvider client={new QueryClient()}><LecturerGradingRoute /></QueryClientProvider>);
     await screen.findByText("Explain a stack");
+    expect(screen.queryByRole("button", { name: "Save score" })).not.toBeInTheDocument();
     const scores = screen.getAllByLabelText("Score");
     fireEvent.change(scores[0], { target: { value: "0" } });
     fireEvent.change(scores[1], { target: { value: "2" } });
     expect(screen.getByRole("button", { name: "Save all scores" })).toBeDisabled();
+    expect(scores[1]).toHaveAttribute("aria-invalid", "true");
     fireEvent.change(scores[1], { target: { value: "1" } });
     fireEvent.change(screen.getAllByLabelText("Feedback")[1], { target: { value: "Correct" } });
     fireEvent.click(screen.getByRole("button", { name: "Save all scores" }));
@@ -34,11 +36,68 @@ describe("Lecturer marking workspace", () => {
     expect(writes).toHaveBeenNthCalledWith(2, "pending", "q2", "r2", { score: 1, feedback: "Correct" });
     await screen.findByText("All changes saved");
   });
+  it("uses the diagram viewer for a PlantUML answer and keeps score entry available", async () => {
+    api.getLecturerAttemptGrading.mockResolvedValue({ studentName: "Demo student", attemptId: "pending", revision: "r1", maxScore: 10, questions: [{ attemptQuestionId: "uml-1", position: 1, questionType: "Essay", answerFormat: "PlantUml", content: "Draw a class diagram", answerText: "@startuml\nclass Student\n@enduml", maxScore: 10, score: null, feedback: null }] } as never);
+    render(<QueryClientProvider client={new QueryClient()}><LecturerGradingRoute /></QueryClientProvider>);
+    expect(await screen.findByText("View PlantUML code")).toBeInTheDocument();
+    expect(screen.getByLabelText("Score")).toBeEnabled();
+    expect(screen.getByLabelText("Feedback")).toBeEnabled();
+  });
   it("shows pending assignments immediately and opens the first pending attempt automatically", async () => {
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><LecturerGradingRoute /></QueryClientProvider>);
-    expect(await screen.findByRole("heading", { name: "Demo student" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Paper 2" })).toBeInTheDocument();
     expect(screen.getByText("1 pending · 1 completed")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Assignment 2/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /Paper 2 · PENDING/ })).toHaveAttribute("aria-pressed", "true");
     await waitFor(() => expect(api.getLecturerAttemptGrading).toHaveBeenCalledWith("pending"));
   });
+});
+
+function renderWorkspace() {
+  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><LecturerGradingRoute /></QueryClientProvider>);
+}
+it("paginates hundreds of papers without reading every answer", async () => {
+  api.getLecturerGradingAssignments.mockResolvedValue({ items: Array.from({ length: 105 }, (_, index) => ({ attemptId: `attempt-${index}`, markingCompletedAt: null })) });
+  api.getLecturerAttemptGrading.mockClear();
+  api.getLecturerAttemptGrading.mockImplementation(async (...args: unknown[]) => ({ studentName: `Student ${args[0]}`, studentCode: `SE-${args[0]}`, attemptId: args[0], revision: "r1", maxScore: 10, questions: [] }) as never);
+  renderWorkspace();
+  expect(await screen.findByRole("button", { name: "Paper 1 · ATTEMPT-" })).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Paper 10 · ATTEMPT-" })).toBeInTheDocument());
+  expect(screen.getByText("1–10 of 105")).toBeInTheDocument();
+  expect(api.getLecturerAttemptGrading).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "Next assignment page" }));
+  expect(await screen.findByRole("button", { name: "Paper 11 · ATTEMPT-" })).toBeInTheDocument();
+  expect(screen.getByText("11–20 of 105")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Paper 1 · ATTEMPT-" })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Search attempt ID"), { target: { value: "attempt-104" } });
+  expect(await screen.findByRole("button", { name: "Paper 105 · ATTEMPT-" })).toBeInTheDocument();
+  expect(screen.getByText("1–1 of 1")).toBeInTheDocument();
+});
+it("keeps unsaved scores when moving between papers", async () => {
+  api.getLecturerGradingAssignments.mockResolvedValue({ items: [{ attemptId: "paper-a", markingCompletedAt: null }, { attemptId: "paper-b", markingCompletedAt: null }] });
+  api.getLecturerAttemptGrading.mockImplementation(async (...args: unknown[]) => ({ studentName: args[0] === "paper-a" ? "Student A" : "Student B", studentCode: args[0] === "paper-a" ? "SE001" : "SE002", attemptId: args[0], revision: "r1", maxScore: 10, questions: [{ attemptQuestionId: "q1", position: 1, questionType: "Essay", content: "Explain a stack", answerText: "LIFO", maxScore: 10, score: null, feedback: null }] }) as never);
+  renderWorkspace();
+  await screen.findByRole("heading", { name: "Paper 1" });
+  expect(screen.queryByText("Student A")).not.toBeInTheDocument();
+  expect(screen.queryByText(/SE001/)).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Score"), { target: { value: "7" } });
+  fireEvent.click(screen.getByRole("button", { name: "Next paper" }));
+  await screen.findByRole("heading", { name: "Paper 2" });
+  expect(screen.getByLabelText("Score")).toHaveValue(null);
+  fireEvent.click(screen.getByRole("button", { name: "Previous paper" }));
+  await screen.findByRole("heading", { name: "Paper 1" });
+  expect(screen.getByLabelText("Score")).toHaveValue(7);
+});
+
+it("keeps a completed single paper to one overview without redundant notices or navigation", async () => {
+  api.getLecturerGradingAssignments.mockResolvedValue({ items: [{ attemptId: "finished", markingCompletedAt: "2026-12-02" }] });
+  api.getLecturerAttemptGrading.mockResolvedValue({ attemptId: "finished", studentName: "Hidden Student", studentCode: "SE123", revision: "r1", markingCompletedAt: "2026-12-02", maxScore: 10, autoScore: 0, manualScore: 8, totalScore: 8, questions: [{ attemptQuestionId: "q1", position: 1, questionType: "Essay", score: 8, maxScore: 10 }] } as never);
+  renderWorkspace();
+  expect(await screen.findByRole("button", { name: "Reopen marking" })).toBeEnabled();
+  expect(screen.getByRole("region", { name: "Paper overview" })).toHaveTextContent("Completed");
+  expect(screen.queryByRole("navigation", { name: "Browse assigned papers" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Next assignment page" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Finish marking")).not.toBeInTheDocument();
+  expect(screen.queryByText(/Marking is complete/)).not.toBeInTheDocument();
+  expect(screen.queryByText("Hidden Student")).not.toBeInTheDocument();
+  expect(screen.queryByText(/SE123/)).not.toBeInTheDocument();
 });

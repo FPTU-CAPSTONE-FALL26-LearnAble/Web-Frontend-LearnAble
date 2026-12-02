@@ -22,4 +22,9 @@ describe("narration follow along", () => {
     expect(container.querySelector("mark")).toBeNull();
     expect(screen.getByText(/created from earlier text/i)).toBeInTheDocument();
   });
+
+  it("keeps the audio highlight when only reading breaks were added", () => {
+    const { container } = render(<NarrationFollowAlong value={"First sentence.\nSecond sentence."} audioText="First sentence.Second sentence." currentTime={8} duration={10} pageLabel="Page 1" onChange={vi.fn()} onPause={vi.fn()} />);
+    expect(container.querySelector("mark")).toHaveTextContent("Second sentence.");
+  });
 });

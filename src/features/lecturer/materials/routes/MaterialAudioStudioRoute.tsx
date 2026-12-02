@@ -35,6 +35,7 @@ import { Progress } from "@/shared/ui/primitives/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/primitives/select";
 import { toast } from "@/shared/ui/primitives/toast";
 import { NarrationFollowAlong } from "./NarrationFollowAlong";
+import { formatNarrationText } from "./formatNarrationText";
 
 const runningStatuses = new Set(["PENDING", "QUEUED", "CLAIMED", "PROCESSING", "RUNNING", "UPLOADING"]);
 const isRunning = (status?: string | null) => runningStatuses.has((status ?? "PENDING").toUpperCase());
@@ -167,7 +168,7 @@ export function MaterialAudioStudioRoute() {
     if (!selectedId && slides[0]) setSelectedId(slides[0].slideId);
   }, [selectedId, slides]);
   useEffect(() => {
-    setTtsText(selected?.ttsText ?? selected?.originalText ?? "");
+    setTtsText(formatNarrationText(selected?.ttsText ?? selected?.originalText ?? ""));
     setPagePlayback(null);
   }, [selected?.slideId, selected?.ttsText, selected?.originalText]);
 
@@ -560,8 +561,8 @@ export function MaterialAudioStudioRoute() {
                   <Label htmlFor="slide-audio">Audio preview · Version {pagePlayback.audio.version}</Label>
                   <audio key={pagePlayback.url} ref={pageAudioRef} id="slide-audio" className="w-full" controls autoPlay src={pagePlayback.url} onLoadedMetadata={(event) => setPagePlaybackTime({ current: event.currentTarget.currentTime, duration: event.currentTarget.duration })} onTimeUpdate={(event) => setPagePlaybackTime({ current: event.currentTarget.currentTime, duration: event.currentTarget.duration })}>Your browser does not support audio playback.</audio>
                 </div>}
-                {!wholePlayback && pagePlayback?.slideId !== selected.slideId && <p className="text-sm text-muted-foreground">Choose Preview on an audio version below to listen and follow the text here.</p>}
-                <div className="space-y-3 rounded-lg border border-border p-3">
+                {!wholePlayback && pagePlayback?.slideId !== selected.slideId && <p className="text-sm text-muted-foreground">Select an audio version below to listen while reviewing the text.</p>}
+                <div className="space-y-4">
                   <NarrationFollowAlong
                     value={ttsText}
                     audioText={wholePlayback?.pages[wholePlayback.index].text ?? (pagePlayback?.slideId === selected.slideId ? pagePlayback.audio.textSnapshot ?? undefined : undefined)}

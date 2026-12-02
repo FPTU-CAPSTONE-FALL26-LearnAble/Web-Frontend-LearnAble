@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { buildExamTypeOptions, formatExamTypeName } from "./examTypeLabel";
+import { activeExamTypes, buildExamTypeOptions, formatExamTypeName } from "./examTypeLabel";
+
+describe("activeExamTypes", () => {
+  it("allows Practice papers to use Final or Midterm without a special Practice type", () => {
+    const types = [{ examTypeId: "mid", code: "DEV_MIDTERM", isActive: true }, { examTypeId: "final", code: "DEV_FINAL", isActive: true }, { examTypeId: "old", code: "PRACTICE", isActive: false }];
+    expect(activeExamTypes(types).map((type) => type.examTypeId)).toEqual(["mid", "final"]);
+  });
+});
 
 describe("formatExamTypeName", () => {
   it("shows the plain name, without the code or the development marker", () => {

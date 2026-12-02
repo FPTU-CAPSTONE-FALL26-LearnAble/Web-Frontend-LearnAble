@@ -6,9 +6,15 @@ vi.mock("@/api/client", async (importOriginal) => {
   return { ...actual, request: client.request };
 });
 
-import { assignAttemptGrader, getLecturerGradingAssignments, gradebookSchema, gradeEssayQuestion, updateMarkingCompletion, reviewAttemptResult } from "./grading";
+import { assignAttemptGrader, getLecturerGradingAssignments, gradebookSchema, gradeEssayQuestion, updateMarkingCompletion, reviewAttemptResult, graderCandidateSchema } from "./grading";
 
 describe("grading API", () => {
+  it("retains a grader photo when supplied and remains compatible with candidates without photos", () => {
+    const lecturer = { lecturerId: "l1", userCode: "GV1", fullName: "Tran Thi Lan", departmentId: null };
+    expect(graderCandidateSchema.parse({ ...lecturer, avatarUrl: "/photos/lan.png" }).avatarUrl).toBe("/photos/lan.png");
+    expect(graderCandidateSchema.parse(lecturer).avatarUrl).toBeUndefined();
+    expect(graderCandidateSchema.parse({ ...lecturer, avatarUrl: null }).avatarUrl).toBeNull();
+  });
   beforeEach(() => { client.request.mockReset(); });
 
   it.each([null, { success: true, data: null, message: null }, { success: true, data: { attemptId: "attempt-1" } }])("accepts review success without requiring a grading detail (%j)", async (reply) => {
@@ -80,4 +86,13 @@ describe("grading API", () => {
     await expect(gradeEssayQuestion("attempt-1", "question-1", "revision-1", { score: 4 })).resolves.toBeUndefined();
     await expect(updateMarkingCompletion("attempt-1", "revision-1", true)).resolves.toBeUndefined();
   });
+});
+
+it("loads every lecturer assignment page so whole-shift work is not truncated", async () => {
+  client.request.mockReset();
+  const assignment = { attemptId: "a1", revision: "r1", lecturerId: "l1", assignedBy: null, assignedAt: null, assignmentNote: null };
+  client.request.mockResolvedValueOnce({ success: true, data: { items: [assignment], totalCount: 101, pageNumber: 1, pageSize: 100, totalPages: 2, hasNextPage: true, hasPreviousPage: false } }).mockResolvedValueOnce({ success: true, data: { items: [{ ...assignment, attemptId: "a101" }], totalCount: 101, pageNumber: 2, pageSize: 100, totalPages: 2, hasNextPage: false, hasPreviousPage: true } });
+  const result = await getLecturerGradingAssignments();
+  expect(result.items.map((item) => item.attemptId)).toEqual(["a1", "a101"]);
+  expect(client.request).toHaveBeenCalledWith("/lecturer/grading-assignments?Page=2&PageSize=100", expect.anything(), undefined);
 });

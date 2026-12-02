@@ -86,6 +86,11 @@ function ExamShiftRow({
   const timing = showTiming
     ? describeStart(schedule.startsAt, schedule.endsAt, now)
     : null;
+  const hint = schedule.status === "Closed" ? "Room closed"
+    : timing?.state === "ended" ? schedule.status === "Open"
+      ? "Scheduled time ended · Room still open"
+      : "Scheduled time ended"
+    : timing?.text;
   return (
     <ShiftRow
       start={formatClock(schedule.startsAt)}
@@ -98,11 +103,11 @@ function ExamShiftRow({
           tone={SCHEDULE_TONE[schedule.status]}
         />
       }
-      hint={timing?.text}
-      live={timing?.state === "live"}
+      hint={hint}
+      live={schedule.status === "Open" && timing?.state === "live"}
       action={{
         label: "Details",
-        to: `/examiner/schedule/${schedule.examScheduleId}`,
+        to: `/examiner/schedule/shared/${schedule.examShiftId}?room=${schedule.examScheduleId}`,
         description: shiftTitle(schedule),
       }}
     />
@@ -116,6 +121,7 @@ export function ExaminerDashboardRoute() {
 
   const schedules = useQuery({
     queryKey: ["examiner", "dashboard", "schedules", today],
+    refetchInterval: 30_000,
     queryFn: () => {
       const { from, to } = scheduleWindow(new Date());
       return fetchAllPages((Page, PageSize) =>
@@ -211,6 +217,7 @@ export function ExaminerDashboardRoute() {
         <div className="grid min-w-0 gap-6">
           <DashboardPanel
             title="Exam readiness"
+            titleClassName="text-primary"
             icon={<ClipboardCheck className="size-5" />}
             iconClassName="text-success-foreground"
             className="order-2"
@@ -227,6 +234,7 @@ export function ExaminerDashboardRoute() {
 
           <DashboardPanel
             title="Exam shifts"
+            titleClassName="text-primary"
             icon={<CalendarClock className="size-5" />}
             iconClassName="text-info-foreground"
             action={{ label: "View all", to: "/examiner/schedule" }}
@@ -312,6 +320,7 @@ export function ExaminerDashboardRoute() {
 
           <DashboardPanel
             title="Exam rooms"
+            titleClassName="text-primary"
             icon={<DoorOpen className="size-5" />}
             iconClassName="text-info-foreground"
             className="order-3"
@@ -367,6 +376,7 @@ export function ExaminerDashboardRoute() {
         <aside className="min-w-0 space-y-6">
           <DashboardPanel
             title="Needs attention"
+            titleClassName="text-primary"
             icon={<ShieldAlert className="size-5" />}
             iconClassName="text-warning-foreground"
             id="needs-attention"
@@ -389,6 +399,7 @@ export function ExaminerDashboardRoute() {
 
           <DashboardPanel
             title="Packages from lecturers"
+            titleClassName="text-primary"
             icon={<PackageCheck className="size-5" />}
             iconClassName="text-success-foreground"
             action={{ label: "View all", to: "/examiner/sealed-papers" }}

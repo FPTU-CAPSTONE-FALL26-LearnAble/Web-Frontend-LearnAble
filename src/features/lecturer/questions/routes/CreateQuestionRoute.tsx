@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import "../components/lecturer-studio.css";
 import { Button } from "@/shared/ui/primitives/button";
-import { CardContent, CardHeader } from "@/shared/ui/primitives/card";
+import { CardContent } from "@/shared/ui/primitives/card";
 import { Input } from "@/shared/ui/primitives/input";
 import { Label } from "@/shared/ui/primitives/label";
 import {
@@ -46,7 +46,7 @@ import {
   draftKey,
   essayLoadFields,
   essaySaveFields,
-  examTypesForPurpose,
+  activeExamTypes,
   questionTypes,
   readDraft,
   validateDraft,
@@ -78,11 +78,11 @@ export function CreateQuestionRoute() {
   const purpose =
     searchParams.get("purpose") === "practice" ? "practice" : "exam";
   const editingId = searchParams.get("edit") ?? "";
-  const purposeLabel =
-    purpose === "exam" ? "Exam question" : "Practice question";
-  const bankPath = `/lecturer/questions/${purpose}`;
+  const desktopExamOnly = searchParams.get("purpose") === "exam";
+  const purposeLabel = "Question";
+  const bankPath = "/lecturer/questions";
   const navigate = useNavigate();
-  useRouteAnnouncer(`${editingId ? "Edit" : "Create"} ${purpose} question`, `${editingId ? "Edit" : "Create"} ${purpose} question`);
+  useRouteAnnouncer(`${editingId ? "Edit" : "Create"} question`, `${editingId ? "Edit" : "Create"} question`);
   const userId = useAuthStore((state) => state.user?.id) ?? "anonymous";
   const [draft, setDraft] = useState<QuestionDraft>(
     () => editingId ? createDraft() : readDraft(userId, purpose) ?? createDraft(),
@@ -91,9 +91,9 @@ export function CreateQuestionRoute() {
   const editCoding = useQuery({ queryKey: ["coding-question", editingId], queryFn: () => getCodingQuestion(editingId), enabled: Boolean(editingId) && editQuestion.data?.questionType === "Coding", retry: false, meta: { silent: true } });
   const editImages = useQuery({ queryKey: ["question-images", editingId], queryFn: () => getQuestionImages(editingId), enabled: Boolean(editingId), retry: false, meta: { silent: true } });
   const codingLanguages = useQuery({ queryKey: ["coding-languages"], queryFn: getCodingLanguages, enabled: draft.type === "code", retry: false });
-  const availableCodingLanguages = useMemo(() => purpose === "exam"
+  const availableCodingLanguages = useMemo(() => desktopExamOnly
     ? (codingLanguages.data ?? []).filter((language) => language.startsWith("c-"))
-    : codingLanguages.data ?? [], [codingLanguages.data, purpose]);
+    : codingLanguages.data ?? [], [codingLanguages.data, desktopExamOnly]);
   useEffect(() => {
     if (editingId || draft.type !== "code" || draft.starterCode.trim() || !availableCodingLanguages.length || availableCodingLanguages.includes(draft.language)) return;
     setDraft((current) => current.type === "code" ? { ...current, language: availableCodingLanguages[0], starterCode: "" } : current);
@@ -104,8 +104,8 @@ export function CreateQuestionRoute() {
     queryFn: getExamTypes,
   });
   const purposeExamTypes = useMemo(
-    () => examTypesForPurpose(examTypes.data ?? [], purpose),
-    [examTypes.data, purpose],
+    () => activeExamTypes(examTypes.data ?? []),
+    [examTypes.data],
   );
   const subjects = useMemo(() => academic.subjects.data?.items ?? [], [academic.subjects.data?.items]);
   const courseOptions = subjects.map((subject) => ({
@@ -385,7 +385,7 @@ export function CreateQuestionRoute() {
       return;
     }
     if (draft.type === "code" && !availableCodingLanguages.includes(draft.language)) {
-      setMessage(purpose === "exam" ? "Choose a C runtime supported by the Desktop exam app before saving." : "Choose an available coding runtime before saving. Refresh when the execution service is ready.");
+      setMessage(desktopExamOnly ? "Choose a C runtime supported by the Desktop exam app before saving." : "Choose an available coding runtime before saving. Refresh when the execution service is ready.");
       return;
     }
     const problems = validateDraft(draft);
@@ -398,7 +398,7 @@ export function CreateQuestionRoute() {
   };
   return (
     <div className="question-studio">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-2">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-6 py-2">
         <nav
           aria-label="Breadcrumb"
           className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
@@ -414,7 +414,7 @@ export function CreateQuestionRoute() {
             className="inline-flex min-h-11 items-center hover:underline"
             to={bankPath}
           >
-            {purpose === "exam" ? "Exam Questions" : "Practice Questions"}
+            Question Bank
           </Link>
           <span aria-hidden>/</span>
           <span aria-current="page" className="font-semibold text-primary">
@@ -423,7 +423,7 @@ export function CreateQuestionRoute() {
         </nav>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" asChild>
-            <Link to={`/lecturer/questions/import?purpose=${purpose}`}>
+            <Link to="/lecturer/questions/import">
               <FileUp aria-hidden />
               Import question file
             </Link>
@@ -467,7 +467,7 @@ export function CreateQuestionRoute() {
         <Alert variant="destructive">
           <AlertTitle>Exam type unavailable</AlertTitle>
           <AlertDescription>
-            No active {purpose === "practice" ? "practice" : "exam"} category is available. Ask an administrator to review the exam type settings before creating this question.
+            No active exam type is available. Ask an administrator to enable an exam type before creating questions.
           </AlertDescription>
         </Alert>
       )}
@@ -482,14 +482,14 @@ export function CreateQuestionRoute() {
           aria-label="Question authoring canvas"
           className="studio-pane studio-editor flex flex-col gap-6"
         >
-          <CardHeader className="border-b border-border px-0 pb-3">
+          <header className="pb-1">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h1 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-primary">
+              <h1 className="flex items-center gap-2 text-xl font-bold text-primary">
                 <PencilLine aria-hidden className="size-5 text-primary" />
-                {editingId ? "Edit" : "New"} {purposeLabel} Studio
+                {editingId ? "Edit" : "Create"} question
               </h1>
             </div>
-          </CardHeader>
+          </header>
           <CardContent className="space-y-6 px-0">
             <div className="grid gap-3 rounded-xl border border-border p-4 sm:grid-cols-2 xl:grid-cols-3">
               <ChoiceField
@@ -649,7 +649,7 @@ export function CreateQuestionRoute() {
               draft={draft}
               codingLanguages={availableCodingLanguages}
               backendCodingLanguages={codingLanguages.data ?? []}
-              desktopExamOnly={purpose === "exam"}
+              desktopExamOnly={desktopExamOnly}
               currentLanguage={draft.type === "code" ? draft.language : undefined}
               codingLanguagesPending={codingLanguages.isPending}
               codingLanguagesError={codingLanguages.error ? describeError(codingLanguages.error) : undefined}

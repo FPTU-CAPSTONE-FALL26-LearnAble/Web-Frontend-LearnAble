@@ -11,6 +11,12 @@ describe("DashboardPanel", () => {
     expect(screen.getByRole("region", { name: "Exam shifts" })).toHaveTextContent("content");
     expect(screen.getByRole("link", { name: "All schedules" })).toHaveAttribute("href", "/examiner/schedule");
   });
+
+  it("allows a dashboard to use its heading color without changing other panels", () => {
+    inRouter(<DashboardPanel title="Exam shifts" titleClassName="text-primary">content</DashboardPanel>);
+    expect(screen.getByRole("heading", { name: "Exam shifts" })).toHaveClass("text-primary");
+    expect(screen.getByRole("heading", { name: "Exam shifts" })).not.toHaveClass("text-foreground");
+  });
 });
 
 describe("PanelState", () => {
