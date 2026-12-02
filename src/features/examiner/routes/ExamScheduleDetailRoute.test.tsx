@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ExamScheduleDetailRoute } from "./ExamScheduleDetailRoute";
+import { ExamScheduleRoomDetail as ExamScheduleDetailRoute } from "../components/ExamScheduleRoomDetail";
 
 const exams = vi.hoisted(() => ({
   getExamSchedule: vi.fn(), getExamEnrollments: vi.fn(), getExamInvigilators: vi.fn(), getExamSeating: vi.fn(),
@@ -83,6 +83,7 @@ describe("exam schedule page", () => {
     expect(screen.getByText("Published", { selector: "span" })).toBeInTheDocument();
     expect(screen.getByText("07:10 – 08:40")).toBeInTheDocument();
     expect(screen.getByText("90 minutes in the room")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Entry window: 07:10–07:40"));
     expect(screen.getByRole("img", { name: /Students may enter from 07:10 to 07:40, leaving 60 minutes/ })).toBeInTheDocument();
     // The only "problem" the Backend names is that the schedule is no longer a draft, which is no problem.
     expect(screen.queryByText("Schedule is not Draft.")).not.toBeInTheDocument();
@@ -152,4 +153,24 @@ describe("exam schedule page", () => {
       { lecturerId: "l3", assignmentRole: "Assistant" },
     ]));
   });
+});
+
+it("groups timing, room summary and package in one panel without draft warnings on an open room", async () => {
+  exams.getExamSchedule.mockResolvedValue(schedule("Open"));
+  exams.getScheduleValidation.mockResolvedValue({ isValid: false, errors: ["Shift has already started."] });
+  show();
+  const panel = await screen.findByRole("region", { name: "Exam package" });
+  expect(within(panel).getByRole("region", { name: "When" })).toBeInTheDocument();
+  expect(within(panel).getByLabelText("Summary")).toBeInTheDocument();
+  expect(within(panel).getByText("Shift overview")).toBeInTheDocument();
+  expect(within(panel).getByText(/The assigned Chief closes this room/)).toBeInTheDocument();
+  expect(screen.queryByText("Shift has already started.")).not.toBeInTheDocument();
+});
+
+it("shows a recoverable error when the room seat map cannot be loaded", async () => {
+  exams.getExamSchedule.mockResolvedValue(schedule("Open"));
+  admin.getRoomSeats.mockRejectedValueOnce(new Error("Seats unavailable"));
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Retry room details" }));
+  expect(await screen.findByLabelText("Seat A3, free")).toBeInTheDocument();
 });

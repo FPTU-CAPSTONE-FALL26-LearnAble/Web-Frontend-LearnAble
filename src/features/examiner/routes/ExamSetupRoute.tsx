@@ -6,7 +6,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { getSemesters, getSubjects } from "@/api/catalog";
 import { createExamPaper, createExamSubject, getExamTypes, updateExamPaper, updateExamSubject, type CreateExamSubjectInput } from "@/api/exams";
 import { useExpiredSession } from "@/features/auth/hooks/useExpiredSession";
-import { buildExamTypeOptions, examTypesForPurpose, formatExamTypeCode, formatExamTypeName } from "@/lib/examTypeLabel";
+import { activeExamTypes, buildExamTypeOptions, formatExamTypeCode, formatExamTypeName } from "@/lib/examTypeLabel";
 import { PREPARATION_STEPS, practicePreparationSteps, usePreparationPaths } from "@/features/examiner/workflow/preparationPaths";
 import { emptyExamPreparation, useExamPreparationDraft, type ExamPreparationDraft } from "@/features/examiner/workflow/examPreparation";
 import { summarisePlan } from "@/features/examiner/workflow/examPlan";
@@ -103,7 +103,7 @@ export function ExamSetupRoute() {
     requestedPurposeApplied.current = true;
     if (draft.purpose !== "Practice") setDraft({ ...emptyExamPreparation, purpose: "Practice", cameraRequired: false });
   }, [draft.purpose, params, setDraft, wantsEdit]);
-  const purposeExamTypes = examTypesForPurpose(examTypes.data ?? [], draft.purpose === "Practice" ? "practice" : "exam");
+  const purposeExamTypes = activeExamTypes(examTypes.data ?? []);
   const steps = draft.purpose === "Practice" ? practicePreparationSteps : PREPARATION_STEPS;
   useEffect(() => {
     if (draft.editingPaper && !wantsEdit) reset();
@@ -165,7 +165,7 @@ export function ExamSetupRoute() {
   const missingFields = [
     !draft.subjectId && "Subject",
     !draft.semesterId && "Semester",
-    (!draft.examTypeId || !purposeExamTypes.some((item) => item.examTypeId === draft.examTypeId)) && "Exam type matching the paper purpose",
+    (!draft.examTypeId || !purposeExamTypes.some((item) => item.examTypeId === draft.examTypeId)) && "Active exam type",
     !draft.name.trim() && "Exam name",
     !draft.paperCode.trim() && "Paper code",
     !draft.paperName.trim() && "Paper name",
@@ -205,7 +205,7 @@ export function ExamSetupRoute() {
               <div className="sm:col-span-2"><Field label="Subject"><Select disabled={editing} value={draft.subjectId} onValueChange={(subjectId) => updateConfiguration({ subjectId })}><SelectTrigger className="w-full"><SelectValue placeholder="Select subject" /></SelectTrigger><SelectContent>{subjects.data?.items.map((item) => <SelectItem key={item.subjectId} value={item.subjectId}>{item.subjectCode} · {item.subjectNameEn ?? "Unnamed subject"}</SelectItem>)}</SelectContent></Select></Field></div>
               <Field label="Semester"><Select disabled={editing} value={draft.semesterId} onValueChange={(semesterId) => updateConfiguration({ semesterId })}><SelectTrigger className="w-full"><SelectValue placeholder="Select semester" /></SelectTrigger><SelectContent>{semesters.data?.items.map((item) => <SelectItem key={item.semesterId} value={item.semesterId}>{item.semesterName} · {item.academicYear}</SelectItem>)}</SelectContent></Select></Field>
               <Field label="Exam type"><Select disabled={editing} value={draft.examTypeId} onValueChange={(examTypeId) => updateConfiguration({ examTypeId })}><SelectTrigger className="w-full"><SelectValue placeholder="Select exam type" /></SelectTrigger><SelectContent>{buildExamTypeOptions(purposeExamTypes).map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent></Select></Field>
-              {draft.purpose === "Practice" && examTypes.isSuccess && purposeExamTypes.length === 0 ? <p role="alert" className="sm:col-span-2 text-sm text-destructive">No active Practice exam type is available. Ask an administrator to add one before creating this paper.</p> : null}
+              {examTypes.isSuccess && purposeExamTypes.length === 0 ? <p role="alert" className="sm:col-span-2 text-sm text-destructive">No active exam type is available. Ask an administrator to enable one.</p> : null}
             </div>
           </div>
           <div className="space-y-4 rounded-xl border border-border bg-background p-5">

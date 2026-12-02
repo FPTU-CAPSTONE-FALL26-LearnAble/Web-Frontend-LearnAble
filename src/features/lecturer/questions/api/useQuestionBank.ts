@@ -5,7 +5,7 @@ import { getQuestions, getSubjects, getTopics, setQuestionStatus } from "@/api/l
 import { fetchAllPages } from "@/api/pagination";
 import { useExpiredSession } from "@/features/auth/hooks/useExpiredSession";
 import type { ManagedQuestion, QuestionPurpose } from "@/features/lecturer/questions/model";
-import { examTypesForPurpose } from "@/features/lecturer/questions/model";
+import { activeExamTypes } from "@/features/lecturer/questions/model";
 import { toast } from "@/shared/ui/primitives/toast";
 
 export type QuestionBankQuery = {
@@ -24,7 +24,7 @@ export type QuestionBankQuery = {
 export function useQuestionBank(purpose: QuestionPurpose, filters: QuestionBankQuery) {
   const queryClient = useQueryClient();
   const examTypes = useQuery({ queryKey: ["exam-types", "active"], queryFn: getExamTypes });
-  const purposeExamTypes = examTypesForPurpose(examTypes.data ?? [], purpose);
+  const purposeExamTypes = activeExamTypes(examTypes.data ?? []);
   const baseQuery = {
     ExamTypeId: filters.examTypeId,
     SearchTerm: filters.search || undefined,

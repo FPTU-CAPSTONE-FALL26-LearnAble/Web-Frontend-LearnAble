@@ -122,6 +122,40 @@ describe("SealPaperRoute", () => {
 });
 
 describe("SealedPapersRoute", () => {
+  it("searches, filters handover status and resets pagination for the lecturer", async () => {
+    const user = userEvent.setup();
+    exams.getMySealedPapers.mockResolvedValue(Array.from({ length: 12 }, (_, i) => sealed({ versionId: `v${i}`, paperId: `p${i}`, name: `CSD201 Paper ${i + 1}`, publishedToPoolAt: i === 11 ? "2026-11-14T02:00:00Z" : null })));
+    show(<SealedPapersRoute />, "/lecturer/sealed-papers");
+    expect(await screen.findByText("Showing 1–10 of 12 packages")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByText("Showing 11–12 of 12 packages")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Filters" }));
+    await user.selectOptions(screen.getByLabelText("Handover status"), "handed");
+    expect(screen.getByText("Showing 1–1 of 1 packages")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "CSD201 Paper 12" })).toBeInTheDocument();
+    await user.type(screen.getByRole("searchbox", { name: "Search packages" }), "missing");
+    expect(screen.getByText("No matching packages")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByText("Showing 1–10 of 12 packages")).toBeInTheDocument();
+  });
+
+  it("filters received versions and sealed dates without offering examiner mutations", async () => {
+    const user = userEvent.setup();
+    exams.getSealedExamPapers.mockResolvedValue([
+      sealed({ versionId: "old", versionNumber: 1, name: "Old version", sealedAt: "2026-11-10T01:00:00Z", publishedToPoolAt: "2026-11-10T02:00:00Z" }),
+      sealed({ versionId: "new", name: "Latest version", publishedToPoolAt: "2026-11-13T02:00:00Z" }),
+    ]);
+    show(<SealedPapersRoute />, "/examiner/sealed-papers");
+    await screen.findByRole("heading", { name: "Old version" });
+    await user.click(screen.getByRole("button", { name: "Filters" }));
+    await user.selectOptions(screen.getByLabelText("Versions"), "latest");
+    expect(screen.queryByRole("heading", { name: "Old version" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Latest version" })).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Sealed from"), "2026-11-14");
+    expect(screen.getByText("No matching packages")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create new draft" })).not.toBeInTheDocument();
+  });
+
   it("lets a lecturer hand a package over", async () => {
     const user = userEvent.setup();
     exams.getMySealedPapers.mockResolvedValue([sealed()]);

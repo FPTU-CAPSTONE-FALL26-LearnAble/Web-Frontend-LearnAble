@@ -1,14 +1,24 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { approveAndReleaseResults } from "@/features/examiner/workflow/approveResults";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { ResultReview, GradeReleaseRoute } from "./GradeReleaseRoute";
 import { MemoryRouter, Routes, Route } from "react-router";
+import { autoGradeExamSchedule, getAttemptGrading, getExamGradebook } from "@/api/grading";
 
+vi.mock("@/features/examiner/workflow/approveResults", async (original) => ({ ...await original<typeof import("@/features/examiner/workflow/approveResults")>(), approveAndReleaseResults: vi.fn(async () => ({ submittedResults: 1 })) }));
 vi.mock("@/features/examiner/components/GradingScheduleQueue", () => ({ GradingScheduleQueue: ({ onSelect }: { onSelect: (id: string) => void }) => <button onClick={() => onSelect("schedule-1")}>Open gradebook</button> }));
+vi.mock("@/features/examiner/components/ShiftGraderAssignmentPanel", () => ({ ShiftGraderAssignmentPanel: ({ scheduleId }: { scheduleId: string }) => <section aria-label="Shift grader assignment">Whole-shift assignment for {scheduleId}</section> }));
+
+vi.mock("@/api/exams", () => ({
+  getExamSchedule: vi.fn(async (id: string) => ({ examScheduleId: id, examShiftId: "shift-1", examName: "CSD_PLANTUML", roomName: "Room 201", startsAt: "2026-12-01T00:10:00Z", endsAt: "2026-12-01T01:20:00Z" })),
+  getSharedExamShift: vi.fn(async () => ({ name: "Morning shift" })),
+}));
 
 vi.mock("@/api/grading", async (original) => ({
   ...await original<typeof import("@/api/grading")>(),
-  getExamGradebook: vi.fn(async () => ({ registered: 1, submitted: 1, needsManual: 0, unreviewed: 1, pendingIntegrityReviews: 0, invalidated: 0, blockingReasons: ["REVIEW_INCOMPLETE"], canRelease: false, results: { items: [] } })),
+  getExamGradebook: vi.fn(async () => ({ revision: "revision-1", registered: 1, submitted: 1, needsManual: 0, unreviewed: 1, pendingIntegrityReviews: 0, invalidated: 0, blockingReasons: ["REVIEW_INCOMPLETE"], canRelease: false, results: { items: [{ enrollmentId: "e1", attemptId: "a1", attemptStatus: "Submitted", fullName: "Student", userCode: "SE01", gradingStatus: "Complete" }] } })),
+  autoGradeExamSchedule: vi.fn(async () => ({ graded: 1, unchanged: 0 })),
   getGraderCandidates: vi.fn(async () => ({ items: [] })),
   getScheduleGradingAssignments: vi.fn(async () => ({ items: [] })),
   getAttemptGrading: vi.fn(async () => ({
@@ -25,8 +35,17 @@ describe("Attempt answer review", () => {
     render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/examiner/results"]}><Routes><Route path="/examiner/results" element={<GradeReleaseRoute />} /><Route path="/examiner/results/:scheduleId" element={<GradeReleaseRoute />} /></Routes></MemoryRouter></QueryClientProvider>);
     expect(screen.queryByText("Student results")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Open gradebook" }));
-    expect(await screen.findByRole("heading", { name: "Exam gradebook" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "CSD_PLANTUML" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Student results" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Exam gradebook" })).not.toBeInTheDocument();
+    const context = await screen.findByLabelText("Gradebook exam information");
+    expect(context).toHaveTextContent("CSD_PLANTUML");
+    expect(context).toHaveTextContent("Morning shift");
+    expect(context).toHaveTextContent("Room 201");
+    expect(context).toHaveTextContent("01/12/2026");
+    expect(screen.getByRole("region", { name: "Shift grader assignment" })).toHaveTextContent("schedule-1");
+    expect(screen.queryByText("Assign attempts to a grader")).not.toBeInTheDocument();
+    expect(screen.queryByText("Assign a Lecturer")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Open gradebook" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("link", { name: "Back to grading queue" }));
     expect(await screen.findByRole("button", { name: "Open gradebook" })).toBeInTheDocument();
@@ -43,4 +62,38 @@ describe("Attempt answer review", () => {
     expect(reference.closest("details")).toHaveAttribute("open");
     expect(screen.getByText("First in, first out")).toBeInTheDocument();
   });
+  it("runs automatic grading from the page header using the current revision", async () => {
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/examiner/results/schedule-1"]}><Routes><Route path="/examiner/results/:scheduleId" element={<GradeReleaseRoute />} /></Routes></MemoryRouter></QueryClientProvider>);
+    const button = await screen.findByRole("button", { name: "Run automatic grading" });
+    const header = (await screen.findByRole("heading", { name: "CSD_PLANTUML" })).closest("header")!;
+    expect(within(header).getByRole("button", { name: "Run automatic grading" })).toBe(button);
+    expect(screen.queryByText("Calculate objective-question scores for submitted attempts.")).not.toBeInTheDocument();
+    fireEvent.click(button);
+    await waitFor(() => expect(autoGradeExamSchedule).toHaveBeenCalledWith("schedule-1", "revision-1"));
+  });
+});
+
+it("approves and publishes from one action when only review is pending", async () => {
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/examiner/results/schedule-1"]}><Routes><Route path="/examiner/results/:scheduleId" element={<GradeReleaseRoute />} /></Routes></MemoryRouter></QueryClientProvider>);
+  const action = await screen.findByRole("button", { name: "Approve & release results" });
+  expect(action).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "Save review" })).not.toBeInTheDocument();
+  fireEvent.click(action);
+  await waitFor(() => expect(approveAndReleaseResults).toHaveBeenCalledWith("schedule-1", expect.any(Function)));
+});
+
+it("hides automatic grading for an initialized PlantUML-only paper", async () => {
+  vi.mocked(getAttemptGrading).mockResolvedValueOnce({ questions: [{ questionType: "Essay", answerFormat: "PlantUml" }] } as never);
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/examiner/results/schedule-1"]}><Routes><Route path="/examiner/results/:scheduleId" element={<GradeReleaseRoute />} /></Routes></MemoryRouter></QueryClientProvider>);
+  await screen.findByRole("button", { name: "Approve & release results" });
+  await waitFor(() => expect(getAttemptGrading).toHaveBeenCalledWith("a1"));
+  expect(screen.queryByRole("button", { name: "Run automatic grading" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Prepare manual grading" })).not.toBeInTheDocument();
+});
+it("keeps manual grading initialization available without calling it automatic marking", async () => {
+  vi.mocked(getExamGradebook).mockResolvedValueOnce({ revision: "revision-1", blockingReasons: ["UNGRADED_ATTEMPTS"], results: { items: [{ enrollmentId: "e1", attemptId: "a1", attemptStatus: "Submitted", gradingStatus: "Pending" }] } } as never);
+  vi.mocked(getAttemptGrading).mockResolvedValueOnce({ questions: [{ questionType: "Essay", answerFormat: "PlantUml" }] } as never);
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/examiner/results/schedule-1"]}><Routes><Route path="/examiner/results/:scheduleId" element={<GradeReleaseRoute />} /></Routes></MemoryRouter></QueryClientProvider>);
+  expect(await screen.findByRole("button", { name: "Prepare manual grading" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "Run automatic grading" })).not.toBeInTheDocument();
 });

@@ -36,6 +36,7 @@ const shift = (
   roomName = "Lab Alpha 302",
 ) => ({
   examScheduleId,
+  examShiftId: `shift-${examScheduleId}`,
   examName,
   roomName,
   startsAt: iso(start),
@@ -276,7 +277,7 @@ describe("ExaminerDashboardRoute", () => {
     expect(within(shifts).getByText("Lab Beta 204")).toBeInTheDocument();
     expect(
       within(shifts).getByRole("link", { name: "Details: SWE201 Final" }),
-    ).toHaveAttribute("href", "/examiner/schedule/morning");
+    ).toHaveAttribute("href", "/examiner/schedule/shared/shift-morning?room=morning");
   });
 
   it("groups the days ahead and leaves out cancelled and past shifts", async () => {
@@ -489,4 +490,18 @@ describe("ExaminerDashboardRoute", () => {
       screen.queryByRole("link", { name: "Create exam paper" }),
     ).not.toBeInTheDocument();
   });
+});
+
+it("distinguishes elapsed exam time from the room's actual status", async () => {
+  exams.getExamSchedules.mockResolvedValue(page([
+    shift("elapsed", "Elapsed exam", "2026-11-09T07:00", "2026-11-09T08:00", "Open"),
+    shift("closed", "Closed exam", "2026-11-09T07:00", "2026-11-09T08:00", "Closed"),
+  ]));
+  renderDashboard();
+  const shifts = await screen.findByRole("region", { name: "Exam shifts" });
+  expect(await within(shifts).findByText("Scheduled time ended · Room still open")).toBeInTheDocument();
+  expect(within(shifts).getByText("Room closed")).toBeInTheDocument();
+  expect(within(shifts).getByText("Open")).toBeInTheDocument();
+  expect(within(shifts).getByText("Closed")).toBeInTheDocument();
+  expect(within(shifts).queryByText("Ended", { exact: true })).not.toBeInTheDocument();
 });

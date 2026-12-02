@@ -2,6 +2,7 @@ import { CalendarDays } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { combineLocalDateTime, formatDateEntry, formatTimeEntry, localDatePrefix, splitLocalDateTime } from "@/features/examiner/workflow/dateTime";
 import { Field } from "@/features/examiner/workflow/PreparationShell";
+import { Button } from "@/shared/ui/primitives/button";
 import { Input } from "@/shared/ui/primitives/input";
 
 const DEFAULT_TIME = "00:00";
@@ -13,7 +14,7 @@ type DateEntryProps = {
 };
 
 /** Opens the browser's calendar; the picked day is reported as DD/MM/YYYY, or "" when cleared. */
-function CalendarButton({ label, date, min, max, onPick }: { label: string; date: string; min?: string; max?: string; onPick: (date: string) => void }) {
+function CalendarButton({ label, date, min, max, onPick, size = "default" }: { size?: "default" | "exam"; label: string; date: string; min?: string; max?: string; onPick: (date: string) => void }) {
   const pickerRef = useRef<HTMLInputElement>(null);
   const openCalendar = () => {
     const picker = pickerRef.current;
@@ -28,14 +29,16 @@ function CalendarButton({ label, date, min, max, onPick }: { label: string; date
 
   return (
     <div className="relative shrink-0">
-      <button
+      <Button
+        variant="outline"
+        size={size === "exam" ? "icon-exam" : "icon"}
         type="button"
         aria-label={`Choose ${label} from calendar`}
         onClick={openCalendar}
-        className="grid size-9 place-items-center rounded-md border border-input bg-background text-foreground shadow-xs outline-none hover:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="shrink-0"
       >
         <CalendarDays className="size-4" aria-hidden />
-      </button>
+      </Button>
       <input
         ref={pickerRef}
         type="date"
@@ -93,7 +96,7 @@ export function DateField({ label, value, min, max, onChange }: DateEntryProps &
  * Typed or calendar date shown as DD/MM/YYYY, with a typed 24-hour HH:mm. `value` is
  * yyyy-MM-ddTHH:mm when complete, yyyy-MM-ddT while only the date is complete, and "" otherwise.
  */
-export function DateTimeField({ label, value, onChange }: DateEntryProps) {
+export function DateTimeField({ label, value, onChange, size = "default" }: DateEntryProps & { size?: "default" | "exam" }) {
   const initial = splitLocalDateTime(value);
   const [date, setDate] = useState(initial.date);
   // Start of the day unless a time was given, so picking a day is enough to have a complete value.
@@ -124,6 +127,7 @@ export function DateTimeField({ label, value, onChange }: DateEntryProps) {
         <div className="flex min-w-0 flex-[2_1_11rem] gap-2">
           <div className="min-w-0 flex-1">
             <Input
+              size={size}
               type="text"
               inputMode="numeric"
               autoComplete="off"
@@ -133,10 +137,11 @@ export function DateTimeField({ label, value, onChange }: DateEntryProps) {
               onChange={(event) => updateDate(formatDateEntry(event.target.value))}
             />
           </div>
-          <CalendarButton label={label} date={date} onPick={updateDate} />
+          <CalendarButton size={size} label={label} date={date} onPick={updateDate} />
         </div>
         <div className="min-w-0 flex-[1_1_6rem]">
           <Input
+              size={size}
             type="text"
             inputMode="numeric"
             autoComplete="off"

@@ -1,5 +1,5 @@
 import type { ExamSchedule } from "@/api/exams";
-import { getDraftAndHistoricalSchedules, getPublishedAndOperationalSchedules, prioritizePublishedSchedules } from "./ExamScheduleDashboardRoute";
+import { getDraftAndHistoricalSchedules, getPublishedAndOperationalSchedules, paginateItems, prioritizePublishedSchedules } from "./ExamScheduleDashboardRoute";
 
 const shift = (examScheduleId: string, status: ExamSchedule["status"]): ExamSchedule => ({
   examScheduleId,
@@ -48,5 +48,13 @@ describe("prioritizePublishedSchedules", () => {
     ]);
 
     expect(result.map((item) => item.examScheduleId)).toEqual(["draft", "closed", "cancelled"]);
+  });
+});
+
+describe("paginateItems", () => {
+  it("shows five rows at a time and clamps a page after filters reduce the result", () => {
+    const rows = Array.from({ length: 12 }, (_, index) => index + 1);
+    expect(paginateItems(rows, 2, 5)).toEqual({ items: [6, 7, 8, 9, 10], page: 2, totalPages: 3 });
+    expect(paginateItems(rows.slice(0, 3), 3, 5)).toEqual({ items: [1, 2, 3], page: 1, totalPages: 1 });
   });
 });

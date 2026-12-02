@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { Armchair, LayoutGrid, List } from "lucide-react";
 import type { BulkExamSchedulePlan } from "@/api/exams";
+import { Button } from "@/shared/ui/primitives/button";
 
 type PlanRoom = BulkExamSchedulePlan["rooms"][number];
 type Assigned = PlanRoom["students"][number];
@@ -52,21 +54,23 @@ export function SeatingPlan({ rooms, seatsByRoom, studentName, roomName }: {
   roomName: (room: PlanRoom) => string;
 }) {
   const [chosen, setChosen] = useState(rooms[0]?.roomId ?? "");
+  const [view, setView] = useState<"diagram" | "list">("diagram");
   const room = rooms.find((item) => item.roomId === chosen) ?? rooms[0];
   if (!room) return null;
   const grid = buildSeatGrid(room, seatsByRoom[room.roomId]);
-  const assigned = [...room.students].sort((a, b) => a.rowNumber - b.rowNumber || a.columnNumber - b.columnNumber);
+  const sorted = [...grid.cells].sort((a, b) => a.rowNumber - b.rowNumber || a.columnNumber - b.columnNumber);
 
   return (
     <section aria-label="Seating plan" className="space-y-4 border-t border-border pt-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-lg font-bold text-primary">Seating plan</h3>
+          <h3 className="flex items-center gap-2 text-lg font-bold text-primary"><Armchair className="size-5 shrink-0" aria-hidden />Seating plan</h3>
           <p className="text-sm text-muted-foreground">
             {room.students.length} student{room.students.length === 1 ? "" : "s"} seated
             {grid.knowsAllSeats ? ` · ${grid.free} free seat${grid.free === 1 ? "" : "s"}${grid.blocked ? ` · ${grid.blocked} not usable` : ""}` : ""}
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-3">
         {rooms.length > 1 ? (
           <div role="group" aria-label="Choose a room" className="flex flex-wrap gap-2">
             {rooms.map((item) => (
@@ -82,9 +86,14 @@ export function SeatingPlan({ rooms, seatsByRoom, studentName, roomName }: {
             ))}
           </div>
         ) : <p className="font-semibold text-primary">{roomName(room)}</p>}
+        <div role="group" aria-label="Seating view" className="flex items-center gap-1 rounded-lg border border-border p-1">
+          <Button size="exam" variant={view === "diagram" ? "secondary" : "ghost"} aria-pressed={view === "diagram"} onClick={() => setView("diagram")}><LayoutGrid aria-hidden />Diagram</Button>
+          <Button size="exam" variant={view === "list" ? "secondary" : "ghost"} aria-pressed={view === "list"} onClick={() => setView("list")}><List aria-hidden />List</Button>
+        </div>
+        </div>
       </header>
 
-      {grid.cells.length ? (
+      {view === "diagram" && grid.cells.length ? (
         <>
           <ul aria-label={`Seats of ${roomName(room)}`} className="grid gap-2 overflow-x-auto pb-2" style={{ gridTemplateColumns: `repeat(${grid.columnCount}, minmax(4.5rem, 1fr))` }}>
             {grid.cells.map((cell) => {
@@ -111,26 +120,26 @@ export function SeatingPlan({ rooms, seatsByRoom, studentName, roomName }: {
             <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded border border-dashed border-border bg-muted" />Not usable</li>
           </ul>
         </>
-      ) : (
+      ) : !grid.cells.length ? (
         <p className="text-sm text-muted-foreground">No seats have been given out in this room.</p>
-      )}
+      ) : null}
 
-      {assigned.length ? (
-        <details className="rounded-xl border border-border">
-          <summary className="min-h-11 cursor-pointer px-4 py-3 text-sm font-semibold">Show as a list</summary>
+      {view === "list" && grid.cells.length ? (
+        <div className="overflow-x-auto rounded-xl border border-border">
           <table className="w-full text-sm">
-            <caption className="sr-only">Seat of each student in {roomName(room)}</caption>
-            <thead><tr className="border-t border-border text-left text-muted-foreground"><th scope="col" className="px-4 py-2 font-medium">Seat</th><th scope="col" className="px-4 py-2 font-medium">Student</th></tr></thead>
+            <caption className="sr-only">Seats of {roomName(room)}</caption>
+            <thead><tr className="bg-muted/40 text-left text-muted-foreground"><th scope="col" className="px-4 py-3 font-semibold">Seat</th><th scope="col" className="px-4 py-3 font-semibold">Student</th><th scope="col" className="px-4 py-3 font-semibold">Status</th></tr></thead>
             <tbody>
-              {assigned.map((student) => (
-                <tr key={student.studentId} className="border-t border-border">
-                  <td className="px-4 py-2 font-semibold">{student.seatCode ?? `${student.rowNumber}-${student.columnNumber}`}</td>
-                  <td className="px-4 py-2">{studentName(student)}</td>
+              {sorted.map((cell) => (
+                <tr key={cell.seatId} className="border-t border-border">
+                  <td className="px-4 py-3 font-semibold">{cell.seatCode ?? `${cell.rowNumber}-${cell.columnNumber}`}</td>
+                  <td className="px-4 py-3">{cell.student ? studentName(cell.student) : "—"}</td>
+                  <td className={`px-4 py-3 text-sm ${cell.student ? "font-semibold text-success-foreground" : "text-muted-foreground"}`}>{cell.student ? "Seated" : cell.isAvailable ? "Free" : "Not usable"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </details>
+        </div>
       ) : null}
     </section>
   );
