@@ -53,6 +53,7 @@ import { UniversityRequestsRoute } from "@/features/admin/routes/UniversityReque
 import { UniversityRequestDetailRoute } from "@/features/admin/routes/UniversityRequestDetailRoute";
 import { UniversitySetupRoute } from "@/features/admin/routes/UniversitySetupRoute";
 import { SystemMonitoringRoute } from "@/features/admin/routes/SystemMonitoringRoute";
+import { SystemAnnouncementsRoute } from "@/features/admin/routes/SystemAnnouncementsRoute";
 import { VoiceSettingsRoute } from "@/features/admin/routes/VoiceSettingsRoute";
 import { ExamShortcutsRoute } from "@/features/admin/routes/ExamShortcutsRoute";
 import { GestureConfigRoute } from "@/features/admin/routes/GestureConfigRoute";
@@ -269,6 +270,7 @@ const routes: RouteObject[] = [
               { path: "/admin/university-requests/:requestId/setup", element: <UniversitySetupRoute /> },
               { path: "/admin/users", element: <UsersRoute /> },
               { path: "/admin/monitoring", element: <SystemMonitoringRoute /> },
+              { path: "/admin/announcements", element: <SystemAnnouncementsRoute /> },
               {
                 path: "/admin/voice-settings",
                 element: <VoiceSettingsRoute />,
