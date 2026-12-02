@@ -4,7 +4,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import {
-  getSystemHealth,
+  getMonitoring,
   getVoiceSettings,
   saveVoiceSettings,
   type VoiceSettings,
@@ -52,7 +52,7 @@ vi.mock("@/api/adminSystem", async (importOriginal) => {
     ...actual,
     getVoiceSettings: vi.fn(),
     saveVoiceSettings: vi.fn(async (body) => ({ ...body, updatedAt: null, updatedBy: null })),
-    getSystemHealth: vi.fn(),
+    getMonitoring: vi.fn(),
   };
 });
 
@@ -70,16 +70,14 @@ function view(element: ReactNode) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getVoiceSettings).mockResolvedValue(structuredClone(voiceSettings));
-  vi.mocked(getSystemHealth).mockResolvedValue({
-    status: "Degraded",
-    checkedAt: "2026-11-05T14:00:00Z",
-    uptimePercent30d: 99.62,
-    services: [
-      { name: "Database", status: "Healthy", latencyMs: 8, message: null },
-      { name: "Text-to-speech", status: "Down", latencyMs: null, message: "Timed out." },
-    ],
-    performance: { averageResponseMs: 186, p95ResponseMs: 640, errorRatePercent: 0.42, requestsPerMinute: 1280 },
-    usage: { activeUsers: 214, activeExamSessions: 0, activeUniversities: 3, storageUsedGb: null, storageQuotaGb: 100 },
+  vi.mocked(getMonitoring).mockResolvedValue({
+    timestamp: "2026-12-02T15:37:54Z",
+    status: "healthy",
+    databaseStatus: "unhealthy",
+    uptimeSeconds: 3 * 86_400 + 4 * 3_600 + 125,
+    workingSetBytes: 412 * 1024 * 1024,
+    metrics: { windowSeconds: 300, requests: 1842, serverErrors: 9, errorRatePercent: 0.49, averageDurationMs: 186.4 },
+    alerts: [{ code: "DB_UNREACHABLE", severity: "critical", message: "Database did not answer the last check." }],
   });
   useAuthStore.setState({
     user: { id: "u1", fullName: "System Admin", email: "a@x.vn", role: "Admin" },
@@ -174,6 +172,42 @@ describe("Admin navigation after the Staff split", () => {
   });
 });
 
+describe("Dashboard system status", { timeout: 30000 }, () => {
+  it("reads GET /monitoring and states each status, the recent metrics and the alerts in words", async () => {
+    const result = view(<AdminDashboardRoute />);
+    const status = (await screen.findByRole("heading", { name: "System status" })).closest<HTMLElement>("[data-slot='card']")!;
+    await within(status).findByText("Database did not answer the last check.");
+    const term = (name: string) => within(status).getByText(name).nextElementSibling;
+    expect(term("API")).toHaveTextContent("Healthy");
+    expect(term("Database")).toHaveTextContent("Unhealthy");
+    expect(term("Running for")).toHaveTextContent("3 days 4 hours");
+    expect(term("Requests, last 5 minutes")).toHaveTextContent("1,842");
+    expect(term("Error rate")).toHaveTextContent("0.49%");
+    expect(term("Average response")).toHaveTextContent("186 ms");
+    expect(within(status).getByRole("heading", { name: "Alerts (1)" })).toBeInTheDocument();
+    expect(within(status).getByText("Critical")).toBeInTheDocument();
+    expect(getMonitoring).toHaveBeenCalledTimes(1);
+    await expectNoAxeViolations(result.container);
+  });
+
+  it("says plainly when there are no alerts and when monitoring cannot be read", async () => {
+    vi.mocked(getMonitoring).mockResolvedValueOnce({
+      timestamp: "2026-12-02T15:37:54Z", status: null, databaseStatus: "Connected",
+      uptimeSeconds: 45, workingSetBytes: 0, metrics: null, alerts: null,
+    });
+    const first = view(<AdminDashboardRoute />);
+    expect(await screen.findByText("No active alerts.")).toBeInTheDocument();
+    expect(screen.getByText("Not reported")).toBeInTheDocument();
+    expect(screen.getByText("Healthy")).toBeInTheDocument();
+    expect(screen.getByText("45 seconds")).toBeInTheDocument();
+    first.unmount();
+
+    vi.mocked(getMonitoring).mockRejectedValueOnce(new Error("Network down"));
+    view(<AdminDashboardRoute />);
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+});
+
 describe("Voices and speeds", { timeout: 30000 }, () => {
   it("blocks a configuration whose default is hidden from students", () => {
     expect(
@@ -220,13 +254,17 @@ describe("Voices and speeds", { timeout: 30000 }, () => {
 });
 
 describe("System monitoring", { timeout: 30000 }, () => {
-  it("states health in words and lets live updates be paused", async () => {
+  it("shows every monitoring field in words and lets live updates be paused", async () => {
     const user = userEvent.setup();
     const result = view(<SystemMonitoringRoute />);
-    const table = await screen.findByRole("table");
-    expect(within(table).getByText("Down")).toBeInTheDocument();
-    expect(within(table).getByText("Timed out.")).toBeInTheDocument();
-    expect(screen.getAllByText("Not available").length).toBeGreaterThan(0);
+    expect(await screen.findByRole("heading", { name: "Requests in the last 5 minutes" })).toBeInTheDocument();
+    expect(screen.getByText("Unhealthy")).toBeInTheDocument();
+    expect(screen.getByText("9")).toBeInTheDocument();
+    expect(screen.getByText("412 MB")).toBeInTheDocument();
+    expect(screen.getByText("3 days 4 hours")).toBeInTheDocument();
+    const alerts = screen.getByRole("heading", { name: "Alerts (1)" }).parentElement!;
+    expect(within(alerts).getByText("Critical")).toBeInTheDocument();
+    expect(within(alerts).getByText("Code: DB_UNREACHABLE")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Pause live updates" }));
     expect(screen.getByText(/Live updates are paused/)).toBeInTheDocument();
     await expectNoAxeViolations(result.container);
