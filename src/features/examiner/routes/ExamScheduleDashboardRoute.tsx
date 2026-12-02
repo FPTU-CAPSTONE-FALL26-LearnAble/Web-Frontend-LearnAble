@@ -1,9 +1,11 @@
 import { Link } from "react-router";
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ArrowRight, CalendarDays, Clock3, DoorOpen, MapPin, Timer, Trash2, XCircle } from "lucide-react";
+import { CalendarDays, Trash2, XCircle } from "lucide-react";
 import { Button } from "@/shared/ui/primitives/button";
-import { cancelExamSchedule, deleteExamSchedule, getExamInvigilators, getExamRooms, getExamSchedules, type ExamSchedule } from "@/api/exams";
+import { Input } from "@/shared/ui/primitives/input";
+import { fetchAllPages } from "@/api/pagination";
+import { cancelExamSchedule, deleteExamSchedule, getExamRooms, getExamSchedules, type ExamSchedule } from "@/api/exams";
 import { useExpiredSession } from "@/features/auth/hooks/useExpiredSession";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { cn } from "@/lib/utils";
@@ -128,6 +130,25 @@ export function getDraftAndHistoricalSchedules(items: ExamSchedule[]) {
     schedule.status === "Draft" || schedule.status === "Closed" || schedule.status === "Cancelled");
 }
 
+export function paginateItems<T>(items: T[], requestedPage: number, pageSize: number) {
+  const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+  const page = Math.min(Math.max(1, requestedPage), totalPages);
+  return { items: items.slice((page - 1) * pageSize, page * pageSize), page, totalPages };
+}
+
+function ListPagination({ label, page, totalPages, totalCount, onPageChange }: {
+  label: string; page: number; totalPages: number; totalCount: number; onPageChange: (page: number) => void;
+}) {
+  if (totalCount <= 5) return null;
+  return <nav aria-label={label} className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3">
+    <span className="text-sm text-muted-foreground">Page {page} of {totalPages} · {totalCount} results</span>
+    <div className="flex items-center gap-2">
+      <Button size="exam" variant="outline" disabled={page === 1} onClick={() => onPageChange(page - 1)}>Previous</Button>
+      <Button size="exam" variant="outline" disabled={page === totalPages} onClick={() => onPageChange(page + 1)}>Next</Button>
+    </div>
+  </nav>;
+}
+
 function Status({
   children,
   tone = "info",
@@ -149,63 +170,28 @@ function Status({
   );
 }
 
-function OperationalShiftCard({ schedule }: { schedule: ExamSchedule }) {
-  const start = new Date(schedule.startsAt);
-  const end = new Date(schedule.endsAt);
-  const entryOpen = new Date(schedule.entryOpensAt);
-  const entryClose = new Date(schedule.entryClosesAt);
-  const duration = Math.round((end.getTime() - start.getTime()) / 60_000);
-  const time = (value: Date) => value.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
-
-  return (
-    <article className="overflow-hidden rounded-xl border border-success-border bg-card">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border p-4">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase text-muted-foreground">{start.toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" })}</p>
-          <h3 className="mt-1 truncate text-lg font-bold text-foreground">{schedule.examName ?? "Scheduled exam"}</h3>
-        </div>
-        <Status tone="success">{schedule.status}</Status>
-      </div>
-      <dl className="grid gap-px bg-border sm:grid-cols-2 xl:grid-cols-4">
-        <div className="flex gap-3 bg-card p-4">
-          <Clock3 className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
-          <div><dt className="text-xs font-semibold text-muted-foreground">Exam time</dt><dd className="mt-1 font-bold tabular-nums text-foreground">{time(start)}–{time(end)}</dd></div>
-        </div>
-        <div className="flex gap-3 bg-card p-4">
-          <MapPin className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
-          <div><dt className="text-xs font-semibold text-muted-foreground">Room</dt><dd className="mt-1 font-bold text-foreground">{schedule.roomName ?? "Room pending"}</dd></div>
-        </div>
-        <div className="flex gap-3 bg-card p-4">
-          <DoorOpen className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
-          <div><dt className="text-xs font-semibold text-muted-foreground">Entry window</dt><dd className="mt-1 font-bold tabular-nums text-foreground">{time(entryOpen)}–{time(entryClose)}</dd></div>
-        </div>
-        <div className="flex gap-3 bg-card p-4">
-          <Timer className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
-          <div><dt className="text-xs font-semibold text-muted-foreground">Duration</dt><dd className="mt-1 font-bold tabular-nums text-foreground">{duration} minutes</dd></div>
-        </div>
-      </dl>
-      <div className="flex justify-end p-3">
-        <Button variant="secondary" size="sm" asChild>
-          <Link to={`/examiner/schedule/${schedule.examScheduleId}`}>View shift details <ArrowRight aria-hidden /></Link>
-        </Button>
-      </div>
-    </article>
-  );
-}
-
 export function ExamScheduleDashboardRoute() {
-  const [range, setRange] = useState<"day" | "week" | "month">("day");
+  const [range, setRange] = useState<"all" | "day" | "week" | "month">("all");
+  const [shiftSearch, setShiftSearch] = useState("");
+  const [shiftStatus, setShiftStatus] = useState("all");
+  const [shiftPage, setShiftPage] = useState(1);
+  const [historySearch, setHistorySearch] = useState("");
+  const [historyStatus, setHistoryStatus] = useState("all");
+  const [historyPage, setHistoryPage] = useState(1);
+  const [roomSearch, setRoomSearch] = useState("");
+  const [roomStatus, setRoomStatus] = useState("all");
+  const [roomPage, setRoomPage] = useState(1);
   const [pendingAction, setPendingAction] = useState<{ kind: "cancel" | "delete"; schedule: ExamSchedule } | null>(null);
   const queryClient = useQueryClient();
   useRouteAnnouncer("Exam Schedule", "Exam Schedule and Shift Cockpit");
   const schedules = useQuery({
     queryKey: ["examiner", "exam-schedules"],
-    queryFn: () => getExamSchedules(),
+    queryFn: () => fetchAllPages((page, pageSize) => getExamSchedules({ Page: page, PageSize: pageSize })),
     refetchInterval: 15_000,
   });
   const roomData = useQuery({
     queryKey: ["examiner", "exam-rooms"],
-    queryFn: () => getExamRooms(),
+    queryFn: () => fetchAllPages((page, pageSize) => getExamRooms({ Page: page, PageSize: pageSize })),
   });
   useExpiredSession(schedules.error || roomData.error);
   const now = new Date();
@@ -216,14 +202,26 @@ export function ExamScheduleDashboardRoute() {
   if (range === "day") rangeEnd.setHours(23, 59, 59, 999);
   if (range === "week") rangeEnd.setDate(rangeEnd.getDate() + 7);
   if (range === "month") rangeEnd.setMonth(rangeEnd.getMonth() + 1);
-  const visibleSchedules = scheduleRows.filter((schedule) => {
+  const filteredSchedules = scheduleRows.filter((schedule) => {
+    if (shiftStatus !== "all" && schedule.status !== shiftStatus) return false;
+    const search = shiftSearch.trim().toLocaleLowerCase();
+    if (search && !`${schedule.examName ?? ""} ${schedule.roomName ?? ""}`.toLocaleLowerCase().includes(search)) return false;
+    if (range === "all") return true;
     const start = new Date(schedule.startsAt);
     if (range === "day") return start.toDateString() === now.toDateString();
     return start >= now && start <= rangeEnd;
   });
-  const invigilatorQueries = useQueries({ queries: scheduleRows.map((schedule) => ({ queryKey: ["examiner", "schedule-invigilators", schedule.examScheduleId], queryFn: () => getExamInvigilators(schedule.examScheduleId) })) });
-  const staffedSchedules = invigilatorQueries.filter((query) => (query.data?.length ?? 0) > 0).length;
-  const roomRows = roomData.data?.items ?? [];
+  const activePage = paginateItems(filteredSchedules, shiftPage, 5);
+  const filteredHistory = secondaryScheduleRows.filter((schedule) =>
+    (historyStatus === "all" || schedule.status === historyStatus)
+    && `${schedule.examName ?? ""} ${schedule.roomName ?? ""}`.toLocaleLowerCase().includes(historySearch.trim().toLocaleLowerCase()));
+  const historyList = paginateItems(filteredHistory, historyPage, 5);
+  const usedRoomIds = new Set(scheduleRows.map((schedule) => schedule.examRoomId));
+  const roomRows = (roomData.data?.items ?? []).filter((room) => usedRoomIds.has(room.examRoomId));
+  const filteredRooms = roomRows.filter((room) =>
+    (roomStatus === "all" || (room.isActive ? "active" : "inactive") === roomStatus)
+    && `${room.roomCode} ${room.name ?? ""} ${room.building ?? ""}`.toLocaleLowerCase().includes(roomSearch.trim().toLocaleLowerCase()));
+  const roomsPage = paginateItems(filteredRooms, roomPage, 5);
   const lifecycle = useMutation({
     mutationFn: async (action: { kind: "cancel" | "delete"; schedule: ExamSchedule }) => {
       if (action.kind === "delete") return deleteExamSchedule(action.schedule.examScheduleId);
@@ -266,159 +264,103 @@ export function ExamScheduleDashboardRoute() {
           void roomData.refetch();
         }}
       />
-      <section className="examiner-command rounded-2xl border border-border p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-xs font-bold uppercase text-white/60">
-              Live schedule data
-            </p>
-            <h2 className="mt-2 text-xl font-extrabold text-primary">
-              Published and operational exam shifts
-            </h2>
-          </div>
-          <div className="flex gap-2">
-            <Button
-              variant={range === "day" ? "default" : "secondary"}
-              onClick={() => setRange("day")}
-            >
-              Day
-            </Button>
-            <Button
-              variant={range === "week" ? "default" : "secondary"}
-              onClick={() => setRange("week")}
-            >
-              Week
-            </Button>
-            <Button
-              variant={range === "month" ? "default" : "secondary"}
-              onClick={() => setRange("month")}
-            >
-              Month
-            </Button>
-          </div>
-        </div>
-        <div className="mt-5 grid gap-4 2xl:grid-cols-2">
-          {visibleSchedules.slice(0, 4).map((schedule) => <OperationalShiftCard key={schedule.examScheduleId} schedule={schedule} />)}
-          {!visibleSchedules.length ? <p className="col-span-full rounded-xl border border-white/20 p-5 text-sm text-white/70">No schedules in this {range}.</p> : null}
-        </div>
-      </section>
-      <section className="mt-5 grid gap-5 xl:grid-cols-[1.4fr_.8fr]">
-        <div className="examiner-major overflow-hidden">
-          <div className="border-b border-border p-5">
-            <h2 className="text-lg font-extrabold text-primary">Published and operational shifts</h2>
-          </div>
-          {scheduleRows.map((schedule) => (
-            <article
-              key={schedule.examScheduleId}
-              className="grid gap-4 border-b border-border p-5 last:border-0 lg:grid-cols-[100px_1fr_auto] lg:items-center"
-            >
-              <div>
-                <p className="text-xl font-extrabold text-primary">
-                  {new Date(schedule.startsAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {Math.round((new Date(schedule.endsAt).getTime() - new Date(schedule.startsAt).getTime()) / 60_000)} minutes
-                </p>
-              </div>
-              <div>
-                <strong>{schedule.examName ?? "Scheduled exam"}</strong>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {schedule.roomName ?? "Room pending"} · {new Date(schedule.startsAt).toLocaleDateString("en-US")}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                <Status tone={schedule.status === "Published" || schedule.status === "Open" || schedule.status === "Closed" ? "success" : schedule.status === "Cancelled" ? "danger" : "info"}>
-                  {schedule.status}
-                </Status>
-                <Button variant="outline" size="sm" asChild>
-                  <Link to={`/examiner/schedule/${schedule.examScheduleId}`}>View details</Link>
-                </Button>
-                {schedule.status === "Draft" ? (
-                  <Button variant="outline" size="sm" onClick={() => setPendingAction({ kind: "delete", schedule })}>
-                    <Trash2 /> Delete draft
-                  </Button>
-                ) : null}
-                {(schedule.status === "Draft" || schedule.status === "Published") && new Date(schedule.startsAt) > now ? (
-                  <Button variant="outline" size="sm" onClick={() => setPendingAction({ kind: "cancel", schedule })}>
-                    <XCircle /> Cancel
-                  </Button>
-                ) : null}
-              </div>
-            </article>
-          ))}
-          {!scheduleRows.length ? (
-            <p className="p-6 text-sm text-muted-foreground">No published or open shifts.</p>
-          ) : null}
-          {secondaryScheduleRows.length ? (
-            <div className="border-y border-border bg-muted/40 px-5 py-3">
-              <h3 className="font-bold">Draft and history</h3>
-              <p className="mt-1 text-sm text-muted-foreground">Draft, closed and cancelled shifts are kept below active schedules.</p>
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(20rem,0.9fr)]">
+        <section aria-labelledby="active-shifts-heading" className="examiner-major min-w-0 overflow-hidden">
+          <header className="border-b border-border p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="active-shifts-heading" className="text-lg font-extrabold text-primary">Published and operational shifts</h2>
+              <span className="text-sm text-muted-foreground">{filteredSchedules.length} shifts</span>
             </div>
-          ) : null}
-          {secondaryScheduleRows.map((schedule) => (
-            <article
-              key={schedule.examScheduleId}
-              className="grid gap-4 border-b border-border p-5 last:border-0 lg:grid-cols-[100px_1fr_auto] lg:items-center"
-            >
-              <div>
-                <p className="text-xl font-extrabold text-primary">
-                  {new Date(schedule.startsAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {Math.round((new Date(schedule.endsAt).getTime() - new Date(schedule.startsAt).getTime()) / 60_000)} minutes
-                </p>
-              </div>
-              <div>
-                <strong>{schedule.examName ?? "Scheduled exam"}</strong>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {schedule.roomName ?? "Room pending"} · {new Date(schedule.startsAt).toLocaleDateString("en-GB")}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                <Status tone={schedule.status === "Cancelled" ? "danger" : schedule.status === "Draft" ? "info" : "success"}>{schedule.status}</Status>
-                <Button variant="outline" size="sm" asChild><Link to={`/examiner/schedule/${schedule.examScheduleId}`}>View details</Link></Button>
-                {schedule.status === "Draft" ? (
-                  <Button variant="outline" size="sm" onClick={() => setPendingAction({ kind: "delete", schedule })}><Trash2 /> Delete draft</Button>
-                ) : null}
-                {schedule.status === "Draft" && new Date(schedule.startsAt) > now ? (
-                  <Button variant="outline" size="sm" onClick={() => setPendingAction({ kind: "cancel", schedule })}><XCircle /> Cancel</Button>
-                ) : null}
-              </div>
-            </article>
-          ))}
-        </div>
-        <aside className="space-y-5">
-          <div className="examiner-panel p-5">
-            <h2 className="text-lg font-extrabold text-primary">Room readiness</h2>
-            <div className="mt-4 space-y-3">
-              {roomRows.map((room) => (
-                <div
-                  key={room.examRoomId}
-                  className="flex items-center justify-between rounded-lg border border-border p-3"
-                >
-                  <div>
-                    <strong className="text-sm">{room.name ?? room.roomCode}</strong>
-                    <p className="text-xs text-muted-foreground">
-                      {room.building ?? "Building not specified"}{room.capacity ? ` · ${room.capacity} stations` : ""}
-                    </p>
-                  </div>
-                  <Status tone={room.isActive ? "success" : "info"}>
-                    {room.isActive ? "Active" : "Inactive"}
-                  </Status>
+            <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem_9rem]">
+              <label className="grid gap-1 text-xs font-semibold" htmlFor="shift-search">Search shifts
+                <Input id="shift-search" size="exam" value={shiftSearch} placeholder="Exam or room" onChange={(event) => { setShiftSearch(event.target.value); setShiftPage(1); }} />
+              </label>
+              <label className="grid gap-1 text-xs font-semibold" htmlFor="shift-range">Time
+                <select id="shift-range" className="min-h-11 rounded-md border border-input bg-background px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring" value={range} onChange={(event) => { setRange(event.target.value as typeof range); setShiftPage(1); }}>
+                  <option value="all">All dates</option><option value="day">Today</option><option value="week">Next 7 days</option><option value="month">Next month</option>
+                </select>
+              </label>
+              <label className="grid gap-1 text-xs font-semibold" htmlFor="shift-status">Status
+                <select id="shift-status" className="min-h-11 rounded-md border border-input bg-background px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring" value={shiftStatus} onChange={(event) => { setShiftStatus(event.target.value); setShiftPage(1); }}>
+                  <option value="all">All active</option><option value="Published">Published</option><option value="Open">Open</option>
+                </select>
+              </label>
+            </div>
+          </header>
+          <div className="divide-y divide-border">
+            {activePage.items.map((schedule) => (
+              <article key={schedule.examScheduleId} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
+                <div className="w-20 shrink-0">
+                  <p className="font-bold tabular-nums text-primary">{new Date(schedule.startsAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false })}</p>
+                  <p className="text-xs text-muted-foreground">{new Date(schedule.startsAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</p>
                 </div>
-              ))}
+                <div className="min-w-0 flex-1">
+                  <h3 className="truncate font-bold text-foreground" title={schedule.examName ?? "Scheduled exam"}>{schedule.examName ?? "Scheduled exam"}</h3>
+                  <p className="mt-0.5 truncate text-sm text-muted-foreground">{schedule.roomName ?? "Room pending"}</p>
+                </div>
+                <Status tone="success">{schedule.status}</Status>
+                <Button variant="outline" size="sm" className="ml-auto min-h-11" asChild><Link to={`/examiner/schedule/shared/${schedule.examShiftId}?room=${schedule.examScheduleId}`}>View details</Link></Button>
+                {schedule.status === "Published" && new Date(schedule.startsAt) > now ? <Button variant="outline" size="exam" onClick={() => setPendingAction({ kind: "cancel", schedule })}><XCircle aria-hidden />Cancel</Button> : null}
+              </article>
+            ))}
+            {!filteredSchedules.length ? <p role="status" className="p-6 text-sm text-muted-foreground">No shifts match these filters.</p> : null}
+          </div>
+          <ListPagination label="Published shift pages" {...activePage} totalCount={filteredSchedules.length} onPageChange={setShiftPage} />
+        </section>
+        <aside className="min-w-0 space-y-5">
+          <section aria-labelledby="history-heading" className="examiner-panel overflow-hidden">
+            <header className="border-b border-border p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2"><h2 id="history-heading" className="text-lg font-extrabold text-primary">Draft & history</h2><span className="text-sm text-muted-foreground">{filteredHistory.length} shifts</span></div>
+              <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem] xl:grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_9rem]">
+                <label className="grid gap-1 text-xs font-semibold" htmlFor="history-search">Search
+                  <Input id="history-search" size="exam" value={historySearch} placeholder="Exam or room" onChange={(event) => { setHistorySearch(event.target.value); setHistoryPage(1); }} />
+                </label>
+                <label className="grid gap-1 text-xs font-semibold" htmlFor="history-status">Status
+                  <select id="history-status" className="min-h-11 rounded-md border border-input bg-background px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring" value={historyStatus} onChange={(event) => { setHistoryStatus(event.target.value); setHistoryPage(1); }}>
+                    <option value="all">All</option><option value="Draft">Draft</option><option value="Closed">Closed</option><option value="Cancelled">Cancelled</option>
+                  </select>
+                </label>
+              </div>
+            </header>
+            <div className="divide-y divide-border">
+              {historyList.items.map((schedule) => <article key={schedule.examScheduleId} className="space-y-2 px-5 py-3">
+                <div className="flex items-start justify-between gap-2"><h3 className="min-w-0 truncate text-base font-bold" title={schedule.examName ?? "Scheduled exam"}>{schedule.examName ?? "Scheduled exam"}</h3><Status tone={schedule.status === "Cancelled" ? "danger" : schedule.status === "Draft" ? "info" : "success"}>{schedule.status}</Status></div>
+                <p className="truncate text-xs text-muted-foreground">{schedule.roomName ?? "Room pending"} · {new Date(schedule.startsAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</p>
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <Button variant="outline" size="sm" className="min-h-11" asChild><Link to={`/examiner/schedule/shared/${schedule.examShiftId}?room=${schedule.examScheduleId}`}>View details</Link></Button>
+                  {schedule.status === "Draft" ? <Button variant="outline" size="icon-exam" aria-label={`Delete draft ${schedule.examName ?? "Scheduled exam"}`} title="Delete draft" onClick={() => setPendingAction({ kind: "delete", schedule })}><Trash2 aria-hidden /></Button> : null}
+                  {schedule.status === "Draft" && new Date(schedule.startsAt) > now ? <Button variant="outline" size="sm" className="min-h-11" onClick={() => setPendingAction({ kind: "cancel", schedule })}><XCircle aria-hidden />Cancel</Button> : null}
+                </div>
+              </article>)}
+              {!filteredHistory.length ? <p role="status" className="p-5 text-sm text-muted-foreground">No draft or past shifts match these filters.</p> : null}
             </div>
-          </div>
-          <div className="examiner-panel p-5">
-            <h2 className="text-lg font-extrabold text-primary">Staffing coverage</h2>
-            <p className="mt-3 text-3xl font-extrabold">{invigilatorQueries.some((query) => query.isPending) ? "…" : `${staffedSchedules}/${scheduleRows.length}`}</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Schedules with at least one assigned Lecturer.
-            </p>
-            {invigilatorQueries.some((query) => query.isError) ? <p role="alert" className="mt-3 text-sm text-destructive">Some staffing assignments could not be loaded.</p> : null}
-          </div>
+            <ListPagination label="Draft and history pages" {...historyList} totalCount={filteredHistory.length} onPageChange={setHistoryPage} />
+          </section>
+          <section aria-labelledby="rooms-heading" className="examiner-panel overflow-hidden">
+            <header className="border-b border-border p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2"><h2 id="rooms-heading" className="text-lg font-extrabold text-primary">Rooms in active shifts</h2><span className="text-sm text-muted-foreground">{filteredRooms.length} rooms</span></div>
+              <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem] xl:grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_9rem]">
+                <label className="grid gap-1 text-xs font-semibold" htmlFor="room-search">Search rooms
+                  <Input id="room-search" size="exam" value={roomSearch} placeholder="Name or building" onChange={(event) => { setRoomSearch(event.target.value); setRoomPage(1); }} />
+                </label>
+                <label className="grid gap-1 text-xs font-semibold" htmlFor="room-status">Status
+                  <select id="room-status" className="min-h-11 rounded-md border border-input bg-background px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring" value={roomStatus} onChange={(event) => { setRoomStatus(event.target.value); setRoomPage(1); }}>
+                    <option value="all">All rooms</option><option value="active">Active</option><option value="inactive">Inactive</option>
+                  </select>
+                </label>
+              </div>
+            </header>
+            <ul className="divide-y divide-border">
+              {roomsPage.items.map((room) => <li key={room.examRoomId} className="flex items-center justify-between gap-3 px-5 py-2.5">
+                <div className="min-w-0"><p className="truncate text-sm font-bold" title={room.name ?? room.roomCode ?? "Exam room"}>{room.name ?? room.roomCode ?? "Exam room"}</p><p className="truncate text-xs text-muted-foreground">{room.building ?? "Building not specified"}{room.capacity ? ` · ${room.capacity} seats` : ""}</p></div>
+                <Status tone={room.isActive ? "success" : "info"}>{room.isActive ? "Active" : "Inactive"}</Status>
+              </li>)}
+              {!filteredRooms.length ? <li className="p-5 text-sm text-muted-foreground">{roomRows.length ? "No rooms match these filters." : "No rooms are assigned to published or open shifts."}</li> : null}
+            </ul>
+            <ListPagination label="Room pages" {...roomsPage} totalCount={filteredRooms.length} onPageChange={setRoomPage} />
+          </section>
         </aside>
-      </section>
+      </div>
       <AlertDialog open={Boolean(pendingAction)} onOpenChange={(open) => { if (!open && !lifecycle.isPending) setPendingAction(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
