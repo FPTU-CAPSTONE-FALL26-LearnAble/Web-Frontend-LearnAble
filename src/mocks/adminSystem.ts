@@ -1,14 +1,15 @@
 import { HttpResponse, delay, http } from "msw";
 import type {
-  SystemHealth,
+  Monitoring,
   VoiceSettings,
   VoiceSettingsBody,
 } from "@/api/adminSystem";
 
 /**
  * Mock of the proposed system-administration API (see `src/api/adminSystem.ts`).
- * It doubles as the contract handed to backend: FFCB-203 (voice settings)
- * and FFCB-151 (health). `*` matches any API host.
+ * Voice settings double as the contract handed to backend (FFCB-203);
+ * monitoring follows the deployed `GET /api/v1/monitoring`. `*` matches any
+ * API host.
  */
 
 const ok = <T,>(data: T) =>
@@ -34,31 +35,28 @@ let voiceSettings: VoiceSettings = {
   updatedBy: "System Admin",
 };
 
-const health = (): SystemHealth => ({
-  status: "Degraded",
-  checkedAt: new Date().toISOString(),
-  uptimePercent30d: 99.62,
-  services: [
-    { name: "API gateway", status: "Healthy", latencyMs: 42, message: null },
-    { name: "Database", status: "Healthy", latencyMs: 8, message: null },
-    { name: "Text-to-speech", status: "Degraded", latencyMs: 1350, message: "Responses slower than the 800 ms target." },
-    { name: "AI study assistant", status: "Healthy", latencyMs: 610, message: null },
-    { name: "Proctoring (camera presence)", status: "Healthy", latencyMs: 95, message: null },
-    { name: "Email notifications", status: "Healthy", latencyMs: null, message: null },
+const started = Date.now() - 3 * 86_400_000 - 4 * 3_600_000;
+
+const monitoring = (): Monitoring => ({
+  timestamp: new Date().toISOString(),
+  status: "degraded",
+  databaseStatus: "healthy",
+  uptimeSeconds: (Date.now() - started) / 1000,
+  workingSetBytes: 412 * 1024 * 1024,
+  metrics: {
+    windowSeconds: 300,
+    requests: 1842,
+    serverErrors: 9,
+    errorRatePercent: 0.49,
+    averageDurationMs: 186.4,
+  },
+  alerts: [
+    {
+      code: "HIGH_LATENCY",
+      severity: "warning",
+      message: "Average response time is above the 150 ms target.",
+    },
   ],
-  performance: {
-    averageResponseMs: 186,
-    p95ResponseMs: 640,
-    errorRatePercent: 0.42,
-    requestsPerMinute: 1280,
-  },
-  usage: {
-    activeUsers: 214,
-    activeExamSessions: 0,
-    activeUniversities: 3,
-    storageUsedGb: 38.4,
-    storageQuotaGb: 100,
-  },
 });
 
 export const adminSystemHandlers = [
@@ -77,8 +75,9 @@ export const adminSystemHandlers = [
     return ok(voiceSettings);
   }),
 
-  http.get("*/admin/system/health", async () => {
+  // The full prefix keeps this off `/examschedules/:id/monitoring`.
+  http.get("*/api/v1/monitoring", async () => {
     await delay(250);
-    return ok(health());
+    return ok(monitoring());
   }),
 ];
