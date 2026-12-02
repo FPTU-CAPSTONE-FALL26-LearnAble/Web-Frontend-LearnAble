@@ -637,14 +637,24 @@ export function AssistantRoute() {
                     {t.simpler}
                   </Button>
                 ) : null}
-                <Button
-                  size="exam"
-                  className={`${ACTION} justify-start`}
-                  onClick={() => goTo("ask", mode === "chat" ? "composer" : "heading")}
-                >
-                  <MessageSquarePlus aria-hidden />
-                  {t.steps.askAnother}
-                </Button>
+                {mode === "chat" ? (
+                  // The conversation goes on here: the Backend keeps its history, so a follow-up
+                  // ("give an example", "why?") is answered in the context of the earlier answers.
+                  <div className="border-t-2 border-border pt-4">
+                    <ChatComposer
+                      ref={composer}
+                      label={t.steps.followUp}
+                      pending={waiting}
+                      enabled={!!courseId}
+                      onSend={(question) => void askQuestion(question)}
+                    />
+                  </div>
+                ) : (
+                  <Button size="exam" className={`${ACTION} justify-start`} onClick={() => goTo("ask")}>
+                    <MessageSquarePlus aria-hidden />
+                    {t.steps.askAnother}
+                  </Button>
+                )}
               </div>
             ) : null}
 
