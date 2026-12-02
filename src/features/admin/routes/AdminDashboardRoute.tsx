@@ -6,6 +6,7 @@ import {
   AudioLines,
   Building2,
   GraduationCap,
+  Inbox,
   Keyboard,
   LibraryBig,
   University,
@@ -94,6 +95,12 @@ const adminTools = [
     description: "Add a university and activate or deactivate it.",
     path: "/admin/universities",
     icon: University,
+  },
+  {
+    label: "University requests",
+    description: "Review registrations sent from the home page and set each university up.",
+    path: "/admin/university-requests",
+    icon: Inbox,
   },
   {
     label: "User accounts",

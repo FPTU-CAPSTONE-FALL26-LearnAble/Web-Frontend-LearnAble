@@ -3,6 +3,7 @@ import {
   AudioLines,
   ChevronDown,
   Hand,
+  Inbox,
   Keyboard,
   LayoutDashboard,
   LogOut,
@@ -46,6 +47,11 @@ export const adminNavigation: { dashboard: Item; groups: Group[] } = {
           label: "Universities",
           path: "/admin/universities",
           icon: University,
+        },
+        {
+          label: "University requests",
+          path: "/admin/university-requests",
+          icon: Inbox,
         },
       ],
     },
@@ -97,13 +103,25 @@ const itemClasses = (active: boolean, nested: boolean) =>
       : "border-transparent text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
   );
 
+/** A count in words for screen readers, e.g. "3" read as "3 new". */
+function CountBadge({ count }: { count: number }) {
+  return (
+    <span className="ml-auto inline-flex min-w-6 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-extrabold text-primary-foreground tabular-nums">
+      {count}
+      <span className="sr-only"> new</span>
+    </span>
+  );
+}
+
 function NavGroup({
   group,
   activePath,
+  counts,
   onNavigate,
 }: {
   group: Group;
   activePath: string;
+  counts: Record<string, number>;
   onNavigate?: () => void;
 }) {
   const groupActive = group.items.some(
@@ -116,6 +134,7 @@ function NavGroup({
     if (groupActive) setOpen(true);
   }, [groupActive]);
   const GroupIcon = group.icon;
+  const groupCount = group.items.reduce((sum, item) => sum + (counts[item.path] ?? 0), 0);
   return (
     <div>
       <button
@@ -127,6 +146,8 @@ function NavGroup({
       >
         <GroupIcon aria-hidden className="size-5 shrink-0" />
         <span className="flex-1">{group.label}</span>
+        {/* Collapsed, the group still shows what waits inside it. */}
+        {!open && groupCount > 0 ? <CountBadge count={groupCount} /> : null}
         <ChevronDown
           aria-hidden
           className={cn(
@@ -151,6 +172,7 @@ function NavGroup({
               >
                 <Icon aria-hidden className="size-4 shrink-0" />
                 {item.label}
+                {counts[item.path] ? <CountBadge count={counts[item.path]} /> : null}
               </NavLink>
             );
           })}
@@ -165,11 +187,14 @@ export function AdminSidebar({
   user,
   onSignOut,
   onNavigate,
+  counts = {},
 }: {
   activePath: string;
   user: User;
   onSignOut: () => void;
   onNavigate?: () => void;
+  /** Items waiting for attention, keyed by item path; the layout reads them. */
+  counts?: Record<string, number>;
 }) {
   const initials =
     user.fullName
@@ -211,6 +236,7 @@ export function AdminSidebar({
             key={group.id}
             group={group}
             activePath={activePath}
+            counts={counts}
             onNavigate={onNavigate}
           />
         ))}
