@@ -79,7 +79,7 @@ function FieldError({ id, children }: { id: string; children: ReactNode }) {
  * FR-62: a university registers its interest from the home page, without an
  * account. The request reaches the admin's list as "New".
  */
-export function UniversityRequestSection() {
+export function UniversityRequestSection({ titled = true }: { titled?: boolean } = {}) {
   const [schema] = useState(requestSchema);
   const [receipt, setReceipt] = useState<(ContactReceipt & { email: string }) | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -182,11 +182,12 @@ export function UniversityRequestSection() {
 
   return (
     <section aria-labelledby="register-university-title" id="register-university" className="flex flex-col gap-6 scroll-mt-6">
-      <div className="flex max-w-3xl flex-col gap-3">
+      {/* On its own page the page heading says this already; the form still gets its h2. */}
+      <div className={cn("flex max-w-3xl flex-col gap-3", !titled && "sr-only")}>
         <h2 id="register-university-title" className={sectionTitle}>
           {t.sectionTitle}
         </h2>
-        <p className="text-xl leading-relaxed">{t.sectionIntro}</p>
+        {titled ? <p className="text-xl leading-relaxed">{t.sectionIntro}</p> : null}
       </div>
 
       <div className="rounded-lg border-4 border-foreground bg-card p-6 text-card-foreground md:p-8">

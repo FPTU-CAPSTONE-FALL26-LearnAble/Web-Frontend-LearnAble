@@ -13,6 +13,7 @@ const enPublicPages = [
   { to: "/solution", label: "Our solution" },
   { to: "/how-it-works", label: "How it works" },
   { to: "/accessibility", label: "Accessibility" },
+  { to: "/register-university", label: "For universities" },
 ] as const;
 
 
@@ -258,6 +259,7 @@ export const publicPages = localized(enPublicPages, [
   { to: "/solution", label: "Giải pháp" },
   { to: "/how-it-works", label: "Cách hoạt động" },
   { to: "/accessibility", label: "Trợ năng" },
+  { to: "/register-university", label: "Dành cho trường" },
 ]);
 
 export const site = localized(enSite, {

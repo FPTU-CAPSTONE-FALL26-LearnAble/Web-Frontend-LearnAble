@@ -10,6 +10,8 @@ import { SolutionRoute } from "@/features/landing/routes/SolutionRoute";
 import { challenges, solution } from "@/features/landing/content";
 import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations";
 
+import { UniversityRegistrationRoute } from "./routes/UniversityRegistrationRoute";
+
 function view(path: string) {
   const router = createMemoryRouter(
     [
@@ -21,6 +23,7 @@ function view(path: string) {
           { path: "/solution", element: <SolutionRoute /> },
           { path: "/how-it-works", element: <HowItWorksRoute /> },
           { path: "/accessibility", element: <PublicAccessibilityRoute /> },
+          { path: "/register-university", element: <UniversityRegistrationRoute /> },
         ],
       },
       { path: "/student/login", element: <h1>Sign-in page</h1> },
@@ -64,6 +67,7 @@ describe("public site", () => {
       "Our solution",
       "How it works",
       "Accessibility",
+      "For universities",
     ]);
     expect(within(nav).getByRole("link", { name: "Our solution" })).toHaveAttribute("aria-current", "page");
     expect(within(nav).getByRole("link", { name: "Home" })).not.toHaveAttribute("aria-current");
@@ -109,12 +113,26 @@ describe("public site", () => {
     const { router } = view("/");
     const bar = screen.getByRole("navigation", { name: "Keyboard keys" });
     expect(within(bar).getAllByRole("link").map((link) => link.getAttribute("aria-keyshortcuts"))).toEqual([
-      "1", "2", "3", "4", "5", "0",
+      "1", "2", "3", "4", "5", "6", "0",
     ]);
     await user.keyboard("3");
     expect(router.state.location.pathname).toBe("/solution");
     await user.keyboard("0");
     expect(router.state.location.pathname).toBe("/student/login");
+  });
+
+  it("gives university registration its own page in the menu, with key 6, and points to it from home", async () => {
+    const user = userEvent.setup();
+    const { router } = view("/");
+    const menu = screen.getByRole("navigation", { name: "Site pages" });
+    expect(within(menu).getByRole("link", { name: "For universities" })).toHaveAttribute("href", "/register-university");
+    expect(screen.getByRole("link", { name: /Register your university/ })).toHaveAttribute("href", "/register-university");
+    // The form itself is no longer on the home page.
+    expect(screen.queryByLabelText(/University name/)).not.toBeInTheDocument();
+    await user.keyboard("6");
+    expect(router.state.location.pathname).toBe("/register-university");
+    expect(await screen.findByRole("heading", { level: 1, name: "Bring LearnAble to your university." })).toBeInTheDocument();
+    expect(screen.getByLabelText(/University name/)).toBeInTheDocument();
   });
 
   it("offers sign-in from every page", () => {

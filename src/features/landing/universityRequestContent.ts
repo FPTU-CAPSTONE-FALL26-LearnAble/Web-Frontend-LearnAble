@@ -2,6 +2,17 @@ import { localized } from "@/shared/strings/catalog";
 
 /** FR-62: the "Register your university" form on the public home page. */
 const en = {
+  page: {
+    title: "For universities",
+    eyebrow: "For universities",
+    heading: "Bring LearnAble to your university.",
+    intro:
+      "Send the form below. The LearnAble team checks the details, sets up your university and its first staff account, then emails you to get started. No account is needed.",
+  },
+  /** The short invitation on the home page. */
+  homeTitle: "Is your university not on LearnAble yet?",
+  homeBody: "Register your university and the LearnAble team will set it up with you.",
+  homeLink: "Register your university",
   sectionTitle: "Register your university",
   sectionIntro:
     "Tell us about your university and the students you support. The LearnAble team will check the details and email you to set the platform up. No account is needed.",
@@ -64,6 +75,16 @@ const en = {
 };
 
 const vi = {
+  page: {
+    title: "Dành cho trường",
+    eyebrow: "Dành cho trường",
+    heading: "Đưa LearnAble về trường của bạn.",
+    intro:
+      "Gửi biểu mẫu bên dưới. Đội ngũ LearnAble sẽ kiểm tra thông tin, thiết lập trường và tài khoản nhân viên đầu tiên, rồi gửi email để bắt đầu. Không cần tài khoản.",
+  },
+  homeTitle: "Trường của bạn chưa dùng LearnAble?",
+  homeBody: "Đăng ký cho trường, đội ngũ LearnAble sẽ cùng bạn thiết lập.",
+  homeLink: "Đăng ký cho trường",
   sectionTitle: "Đăng ký sử dụng cho trường",
   sectionIntro:
     "Cho chúng tôi biết về trường và các sinh viên trường đang hỗ trợ. Đội ngũ LearnAble sẽ kiểm tra thông tin rồi gửi email để thiết lập hệ thống cho trường. Không cần tài khoản.",

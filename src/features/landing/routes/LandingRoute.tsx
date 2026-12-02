@@ -1,7 +1,7 @@
 import { ArrowRight } from "lucide-react";
 import { Link } from "react-router";
 import { PublicPage } from "@/features/landing/components/PublicPage";
-import { UniversityRequestSection } from "@/features/landing/components/UniversityRequestSection";
+import { universityRequest } from "@/features/landing/universityRequestContent";
 import { cta, sectionTitle } from "@/features/landing/components/publicStyles";
 import { home } from "@/features/landing/content";
 import { cn } from "@/shared/ui/cn";
@@ -42,7 +42,15 @@ export function LandingRoute() {
         </ul>
       </section>
 
-      <UniversityRequestSection />
+      <section aria-labelledby="universities-title" className="flex flex-col items-start gap-5 rounded-lg border-4 border-foreground bg-card p-8 text-card-foreground">
+        <h2 id="universities-title" className={sectionTitle}>
+          {universityRequest.homeTitle}
+        </h2>
+        <p className="max-w-3xl text-xl leading-relaxed">{universityRequest.homeBody}</p>
+        <Link to="/register-university" className={cn(cta.base, cta.primary)}>
+          {universityRequest.homeLink} <ArrowRight aria-hidden className="size-6" strokeWidth={3} />
+        </Link>
+      </section>
 
       {/* Inverted band: ink becomes the fill, so it follows every colour theme. */}
       <section
