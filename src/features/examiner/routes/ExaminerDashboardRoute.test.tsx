@@ -9,6 +9,7 @@ const exams = vi.hoisted(() => ({
   getExamPaperBank: vi.fn(),
   getExamRooms: vi.fn(),
   getExamSchedules: vi.fn(),
+  getSealedExamPapers: vi.fn(),
 }));
 vi.mock("@/api/exams", () => exams);
 vi.mock("@/shared/a11y/useRouteAnnouncer", () => ({
@@ -39,6 +40,7 @@ const shift = (
   examShiftId: `shift-${examScheduleId}`,
   examName,
   roomName,
+  examRoomId: roomName === "Lab Beta 204" ? "r2" : "r1",
   startsAt: iso(start),
   endsAt: iso(end),
   status,
@@ -55,6 +57,14 @@ const paper = (
   status,
   createdAt,
   examSubject: { name: "Software Engineering" },
+});
+const sealedPackage = (versionId: string, name: string, status = "Available") => ({
+  versionId,
+  name,
+  status,
+  versionNumber: 1,
+  questionCount: 12,
+  publishedToPoolAt: "2026-11-08T08:00:00Z",
 });
 const room = (
   examRoomId: string,
@@ -160,6 +170,10 @@ beforeEach(() => {
     paper("p2", "PRF192 Practical Paper", "Published", "2026-11-05T08:00:00Z"),
     paper("p3", "MAD101 Final Paper", "Published", "2026-11-01T08:00:00Z"),
   ]);
+  exams.getSealedExamPapers.mockResolvedValue([
+    sealedPackage("v1", "SWE201 Final Package"),
+    sealedPackage("v2", "PRF192 Used Package", "Consumed"),
+  ]);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -183,19 +197,19 @@ describe("ExaminerDashboardRoute", () => {
     renderDashboard();
     const overview = await screen.findByRole("region", { name: "Overview" });
     await waitFor(() =>
-      expect(
-        within(overview).getByRole("link", { name: /Received exam packages/ }),
-      ).toHaveTextContent("32 published · 1 draft"),
+      expect(within(overview).getByRole("link", { name: /Received exam packages/ })).toHaveTextContent("3"),
     );
+    expect(within(overview).queryByText(/published ·/)).not.toBeInTheDocument();
     expect(
       within(overview).getByRole("link", { name: /Exam shifts, next 30 days/ }),
-    ).toHaveTextContent("41 open now");
+    ).toHaveTextContent("4");
     expect(
       within(overview).queryByText(/registration/i),
     ).not.toBeInTheDocument();
     expect(
       within(overview).getByText("Active exam rooms").closest("li"),
-    ).toHaveTextContent("2of 3 · 65 seats");
+    ).toHaveTextContent("2");
+    expect(within(overview).queryByText("of 10")).not.toBeInTheDocument();
   });
 
   it("walks through the preparation stages with how far each has got", async () => {
@@ -235,7 +249,7 @@ describe("ExaminerDashboardRoute", () => {
         within(overview).getByRole("link", {
           name: /Exam shifts, next 30 days/,
         }),
-      ).toHaveTextContent("0None scheduled"),
+      ).toHaveTextContent("0"),
     );
     const flow = panel("Exam readiness");
     expect(
@@ -253,7 +267,7 @@ describe("ExaminerDashboardRoute", () => {
     ).toHaveAttribute("href", "/examiner/schedule/new/details");
     expect(
       await within(panel("Packages from lecturers")).findByText(
-        "SWE201 Final Paper",
+        "SWE201 Final Package",
       ),
     ).toBeInTheDocument();
     expect(
@@ -376,32 +390,14 @@ describe("ExaminerDashboardRoute", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows the newest papers with their state, beside the split by status", async () => {
+  it("shows only unused handed-over packages", async () => {
     renderDashboard();
     const papers = await screen.findByRole("region", {
       name: "Packages from lecturers",
     });
-    expect(
-      await within(papers).findByRole("img", {
-        name: "Draft 1, Published 2, Archived 0",
-      }),
-    ).toBeInTheDocument();
-    const rows = within(papers)
-      .getAllByRole("listitem")
-      .filter((item) => item.textContent?.includes("Paper"));
-    expect(
-      rows.map((row) => within(row).getByText(/Paper$/).textContent),
-    ).toEqual([
-      "SWE201 Final Paper",
-      "PRF192 Practical Paper",
-      "MAD101 Final Paper",
-    ]);
-    expect(
-      within(rows[0]).getByText("Draft", { selector: "span" }),
-    ).toBeInTheDocument();
-    expect(
-      within(rows[0]).getByText("p1-CODE · Software Engineering · 8 Nov 2026"),
-    ).toBeInTheDocument();
+    expect(await within(papers).findByText("SWE201 Final Package")).toBeInTheDocument();
+    expect(within(papers).queryByText("PRF192 Used Package")).not.toBeInTheDocument();
+    expect(within(papers).getByText("Only unused packages available for a new shift are shown.")).toBeInTheDocument();
   });
 
   it("shows the rooms with their seats and state", async () => {
@@ -410,11 +406,26 @@ describe("ExaminerDashboardRoute", () => {
     expect(
       await within(rooms).findByText("A302 · Lab Alpha 302"),
     ).toBeInTheDocument();
-    expect(
-      within(rooms).getByText("Alpha · Floor 3 · 35 seats"),
-    ).toBeInTheDocument();
-    expect(within(rooms).getAllByText("Active")).toHaveLength(2);
-    expect(within(rooms).getByText("Inactive")).toBeInTheDocument();
+    expect(within(rooms).getByText("Alpha · 35 seats")).toBeInTheDocument();
+    expect(within(rooms).getByText("In use now", { selector: "span" })).toBeInTheDocument();
+    expect(within(rooms).getByText("Ready to schedule", { selector: "span" })).toBeInTheDocument();
+    expect(within(rooms).getByText("Inactive", { selector: "span" })).toBeInTheDocument();
+  });
+
+  it("filters and paginates a large room list", async () => {
+    exams.getExamRooms.mockResolvedValue(page(
+      Array.from({ length: 12 }, (_, index) => room(`room-${index}`, `R${index + 1}`, `Room ${index + 1}`, 30)),
+    ));
+    const user = userEvent.setup({ advanceTimers: () => undefined });
+    renderDashboard();
+    const rooms = panel("Exam rooms");
+    expect(await within(rooms).findByText("R1 · Room 1")).toBeInTheDocument();
+    expect(within(rooms).queryByText("R6 · Room 6")).not.toBeInTheDocument();
+    await user.click(within(rooms).getByRole("button", { name: "Next" }));
+    expect(within(rooms).getByText("R6 · Room 6")).toBeInTheDocument();
+    await user.type(within(rooms).getByRole("searchbox", { name: "Search rooms" }), "R12");
+    expect(within(rooms).getByText("R12 · Room 12")).toBeInTheDocument();
+    expect(within(rooms).queryByText("R6 · Room 6")).not.toBeInTheDocument();
   });
 
   it("keeps the rest of the page working when schedules fail, and can retry", async () => {
@@ -439,11 +450,7 @@ describe("ExaminerDashboardRoute", () => {
         "Exam schedules are temporarily unavailable.",
       ),
     ).toBeInTheDocument();
-    expect(
-      await screen.findByRole("img", {
-        name: "Draft 1, Published 2, Archived 0",
-      }),
-    ).toBeInTheDocument();
+    expect(await within(panel("Packages from lecturers")).findByText("SWE201 Final Package")).toBeInTheDocument();
     expect(
       await within(panel("Exam readiness")).findByText(
         "Exam schedules could not be loaded.",
@@ -454,8 +461,8 @@ describe("ExaminerDashboardRoute", () => {
     expect(await within(shifts).findByText("SWE201 Final")).toBeInTheDocument();
   });
 
-  it("keeps schedules visible when the paper list fails", async () => {
-    exams.getExamPaperBank.mockRejectedValue(new Error("down"));
+  it("keeps schedules visible when the package list fails", async () => {
+    exams.getSealedExamPapers.mockRejectedValue(new Error("down"));
     renderDashboard();
     expect(await screen.findByText("SWE201 Final")).toBeInTheDocument();
     expect(
@@ -463,11 +470,7 @@ describe("ExaminerDashboardRoute", () => {
         "Packages from lecturers are temporarily unavailable.",
       ),
     ).toBeInTheDocument();
-    expect(
-      await within(panel("Needs attention")).findByText(
-        "Some items could not be checked.",
-      ),
-    ).toBeInTheDocument();
+    expect(within(panel("Needs attention")).queryByText("Some items could not be checked.")).not.toBeInTheDocument();
   });
 
   it("announces loading while data is on its way", () => {
@@ -476,9 +479,7 @@ describe("ExaminerDashboardRoute", () => {
     expect(within(panel("Exam shifts")).getByRole("status")).toHaveTextContent(
       "Loading…",
     );
-    expect(
-      within(panel("Overview")).getAllByText("Loading…").length,
-    ).toBeGreaterThan(0);
+    expect(within(panel("Overview")).getAllByText("—").length).toBeGreaterThan(0);
   });
 
   it("lets examiners create schedules without offering paper authoring", async () => {
