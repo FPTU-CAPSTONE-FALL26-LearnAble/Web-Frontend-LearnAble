@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import {
   CalendarClock,
   CalendarDays,
@@ -12,6 +13,8 @@ import {
   getExamPaperBank,
   getExamRooms,
   getExamSchedules,
+  getSealedExamPapers,
+  type ExamRoom,
   type ExamSchedule,
 } from "@/api/exams";
 import { fetchAllPages } from "@/api/pagination";
@@ -24,7 +27,6 @@ import {
   FlowList,
   PanelState,
   ShiftRow,
-  SplitBar,
   StatBand,
 } from "@/components/workbench/DashboardParts";
 import {
@@ -33,7 +35,6 @@ import {
   formatClock,
   formatDayLabel,
   formatLongDate,
-  formatShortDate,
   limitGroups,
   plural,
 } from "@/components/workbench/dashboardTime";
@@ -42,14 +43,12 @@ import { StatusBadge } from "@/components/workbench/Workbench";
 import { useExpiredSession } from "@/features/auth/hooks/useExpiredSession";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { Button } from "@/shared/ui/primitives/button";
+import { Input } from "@/shared/ui/primitives/input";
 import {
   buildAttention,
   buildFlow,
   buildOverview,
-  countPapers,
-  leadingRooms,
   nextShift,
-  recentPapers,
   scheduleWindow,
   splitSchedules,
   summarizeToday,
@@ -62,13 +61,16 @@ const SCHEDULE_TONE = {
   Closed: "neutral",
   Cancelled: "danger",
 } as const;
-const PAPER_TONE = {
-  Draft: "warning",
-  Published: "success",
-  Archived: "neutral",
-} as const;
 const LATER_LIMIT = 6;
-const ROOM_LIMIT = 6;
+const ROOMS_PER_PAGE = 5;
+
+type RoomFilter = "all" | "in-use" | "ready" | "inactive";
+
+function roomAvailability(room: ExamRoom, inUseIds: Set<string>, scheduleKnown: boolean) {
+  if (!room.isActive) return "Inactive";
+  if (!scheduleKnown) return "Schedule unavailable";
+  return inUseIds.has(room.examRoomId) ? "In use now" : "Ready to schedule";
+}
 
 function shiftTitle(schedule: ExamSchedule) {
   return schedule.examName ?? "Unnamed examination";
@@ -118,6 +120,9 @@ export function ExaminerDashboardRoute() {
   useRouteAnnouncer("Examiner dashboard", "Examiner operations dashboard");
   const now = useNow();
   const today = dayKey(now);
+  const [roomSearch, setRoomSearch] = useState("");
+  const [roomFilter, setRoomFilter] = useState<RoomFilter>("all");
+  const [roomPage, setRoomPage] = useState(1);
 
   const schedules = useQuery({
     queryKey: ["examiner", "dashboard", "schedules", today],
@@ -143,7 +148,11 @@ export function ExaminerDashboardRoute() {
     queryKey: ["examiner", "dashboard", "papers"],
     queryFn: getExamPaperBank,
   });
-  useExpiredSession(schedules.error || rooms.error || papers.error);
+  const packages = useQuery({
+    queryKey: ["examiner", "dashboard", "sealed-packages"],
+    queryFn: getSealedExamPapers,
+  });
+  useExpiredSession(schedules.error || rooms.error || papers.error || packages.error);
 
   const scheduleItems = schedules.data?.items;
   const roomItems = rooms.data?.items;
@@ -178,8 +187,25 @@ export function ExaminerDashboardRoute() {
     papers: paperItems ?? [],
     schedules: scheduleItems ?? [],
   });
-  const roomList = leadingRooms(roomItems ?? [], ROOM_LIMIT);
-  const hiddenRooms = (roomItems?.length ?? 0) - roomList.length;
+  const availablePackages = (packages.data ?? []).filter(
+    (item) => item.publishedToPoolAt != null && item.status?.toLowerCase() === "available",
+  );
+  const inUseIds = new Set(
+    (scheduleItems ?? [])
+      .filter((item) => item.status === "Open" && new Date(item.startsAt) <= now && new Date(item.endsAt) > now)
+      .map((item) => item.examRoomId),
+  );
+  const roomMatches = (roomItems ?? []).filter((room) => {
+    const availability = roomAvailability(room, inUseIds, schedules.isSuccess);
+    const matchesFilter = roomFilter === "all" ||
+      (roomFilter === "in-use" && availability === "In use now") ||
+      (roomFilter === "ready" && availability === "Ready to schedule") ||
+      (roomFilter === "inactive" && availability === "Inactive");
+    return matchesFilter && `${room.roomCode} ${room.name} ${room.building ?? ""}`.toLowerCase().includes(roomSearch.toLowerCase().trim());
+  });
+  const roomPageCount = Math.max(1, Math.ceil(roomMatches.length / ROOMS_PER_PAGE));
+  const currentRoomPage = Math.min(roomPage, roomPageCount);
+  const visibleRooms = roomMatches.slice((currentRoomPage - 1) * ROOMS_PER_PAGE, currentRoomPage * ROOMS_PER_PAGE);
 
   return (
     <div className="space-y-6">
@@ -211,7 +237,7 @@ export function ExaminerDashboardRoute() {
         </div>
       </header>
 
-      <StatBand stats={overview} />
+      <StatBand stats={overview} compact />
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(20rem,0.8fr)]">
         <div className="grid min-w-0 gap-6">
@@ -318,59 +344,6 @@ export function ExaminerDashboardRoute() {
             </PanelState>
           </DashboardPanel>
 
-          <DashboardPanel
-            title="Exam rooms"
-            titleClassName="text-primary"
-            icon={<DoorOpen className="size-5" />}
-            iconClassName="text-info-foreground"
-            className="order-3"
-          >
-            <PanelState
-              pending={rooms.isPending}
-              error={rooms.error}
-              errorText="Exam rooms are temporarily unavailable."
-              onRetry={() => void rooms.refetch()}
-            >
-              {roomList.length ? (
-                <>
-                  <ul className="divide-y divide-border">
-                    {roomList.map((room) => (
-                      <EntityRow
-                        key={room.examRoomId}
-                        title={
-                          [room.roomCode, room.name]
-                            .filter(Boolean)
-                            .join(" · ") || "Unnamed room"
-                        }
-                        meta={[
-                          room.building ?? "Building not set",
-                          room.floor != null ? `Floor ${room.floor}` : null,
-                          room.capacity ? plural(room.capacity, "seat") : null,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                        badge={
-                          <StatusBadge
-                            value={room.isActive ? "Active" : "Inactive"}
-                            tone={room.isActive ? "success" : "neutral"}
-                          />
-                        }
-                      />
-                    ))}
-                  </ul>
-                  {hiddenRooms > 0 ? (
-                    <p className="mt-3 text-sm text-muted-foreground">
-                      {plural(hiddenRooms, "more room")} not shown.
-                    </p>
-                  ) : null}
-                </>
-              ) : (
-                <EmptyNote
-                  title="No exam rooms yet"
-                />
-              )}
-            </PanelState>
-          </DashboardPanel>
         </div>
 
         <aside className="min-w-0 space-y-6">
@@ -405,60 +378,106 @@ export function ExaminerDashboardRoute() {
             action={{ label: "View all", to: "/examiner/sealed-papers" }}
           >
             <PanelState
-              pending={papers.isPending}
-              error={papers.error}
+              pending={packages.isPending}
+              error={packages.error}
               errorText="Packages from lecturers are temporarily unavailable."
-              onRetry={() => void papers.refetch()}
+              onRetry={() => void packages.refetch()}
             >
-              {paperItems?.length ? (
-                <div className="space-y-5">
-                  <SplitBar
-                    emptyText=""
-                    segments={[
-                      {
-                        label: "Draft",
-                        count: countPapers(paperItems, "Draft"),
-                        swatch: "bg-warning-foreground",
-                      },
-                      {
-                        label: "Published",
-                        count: countPapers(paperItems, "Published"),
-                        swatch: "bg-success-foreground",
-                      },
-                      {
-                        label: "Archived",
-                        count: countPapers(paperItems, "Archived"),
-                        swatch: "bg-muted-foreground",
-                      },
-                    ]}
-                  />
+              <p className="mb-3 text-sm text-muted-foreground">
+                Only unused packages available for a new shift are shown.
+              </p>
+              {availablePackages.length ? (
+                <div>
                   <ul className="divide-y divide-border">
-                    {recentPapers(paperItems).map((paper) => (
+                    {availablePackages.slice(0, 4).map((paper) => (
                       <EntityRow
-                        key={paper.examPaperId}
-                        title={
-                          paper.name ?? paper.paperCode ?? "Untitled paper"
-                        }
-                        meta={[
-                          paper.paperCode ?? "No code",
-                          paper.examSubject?.name ?? "Exam",
-                          formatShortDate(paper.createdAt),
-                        ].join(" · ")}
+                        key={paper.versionId}
+                        title={paper.name ?? "Untitled package"}
+                        meta={`Version ${paper.versionNumber} · ${plural(paper.questionCount, "question")}`}
                         badge={
-                          <StatusBadge
-                            value={paper.status}
-                            tone={PAPER_TONE[paper.status]}
-                          />
+                          <StatusBadge value="Available" tone="success" />
                         }
                       />
                     ))}
                   </ul>
+                  {availablePackages.length > 4 ? (
+                    <p className="mt-2 text-sm text-muted-foreground">{plural(availablePackages.length - 4, "more package")} · View all packages</p>
+                  ) : null}
                 </div>
               ) : (
-                <EmptyNote
-                  title="No exam papers yet"
-                />
+                <EmptyNote title="No unused packages available" />
               )}
+            </PanelState>
+          </DashboardPanel>
+
+          <DashboardPanel
+            title="Exam rooms"
+            titleClassName="text-primary"
+            icon={<DoorOpen className="size-5" />}
+            iconClassName="text-info-foreground"
+          >
+            <PanelState
+              pending={rooms.isPending}
+              error={rooms.error}
+              errorText="Exam rooms are temporarily unavailable."
+              onRetry={() => void rooms.refetch()}
+            >
+              {(roomItems?.length ?? 0) > 0 ? (
+                <div className="space-y-3">
+                  <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] xl:grid-cols-1">
+                    <label htmlFor="dashboard-room-search" className="block text-xs font-semibold text-foreground">
+                      Search rooms
+                      <Input
+                        id="dashboard-room-search"
+                        type="search"
+                        size="exam"
+                        value={roomSearch}
+                        onChange={(event) => { setRoomSearch(event.target.value); setRoomPage(1); }}
+                        placeholder="Room or building"
+                        className="mt-1"
+                      />
+                    </label>
+                    <label className="block text-xs font-semibold text-foreground">
+                      Availability
+                      <select
+                        value={roomFilter}
+                        onChange={(event) => { setRoomFilter(event.target.value as RoomFilter); setRoomPage(1); }}
+                        className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                      >
+                        <option value="all">All rooms</option>
+                        <option value="in-use">In use now</option>
+                        <option value="ready">Ready to schedule</option>
+                        <option value="inactive">Inactive</option>
+                      </select>
+                    </label>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{roomMatches.length} of {roomItems?.length ?? 0} rooms · Time conflicts are checked when creating a shift.</p>
+                  {visibleRooms.length ? (
+                    <ul className="divide-y divide-border">
+                      {visibleRooms.map((room) => {
+                        const availability = roomAvailability(room, inUseIds, schedules.isSuccess);
+                        return (
+                          <EntityRow
+                            key={room.examRoomId}
+                            title={[room.roomCode, room.name].filter(Boolean).join(" · ") || "Unnamed room"}
+                            meta={[room.building, room.capacity ? plural(room.capacity, "seat") : null].filter(Boolean).join(" · ")}
+                            badge={<StatusBadge value={availability} tone={availability === "Ready to schedule" ? "success" : availability === "In use now" ? "info" : "neutral"} />}
+                          />
+                        );
+                      })}
+                    </ul>
+                  ) : <p className="py-4 text-sm text-muted-foreground">No rooms match these filters.</p>}
+                  {roomPageCount > 1 ? (
+                    <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+                      <span className="text-xs text-muted-foreground">Page {currentRoomPage} of {roomPageCount}</span>
+                      <div className="flex gap-2">
+                        <Button type="button" variant="outline" size="sm" disabled={currentRoomPage === 1} onClick={() => setRoomPage((page) => page - 1)}>Previous</Button>
+                        <Button type="button" variant="outline" size="sm" disabled={currentRoomPage === roomPageCount} onClick={() => setRoomPage((page) => page + 1)}>Next</Button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              ) : <EmptyNote title="No exam rooms yet" />}
             </PanelState>
           </DashboardPanel>
         </aside>
