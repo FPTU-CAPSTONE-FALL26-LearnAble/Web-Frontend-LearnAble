@@ -246,4 +246,16 @@ describe("Lecturer read API", () => {
       detail: { kind: "network" },
     });
   });
+  it("preserves a failed response envelope's explanation", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
+      success: false,
+      data: null,
+      message: "Workbook validation failed",
+      errors: ["Enter at least one question in Questions. Examples is not imported."],
+    }), { status: 200 }));
+    await expect(getQuestion("question")).rejects.toMatchObject({
+      detail: { kind: "server", status: 200 },
+      serverMessage: expect.stringContaining("Examples is not imported"),
+    });
+  });
 });

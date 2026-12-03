@@ -62,7 +62,7 @@ it("explains changing page with number keys on the public site", async () => {
   act(() => useAudioGuideStore.setState({ open: true }));
   await screen.findByRole("dialog");
   await userEvent.keyboard(" ");
-  expect(spoken.at(-1)).toMatch(/1 opens the home page, 2 to 5 open the other pages, and 0 opens sign in/);
+  expect(spoken.at(-1)).toMatch(/1 opens the home page, 2 to 6 open the other pages, and 0 opens sign in/);
 });
 
 it("plays each sound with its name, and turns spoken confirmations on with T", async () => {

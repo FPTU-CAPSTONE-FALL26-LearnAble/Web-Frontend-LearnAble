@@ -231,7 +231,7 @@ export const viVN: Catalog<EnStrings> = {
       },
       changePagePublic: {
         title: "Chuyển trang",
-        text: "Để chuyển trang, bấm một phím số. Phím 1 mở trang chủ, 2 đến 5 mở các trang khác, phím 0 mở trang đăng nhập. Khi trang mới mở, LearnAble sẽ đọc tên trang.",
+        text: "Để chuyển trang, bấm một phím số. Phím 1 mở trang chủ, 2 đến 6 mở các trang khác, phím 0 mở trang đăng nhập. Khi trang mới mở, LearnAble sẽ đọc tên trang.",
       },
       changePageStudent: {
         title: "Chuyển trang",

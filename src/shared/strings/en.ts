@@ -242,7 +242,7 @@ export const en = {
       },
       changePagePublic: {
         title: "Change page",
-        text: "To change page, press a number key. 1 opens the home page, 2 to 5 open the other pages, and 0 opens sign in. When a new page opens, LearnAble says its name.",
+        text: "To change page, press a number key. 1 opens the home page, 2 to 6 open the other pages, and 0 opens sign in. When a new page opens, LearnAble says its name.",
       },
       changePageStudent: {
         title: "Change page",

@@ -53,6 +53,7 @@ import { UniversityRequestsRoute } from "@/features/admin/routes/UniversityReque
 import { UniversityRequestDetailRoute } from "@/features/admin/routes/UniversityRequestDetailRoute";
 import { UniversitySetupRoute } from "@/features/admin/routes/UniversitySetupRoute";
 import { SystemMonitoringRoute } from "@/features/admin/routes/SystemMonitoringRoute";
+import { SystemAnnouncementsRoute } from "@/features/admin/routes/SystemAnnouncementsRoute";
 import { VoiceSettingsRoute } from "@/features/admin/routes/VoiceSettingsRoute";
 import { ExamShortcutsRoute } from "@/features/admin/routes/ExamShortcutsRoute";
 import { GestureConfigRoute } from "@/features/admin/routes/GestureConfigRoute";
@@ -104,6 +105,7 @@ import { PublicLayout } from "@/features/landing/components/PublicLayout";
 import { ChallengesRoute } from "@/features/landing/routes/ChallengesRoute";
 import { HowItWorksRoute } from "@/features/landing/routes/HowItWorksRoute";
 import { LandingRoute } from "@/features/landing/routes/LandingRoute";
+import { UniversityRegistrationRoute } from "@/features/landing/routes/UniversityRegistrationRoute";
 import { PublicAccessibilityRoute } from "@/features/landing/routes/PublicAccessibilityRoute";
 import { SolutionRoute } from "@/features/landing/routes/SolutionRoute";
 import { NotificationsRoute } from "@/features/notifications/routes/NotificationsRoute";
@@ -154,6 +156,7 @@ const routes: RouteObject[] = [
       { path: "/solution", element: <SolutionRoute /> },
       { path: "/how-it-works", element: <HowItWorksRoute /> },
       { path: "/accessibility", element: <PublicAccessibilityRoute /> },
+      { path: "/register-university", element: <UniversityRegistrationRoute /> },
     ],
   },
   { path: "/demo/components", element: <ComponentDemoRoute /> },
@@ -267,6 +270,7 @@ const routes: RouteObject[] = [
               { path: "/admin/university-requests/:requestId/setup", element: <UniversitySetupRoute /> },
               { path: "/admin/users", element: <UsersRoute /> },
               { path: "/admin/monitoring", element: <SystemMonitoringRoute /> },
+              { path: "/admin/announcements", element: <SystemAnnouncementsRoute /> },
               {
                 path: "/admin/voice-settings",
                 element: <VoiceSettingsRoute />,

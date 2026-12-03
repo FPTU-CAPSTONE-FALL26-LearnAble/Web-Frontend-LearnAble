@@ -214,7 +214,8 @@ export function QuestionSelectionRoute() {
   return <main className="space-y-6">
     <PreparationHeader title="Build the exam paper" />
     <PreparationSteps steps={draft.purpose === "Practice" ? practicePreparationSteps : PREPARATION_STEPS} current={1} />
-    {available.error || subjectTopics.error || activeQuestions.error || save.error ? <ApiNotice tone="error">The question bank or paper update could not be completed. Refresh the question list and try again.</ApiNotice> : null}
+    {available.error ? <ApiNotice tone="error"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-semibold">Questions could not be loaded.</p><p className="mt-1">{describeError(available.error)}</p></div><Button type="button" variant="outline" disabled={available.isFetching} onClick={() => void available.refetch()}><RotateCcw className="size-4" aria-hidden />{available.isFetching ? "Retrying…" : "Retry questions"}</Button></div></ApiNotice> : null}
+    {subjectTopics.error || activeQuestions.error || save.error ? <ApiNotice tone="error">{describeError(subjectTopics.error || activeQuestions.error || save.error)}</ApiNotice> : null}
     <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
       <section className="examiner-major overflow-hidden">
         <div className="space-y-3 border-b border-border p-4">
@@ -255,7 +256,7 @@ export function QuestionSelectionRoute() {
           </div>
         </div>
         {available.isPending ? <p role="status" className="p-6">Checking question eligibility…</p> : null}
-        {!available.isPending && rows.length === 0 ? (
+        {available.isSuccess && rows.length === 0 ? (
           <div className="p-8 text-center">
             <p className="font-semibold">No questions are available for this paper.</p>
             <p className="mt-2 text-sm text-muted-foreground">Check that questions belong to this subject and exam type.</p>
