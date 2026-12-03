@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import { ImportQuestionsRoute } from "./ImportQuestionsRoute";
+import { ApiFailure } from "@/api/client";
 
 const api = vi.hoisted(() => ({ validateQuestionImport: vi.fn(), importQuestions: vi.fn(), queueMissingSubjectAudioGeneration: vi.fn(async () => ({})), downloadQuestionImportTemplate: vi.fn() }));
 vi.mock("@/api/lecturer", () => api);
@@ -62,4 +63,24 @@ it("reports an empty workbook before calling the server", async () => {
   await user.click(screen.getByRole("button", { name: "Validate workbook" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("selected file is empty");
   expect(api.validateQuestionImport).not.toHaveBeenCalled();
+});
+
+it("shows the backend explanation instead of a generic workbook error", async () => {
+  const user = userEvent.setup();
+  const explanation = "The template version or subject metadata is invalid.";
+  api.validateQuestionImport.mockRejectedValue(new ApiFailure({ kind: "server", status: 400 }, explanation));
+  show("&subjectId=csd");
+  await user.upload(document.getElementById("question-import-file") as HTMLInputElement, new File(["xlsx"], "questions.xlsx"));
+  await user.click(screen.getByRole("button", { name: "Validate workbook" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(explanation);
+});
+
+it("explains that questions must be entered in Questions, not Examples", async () => {
+  const user = userEvent.setup();
+  api.validateQuestionImport.mockResolvedValue({ ...validation, canImport: false, totalRows: 0, validRows: 0, errors: [{ rowNumber: null, column: "Questions", code: "NO_QUESTIONS", message: "Enter at least one question in Questions. Examples is not imported." }] });
+  show("&subjectId=csd");
+  await user.upload(document.getElementById("question-import-file") as HTMLInputElement, new File(["xlsx"], "questions.xlsx"));
+  await user.click(screen.getByRole("button", { name: "Validate workbook" }));
+  expect(await screen.findByText("Enter at least one question in Questions. Examples is not imported.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Import draft questions" })).toBeDisabled();
 });

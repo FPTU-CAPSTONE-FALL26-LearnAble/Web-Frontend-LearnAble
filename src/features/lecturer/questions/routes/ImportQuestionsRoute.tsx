@@ -18,7 +18,14 @@ import { toast } from "@/shared/ui/primitives/toast";
 import { assertExcelImportFile } from "@/lib/excelImport";
 
 function failureMessage(error: unknown, fallback: string) {
-  if (error instanceof ApiFailure && error.detail.kind === "server") return [error.detail.message, ...(error.detail.errors ?? [])].filter(Boolean).join(" ") || fallback;
+  if (error instanceof ApiFailure) {
+    if (error.serverMessage) return error.serverMessage;
+    if (error.detail.kind === "server") return [error.detail.message, ...(error.detail.errors ?? [])].filter(Boolean).join(" ") || fallback;
+    if (error.detail.kind === "network") return "The server could not be reached. Check your connection and try again.";
+    if (error.detail.kind === "unauthorized") return "Your session has expired. Sign in again before importing.";
+    if (error.detail.kind === "parse") return "The server returned an unexpected validation response. Please try again or contact support.";
+    return fallback;
+  }
   if (error instanceof Error) return error.message;
   return fallback;
 }

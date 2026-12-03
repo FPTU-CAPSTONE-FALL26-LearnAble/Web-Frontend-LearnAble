@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ApiFailure, request, requestBlob } from "@/api/client";
+import { ApiFailure, envelopeFailure, request, requestBlob } from "@/api/client";
 import {
   materialSchema,
   questionSchema,
@@ -26,7 +26,7 @@ async function unwrap<T extends z.ZodTypeAny>(
 ): Promise<z.output<T>> {
   const response = await request(path, envelope(schema), init);
   if (!response.success || response.data == null) {
-    throw new ApiFailure({ kind: "server", status: 200 });
+    throw envelopeFailure(response);
   }
   return response.data;
 }
