@@ -174,8 +174,8 @@ describe("Examiner routes", () => {
     ]));
     examApi.getExamSchedules.mockResolvedValue(page([{ examScheduleId: "schedule-1", examSubjectId: "exam-subject-1", examName: "SWE201 Final", examShiftId: "shift-1", examRoomId: "room-1", roomName: "Lab Alpha 302", startsAt: "2026-10-26T13:30:00Z", endsAt: "2026-10-26T15:30:00Z", entryOpensAt: "2026-10-26T13:00:00Z", entryClosesAt: "2026-10-26T14:00:00Z", status: "Open" }]));
     examApi.getExamTypes.mockResolvedValue([{ examTypeId: "type-1", code: "FINAL", name: "Final Exam", isActive: true }]);
-    examApi.getExamSubjects.mockResolvedValue(page([{ examSubjectId: "exam-subject-1", name: "SWE201 Final", status: "Ready", durationMinutes: 90 }]));
-    examApi.getSealedExamPapers.mockResolvedValue([{ examSubjectId: "exam-subject-1", name: "SWE201 Final Paper 1", durationMinutes: 90, semesterId: "semester-1" }]);
+    examApi.getExamSubjects.mockResolvedValue(page([{ examSubjectId: "exam-subject-1", subjectId: "subject-1", name: "SWE201 Final", status: "Ready", durationMinutes: 90 }]));
+    examApi.getSealedExamPapers.mockResolvedValue([{ examSubjectId: "exam-subject-1", subjectId: "subject-1", name: "SWE201 Final Paper 1", durationMinutes: 90, semesterId: "semester-1", publishedToPoolAt: "2026-11-01T00:00:00Z", status: "Available" }]);
     examApi.getAvailableExamQuestions.mockResolvedValue(page([{ ...question, eligible: true, reasons: [], examTypeId: "type-1" }]));
     examApi.setExamPaperQuestions.mockResolvedValue({ questions: [{ questionId: question.questionId }], totalScore: 0.25, eTag: "etag-2" });
     examApi.createExamShift.mockImplementation(async ({ examRoomId }: { examRoomId: string }) => ({ examShiftId: `shift-${examRoomId}` }));
@@ -251,6 +251,18 @@ describe("Examiner routes", () => {
     expect(examApi.getAvailableExamQuestions).toHaveBeenCalledWith("paper-1", {
       EligibleOnly: false,
     });
+  });
+
+  it("shows a server failure instead of an empty question bank and supports retry", async () => {
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ examPaperId: "paper-1", examTypeId: "type-1", subjectId: "subject-1", selectedQuestions: [] }));
+    examApi.getAvailableExamQuestions.mockRejectedValueOnce(new ApiFailure({ kind: "server", status: 500 }, "Unable to inspect question audio. Trace: test-123"));
+    renderRoute(<QuestionSelectionRoute />);
+    expect(await screen.findByText("Questions could not be loaded.")).toBeInTheDocument();
+    expect(screen.getByText("Unable to inspect question audio. Trace: test-123")).toBeInTheDocument();
+    expect(screen.queryByText("No questions are available for this paper.")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry questions" }));
+    expect(await screen.findByText("Which process is iterative?", { exact: false })).toBeInTheDocument();
+    expect(screen.queryByText("Questions could not be loaded.")).not.toBeInTheDocument();
   });
 
   it("imports an Excel question list without leaving the paper builder", async () => {
@@ -579,8 +591,8 @@ describe("Examiner routes", () => {
       { examSubjectId: "exam-2", subjectId: "subject-2", name: "CSD final", durationMinutes: 90 },
     ]));
     examApi.getSealedExamPapers.mockResolvedValue([
-      { versionId: "version-1", examSubjectId: "exam-1", subjectId: "subject-1", durationMinutes: 90 },
-      { versionId: "version-2", examSubjectId: "exam-2", subjectId: "subject-2", durationMinutes: 90 },
+      { versionId: "version-1", examSubjectId: "exam-1", subjectId: "subject-1", durationMinutes: 90, publishedToPoolAt: "2026-11-01T00:00:00Z", status: "Available" },
+      { versionId: "version-2", examSubjectId: "exam-2", subjectId: "subject-2", durationMinutes: 90, publishedToPoolAt: "2026-11-01T00:00:00Z", status: "Available" },
     ]);
     renderRoute(<ScheduleDetailsRoute />);
     fireEvent.click(await screen.findByRole("combobox", { name: "Subject" }));
@@ -604,10 +616,12 @@ describe("Examiner routes", () => {
       { examSubjectId: "exam-subject-3", name: "Old unsealed exam", status: "Ready", durationMinutes: 90 },
     ]));
     examApi.getSealedExamPapers.mockResolvedValue([
-      { versionId: "version-1", examSubjectId: "exam-subject-1", name: "SWE201 Paper 1", durationMinutes: 90 },
-      { versionId: "version-2", examSubjectId: "exam-subject-1", name: "SWE201 Paper 2", durationMinutes: 90 },
+      { versionId: "version-1", examSubjectId: "exam-subject-1", subjectId: "subject-1", name: "SWE201 Paper 1", durationMinutes: 90, publishedToPoolAt: "2026-11-01T00:00:00Z", status: "Available" },
+      { versionId: "version-2", examSubjectId: "exam-subject-1", subjectId: "subject-1", name: "SWE201 Paper 2", durationMinutes: 90, publishedToPoolAt: "2026-11-01T00:00:00Z", status: "Available" },
     ]);
     renderRoute(<ScheduleDetailsRoute />);
+    fireEvent.click(await screen.findByRole("combobox", { name: "Subject" }));
+    fireEvent.click(await screen.findByRole("option", { name: /SWE201/ }));
     fireEvent.click(await screen.findByRole("combobox", { name: /Exam configuration/ }));
     const availableExam = await screen.findByRole("option", { name: "SWE201 Final" });
     expect(availableExam).toBeInTheDocument();
@@ -615,8 +629,31 @@ describe("Examiner routes", () => {
     expect(screen.queryByRole("option", { name: /Unfinished exam/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /Old unsealed exam/ })).not.toBeInTheDocument();
     fireEvent.click(availableExam);
-    expect(await screen.findByText("2 sealed exam packages have been submitted")).toBeInTheDocument();
+    expect(await screen.findByText("2 available exam packages")).toBeInTheDocument();
     expect(screen.queryByText(/Backend does not identify/)).not.toBeInTheDocument();
+  });
+
+  it("hides reserved, consumed, and withdrawn packages from the exam choices", async () => {
+    examApi.getExamSubjects.mockResolvedValue(page([
+      { examSubjectId: "exam-usable", subjectId: "subject-1", name: "Usable exam", durationMinutes: 90 },
+      { examSubjectId: "exam-reserved", subjectId: "subject-1", name: "Reserved exam", durationMinutes: 90 },
+      { examSubjectId: "exam-withdrawn", subjectId: "subject-1", name: "Withdrawn exam", durationMinutes: 90 },
+      { examSubjectId: "exam-consumed", subjectId: "subject-1", name: "Consumed exam", durationMinutes: 90 },
+    ]));
+    examApi.getSealedExamPapers.mockResolvedValue([
+      { versionId: "version-usable", examSubjectId: "exam-usable", subjectId: "subject-1", publishedToPoolAt: "2026-11-01T00:00:00Z", status: "Available" },
+      { versionId: "version-reserved", examSubjectId: "exam-reserved", subjectId: "subject-1", publishedToPoolAt: "2026-11-01T00:00:00Z", status: "Reserved" },
+      { versionId: "version-withdrawn", examSubjectId: "exam-withdrawn", subjectId: "subject-1", publishedToPoolAt: null, status: "Sealed" },
+      { versionId: "version-consumed", examSubjectId: "exam-consumed", subjectId: "subject-1", publishedToPoolAt: "2026-11-01T00:00:00Z", status: "Consumed" },
+    ]);
+    renderRoute(<ScheduleDetailsRoute />);
+    fireEvent.click(await screen.findByRole("combobox", { name: "Subject" }));
+    fireEvent.click(await screen.findByRole("option", { name: /SWE201/ }));
+    fireEvent.click(screen.getByRole("combobox", { name: /Exam configuration/ }));
+    expect(await screen.findByRole("option", { name: "Usable exam" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Reserved exam" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Withdrawn exam" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Consumed exam" })).not.toBeInTheDocument();
   });
 
   it("says so when no handed-over package is ready to schedule", async () => {
@@ -722,6 +759,7 @@ describe("Examiner routes", () => {
     expect(await screen.findByRole("heading", { name: "Edit the exam shift" })).toBeInTheDocument();
     const save = await screen.findByRole("button", { name: "Save and continue" });
     await waitFor(() => expect(save).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("textbox", { name: /Shift name/ })).toHaveValue("Old name"));
     fireEvent.click(save);
     await waitFor(() => expect(examApi.updateSharedExamShift).toHaveBeenCalledWith("shift-9", expect.objectContaining({ examSubjectId: "exam-subject-1", name: "Old name", roomIds: ["room-1"] }), '"s-9"'));
     expect(await screen.findByText("Package and people step")).toBeInTheDocument();
