@@ -23,6 +23,18 @@ function show() {
 }
 
 describe("ExtendTimeDialog", () => {
+  it.each([false, true])("locks zero allowance without suggesting a 1-to-0 range (canExtend=%s)", async (canExtend) => {
+    api.getAttemptTimeExtension.mockResolvedValue({ canExtend, maxAdditionalMinutes: 0, remainingSeconds: 0, extraTimeMinutes: 0, deadlineAt: "2026-12-04T08:00:00Z", shiftEndsAt: "2026-12-04T10:00:00Z" });
+    const user = userEvent.setup();
+    show();
+    await user.click(screen.getByRole("button", { name: "Add time" }));
+    expect(await screen.findByText("This attempt cannot receive more time in its current state.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Additional minutes")).toBeDisabled();
+    expect(screen.getByLabelText("Reason")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Extra time unavailable" })).toBeDisabled();
+    expect(screen.queryByText(/Enter a whole number/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/New deadline:/)).not.toBeInTheDocument();
+  });
   it("adds time to an active attempt without leaving monitoring", async () => {
     api.getAttemptTimeExtension.mockResolvedValue({
       attemptId: "attempt-1",

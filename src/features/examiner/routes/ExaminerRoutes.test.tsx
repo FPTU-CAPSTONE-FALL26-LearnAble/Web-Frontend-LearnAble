@@ -104,6 +104,7 @@ describe("Examiner routes", () => {
   beforeEach(() => {
     Element.prototype.scrollIntoView = vi.fn();
     sessionStorage.clear();
+    localStorage.removeItem("learnable.exam-paper-bank.filters-hidden");
     invigilationApi.getInvigilationPeriods.mockResolvedValue(page([{ periodId: "period-1", name: "Fall invigilation", status: "Open" }]));
     invigilationApi.getInvigilationPeriod.mockResolvedValue({ period: { periodId: "period-1", name: "Fall invigilation", status: "Open" }, slots: [{ slotId: "slot-1", periodId: "period-1", name: "Morning", startsAt: "2026-11-08T09:00", endsAt: "2026-11-08T11:00", revision: "revision-1" }], selectedSlotIds: [] });
     api.getQuestions.mockResolvedValue(page([question]));
@@ -218,10 +219,46 @@ describe("Examiner routes", () => {
       screen.getByPlaceholderText("Search by code, subject, or title"),
       { target: { value: "PRF192" } },
     );
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
     expect(screen.getByText("C Programming Practical Test")).toBeInTheDocument();
     expect(
       screen.queryByText("Software Engineering Foundations"),
     ).not.toBeInTheDocument();
+  });
+
+  it("collapses paper filters with all defaults visible and preserves the display controls", async () => {
+    renderRoute(<ExamBankRoute />);
+    await screen.findByText("C Programming Practical Test");
+    fireEvent.click(screen.getByRole("button", { name: "Hide filters" }));
+    const summary = screen.getByRole("list", { name: "Active filters" });
+    expect(summary).toHaveTextContent("Subject: All subjects");
+    expect(summary).toHaveTextContent("Exam type: All exam types");
+    expect(summary).toHaveTextContent("Semester: All semesters");
+    expect(summary).toHaveTextContent("Status: All statuses");
+    expect(screen.getByRole("button", { name: "Show filters" })).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(screen.getByRole("button", { name: "List view" }));
+    expect(screen.getByRole("button", { name: "List view" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Show filters" }));
+    expect(screen.getByRole("combobox", { name: "Subject" })).toBeVisible();
+  });
+
+  it("combines subject and status paper filters and restores the full bank on reset", async () => {
+    const papers = await examApi.getExamPaperBank();
+    examApi.getExamPaperBank.mockResolvedValue(papers.map((paper: { examSubject: object }) => ({ ...paper, examSubject: { ...paper.examSubject, subjectId: "subject-1", examTypeId: "type-1", semesterId: "semester-1" } })));
+    renderRoute(<ExamBankRoute />);
+    await screen.findByText("C Programming Practical Test");
+    fireEvent.click(screen.getByRole("combobox", { name: "Subject" }));
+    fireEvent.click(screen.getByRole("option", { name: "SWE201 · Software Engineering" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Status" }));
+    fireEvent.click(screen.getByRole("option", { name: "Published" }));
+    expect(screen.queryByText("C Programming Practical Test")).not.toBeInTheDocument();
+    expect(screen.getByText("Software Engineering Foundations")).toBeInTheDocument();
+    expect(screen.getByText("1 matching exam papers")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Hide filters/ }));
+    expect(screen.getByRole("list", { name: "Active filters" })).toHaveTextContent("Status: Published");
+    fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+    expect(screen.getByText("C Programming Practical Test")).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Active filters" })).toHaveTextContent("Status: All statuses");
   });
 
   it("keeps the examiner paper bank read-only", async () => {
@@ -748,6 +785,7 @@ describe("Examiner routes", () => {
   it("edits an existing shift instead of creating another one", async () => {
     examApi.previewSharedExamShift.mockClear();
     examApi.createSharedExamShift.mockClear();
+    examApi.getExamSubject.mockResolvedValue({ examSubjectId: "exam-subject-1", subjectId: "subject-1", name: "SWE201 Final", durationMinutes: 90, semesterId: "semester-1" });
     examApi.getExamSubjects.mockResolvedValue(page([{ examSubjectId: "exam-subject-1", name: "SWE201 Final", status: "Ready", durationMinutes: 90, requiresSealing: true }]));
     examApi.getSharedExamShift.mockResolvedValue({ shiftId: "shift-9", name: "Old name", startsAt: "2026-11-20T09:00:00", endsAt: "2026-11-20T11:00:00", status: "Draft", eTag: '"s-9"', scheduleIds: ["sch-1"], examSubjectId: "exam-subject-1" });
     examApi.getExamSchedule.mockResolvedValue({ examScheduleId: "sch-1", examRoomId: "room-1", entryOpensAt: "2026-11-20T09:00:00", entryClosesAt: "2026-11-20T09:30:00" });
@@ -765,6 +803,36 @@ describe("Examiner routes", () => {
     expect(await screen.findByText("Package and people step")).toBeInTheDocument();
     expect(examApi.createSharedExamShift).not.toHaveBeenCalled();
     expect(examApi.previewSharedExamShift).not.toHaveBeenCalled();
+  });
+
+  it("keeps the saved subject and exam visible when its package has left the available pool", async () => {
+    examApi.getExamSubjects.mockResolvedValue(page([]));
+    examApi.getSealedExamPapers.mockResolvedValue([]);
+    examApi.getExamSubject.mockResolvedValue({ examSubjectId: "saved-exam", subjectId: "subject-1", name: "SWE201 saved configuration", durationMinutes: 90, semesterId: "semester-1" });
+    examApi.getSharedExamShift.mockResolvedValue({ shiftId: "shift-9", name: "Existing shift", startsAt: "2026-11-20T09:00:00", endsAt: "2026-11-20T11:00:00", status: "Draft", scheduleIds: ["sch-1"], examSubjectId: "saved-exam" });
+    examApi.getExamSchedule.mockResolvedValue({ examScheduleId: "sch-1", examRoomId: "room-1", entryOpensAt: "2026-11-20T09:00:00", entryClosesAt: "2026-11-20T09:30:00" });
+    renderRoute(<ScheduleDetailsRoute />, ["/examiner/schedule/new/details?edit=shift-9"]);
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Subject" })).toHaveTextContent("SWE201 · Software Engineering"));
+    expect(screen.getByRole("combobox", { name: "Exam configuration" })).toHaveTextContent("SWE201 saved configuration");
+    expect(screen.getByRole("combobox", { name: "Subject" })).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "Exam configuration" })).toBeDisabled();
+    expect(screen.getByText(/Fall 2026/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save and continue" })).toBeEnabled();
+    expect(screen.queryByText(/No handed-over exam package is ready/)).not.toBeInTheDocument();
+    expect(examApi.getExamSubject).toHaveBeenCalledWith("saved-exam");
+  });
+
+  it("blocks saving when the saved exam configuration fails to load and allows retry", async () => {
+    examApi.getExamSubject.mockRejectedValue(new Error("Offline"));
+    examApi.getSharedExamShift.mockResolvedValue({ shiftId: "shift-9", name: "Existing shift", startsAt: "2026-11-20T09:00:00", endsAt: "2026-11-20T11:00:00", status: "Draft", scheduleIds: ["sch-1"], examSubjectId: "exam-subject-1" });
+    examApi.getExamSchedule.mockResolvedValue({ examScheduleId: "sch-1", examRoomId: "room-1", entryOpensAt: "2026-11-20T09:00:00", entryClosesAt: "2026-11-20T09:30:00" });
+    renderRoute(<ScheduleDetailsRoute />, ["/examiner/schedule/new/details?edit=shift-9"]);
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.getByRole("button", { name: "Save and continue" })).toBeDisabled();
+    examApi.getExamSubject.mockResolvedValue({ examSubjectId: "exam-subject-1", subjectId: "subject-1", name: "SWE201 Final", durationMinutes: 90, semesterId: "semester-1" });
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save and continue" })).toBeEnabled());
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
   });
 
   it("suggests draft paper details from the exam configuration", async () => {

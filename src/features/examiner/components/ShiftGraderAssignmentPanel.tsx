@@ -45,6 +45,7 @@ export function ShiftGraderAssignmentPanel({ scheduleId, onChanged }: { schedule
   if (query.isPending) return <section aria-label="Shift grader assignment" className="rounded-xl border border-border p-5"><p role="status">Loading rooms and grading assignments…</p></section>;
   if (query.isError || !query.data) return <section aria-label="Shift grader assignment" className="space-y-3 rounded-xl border border-border p-5"><h2 className="font-bold text-primary">Shift grading assignment</h2><p role="alert" className="text-sm text-destructive">The entire shift could not be loaded. Refresh before assigning graders.</p><Button size="exam" variant="outline" onClick={() => void query.refetch()}>Retry shift data</Button></section>;
   const data = query.data;
+  if (!data.rooms.some((room) => room.rows.some((row) => row.requiresMarkingConfirmation) || room.assignments.length > 0)) return null;
   const rooms = scope === "shift" ? data.rooms : data.rooms.filter((room) => room.id === scheduleId);
   const candidates = commonGraders(rooms);
   const shown = candidates.filter((candidate) => normalize(`${candidate.fullName} ${candidate.userCode}`).includes(normalize(search)));

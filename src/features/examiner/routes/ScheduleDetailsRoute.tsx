@@ -6,7 +6,7 @@ import { getRoomSeats } from "@/api/admin";
 import { ApiFailure } from "@/api/client";
 import { fetchAllPages } from "@/api/pagination";
 import { getSemesters, getSubjects } from "@/api/catalog";
-import { createSharedExamShift, getExamRooms, getExamSchedule, getExamSubjects, getSealedExamPapers, getSharedExamShift, previewSharedExamShift, selectShiftPaper, updateSharedExamShift, type SharedExamShiftInput } from "@/api/exams";
+import { createSharedExamShift, getExamRooms, getExamSchedule, getExamSubject, getExamSubjects, getSealedExamPapers, getSharedExamShift, previewSharedExamShift, selectShiftPaper, updateSharedExamShift, type SharedExamShiftInput } from "@/api/exams";
 import { describeError } from "@/app/providers";
 import { toast } from "@/shared/ui/primitives/toast";
 import { useSchedulePreparationDraft } from "@/features/examiner/workflow/examPreparation";
@@ -47,6 +47,8 @@ export function ScheduleDetailsRoute() {
   const attachOperationId = useRef(crypto.randomUUID());
   const [createdWithoutPackage, setCreatedWithoutPackage] = useState<{ shiftId: string; message: string } | null>(null);
   const editShift = useQuery({ queryKey: ["examiner", "shift-package", editId, "shift"], queryFn: () => getSharedExamShift(editId), enabled: Boolean(editId), meta: { silent: true } });
+  const savedExamId = editShift.data?.examSubjectId;
+  const savedExam = useQuery({ queryKey: ["exam-subject", savedExamId], queryFn: () => getExamSubject(savedExamId!), enabled: Boolean(editId && savedExamId), meta: { silent: true } });
   const editSchedules = useQueries({ queries: (editShift.data?.scheduleIds ?? []).map((id) => ({ queryKey: ["examiner", "shared-room", id, "schedule"], queryFn: () => getExamSchedule(id), meta: { silent: true } })) });
   const loadedEdit = useRef("");
   useEffect(() => {
@@ -98,11 +100,16 @@ export function ScheduleDetailsRoute() {
       semesterId: subject?.semesterId ?? paper?.semesterId ?? "",
     };
   });
-  const visibleExams = schedulableExams.filter((exam) => Boolean(subjectFilter) && exam.subjectId === subjectFilter);
-  const selectedExam = schedulableExams.find((item) => item.examSubjectId === draft.examSubjectId);
+  // An assigned package can leave the available pool. Editing must resolve the
+  // saved configuration independently of the packages offered for new shifts.
+  const existingExam = savedExam.data ?? subjects.data?.items.find((item) => item.examSubjectId === savedExamId);
+  const examOptions = editId && existingExam ? [existingExam] : schedulableExams;
+  const visibleExams = examOptions.filter((exam) => Boolean(subjectFilter) && exam.subjectId === subjectFilter);
+  const selectedExam = examOptions.find((item) => item.examSubjectId === draft.examSubjectId);
   useEffect(() => {
-    if (!subjectFilter && selectedExam?.subjectId) setSubjectFilter(selectedExam.subjectId);
-  }, [subjectFilter, selectedExam?.subjectId]);
+    if (editId && existingExam?.subjectId) setSubjectFilter(existingExam.subjectId);
+    else if (!subjectFilter && selectedExam?.subjectId) setSubjectFilter(selectedExam.subjectId);
+  }, [editId, existingExam?.subjectId, subjectFilter, selectedExam?.subjectId]);
   const selectedPackageCount = usablePapers.filter((paper) => paper.examSubjectId === draft.examSubjectId).length;
   const selectedSemester = semesters.data?.items.find((item) => item.semesterId === selectedExam?.semesterId);
   const timeError = getScheduleTimeError({
@@ -181,11 +188,13 @@ export function ScheduleDetailsRoute() {
     meta: { silent: true },
   });
   return <main className="space-y-6"><PreparationHeader title={editId ? "Edit the exam shift" : "Create an exam schedule"} /><PreparationSteps steps={steps} current={0} />
-    {handedOverPapers.isSuccess && schedulableExams.length === 0 ? <ApiNotice>No handed-over exam package is ready to schedule. A lecturer must seal the paper and hand it over first.</ApiNotice> : null}
+    {!editId && handedOverPapers.isSuccess && schedulableExams.length === 0 ? <ApiNotice>No handed-over exam package is ready to schedule. A lecturer must seal the paper and hand it over first.</ApiNotice> : null}
+    {editId && savedExam.isError ? <ApiNotice tone="error">The saved exam configuration could not be loaded. <Button type="button" variant="outline" onClick={() => void savedExam.refetch()}>Try again</Button></ApiNotice> : null}
     {subjects.error || handedOverPapers.error || rooms.error ? <ApiNotice tone="error">We couldn’t load the handed-over exams or rooms. Check your connection and try again.</ApiNotice> : null}
     {createdWithoutPackage ? <ApiNotice tone="error"><strong>The shift was created, but no package was attached.</strong> {createdWithoutPackage.message} <Link className="font-semibold underline" to={`/examiner/schedule/shared/${createdWithoutPackage.shiftId}`}>Open this shift</Link>.</ApiNotice> : null}
     <form className="grid gap-6 xl:grid-cols-2" onSubmit={(event) => {
       event.preventDefault();
+      if (editId && (!savedExam.isSuccess || draft.sharedShiftId !== editId)) return;
       if (validationError) {
         toast({ title: "Complete the schedule", description: validationError, variant: "error" });
         return;
@@ -252,7 +261,7 @@ export function ScheduleDetailsRoute() {
         {validationError
           ? <ApiNotice tone="error">{validationError}</ApiNotice>
           : <ApiNotice>{`${draft.examRoomIds.length} room${draft.examRoomIds.length === 1 ? "" : "s"} selected. Each room remains independently assignable and publishable.`}</ApiNotice>}
-        <Button type="submit" className="mt-6 w-full" disabled={saveShift.isPending || Boolean(createdWithoutPackage) || Boolean(editId && !editShift.data)}>{saveShift.isPending ? "Saving the shift…" : createdWithoutPackage ? "Shift created — resolve package" : editId ? "Save and continue" : "Create the shift"}<ArrowRight /></Button>
+        <Button type="submit" className="mt-6 w-full" disabled={saveShift.isPending || Boolean(createdWithoutPackage) || Boolean(editId && (!editShift.data || !savedExam.isSuccess || draft.sharedShiftId !== editId))}>{saveShift.isPending ? "Saving the shift…" : createdWithoutPackage ? "Shift created — resolve package" : editId ? "Save and continue" : "Create the shift"}<ArrowRight /></Button>
       </aside>
     </form>
   </main>;

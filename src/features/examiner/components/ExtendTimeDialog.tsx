@@ -36,17 +36,23 @@ export function ExtendTimeDialog({
     enabled: open,
   });
   const amount = Number(minutes);
+  const canAddTime = Boolean(state.data?.canExtend && state.data.maxAdditionalMinutes >= 1);
   const validAmount =
+    canAddTime &&
     Number.isInteger(amount) &&
     amount >= 1 &&
     amount <= (state.data?.maxAdditionalMinutes ?? 0);
   const extend = useMutation({
-    mutationFn: () =>
-      extendAttemptTime(attemptId, state.data!.revision, {
+    mutationFn: async () => {
+      const latest = await getAttemptTimeExtension(attemptId);
+      client.setQueryData(["attempt-time-extension", attemptId], latest);
+      if (!latest.canExtend || amount > latest.maxAdditionalMinutes) throw new Error("The time allowance has changed. Review the updated limit and try again.");
+      return extendAttemptTime(attemptId, latest.revision, {
         operationId: crypto.randomUUID(),
         additionalMinutes: amount,
         reason: reason.trim(),
-      }),
+      });
+    },
     onSuccess: async () => {
       toast({
         title: "Extra time added",
@@ -61,12 +67,14 @@ export function ExtendTimeDialog({
         client.invalidateQueries({ queryKey: ["examiner", "monitoring"] }),
       ]);
     },
-    onError: (error) =>
+    onError: async (error) => {
       toast({
         title: "Extra time could not be added",
-        description: describeError(error),
+        description: /ATTEMPT_CHANGED|ETag/i.test(describeError(error)) ? "The student's attempt changed. The latest time allowance has been reloaded. Check it and try again." : error instanceof Error && !error.message.startsWith("api:") ? error.message : describeError(error),
         variant: "error",
-      }),
+      });
+      await state.refetch();
+    },
   });
 
   return (
@@ -78,8 +86,7 @@ export function ExtendTimeDialog({
         <DialogHeader>
           <DialogTitle>Add extra exam time</DialogTitle>
           <DialogDescription>
-            Extend the active attempt for {studentName}. The Backend applies the
-            new deadline immediately.
+            Extend the active attempt for {studentName}. The new deadline applies immediately.
           </DialogDescription>
         </DialogHeader>
         {state.isPending ? (
@@ -120,7 +127,13 @@ export function ExtendTimeDialog({
                 </dd>
               </div>
             </dl>
-            {!state.data.canExtend ? (
+            <div className="space-y-1 rounded-lg border border-border p-3 text-sm">
+              <p>Current deadline: <strong>{new Date(state.data.deadlineAt).toLocaleString("en-GB", { hour12: false })}</strong></p>
+              {validAmount ? <p>New deadline: <strong>{new Date(Date.parse(state.data.deadlineAt) + amount * 60_000).toLocaleString("en-GB", { hour12: false })}</strong></p> : null}
+              <p className="text-muted-foreground">Shift ends: {new Date(state.data.shiftEndsAt).toLocaleString("en-GB", { hour12: false })}</p>
+              {validAmount && Date.parse(state.data.deadlineAt) + amount * 60_000 > Date.parse(state.data.shiftEndsAt) ? <p role="status" className="font-medium text-warning-foreground">The new deadline is after the scheduled shift end. Approval depends on the server's time-extension policy.</p> : null}
+            </div>
+            {!canAddTime ? (
               <p className="rounded-xl bg-warning p-4 font-semibold text-warning-foreground">
                 This attempt cannot receive more time in its current state.
               </p>
@@ -137,10 +150,11 @@ export function ExtendTimeDialog({
                 min={1}
                 max={state.data.maxAdditionalMinutes}
                 step={1}
-                value={minutes}
+                disabled={!canAddTime || extend.isPending}
+                value={canAddTime ? minutes : ""}
                 onChange={(event) => setMinutes(event.target.value)}
               />
-              {!validAmount ? (
+              {canAddTime && !validAmount ? (
                 <span className="block text-sm text-destructive">
                   Enter a whole number from 1 to{" "}
                   {state.data.maxAdditionalMinutes}.
@@ -155,6 +169,7 @@ export function ExtendTimeDialog({
               <Textarea
                 id={`extra-reason-${attemptId}`}
                 aria-label="Reason"
+                disabled={!canAddTime || extend.isPending}
                 value={reason}
                 maxLength={4000}
                 onChange={(event) => setReason(event.target.value)}
@@ -166,7 +181,8 @@ export function ExtendTimeDialog({
         <DialogFooter showCloseButton>
           <Button
             disabled={
-              !state.data?.canExtend ||
+              !canAddTime ||
+              state.isFetching || Boolean(state.error) ||
               !validAmount ||
               !reason.trim() ||
               extend.isPending
@@ -175,7 +191,7 @@ export function ExtendTimeDialog({
           >
             {extend.isPending
               ? "Adding time…"
-              : `Add ${validAmount ? amount : 0} minutes`}
+              : !canAddTime ? "Extra time unavailable" : validAmount ? `Add ${amount} minutes` : "Add extra time"}
           </Button>
         </DialogFooter>
       </DialogContent>

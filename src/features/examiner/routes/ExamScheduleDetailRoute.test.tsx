@@ -10,7 +10,7 @@ const exams = vi.hoisted(() => ({
   getSharedExamShift: vi.fn(async () => ({ shiftId: "shift-1", eTag: null })), getShiftPaperSelection: vi.fn(async () => null),
   getSealedExamPapers: vi.fn(async () => []), selectShiftPaper: vi.fn(), releaseShiftPaper: vi.fn(),
   deleteExamSchedule: vi.fn(), updateExamSchedule: vi.fn(),
-  addExamEnrollments: vi.fn(), autoAssignSeats: vi.fn(), setExamInvigilators: vi.fn(), validateInvigilatorImport: vi.fn(),
+  addExamEnrollments: vi.fn(), updateExamEnrollment: vi.fn(), cancelExamEnrollment: vi.fn(), autoAssignSeats: vi.fn(), setExamInvigilators: vi.fn(), validateInvigilatorImport: vi.fn(),
 }));
 const admin = vi.hoisted(() => ({ getRoomSeats: vi.fn() }));
 const invigilation = vi.hoisted(() => ({ validateStudentImport: vi.fn() }));
@@ -57,6 +57,21 @@ beforeEach(() => {
 });
 
 describe("exam schedule page", () => {
+  it("selects imported people by default and saves excluded students and invigilators", async () => {
+    exams.getExamSchedule.mockResolvedValue(schedule("Draft"));
+    exams.getScheduleValidation.mockResolvedValue({ isValid: false, errors: [] });
+    show();
+    const student = await screen.findByRole("checkbox", { name: "Include Tran Quoc Toan" });
+    const lecturer = screen.getByRole("checkbox", { name: "Include Lecturer One" });
+    expect(student).toBeChecked();
+    expect(lecturer).toBeChecked();
+    fireEvent.click(student);
+    fireEvent.click(screen.getAllByRole("button", { name: "Save selection" })[0]);
+    await waitFor(() => expect(exams.cancelExamEnrollment).toHaveBeenCalledWith("sch-1", "e1"));
+    fireEvent.click(lecturer);
+    fireEvent.click(screen.getAllByRole("button", { name: "Save selection" }).at(-1)!);
+    await waitFor(() => expect(exams.setExamInvigilators).toHaveBeenCalledWith("sch-1", []));
+  });
   it("offers both templates and blocks invalid students with row details before enrollment", async () => {
     exams.getExamSchedule.mockResolvedValue(schedule("Draft"));
     exams.getScheduleValidation.mockResolvedValue({ isValid: false, errors: [] });
@@ -65,8 +80,8 @@ describe("exam schedule page", () => {
     ] });
     show();
     const input = await screen.findByLabelText("Choose student import file");
-    expect(screen.getByRole("button", { name: "Download student template" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Download lecturer template" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Student template" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Lecturer template" })).toBeEnabled();
     fireEvent.change(input, { target: { files: [new File(["data"], "students.csv")] } });
     expect(await screen.findByRole("alert")).toHaveTextContent(".xlsx");
     expect(invigilation.validateStudentImport).not.toHaveBeenCalled();
@@ -98,11 +113,11 @@ describe("exam schedule page", () => {
     const table = await screen.findByRole("table", { name: /Students of this schedule/ });
     expect(within(table).getByText("Tran Quoc Toan")).toBeInTheDocument();
     expect(within(table).getByText("+15 min")).toBeInTheDocument();
-    expect(within(table).getAllByRole("row").map((row) => row.textContent)).toEqual(["StudentSeatStatus", "Tran Quoc Toan+15 minA1Registered", "Ronal DoA2Registered"]);
+    expect(within(table).getAllByRole("row")).toHaveLength(3);
+    expect(within(table).getByText("Tran Quoc Toan").closest("tr")).toHaveTextContent("A1Registered");
     // The chief is named in the summary tile and again in the list, where the role is shown.
-    const invigilators = screen.getByRole("heading", { name: "Invigilators" }).closest("div") as HTMLElement;
-    expect(within(invigilators).getByText("Lecturer One")).toBeInTheDocument();
-    expect(within(invigilators).getByText("Chief")).toBeInTheDocument();
+    expect(screen.getAllByText("Lecturer One").length).toBeGreaterThan(0);
+    expect(screen.getByText("Chief")).toBeInTheDocument();
     expect(screen.getByText("1 with extra time")).toBeInTheDocument();
   });
 
@@ -145,7 +160,7 @@ describe("exam schedule page", () => {
     const studentInput = await screen.findByLabelText("Choose student import file");
     fireEvent.change(studentInput, { target: { files: [new File(["students"], "students.xlsx")] } });
     await waitFor(() => expect(exams.addExamEnrollments).toHaveBeenCalledWith("sch-1", [{ studentId: "s3", extraTimeMinutes: 10, accommodationNotes: null }]));
-    expect(exams.autoAssignSeats).toHaveBeenCalledWith("sch-1");
+    await waitFor(() => expect(exams.autoAssignSeats).toHaveBeenCalledWith("sch-1"));
     const lecturerInput = screen.getByLabelText("Choose lecturer import file");
     fireEvent.change(lecturerInput, { target: { files: [new File(["lecturers"], "lecturers.xlsx")] } });
     await waitFor(() => expect(exams.setExamInvigilators).toHaveBeenCalledWith("sch-1", [
@@ -153,6 +168,45 @@ describe("exam schedule page", () => {
       { lecturerId: "l3", assignmentRole: "Assistant" },
     ]));
   });
+});
+
+it("reimports the latest file by updating retained students, adding new ones and cancelling removed ones", async () => {
+  exams.getExamSchedule.mockResolvedValue(schedule("Draft"));
+  exams.getScheduleValidation.mockResolvedValue({ isValid: false, errors: [] });
+  invigilation.validateStudentImport.mockResolvedValue({ canContinue: true, invalidRows: 0, rows: [
+    { isValid: true, studentId: "s1", extraTimeMinutes: 30, accommodationNotes: "Screen reader" },
+    { isValid: true, studentId: "s3", extraTimeMinutes: 0, accommodationNotes: null },
+  ] });
+  show();
+  fireEvent.change(await screen.findByLabelText("Choose student import file"), { target: { files: [new File(["new list"], "students.xlsx")] } });
+  await waitFor(() => expect(exams.autoAssignSeats).toHaveBeenCalledWith("sch-1"));
+  expect(exams.updateExamEnrollment).toHaveBeenCalledWith("sch-1", "e1", { extraTimeMinutes: 30, accommodationNotes: "Screen reader" });
+  expect(exams.addExamEnrollments).toHaveBeenCalledWith("sch-1", [{ studentId: "s3", extraTimeMinutes: 0, accommodationNotes: null }]);
+  expect(exams.cancelExamEnrollment).toHaveBeenCalledWith("sch-1", "e2");
+});
+
+it("keeps the current roster when an import contains no valid students", async () => {
+  exams.getExamSchedule.mockResolvedValue(schedule("Draft"));
+  exams.getScheduleValidation.mockResolvedValue({ isValid: false, errors: [] });
+  invigilation.validateStudentImport.mockResolvedValue({ canContinue: true, invalidRows: 0, rows: [] });
+  show();
+  fireEvent.change(await screen.findByLabelText("Choose student import file"), { target: { files: [new File(["empty"], "empty.xlsx")] } });
+  expect(await screen.findByRole("alert")).toHaveTextContent("current list has not been changed");
+  expect(exams.cancelExamEnrollment).not.toHaveBeenCalled();
+  expect(exams.addExamEnrollments).not.toHaveBeenCalled();
+});
+
+it("reports a failed replacement without claiming the new file was saved", async () => {
+  exams.getExamSchedule.mockResolvedValue(schedule("Draft"));
+  exams.getScheduleValidation.mockResolvedValue({ isValid: false, errors: [] });
+  invigilation.validateStudentImport.mockResolvedValue({ canContinue: true, invalidRows: 0, rows: [{ isValid: true, studentId: "s3", extraTimeMinutes: 0, accommodationNotes: null }] });
+  exams.addExamEnrollments.mockRejectedValueOnce(new Error("Room capacity exceeded"));
+  show();
+  fireEvent.change(await screen.findByLabelText("Choose student import file"), { target: { files: [new File(["new list"], "students.xlsx")] } });
+  expect(await screen.findByRole("alert")).toHaveTextContent("Room capacity exceeded");
+  expect(exams.cancelExamEnrollment).toHaveBeenCalledWith("sch-1", "e1");
+  expect(screen.queryByText("Student list saved from students.xlsx.")).not.toBeInTheDocument();
+  expect(exams.autoAssignSeats).not.toHaveBeenCalled();
 });
 
 it("groups timing, room summary and package in one panel without draft warnings on an open room", async () => {

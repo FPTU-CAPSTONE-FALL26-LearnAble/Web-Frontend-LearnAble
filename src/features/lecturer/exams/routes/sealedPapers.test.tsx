@@ -98,6 +98,7 @@ describe("SealPaperRoute", () => {
     expect(useOperationProgress.getState().steps.map((step) => step.status)).toEqual(["done", "done"]);
     expect(await screen.findByText("Paper sealed successfully")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Seal the paper" })).not.toBeInTheDocument());
+    expect(exams.getExamPaper).toHaveBeenCalledTimes(1);
   });
 
   it("closes the confirmation while sealing continues in the background", async () => {

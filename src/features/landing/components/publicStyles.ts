@@ -1,15 +1,13 @@
-/**
- * Large, heavy type, thick borders and filled calls to action: public pages
- * read at a glance for low-vision visitors, and every control is at least 56 px.
- */
+/** Public styles respect the active display theme and text scale. */
 export const cta = {
-  base: "inline-flex min-h-14 items-center justify-center gap-3 rounded-md border-4 px-6 text-xl font-extrabold underline-offset-4 hover:underline",
-  primary: "border-foreground bg-primary text-primary-foreground",
-  secondary: "border-foreground bg-background text-foreground",
-  /** On an inverted (ink-filled) band. */
+  base: "public-cta inline-flex min-h-14 items-center justify-center gap-3 rounded-lg border px-6 py-3 text-lg font-semibold underline-offset-4",
+  primary:
+    "border-primary bg-primary text-primary-foreground hover:bg-primary-hover",
+  secondary:
+    "border-foreground bg-background text-foreground hover:bg-secondary",
   inverted: "border-background bg-background text-foreground",
 };
-
-export const eyebrow = "text-lg font-extrabold tracking-wider uppercase";
-export const sectionTitle = "text-4xl font-extrabold tracking-tight";
+export const eyebrow = "text-lg font-semibold";
+export const sectionTitle =
+  "public-section-title text-3xl font-semibold tracking-tight md:text-4xl";
 export const container = "mx-auto w-full max-w-7xl px-4 sm:px-6 md:px-8";

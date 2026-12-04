@@ -16,7 +16,8 @@ import { Button } from "@/shared/ui/primitives/button";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
 import { Input } from "@/shared/ui/primitives/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/primitives/select";
-import { Textarea } from "@/shared/ui/primitives/textarea";
+import { SubjectSearchSelect } from "@/features/examiner/components/SubjectSearchSelect";
+import { fetchAllPages } from "@/api/pagination";
 import { toast } from "@/shared/ui/primitives/toast";
 import { ApiFailure } from "@/api/client";
 
@@ -86,7 +87,7 @@ export function ExamSetupRoute() {
   const paths = usePreparationPaths();
   const { draft, setDraft, reset } = useExamPreparationDraft();
   const [params] = useSearchParams();
-  const subjects = useQuery({ queryKey: ["catalog", "subjects"], queryFn: () => getSubjects() });
+  const subjects = useQuery({ queryKey: ["catalog", "subjects"], queryFn: () => fetchAllPages((PageNumber, PageSize) => getSubjects({ PageNumber, PageSize })) });
   const semesters = useQuery({ queryKey: ["catalog", "semesters"], queryFn: () => getSemesters() });
   const examTypes = useQuery({ queryKey: ["exam-types"], queryFn: getExamTypes });
   const lastAutomaticPaper = useRef({ code: "", name: "" });
@@ -202,7 +203,7 @@ export function ExamSetupRoute() {
             <SectionTitle step={1} title="What is being examined" />
             <div className="grid gap-5 sm:grid-cols-2">
               <div className="sm:col-span-2"><Field label="Paper purpose"><Select disabled={editing} value={draft.purpose} onValueChange={(value: "Official" | "Practice") => updateConfiguration({ purpose: value, examTypeId: "", cameraRequired: value !== "Practice" })}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Official">Official exam</SelectItem><SelectItem value="Practice">Practice</SelectItem></SelectContent></Select></Field></div>
-              <div className="sm:col-span-2"><Field label="Subject"><Select disabled={editing} value={draft.subjectId} onValueChange={(subjectId) => updateConfiguration({ subjectId })}><SelectTrigger className="w-full"><SelectValue placeholder="Select subject" /></SelectTrigger><SelectContent>{subjects.data?.items.map((item) => <SelectItem key={item.subjectId} value={item.subjectId}>{item.subjectCode} · {item.subjectNameEn ?? "Unnamed subject"}</SelectItem>)}</SelectContent></Select></Field></div>
+              <div className="sm:col-span-2"><div className="grid min-w-0 gap-2 text-sm font-semibold"><span>Subject</span><SubjectSearchSelect disabled={editing} value={draft.subjectId} subjects={subjects.data?.items ?? []} onChange={(subjectId) => updateConfiguration({ subjectId })} /></div></div>
               <Field label="Semester"><Select disabled={editing} value={draft.semesterId} onValueChange={(semesterId) => updateConfiguration({ semesterId })}><SelectTrigger className="w-full"><SelectValue placeholder="Select semester" /></SelectTrigger><SelectContent>{semesters.data?.items.map((item) => <SelectItem key={item.semesterId} value={item.semesterId}>{item.semesterName} · {item.academicYear}</SelectItem>)}</SelectContent></Select></Field>
               <Field label="Exam type"><Select disabled={editing} value={draft.examTypeId} onValueChange={(examTypeId) => updateConfiguration({ examTypeId })}><SelectTrigger className="w-full"><SelectValue placeholder="Select exam type" /></SelectTrigger><SelectContent>{buildExamTypeOptions(purposeExamTypes).map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent></Select></Field>
               {examTypes.isSuccess && purposeExamTypes.length === 0 ? <p role="alert" className="sm:col-span-2 text-sm text-destructive">No active exam type is available. Ask an administrator to enable one.</p> : null}
@@ -220,7 +221,6 @@ export function ExamSetupRoute() {
                 {plan.complete ? <p className="rounded-xl border border-border bg-muted/40 p-3 text-sm">{draft.plannedQuestionCount} questions × {draft.pointsPerQuestion} points = <strong>{plan.totalScore} points in total</strong>{plan.passPercent !== null ? `. A pass score of ${draft.passScore} is ${plan.passPercent}% of the total.` : "."}</p> : null}
                 {plan.warnings.map((warning) => <p key={warning} className="mt-2 rounded-xl border border-warning bg-warning p-3 text-sm text-warning-foreground">{warning}</p>)}
               </div>
-              <div className="sm:col-span-2"><Field label="Student instructions" hint="Shown to students before the exam begins."><Textarea value={draft.instructions} onChange={(event) => updateConfiguration({ instructions: event.target.value })} placeholder="For example: no materials are allowed. Read each question carefully." /></Field></div>
             </div>
           </div>
           <fieldset className="space-y-4 rounded-xl border border-border bg-background p-5">

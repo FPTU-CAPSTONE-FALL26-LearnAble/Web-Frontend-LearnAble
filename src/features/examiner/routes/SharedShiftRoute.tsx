@@ -24,6 +24,7 @@ import {
   AlertDialogTitle,
 } from "@/shared/ui/primitives/alert-dialog";
 import { toast } from "@/shared/ui/primitives/toast";
+import "./shared-shift.css";
 
 
 /**
@@ -147,7 +148,7 @@ export function SharedShiftRoute() {
     { label: "Open the exam", done: data.status === "Open" || data.status === "Closed" },
   ];
   return (
-    <main className="space-y-4">
+    <main className="shared-shift-page space-y-4">
       <Button size="exam" variant="ghost" asChild><Link to="/examiner/schedule"><ArrowLeft aria-hidden />Back to schedules</Link></Button>
       {isDraft || data.status === "Published" ? <ol aria-label="Shift progress" className="grid grid-cols-2 gap-2 md:grid-cols-4">
         {steps.map((step) => (
@@ -157,7 +158,7 @@ export function SharedShiftRoute() {
           </li>
         ))}
       </ol> : null}
-      <ShiftPackagePanel shiftId={shiftId} scheduleStatus={data.status ?? "Draft"} compact topContent={isDraft && selectedId ? <div ref={setEditPortalTarget} /> : undefined} overview={
+      <ShiftPackagePanel shiftId={shiftId} scheduleStatus={data.status ?? "Draft"} compact overview={
         <header className="space-y-3">
           <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
             <div className="min-w-0">
@@ -173,6 +174,7 @@ export function SharedShiftRoute() {
           {now.getTime() >= new Date(data.endsAt).getTime() ? <p className="text-xs text-muted-foreground">Scheduled time ended · <strong className="font-semibold">{schedules.every((query) => query.isSuccess) ? `${rooms.filter((room) => room.status === "Closed").length}/${data.scheduleIds.length} rooms closed` : "Room status unavailable"}</strong></p> : null}
           {canChange ? <div className="flex flex-wrap gap-2 border-t border-border pt-3">{isDraft ? <Button size="exam" variant="outline" asChild><Link to={`/examiner/schedule/new/details?edit=${shiftId}`}>Edit rooms and times</Link></Button> : null}<Button size="exam" variant="outline" onClick={() => setCancelling(true)}>Cancel the shift</Button></div> : null}
           {canEndEarly ? <Button size="exam" variant="destructive" onClick={() => setEndingEarly(true)}>End entire shift now</Button> : null}
+          {isDraft && selectedId ? <div className="border-t border-border pt-4" ref={setEditPortalTarget} /> : null}
         </header>
       } />
       <ShiftRoomsPanel rooms={roomRows} selectedId={selectedId} onSelect={selectRoom} onRetry={retryRoom} canAdd={hasPackage && isDraft && rooms.length === data.scheduleIds.length && rooms.length > 0} onAdd={addPeople} isDraft={isDraft} />

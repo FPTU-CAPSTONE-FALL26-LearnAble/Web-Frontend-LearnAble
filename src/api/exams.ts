@@ -394,6 +394,15 @@ const previewOptionSchema = z.object({
  * One question of the preview. The Backend wraps the question text and type in `snapshot` and
  * gives the paper-specific order, score and answer options beside it; this flattens them for the screen.
  */
+const previewCodingSchema = z.object({
+  starterCode: z.string().nullish(),
+  starterCodes: z.record(z.string()).nullish(),
+  inputDescription: z.string().nullish(), outputDescription: z.string().nullish(), constraints: z.string().nullish(),
+  cpuSeconds: z.number().nullish(), memoryKb: z.number().nullish(),
+  testCases: z.array(z.object({ input: z.string(), expectedOutput: z.string(), isPublic: z.boolean() })).nullish(),
+  examples: z.array(z.object({ input: z.string(), expectedOutput: z.string() })).nullish(),
+}).nullish();
+
 const previewQuestionSchema = z.object({
   examQuestionId: z.string().optional(),
   displayOrder: z.number().nullable().optional(),
@@ -405,8 +414,12 @@ const previewQuestionSchema = z.object({
     difficulty: nullableString,
     referenceAnswer: nullableString,
     gradingCriteria: nullableString,
+    answerFormat: nullableString,
+    maxWords: z.number().nullish(),
+    coding: previewCodingSchema,
   }).nullable().optional(),
   audio: previewAudioSchema,
+  images: z.array(z.object({ imageId: z.string(), description: nullableString, displayOrder: z.number(), url: nullableString })).nullish(),
   options: z.array(previewOptionSchema).nullable().optional(),
 }).transform((question) => ({
   questionId: question.snapshot?.questionId ?? question.examQuestionId ?? "",
@@ -417,6 +430,10 @@ const previewQuestionSchema = z.object({
   difficulty: question.snapshot?.difficulty ?? null,
   referenceAnswer: question.snapshot?.referenceAnswer ?? null,
   gradingCriteria: question.snapshot?.gradingCriteria ?? null,
+  answerFormat: question.snapshot?.answerFormat,
+  maxWords: question.snapshot?.maxWords,
+  coding: question.snapshot?.coding,
+  images: question.images ?? [],
   audioUrl: question.audio?.url ?? null,
   options: (question.options ?? []).map((option) => ({
     optionId: option.optionId,
@@ -529,6 +546,7 @@ export const setExamInvigilators = (
 export const getExamEnrollments = (scheduleId: string) =>
   unwrap(`/examschedules/${scheduleId}/enrollments`, z.array(z.object({
     enrollmentId: z.string(), examScheduleId: z.string(), studentId: z.string(), studentName: nullableString,
+    studentCode: z.string().nullish(), avatarUrl: z.string().nullish(),
     extraTimeMinutes: z.number(), accommodationNotes: nullableString, registeredAt: z.string(), status: z.string(),
   })));
 
@@ -841,6 +859,11 @@ const sealedQuestionSchema = z.object({
       width: z.number(), height: z.number(), contentType: nullableString,
     })).nullish().transform((value) => value ?? []),
     answerFormat: nullableString,
+    difficulty: nullableString,
+    referenceAnswer: nullableString,
+    gradingCriteria: nullableString,
+    maxWords: z.number().nullish(),
+    coding: previewCodingSchema,
   }),
 });
 

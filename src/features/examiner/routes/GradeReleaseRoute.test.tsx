@@ -37,6 +37,7 @@ describe("Attempt answer review", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open gradebook" }));
     expect(await screen.findByRole("heading", { name: "CSD_PLANTUML" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Student results" })).toBeInTheDocument();
+    expect(screen.getByText("Complete")).toHaveClass("bg-success", "text-success-foreground");
     expect(screen.queryByRole("heading", { name: "Exam gradebook" })).not.toBeInTheDocument();
     const context = await screen.findByLabelText("Gradebook exam information");
     expect(context).toHaveTextContent("CSD_PLANTUML");

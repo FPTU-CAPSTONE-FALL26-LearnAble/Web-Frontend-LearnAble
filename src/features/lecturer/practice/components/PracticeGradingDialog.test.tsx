@@ -5,6 +5,8 @@ import { PracticeGradingDialog } from "./PracticeGradingDialog";
 
 const api = vi.hoisted(() => ({ getPracticeGrading: vi.fn(), gradePracticeQuestion: vi.fn() }));
 vi.mock("@/api/practiceSessions", () => api);
+Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect ??= () => new DOMRect();
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -30,4 +32,16 @@ it("grades a practice essay with the current revision", async () => {
   await waitFor(() => expect(api.gradePracticeQuestion).toHaveBeenCalledWith("session-1", "attempt-1", "question-1", {
     expectedRevision: "revision-1", score: 8, feedback: "Correct",
   }));
+});
+
+it("shows a Coding answer in a read-only editor and keeps manual Practice grading", async () => {
+  api.getPracticeGrading.mockResolvedValue({ attemptId: "attempt-1", revision: "revision-1", questions: [{ attemptQuestionId: "question-1", position: 1, questionType: "Coding", content: "Print a sum.", answerText: "int main(void) { return 0; }", referenceAnswer: null, gradingCriteria: null, maxScore: 5, score: null, feedback: null }] });
+  api.gradePracticeQuestion.mockResolvedValue({ attemptId: "attempt-1", revision: "revision-2", questions: [] });
+  const user = userEvent.setup();
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><PracticeGradingDialog sessionId="session-1" attemptId="attempt-1" studentName="An" onClose={vi.fn()} /></QueryClientProvider>);
+  expect(await screen.findByRole("region", { name: "Coding problem" })).toHaveTextContent("Print a sum.");
+  expect(screen.getByRole("textbox", { name: "Submitted source code" })).toHaveAttribute("aria-readonly", "true");
+  await user.type(screen.getByLabelText("Score (0–5)"), "4");
+  await user.click(screen.getByRole("button", { name: "Save grade" }));
+  await waitFor(() => expect(api.gradePracticeQuestion).toHaveBeenCalledWith("session-1", "attempt-1", "question-1", { expectedRevision: "revision-1", score: 4, feedback: null }));
 });
