@@ -253,7 +253,7 @@ export function QuestionTypeForm({
               <Button type="button" variant="outline" onClick={onRetryCodingLanguages}>Check again</Button>
             </div>
           ) : null}
-          <TextField label="Starter code (required)" multiline placeholder={desktopExamOnly ? "#include <stdio.h>\n\nint main(void) {\n    return 0;\n}" : "numbers = list(map(int, input().split()))\n# Write your solution below"} value={draft.starterCode} onChange={(starterCode) => onChange({ ...draft, starterCode })} />
+          <TextField label="Starter code (optional)" multiline placeholder={desktopExamOnly ? "#include <stdio.h>\n\nint main(void) {\n    return 0;\n}" : "numbers = list(map(int, input().split()))\n# Write your solution below"} value={draft.starterCode} onChange={(starterCode) => onChange({ ...draft, starterCode })} />
           <TextField label="Constraints" multiline placeholder="Example: 1 to 100 integers; each value is between -1000 and 1000." value={draft.constraints} onChange={(constraints) => onChange({ ...draft, constraints })} />
         </section>
         <CodingTestCases cases={draft.testCases} maximum={draft.points} onChange={(testCases) => onChange({ ...draft, testCases })} />

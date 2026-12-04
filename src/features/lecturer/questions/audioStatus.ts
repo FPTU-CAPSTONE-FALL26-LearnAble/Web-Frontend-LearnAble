@@ -17,7 +17,7 @@ type Generation = Awaited<ReturnType<typeof getQuestionAudioGeneration>>;
 
 export function summariseAudio(data: Generation): QuestionAudio {
   const total = data.totalSegments;
-  const questionReady = data.segments.some((segment) => !segment.optionId && segment.generationStatus === "Ready");
+  const questionReady = data.segments.some((segment) => !segment.optionId && (!segment.segment || segment.segment === "Question") && segment.generationStatus === "Ready");
   const base = { ready: data.ready, total, workerEnabled: data.workerEnabled, questionReady };
   if (total === 0) return { state: "none", ...base };
   if (data.segments.some((segment) => segment.generationStatus === "Failed")) return { state: "failed", ...base };

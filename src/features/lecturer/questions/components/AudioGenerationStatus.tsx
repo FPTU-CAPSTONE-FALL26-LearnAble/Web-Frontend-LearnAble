@@ -19,15 +19,21 @@ const POLL_MS = 3000;
 const MAX_FAILED_SHOWN = 5;
 export const audioGenerationKey = ["question-audio-generation"] as const;
 
-const statusNames: Record<AudioSegment["generationStatus"], string> = {
+const statusNames: Record<NonNullable<AudioSegment["generationStatus"]>, string> = {
   Pending: "Waiting",
   Processing: "Creating",
   Ready: "Ready",
   Failed: "Failed",
 };
 
-const segmentName = (segment: AudioSegment) =>
-  segment.optionId ? `Answer ${segment.displayOrder ?? ""}`.trim() : "Question text";
+const segmentName = (segment: AudioSegment) => {
+  if (segment.optionId) return `Answer ${segment.displayOrder ?? ""}`.trim();
+  if (segment.segment === "CodingInput") return "Input description";
+  if (segment.segment === "CodingOutput") return "Output description";
+  return "Question text";
+};
+
+const segmentKey = (segment: AudioSegment) => `${segment.questionId}-${segment.optionId ?? segment.segment ?? "Question"}`;
 
 function reportQueued(result: { queued: number; requeued: number }) {
   const count = result.queued + result.requeued;
@@ -189,7 +195,7 @@ export function AudioGenerationPanel({ filters, subjectIds = [], questionProgres
               </div>
             </div>
           ) : null}
-          {byQuestion ? <p className="text-xs text-muted-foreground">{data.ready} of {data.totalSegments} audio segments are ready. A question counts as ready when its text and every answer have audio.</p> : null}
+          {byQuestion ? <p className="text-xs text-muted-foreground">{data.ready} of {data.totalSegments} audio segments are ready. Coding questions also need Input and Output audio.</p> : null}
           <dl aria-live="polite" className={byQuestion ? "grid grid-cols-2 gap-2 sm:grid-cols-4" : "grid grid-cols-2 gap-2 sm:grid-cols-5"}>
             {counts.map(([label, value]) => (
               <div key={label} className="rounded-lg border border-border p-3">
@@ -201,7 +207,7 @@ export function AudioGenerationPanel({ filters, subjectIds = [], questionProgres
           {data.failedSegments.length ? (
             <ul className="divide-y divide-border rounded-lg border border-border">
               {data.failedSegments.slice(0, MAX_FAILED_SHOWN).map((segment) => (
-                <li key={`${segment.questionId}-${segment.optionId ?? "question"}`} className="p-3 text-sm">
+                <li key={segmentKey(segment)} className="p-3 text-sm">
                   <span className="font-bold">{formatQuestionId(segment.questionId)} · {segmentName(segment)}</span>
                   <span className="ml-2 text-muted-foreground">{segment.lastError ?? "The server did not give a reason."}</span>
                 </li>
@@ -217,7 +223,7 @@ export function AudioGenerationPanel({ filters, subjectIds = [], questionProgres
   );
 }
 
-/** Audio progress of one saved question, listed per question text and answer option. */
+/** Audio progress of one saved question, including coding Input and Output. */
 export function QuestionAudioStatus({ questionId, showActions = true }: { questionId: string; showActions?: boolean }) {
   const status = useQuery({
     queryKey: [...audioGenerationKey, "question", questionId],
@@ -242,12 +248,12 @@ export function QuestionAudioStatus({ questionId, showActions = true }: { questi
       {data.segments.length ? (
         <ul className="divide-y divide-border rounded-lg border border-border">
           {data.segments.map((segment) => (
-            <li key={segment.optionId ?? "question"} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+            <li key={segmentKey(segment)} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
               <span className="min-w-0">
                 <span className="font-semibold">{segmentName(segment)}</span>
                 {segment.generationStatus === "Failed" && segment.lastError ? <span className="mt-1 block text-xs text-muted-foreground">{segment.lastError}</span> : null}
               </span>
-              <Badge variant={segment.generationStatus === "Failed" ? "destructive" : "outline"}>{statusNames[segment.generationStatus]}</Badge>
+              <Badge variant={segment.generationStatus === "Failed" ? "destructive" : "outline"}>{segment.generationStatus ? statusNames[segment.generationStatus] : "Not queued"}</Badge>
             </li>
           ))}
         </ul>

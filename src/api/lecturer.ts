@@ -189,6 +189,7 @@ const localQuestionTtsJobSchema = z.object({
   questionId: z.string(),
   optionId: z.string().nullable(),
   status: z.string(),
+  segment: z.string().nullish(),
 });
 
 /** Queue the question and its answer options for the lecturer's paired Local TTS Agent. */
@@ -219,13 +220,14 @@ const audioSegmentSchema = z.object({
   questionId: z.string(),
   optionId: z.string().nullable().optional(),
   displayOrder: z.number().nullable().optional(),
-  generationStatus: z.enum(["Pending", "Processing", "Ready", "Failed"]),
+  generationStatus: z.enum(["Pending", "Processing", "Ready", "Failed"]).nullable(),
   hasAudio: z.boolean(),
   attemptCount: z.number(),
   lastError: z.string().nullable().optional(),
   durationSeconds: z.number().nullable().optional(),
   nextAttemptAt: z.string().nullable().optional(),
   updatedAt: z.string().nullable().optional(),
+  segment: z.string().nullish(),
 });
 export type AudioSegment = z.infer<typeof audioSegmentSchema>;
 
@@ -346,8 +348,14 @@ const importIssueSchema = z.object({
   column: z.string(),
   code: z.string(),
   message: z.string(),
+  sheet: z.string().nullish(),
 });
 const importOptionSchema = z.object({ letter: z.string(), content: z.string(), isCorrect: z.boolean() });
+const importCodingPreviewSchema = z.object({
+  languages: z.array(z.string()),
+  publicTestCount: z.number(),
+  hiddenTestCount: z.number(),
+});
 const importRowSchema = z.object({
   rowNumber: z.number(),
   topic: z.string(),
@@ -362,6 +370,8 @@ const importRowSchema = z.object({
   referenceAnswer: z.string().nullable(),
   gradingCriteria: z.string().nullable(),
   maxWords: z.number().nullable(),
+  answerFormat: z.string().nullish(),
+  coding: importCodingPreviewSchema.nullish(),
 });
 export const questionImportValidationSchema = z.object({
   templateVersion: z.number(),
