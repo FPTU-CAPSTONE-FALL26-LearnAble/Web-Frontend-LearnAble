@@ -118,6 +118,14 @@ describe("AssessmentPlayerDemoRoute", () => {
     expect(document.documentElement).not.toHaveAttribute("data-contrast");
   });
 
+  it("has one level-one heading, the exam name, and a captioned contents table", () => {
+    renderPlayer();
+    const h1s = screen.getAllByRole("heading", { level: 1 });
+    expect(h1s).toHaveLength(1);
+    expect(h1s[0]).toHaveTextContent("PRO192 - Final Exam");
+    expect(screen.getByRole("table", { name: "Section 1" })).toBeInTheDocument();
+  });
+
   it("passes axe accessibility checks", async () => {
     const { container } = renderPlayer();
     await expectNoAxeViolations(container);

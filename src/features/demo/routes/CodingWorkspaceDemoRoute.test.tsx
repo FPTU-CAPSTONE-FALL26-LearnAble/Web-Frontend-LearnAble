@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { CodingWorkspaceDemoRoute } from "./CodingWorkspaceDemoRoute";
+import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations";
 
 // jsdom has no layout; CodeMirror measures text ranges after updates.
 Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
@@ -94,5 +95,20 @@ describe("CodingWorkspaceDemoRoute", () => {
     );
     await user.click(within(strip).getAllByRole("button")[1]);
     expect(within(strip).getAllByRole("button")[0]).toHaveClass("bg-player-flag");
+  });
+
+  it("has one level-one heading and a keyboard-scrollable problem statement", () => {
+    renderDemo();
+    const h1s = screen.getAllByRole("heading", { level: 1 });
+    expect(h1s).toHaveLength(1);
+    expect(h1s[0]).toHaveTextContent("PRO192 - Final Exam");
+    const statement = screen.getByRole("group", { name: /Problem/ });
+    expect(statement).toHaveAttribute("tabindex", "0");
+    expect(within(statement).getByRole("heading", { name: "Sum of even numbers" })).toBeInTheDocument();
+  });
+
+  it("passes axe accessibility checks", async () => {
+    const { container } = renderDemo();
+    await expectNoAxeViolations(container);
   });
 });
