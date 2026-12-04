@@ -44,7 +44,7 @@ describe("PaperPreview", () => {
   it("shows the paper facts, one question at a time, and a map to move between them", async () => {
     renderPreview(preview, "CSD201-FINAL-01");
     expect(screen.getByRole("region", { name: "Paper preview" })).toHaveAttribute("data-contrast", "default");
-    expect(screen.getByRole("heading", { name: "CSD201 Final" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "CSD201 Final", level: 2 })).toBeInTheDocument();
     expect(screen.getByText(/90 minutes/)).toBeInTheDocument();
     fireEvent.click(screen.getByText("Student instructions"));
     expect(screen.getByText("No materials are allowed.")).toBeInTheDocument();
