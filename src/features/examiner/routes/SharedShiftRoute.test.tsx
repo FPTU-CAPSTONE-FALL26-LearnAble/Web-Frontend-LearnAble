@@ -296,13 +296,14 @@ it("preserves the saved shift name and groups its totals with the exam package",
   expect(screen.getAllByRole("region", { name: "Exam package" })).toHaveLength(1);
 });
 
-it("shows the selected room's draft editor inside the shift panel above its name", async () => {
+it("shows the selected room's draft editor within the shift overview below its name", async () => {
   exams.getShiftPaperSelection.mockResolvedValue(attached);
   show();
   const packagePanel = await screen.findByRole("region", { name: "Exam package" });
   const editor = await within(packagePanel).findByRole("heading", { name: "Edit draft schedule" });
   const shiftName = within(packagePanel).getByRole("heading", { level: 1, name: "FE morning" });
-  expect(editor.compareDocumentPosition(shiftName) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(shiftName.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(shiftName.closest("header")).toContainElement(editor);
   expect(screen.getAllByRole("button", { name: "Save draft changes" })).toHaveLength(1);
 });
 

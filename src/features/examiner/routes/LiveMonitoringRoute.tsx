@@ -8,13 +8,14 @@ import {
   MapPin,
   Users,
 } from "lucide-react";
-import { getExamRooms, getExamSchedules } from "@/api/exams";
+import { getExamRooms } from "@/api/exams";
 import { useExpiredSession } from "@/features/auth/hooks/useExpiredSession";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
 import { Card, CardContent } from "@/shared/ui/primitives/card";
-import { isScheduleLive } from "@/features/examiner/monitoring/liveSchedule";
+import { isScheduleMonitorable } from "@/features/examiner/monitoring/liveSchedule";
+import { getMonitoringSchedules } from "@/features/examiner/monitoring/getMonitoringSchedules";
 
 export function LiveMonitoringRoute() {
   useRouteAnnouncer("Live Exam Monitoring", "Live Exam Monitoring");
@@ -25,7 +26,8 @@ export function LiveMonitoringRoute() {
   }, []);
   const schedules = useQuery({
     queryKey: ["examiner", "monitoring", "schedules"],
-    queryFn: () => getExamSchedules({ Status: "Open" }),
+    queryFn: getMonitoringSchedules,
+    refetchInterval: 15_000,
   });
   const rooms = useQuery({
     queryKey: ["examiner", "monitoring", "rooms"],
@@ -33,7 +35,7 @@ export function LiveMonitoringRoute() {
   });
   useExpiredSession(schedules.error || rooms.error);
   const active = (schedules.data?.items ?? []).filter((item) =>
-    isScheduleLive(item, now),
+    isScheduleMonitorable(item, now),
   );
   const roomById = new Map(
     (rooms.data?.items ?? []).map((room) => [room.examRoomId, room]),
@@ -77,16 +79,16 @@ export function LiveMonitoringRoute() {
         <div className="flex items-center gap-2 rounded-xl bg-success px-4 py-3 font-semibold text-success-foreground">
           <Activity className="size-5" aria-hidden />
           <span>
-            {active.length} live {active.length === 1 ? "room" : "rooms"}
+            {new Set(active.map((schedule) => schedule.examRoomId)).size} active rooms
           </span>
         </div>
       </header>
       {active.length === 0 ? (
         <Card className="shadow-none">
           <CardContent className="py-16 text-center">
-            <h2 className="text-xl font-bold">No live exams</h2>
+            <h2 className="text-xl font-bold">No active exam rooms</h2>
             <p className="mt-2 text-muted-foreground">
-              No open schedule is currently within its exam time window.
+              No published or open schedule is currently within its check-in or exam window.
             </p>
             <Button className="mt-5" variant="outline" asChild>
               <Link to="/examiner/schedule">View exam schedules</Link>
@@ -110,7 +112,9 @@ export function LiveMonitoringRoute() {
                     <h2 className="text-xl font-bold wrap-anywhere">
                       {schedule.examName ?? "Unnamed examination"}
                     </h2>
-                    <Badge>Live now</Badge>
+                    <Badge variant={schedule.status === "Open" ? "default" : "outline"}>
+                      {schedule.status === "Open" ? "Exam open" : "Waiting for exam to open"}
+                    </Badge>
                   </div>
                   <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
                     <MapPin className="size-4 shrink-0" aria-hidden />

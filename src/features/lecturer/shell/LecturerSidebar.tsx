@@ -58,7 +58,7 @@ const examLinks = [
     icon: PackageCheck,
   },
   { label: "Exam Schedule", path: "/lecturer/exams", icon: CalendarDays },
-  { label: "Essay Grading", path: "/lecturer/grading", icon: ClipboardCheck },
+  { label: "Exam Grading", path: "/lecturer/grading", icon: ClipboardCheck },
   {
     label: "Practice Sessions",
     path: "/lecturer/practice-sessions",

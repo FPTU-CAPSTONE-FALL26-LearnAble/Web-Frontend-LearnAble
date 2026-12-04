@@ -6,7 +6,12 @@ import { universityRequest } from "@/features/landing/universityRequestContent";
 export function UniversityRegistrationRoute() {
   const { page } = universityRequest;
   return (
-    <PublicPage title={page.title} eyebrow={page.eyebrow} heading={page.heading} intro={page.intro}>
+    <PublicPage
+      title={page.title}
+      eyebrow={page.eyebrow}
+      heading={page.heading}
+      intro={page.intro}
+    >
       <UniversityRequestSection titled={false} />
     </PublicPage>
   );

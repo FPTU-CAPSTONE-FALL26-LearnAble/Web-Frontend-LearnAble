@@ -14,7 +14,7 @@ export type StudentStage =
 
 export const stageLabels: Record<StudentStage, string> = {
   notCheckedIn: "Not checked in",
-  waiting: "Waiting for the exam",
+  waiting: "Waiting",
   ready: "Ready to start",
   inProgress: "Taking the exam",
   submitted: "Submitted",

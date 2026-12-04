@@ -21,6 +21,16 @@ function show() {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ShiftGraderAssignmentPanel scheduleId="r1" onChanged={onChanged} /></QueryClientProvider>);
   return onChanged;
 }
+
+it("hides lecturer assignment for a shift that does not require lecturer marking", async () => {
+  const automatic = structuredClone(context);
+  automatic.rooms.forEach((room) => { room.rows.forEach((row) => { row.requiresMarkingConfirmation = false; }); });
+  vi.mocked(loadShiftGrading).mockResolvedValue(automatic);
+  show();
+  await waitFor(() => expect(screen.queryByText("Loading rooms and grading assignments…")).not.toBeInTheDocument());
+  expect(screen.queryByRole("region", { name: "Shift grader assignment" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Preview assignment" })).not.toBeInTheDocument();
+});
 async function chooseBoth() {
   await userEvent.click(await screen.findByRole("checkbox", { name: "Select Lecturer One" }));
   await userEvent.click(screen.getByRole("checkbox", { name: "Select Lecturer Two" }));

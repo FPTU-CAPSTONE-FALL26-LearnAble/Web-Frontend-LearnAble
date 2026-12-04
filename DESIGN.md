@@ -396,3 +396,40 @@ Include in your root CSS stylesheet (`tokens.css` / `index.css`) to define the L
   --color-chart-5: var(--chart-5);
 }
 ```
+
+## Public website — December 2026 redesign
+
+The public website (`/`, `/challenges`, `/solution`, `/how-it-works`,
+`/accessibility`, `/register-university`) uses a warm, university-focused
+editorial identity. This section overrides the previous heavy-border public
+page styling only; authenticated role workbenches retain their own system.
+
+- Prioritise university partnership registration while keeping student sign-in
+  immediately discoverable. Preserve existing routes, registration contract,
+  languages, audio guide, keyboard navigation and display preferences.
+- Use the existing Inter family, semantic background/foreground/secondary
+  tokens, restrained 1px separators and 12–16px image corners. Body copy uses
+  the text-scale-aware 18–20px tokens; headings scale fluidly within 36–58px.
+- Default public orange uses brand-700 with brand-800 hover, scoped to the
+  ordinary light theme, for readable white button labels. Dark and contrast
+  modes inherit the existing display-theme tokens without forced light colours.
+- Use authored campus photography illustrations, not decorative gradients,
+  invented metrics, testimonials or partner logos. The three AI-created images
+  have bilingual descriptions and a disclosure in the footer; compressed WebP
+  files live under public/assets/landing. Text and controls remain semantic HTML.
+- Use an image-led introduction, open benefit columns, image/text storytelling,
+  an ordered workflow, editorial link rows and a concluding university invitation.
+- Mobile navigation is a disclosure with an explicit label and expanded state;
+  Escape closes it and restores focus. Header accessibility tools remain outside
+  that disclosure. Retain all keyboard shortcuts in the lower navigation.
+- Target WCAG AA contrast and 44px interaction targets. Preserve heading focus,
+  landmarks, large text, reduced motion and forced-colour affordances. Automated
+  checks are not a substitute for assistive-technology testing with students.
+
+Public-site refinements: use the prominent logo size (64px mobile, 80px desktop).
+The public accessibility disclosure now uses an explicitly labelled circular
+floating trigger near the lower right, above the feedback launcher; its panel
+opens upward with viewport-bounded scrolling. Other role headers keep their
+existing inline control. University registration uses a process explanation
+beside a three-section form, with aligned field labels and persistent validation.
+The home/solution lead image now shows classmates learning together.

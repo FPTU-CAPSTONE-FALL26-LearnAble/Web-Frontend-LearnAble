@@ -59,7 +59,7 @@ describe("LecturerSidebar question audio activity", () => {
 describe("LecturerSidebar collapsed", () => {
   afterEach(() => vi.mocked(getUnreadNotificationCount).mockResolvedValue({ unreadCount: 0 }));
 
-  const destinations = ["Dashboard", "Question Bank", "Learning Materials", "Exam Papers", "Sealed Packages", "Exam Schedule", "Essay Grading", "Notifications"];
+  const destinations = ["Dashboard", "Question Bank", "Learning Materials", "Exam Papers", "Sealed Packages", "Exam Schedule", "Exam Grading", "Notifications"];
 
   it("keeps every destination one click away as an icon with a name", () => {
     renderSidebar("/lecturer/dashboard", { collapsed: true, onToggleCollapsed: vi.fn() });

@@ -26,8 +26,8 @@ export function PublicAccessibilityRoute() {
         </h2>
         <ul className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {accessibility.principles.map((item) => (
-            <li key={item.title} className="flex flex-col gap-3 rounded-lg border-4 border-foreground bg-card p-6 text-card-foreground">
-              <h3 className="text-2xl font-extrabold tracking-tight">{item.title}</h3>
+            <li key={item.title} className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6 text-card-foreground">
+              <h3 className="text-2xl font-semibold tracking-tight">{item.title}</h3>
               <p className="text-lg leading-relaxed">{item.body}</p>
             </li>
           ))}
@@ -36,7 +36,7 @@ export function PublicAccessibilityRoute() {
 
       <section
         aria-labelledby="try-title"
-        className="grid gap-8 rounded-lg border-4 border-foreground bg-card p-6 text-card-foreground md:p-8 lg:grid-cols-2"
+        className="grid gap-8 rounded-lg border border-border bg-card p-6 text-card-foreground md:p-8 lg:grid-cols-2"
       >
         <div className="flex flex-col gap-4">
           <h2 id="try-title" className={sectionTitle}>
@@ -55,7 +55,7 @@ export function PublicAccessibilityRoute() {
         </div>
       </section>
 
-      <section aria-labelledby="feedback-title" className="flex max-w-4xl flex-col gap-4 border-s-8 border-foreground ps-6">
+      <section aria-labelledby="feedback-title" className="flex max-w-4xl flex-col gap-4 border-t border-border pt-8">
         <h2 id="feedback-title" className={sectionTitle}>
           {accessibility.feedbackTitle}
         </h2>

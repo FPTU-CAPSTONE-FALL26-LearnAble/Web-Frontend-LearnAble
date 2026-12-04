@@ -167,7 +167,7 @@ describe("Lecturer attendance", () => {
   it("counts students waiting for the exam", async () => {
     load("Published", [student("1", "An", { attendanceStatus: "Present" }), student("2", "Binh")]);
     const summary = await screen.findByRole("list", { name: "Seats" }).then(() => screen.getByLabelText("Attendance summary"));
-    expect(within(summary).getByText("Waiting for the exam").nextElementSibling).toHaveTextContent("1");
+    expect(within(summary).getByText("Waiting").nextElementSibling).toHaveTextContent("1");
     expect(within(summary).getByText("Not checked in").nextElementSibling).toHaveTextContent("1");
   });
 });

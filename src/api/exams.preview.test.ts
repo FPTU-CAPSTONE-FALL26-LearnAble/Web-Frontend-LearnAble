@@ -46,6 +46,7 @@ describe("exam paper preview schema", () => {
       difficulty: "Easy",
       referenceAnswer: null,
       gradingCriteria: null,
+      images: [],
       audioUrl: "https://audio.test/q.mp3",
       options: [
         { optionId: "o1", label: "A", content: "O(log n)", isCorrect: true, audioUrl: null },

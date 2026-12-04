@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronDown, Eye } from "lucide-react";
+import { ChevronDown, Eye, X } from "lucide-react";
 import { Link } from "react-router";
 import {
   TextSizeSelect,
@@ -40,7 +40,13 @@ function rememberOpen(open: boolean) {
  * Where a choice is kept follows `displayPreferences`: the account when a
  * student is signed in, this browser otherwise. The card says which, in words.
  */
-export function AccessibilityCard({ settingsHref }: { settingsHref?: string }) {
+export function AccessibilityCard({
+  settingsHref,
+  floating = false,
+}: {
+  settingsHref?: string;
+  floating?: boolean;
+}) {
   const [open, setOpen] = useState(wasOpen);
   const wrapper = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -62,7 +68,11 @@ export function AccessibilityCard({ settingsHref }: { settingsHref?: string }) {
     };
     // Escape closes the card when the keyboard is inside it, and returns to the button.
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || !wrapper.current?.contains(document.activeElement)) return;
+      if (
+        event.key !== "Escape" ||
+        !wrapper.current?.contains(document.activeElement)
+      )
+        return;
       event.stopPropagation();
       setOpen(false);
       rememberOpen(false);
@@ -77,27 +87,59 @@ export function AccessibilityCard({ settingsHref }: { settingsHref?: string }) {
   }, [open]);
 
   return (
-    <div ref={wrapper} className="relative">
+    <div
+      ref={wrapper}
+      className={floating ? "public-accessibility-float" : "relative"}
+    >
       <button
         ref={button}
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
+        aria-label={floating ? t.card.toggle : undefined}
+        title={floating ? t.card.toggle : undefined}
         onClick={() => toggle(!open)}
-        className="flex min-h-12 items-center gap-3 rounded-md border-2 border-foreground bg-foreground px-4 text-lg font-bold text-background hover:bg-background hover:text-foreground"
+        className={
+          floating
+            ? "public-accessibility-toggle"
+            : "flex min-h-12 items-center gap-3 rounded-md border-2 border-foreground bg-foreground px-4 text-lg font-bold text-background hover:bg-background hover:text-foreground"
+        }
       >
-        <Eye aria-hidden className="size-6" />
-        {t.card.toggle}
-        <ChevronDown aria-hidden className={cn("size-5 transition-transform", open && "rotate-180")} />
+        {floating ? (
+          open ? (
+            <X aria-hidden className="size-7" />
+          ) : (
+            <Eye aria-hidden className="size-8" />
+          )
+        ) : (
+          <>
+            <Eye aria-hidden className="size-6" />
+            {t.card.toggle}
+            <ChevronDown
+              aria-hidden
+              className={cn(
+                "size-5 transition-transform",
+                open && "rotate-180",
+              )}
+            />
+          </>
+        )}
       </button>
 
       <section
         id={panelId}
         aria-label={t.card.panelLabel}
         hidden={!open}
-        className="absolute end-0 top-full z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-lg border-4 border-foreground bg-card text-card-foreground shadow-xl"
+        className={
+          floating
+            ? "public-accessibility-panel bg-card text-card-foreground"
+            : "absolute end-0 top-full z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-lg border-4 border-foreground bg-card text-card-foreground shadow-xl"
+        }
       >
         <div className="flex flex-col gap-6 p-5">
+          {floating ? (
+            <h2 className="text-xl font-semibold">{t.card.toggle}</h2>
+          ) : null}
           <TextSizeSelect idPrefix={`${panelId}-card`} onSave={track} />
           <hr className="border-t-2 border-foreground" />
           <ThemeSwatches idPrefix={`${panelId}-card`} onSave={track} />
@@ -110,7 +152,11 @@ export function AccessibilityCard({ settingsHref }: { settingsHref?: string }) {
             <p>{account ? t.card.savedAccount : t.card.savedGuest}</p>
           )}
           <Link
-            to={account ? (settingsHref ?? "/settings/accessibility") : "/student/login"}
+            to={
+              account
+                ? (settingsHref ?? "/settings/accessibility")
+                : "/student/login"
+            }
             className="flex min-h-12 items-center justify-center rounded-md border-4 border-foreground px-4 text-center text-lg font-bold underline-offset-4 hover:underline"
           >
             {account ? t.card.moreSettings : t.card.signIn}

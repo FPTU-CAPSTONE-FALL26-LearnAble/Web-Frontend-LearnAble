@@ -1,5 +1,4 @@
 import {
-  AlertTriangle,
   CalendarDays,
   ChartNoAxesCombined,
   ChevronDown,
@@ -12,7 +11,6 @@ import {
   PackageCheck,
   Bell,
   BellRing,
-  Code2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -83,7 +81,6 @@ const groups: NavigationGroup[] = [
         path: "/examiner/monitoring",
         icon: MonitorCheck,
       },
-      { label: "Coding jobs", path: "/examiner/coding-jobs", icon: Code2 },
     ],
   },
   {
@@ -97,11 +94,6 @@ const groups: NavigationGroup[] = [
         icon: ClipboardCheck,
       },
       { label: "Integrity review", path: "/examiner/reviews", icon: Flag },
-      {
-        label: "Flagged sessions",
-        path: "/examiner/flags",
-        icon: AlertTriangle,
-      },
       {
         label: "Exam reports",
         path: "/examiner/reports",

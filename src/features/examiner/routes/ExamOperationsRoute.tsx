@@ -49,6 +49,7 @@ export function enrichPaperPreview(preview: ExamPaperPreview, sources: Array<Cat
         difficulty: question.difficulty ?? source.difficulty,
         referenceAnswer: question.referenceAnswer ?? source.referenceAnswer ?? null,
         gradingCriteria: question.gradingCriteria ?? source.gradingCriteria ?? null,
+        answerFormat: question.answerFormat ?? source.answerFormat,
         options,
       };
     }),
@@ -104,7 +105,7 @@ export function ExamOperationsRoute() {
     {preview.error ? <ApiNotice tone="error">{failureText(preview.error, "previewed")}</ApiNotice> : null}
     {questionDetails.some((item) => item.isError) ? <ApiNotice tone="error">Some question details could not be loaded. Refresh before publishing so the paper can be reviewed completely.</ApiNotice> : null}
     {publish.error ? <ApiNotice tone="error">{failureText(publish.error, "published")} It may be incomplete, invalid, or changed by another user.</ApiNotice> : null}
-    <div className="grid gap-6 xl:grid-cols-[1fr_340px]">
+    <div className="grid gap-6">
       {preview.isPending || questionDetails.some((item) => item.isPending) ? <div role="status" aria-label="Generating the preview" className="examiner-major animate-pulse space-y-4 p-6"><div className="h-8 w-1/2 rounded-lg bg-muted" /><div className="h-24 rounded-xl bg-muted" /><div className="h-40 rounded-xl bg-muted" /></div> : null}
       {hydratedPreview && !questionDetails.some((item) => item.isPending) ? <PaperPreview preview={hydratedPreview} paperName={draft.paperName} paperCode={draft.paperCode} /> : null}
       <aside className="space-y-4 xl:sticky xl:top-6 xl:self-start"><section className="examiner-panel overflow-hidden"><header className="flex items-center gap-3 border-b border-border p-5"><span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><FileCheck2 className="size-5" aria-hidden /></span><h2 className="text-xl font-semibold">{sealsDirectly ? "Seal the paper" : "Publish the paper"}</h2></header><p className="p-5 text-sm leading-6 text-muted-foreground">{sealsDirectly ? "Review content, scoring and question order, then check the audio and seal the paper. Sealing publishes it as a locked package; do not publish it first." : "Publish only after content, scoring and question order have been reviewed."}</p></section><div className="flex gap-2"><Button variant="outline" className="flex-1" asChild><Link to={paths.questions}><ArrowLeft />Back</Link></Button>{sealsDirectly

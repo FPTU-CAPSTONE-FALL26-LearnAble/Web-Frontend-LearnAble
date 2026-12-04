@@ -20,6 +20,8 @@ vi.mock("@/api/codingReview", async (original) => ({
   ...await original<typeof import("@/api/codingReview")>(), getAttemptCodingReview: api.coding,
 }));
 import { GradeReleaseRoute, ResultReview } from "./GradeReleaseRoute";
+Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect ??= () => new DOMRect();
 vi.mock("@/features/examiner/components/ShiftGraderAssignmentPanel", () => ({ ShiftGraderAssignmentPanel: () => <section aria-label="Shift grader assignment" /> }));
 
 const question = {
@@ -49,12 +51,12 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-it("prioritizes the graded submission, collapses the prompt and preserves the recorded total", async () => {
+it("shows the problem beside the graded submission and preserves the recorded total", async () => {
   view();
-  expect(await screen.findByText("Submission #1 · c")).toBeInTheDocument();
+  expect(await screen.findByText("Submission #1 · C")).toBeInTheDocument();
   expect(screen.getByLabelText("Question 1 score")).toHaveTextContent("3.33 / 5");
-  expect(screen.getByText(/Starter code: example only/).closest("details")).not.toHaveAttribute("open");
-  expect(screen.getByText("Submitted code").closest("details")).not.toHaveAttribute("open");
+  expect(screen.getByRole("region", { name: "Coding problem" })).toHaveTextContent("Starter code: example only");
+  expect(screen.getByRole("region", { name: "Code and grading results" })).toHaveTextContent("Coding review");
 });
 
 it("lets an Examiner review stored video after the exam", async () => {
@@ -90,23 +92,23 @@ it("shows a recoverable error and replaces it after retry", async () => {
   api.coding.mockRejectedValueOnce(new ApiFailure({ kind: "server", status: 500 }));
   view();
   fireEvent.click(await screen.findByRole("button", { name: "Retry coding review" }));
-  expect(await screen.findByText("Submission #1 · c")).toBeInTheDocument();
+  expect(await screen.findByText("Submission #1 · C")).toBeInTheDocument();
 });
 
 it("does not expose the previous student's evidence while a new attempt loads", async () => {
   const rendered = view();
-  await screen.findByText("Submission #1 · c");
+  await screen.findByText("Submission #1 · C");
   api.detail.mockResolvedValue({ ...detail, attemptId: "a2", studentName: "Binh" });
   api.coding.mockReturnValue(new Promise(() => {}));
   rendered.switchAttempt("a2");
   await screen.findByText("Binh · Answer review");
-  expect(screen.queryByText("Submission #1 · c")).not.toBeInTheDocument();
+  expect(screen.queryByText("Submission #1 · C")).not.toBeInTheDocument();
   expect(screen.queryByText("student solution")).not.toBeInTheDocument();
 });
 
 it("leaves approval to the combined gradebook action", async () => {
   view();
-  await screen.findByText("Submission #1 · c");
+  await screen.findByText("Submission #1 · C");
   expect(screen.queryByLabelText("Mark reviewed")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Save review" })).not.toBeInTheDocument();
   expect(api.save).not.toHaveBeenCalled();
@@ -135,7 +137,7 @@ it("invalidates the open review after automatic grading", async () => {
     <Route path="/examiner/results/:scheduleId" element={<GradeReleaseRoute />} />
   </Routes></MemoryRouter></QueryClientProvider>);
   fireEvent.click(await screen.findByRole("button", { name: "Review" }));
-  await screen.findByText("Submission #1 · c");
+  await screen.findByText("Submission #1 · C");
   const before = api.coding.mock.calls.length;
   fireEvent.click(screen.getByRole("button", { name: "Run automatic grading" }));
   await waitFor(() => expect(api.coding.mock.calls.length).toBeGreaterThan(before));

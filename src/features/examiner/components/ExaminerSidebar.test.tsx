@@ -30,7 +30,6 @@ const labels = [
   "Live monitoring",
   "Grade release",
   "Integrity review",
-  "Flagged sessions",
   "Exam reports",
 ];
 
@@ -158,6 +157,7 @@ describe("ExaminerSidebar", () => {
     for (const label of labels) {
       expect(within(nav).getByText(label)).toBeInTheDocument();
     }
+    expect(within(nav).queryByText("Coding jobs")).not.toBeInTheDocument();
     const text = nav.textContent ?? "";
     expect(text.indexOf("Notifications")).toBeGreaterThan(text.indexOf("Exam reports"));
     expect(text.indexOf("Send notifications")).toBeGreaterThan(text.indexOf("Notifications"));

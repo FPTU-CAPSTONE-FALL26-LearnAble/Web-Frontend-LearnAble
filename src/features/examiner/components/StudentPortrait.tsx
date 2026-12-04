@@ -1,0 +1,12 @@
+import { useState } from "react";
+import { UserRound } from "lucide-react";
+
+/** The name is displayed alongside the photo, so the portrait is decorative. */
+export function StudentPortrait({ name, src }: { name?: string | null; src?: string | null }) {
+  const [failedSource, setFailedSource] = useState<string | null>(null);
+  return <span aria-hidden="true" className="flex h-20 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted/40">
+    {src && src !== failedSource
+      ? <img src={src} alt="" loading="lazy" className="h-full w-full object-cover" onError={() => setFailedSource(src)} />
+      : <span className="flex flex-col items-center gap-1 text-muted-foreground"><UserRound className="size-6" /><span className="text-xs font-semibold">{name?.trim().split(/\s+/).slice(-2).map((part) => part[0]).join("").toUpperCase() || "—"}</span></span>}
+  </span>;
+}

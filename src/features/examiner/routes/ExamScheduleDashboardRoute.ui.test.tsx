@@ -58,6 +58,8 @@ it("separates active shifts from draft history and paginates filtered rooms", as
   expect(within(active).getByText("CSD201 Shift 2")).toBeInTheDocument();
 
   const rooms = screen.getByRole("region", { name: "Rooms in active shifts" });
+  expect(active.parentElement).toContainElement(rooms);
+  expect(history.closest("aside")).toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "Staffing coverage" })).not.toBeInTheDocument();
   expect(api.getExamInvigilators).not.toHaveBeenCalled();
   expect(within(rooms).getAllByRole("listitem")).toHaveLength(5);

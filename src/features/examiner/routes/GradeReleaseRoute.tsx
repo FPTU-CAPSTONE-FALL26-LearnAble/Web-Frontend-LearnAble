@@ -112,7 +112,7 @@ export function ResultReview({
   const shown = questions.filter((question) => questionFilter === "all" || questionFilter === "pending" && question.score == null || questionFilter === "graded" && question.score != null);
   return (
     <section aria-label="Attempt review" className="min-w-0 overflow-hidden rounded-xl border border-border bg-card">
-      <div className="space-y-4 border-b border-border p-4 sm:p-6">
+      <div className="space-y-3 border-b border-border p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold text-primary">
@@ -126,11 +126,13 @@ export function ResultReview({
           Close review
         </Button>
       </div>
-      <dl className="flex flex-wrap gap-x-8 gap-y-3 text-sm">
-        {scores.map(({ label, value, maximum }) => <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="mt-1 text-lg font-semibold tabular-nums">{reviewPoints(value)}{maximum != null ? ` / ${reviewPoints(maximum)}` : ""}</dd></div>)}
+<div className="flex flex-wrap items-center justify-between gap-3">
+      <dl className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+        {scores.map(({ label, value, maximum }) => <div key={label} className="flex items-baseline gap-2"><dt className="text-muted-foreground">{label}</dt><dd className="font-semibold tabular-nums">{reviewPoints(value)}{maximum != null ? ` / ${reviewPoints(maximum)}` : ""}</dd></div>)}
       </dl>
+      <div className="flex max-w-sm items-center gap-3"><label htmlFor="review-question-filter" className="shrink-0 text-sm font-semibold">Show questions</label><Select value={questionFilter} onValueChange={setQuestionFilter}><SelectTrigger size="exam" id="review-question-filter"><SelectValue /></SelectTrigger><SelectContent size="exam"><SelectItem value="all">All questions ({questions.length})</SelectItem><SelectItem value="pending">Awaiting score ({pending})</SelectItem><SelectItem value="graded">Scored ({questions.length - pending})</SelectItem></SelectContent></Select></div>
+</div>
       {pending > 0 ? <p role="status" className="rounded-lg border border-warning-border bg-warning p-4 text-sm text-warning-foreground">{pending} question(s) still need a score. For Essay questions, assign a Lecturer to mark them and confirm completion before reviewing the final result.</p> : null}
-      <div className="max-w-xs"><label htmlFor="review-question-filter" className="mb-2 block text-sm font-semibold">Show questions</label><Select value={questionFilter} onValueChange={setQuestionFilter}><SelectTrigger size="exam" id="review-question-filter"><SelectValue /></SelectTrigger><SelectContent size="exam"><SelectItem value="all">All questions ({questions.length})</SelectItem><SelectItem value="pending">Awaiting score ({pending})</SelectItem><SelectItem value="graded">Scored ({questions.length - pending})</SelectItem></SelectContent></Select></div>
       </div>
       <div className="divide-y divide-border">
         {shown.map((question) => (
@@ -366,9 +368,7 @@ export function GradeReleaseRoute() {
                         {row.maxScore != null ? ` / ${row.maxScore}` : ""}
                       </td>
                       <td className="p-3">
-                        <Badge variant="outline">
-                          {row.gradingStatus ?? "Pending"}
-                        </Badge>
+                        {row.gradingStatus === "Complete" ? <span className="inline-flex items-center gap-1 rounded-full border border-success-border bg-success px-2 py-0.5 text-xs font-medium text-success-foreground"><CheckCircle2 aria-hidden className="size-3" />Complete</span> : <Badge variant="outline">{row.gradingStatus ?? "Pending"}</Badge>}
                       </td>
                       <td className="p-3">
                         <Button
