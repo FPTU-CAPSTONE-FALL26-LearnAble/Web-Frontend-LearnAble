@@ -63,6 +63,7 @@ const lecturerApi = vi.hoisted(() => ({
   queueQuestionAudioGeneration: vi.fn(),
   generateLocalQuestionAudio: vi.fn(),
   getQuestionAudioGeneration: vi.fn(),
+  setQuestionStatus: vi.fn(),
   downloadQuestionImportTemplate: vi.fn(),
 }));
 
@@ -122,6 +123,7 @@ describe("Examiner routes", () => {
     examApi.getExamPaper.mockResolvedValue({ examPaperId: "paper-1", scenario: null });
     examApi.getExamPaperScenarioAudio.mockResolvedValue({ status: "Pending", errorCode: null, audio: null });
     examApi.retryExamPaperScenarioAudio.mockResolvedValue({ status: "Pending", errorCode: null, audio: null });
+    lecturerApi.setQuestionStatus.mockResolvedValue(undefined);
     api.getSubjects.mockResolvedValue(
       page([
         {
@@ -407,6 +409,8 @@ describe("Examiner routes", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create scenario audio" }));
     await waitFor(() => expect(examApi.retryExamPaperScenarioAudio).toHaveBeenCalledWith("paper-1"));
     expect(await screen.findByText("Queued")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Check scenario audio" }));
+    await waitFor(() => expect(examApi.getExamPaperScenarioAudio.mock.calls.length).toBeGreaterThanOrEqual(2));
   });
 
   it("shows the scenario and explains when completed question audio has not passed backend readiness", async () => {
@@ -418,7 +422,7 @@ describe("Examiner routes", () => {
     lecturerApi.getQuestionAudioGeneration.mockResolvedValue({ questionId: "imported-1", totalSegments: 1, ready: 1, workerEnabled: false, segments: [{ questionId: "imported-1", optionId: null, generationStatus: "Ready", hasAudio: true, attemptCount: 1 }] });
     renderRoute(<QuestionSelectionRoute />);
     expect(await screen.findByText("Security guard service management")).toBeInTheDocument();
-    expect(await screen.findByText(/Server TTS is disabled/)).toBeInTheDocument();
+    expect(await screen.findByText(/Scenario audio is queued for the backend TTS worker/)).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("combobox", { name: "Filter by import" }));
     await userEvent.setup().click(screen.getByRole("option", { name: "Just imported (1)" }));
     expect(await screen.findByText("Audio job is ready, but the question bank still reports no attached audio.")).toBeInTheDocument();
@@ -429,6 +433,23 @@ describe("Examiner routes", () => {
     await waitFor(() => expect(examApi.getAvailableExamQuestions.mock.calls.length).toBeGreaterThan(checkedBefore));
     expect(await screen.findByText("Eligible")).toBeInTheDocument();
     expect(screen.queryByText("Audio job is ready, but the question bank still reports no attached audio.")).not.toBeInTheDocument();
+  });
+
+  it("lets a lecturer review imported audio and ask the backend to activate the question", async () => {
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ examPaperId: "paper-1", examTypeId: "type-1", subjectId: "subject-1", selectedQuestions: [] }));
+    sessionStorage.setItem("learnable:paper:paper-1:recent-import", JSON.stringify(["imported-1"]));
+    examApi.getAvailableExamQuestions.mockResolvedValue(page([{ ...question, questionId: "imported-1", eligible: false, reasons: ["Question needs audio."], examTypeId: "type-1" }]));
+    api.getQuestion.mockResolvedValue({ ...question, questionId: "imported-1", status: "Draft" });
+    lecturerApi.getQuestionAudioGeneration.mockResolvedValue({ questionId: "imported-1", totalSegments: 1, ready: 1, workerEnabled: false, segments: [{ questionId: "imported-1", optionId: null, generationStatus: "Ready", hasAudio: true, attemptCount: 1 }] });
+    renderRoute(<QuestionSelectionRoute />);
+    await userEvent.setup().click(screen.getByRole("combobox", { name: "Filter by import" }));
+    await userEvent.setup().click(screen.getByRole("option", { name: "Just imported (1)" }));
+    expect(await screen.findByText("Audio: Ready · 1/1 segments")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Preview question/ }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Activate question" }));
+    await waitFor(() => expect(lecturerApi.setQuestionStatus).toHaveBeenCalledWith("imported-1", "Active"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("shows how balanced the selected questions are by difficulty and type", async () => {

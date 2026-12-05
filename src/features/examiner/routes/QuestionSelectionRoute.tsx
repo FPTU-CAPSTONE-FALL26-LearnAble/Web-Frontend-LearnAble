@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, AudioLines, Check, CheckCheck, ChevronDown, Circ
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { getQuestion, getQuestions, getSubjects, getTopics } from "@/api/catalog";
+import { setQuestionStatus } from "@/api/lecturer";
 import { fetchAllPages } from "@/api/pagination";
 import { getAvailableExamQuestions, getExamPaper, getExamPaperScenarioAudio, retryExamPaperScenarioAudio, setExamPaperQuestions } from "@/api/exams";
 import { describeError } from "@/app/providers";
@@ -91,7 +92,6 @@ export function QuestionSelectionRoute() {
   const recentAudioGenerating = recentImportIds.filter((id) => recentAudio.get(id)?.state === "waiting").length;
   const recentAudioFailed = recentImportIds.filter((id) => recentAudio.get(id)?.state === "failed").length;
   const recentAudioPercent = recentImportIds.length ? Math.round(recentAudioReady / recentImportIds.length * 100) : 0;
-  const serverTtsEnabled = [...recentAudio.values()].find((audio) => "workerEnabled" in audio)?.workerEnabled;
   const paper = useQuery({ queryKey: ["exam-paper", draft.examPaperId, "details"], queryFn: () => getExamPaper(draft.examPaperId), enabled: Boolean(draft.examPaperId) });
   const hasScenario = Boolean(paper.data?.scenario?.trim());
   const scenarioAudioKey = ["exam-paper", draft.examPaperId, "scenario-audio"];
@@ -105,6 +105,19 @@ export function QuestionSelectionRoute() {
     mutationFn: () => retryExamPaperScenarioAudio(draft.examPaperId),
     onSuccess: (result) => { queryClient.setQueryData(scenarioAudioKey, result); toast({ title: "Scenario audio requested" }); },
     onError: (error) => toast({ title: "Scenario audio could not be requested", description: describeError(error), variant: "error" }),
+  });
+  const activateImportedQuestion = useMutation({
+    mutationFn: (questionId: string) => setQuestionStatus(questionId, "Active"),
+    onSuccess: async (_, questionId) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["exam-paper", draft.examPaperId, "available-questions"] }),
+        queryClient.invalidateQueries({ queryKey: ["exam-paper", draft.examPaperId, "imported-question", questionId] }),
+        queryClient.invalidateQueries({ queryKey: ["question", questionId] }),
+      ]);
+      setPreviewId(null);
+      toast({ title: "Question activated", description: "Its paper eligibility is being refreshed." });
+    },
+    onError: (error) => toast({ title: "Question could not be activated", description: describeError(error), variant: "error" }),
   });
   const requestImportedAudio = useMutation({
     mutationFn: async () => {
@@ -375,10 +388,12 @@ export function QuestionSelectionRoute() {
                 </Button>
               </div>
               <p role="status" className="text-sm font-medium">Audio: <span className="text-muted-foreground">{scenarioAudio.data?.status === "Ready" ? "Ready" : scenarioAudio.data?.status === "Pending" ? "Queued" : scenarioAudio.data?.status === "Processing" ? "Generating" : scenarioAudio.data?.status === "Failed" ? "Failed" : scenarioAudio.isPending ? "Checking…" : "Not available"}</span></p>
-              {scenarioAudio.data && ["Failed", "Missing", "Cancelled"].includes(scenarioAudio.data.status) ? <Button type="button" size="exam" variant="outline" disabled={retryScenarioAudio.isPending} onClick={() => retryScenarioAudio.mutate()}><AudioLines aria-hidden />{retryScenarioAudio.isPending ? "Requesting…" : "Create scenario audio"}</Button> : null}
+              {scenarioAudio.data?.status === "Pending" || scenarioAudio.data?.status === "Processing"
+                ? <Button type="button" size="exam" variant="outline" disabled={scenarioAudio.isFetching} onClick={() => void scenarioAudio.refetch()}><RotateCcw aria-hidden />{scenarioAudio.isFetching ? "Checking…" : "Check scenario audio"}</Button>
+                : scenarioAudio.data && ["Failed", "Missing", "Cancelled"].includes(scenarioAudio.data.status) ? <Button type="button" size="exam" variant="outline" disabled={retryScenarioAudio.isPending} onClick={() => retryScenarioAudio.mutate()}><AudioLines aria-hidden />{retryScenarioAudio.isPending ? "Requesting…" : "Create scenario audio"}</Button> : null}
             </div>
             <p id="shared-scenario-content" className={cn("whitespace-pre-wrap rounded-lg border border-border bg-card p-3 text-sm leading-relaxed", scenarioExpanded ? "overflow-visible" : "max-h-40 overflow-y-auto")}>{paper.data?.scenario}</p>
-            {scenarioAudio.data?.status === "Pending" && serverTtsEnabled === false ? <p className="text-sm text-destructive">Server TTS is disabled. Scenario audio will stay queued until the backend worker is enabled.</p> : null}
+            {scenarioAudio.data?.status === "Pending" ? <p className="text-sm text-muted-foreground">Scenario audio is queued for the backend TTS worker. The Local Agent only creates question audio.</p> : null}
           </section> : null}
         </div>
         {sourceFilter === "all" && available.isPending ? <p role="status" className="p-6">Checking question eligibility…</p> : null}
@@ -452,6 +467,6 @@ export function QuestionSelectionRoute() {
         {!draft.selectedQuestions.length ? <p className="text-center text-xs text-muted-foreground">Select at least one eligible question to continue.</p> : null}
       </aside>
     </div>
-    <QuestionPreviewDialog questionId={previewId} course="" topic="" onClose={() => setPreviewId(null)} />
+    <QuestionPreviewDialog questionId={previewId} course="" topic="" onClose={() => setPreviewId(null)} onActivate={previewId && recentImportIds.includes(previewId) && recentAudio.get(previewId)?.state === "ready" && !allRows.find((item) => item.questionId === previewId)?.eligible ? () => activateImportedQuestion.mutate(previewId) : undefined} activating={activateImportedQuestion.isPending} />
   </main>;
 }
