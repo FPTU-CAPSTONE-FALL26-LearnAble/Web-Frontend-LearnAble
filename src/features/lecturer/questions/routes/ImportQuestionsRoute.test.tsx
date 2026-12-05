@@ -84,3 +84,21 @@ it("explains that questions must be entered in Questions, not Examples", async (
   expect(await screen.findByText("Enter at least one question in Questions. Examples is not imported.")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Import draft questions" })).toBeDisabled();
 });
+
+it("reviews Coding tests and identifies the sheet containing a validation error", async () => {
+  const user = userEvent.setup();
+  api.validateQuestionImport.mockResolvedValue({
+    ...validation,
+    templateVersion: 5,
+    canImport: false,
+    rows: [{ rowNumber: 2, questionType: "Coding", coding: { languages: ["c-gcc-9.2"], publicTestCount: 2, hiddenTestCount: 3 } }],
+    errors: [{ sheet: "CodingTestCases", rowNumber: 4, column: "Weight", code: "INVALID_TEST_WEIGHT", message: "Weight must be between 1 and 10000." }],
+  });
+  show("&subjectId=csd");
+  await user.upload(document.getElementById("question-import-file") as HTMLInputElement, new File(["xlsx"], "coding.xlsx"));
+  await user.click(screen.getByRole("button", { name: "Validate workbook" }));
+  expect(await screen.findByText("c-gcc-9.2 · 2 public · 3 hidden tests")).toBeInTheDocument();
+  expect(screen.getByText("CodingTestCases · row 4 · Weight")).toBeInTheDocument();
+  expect(screen.getByText("Needs changes")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Import draft questions" })).toBeDisabled();
+});

@@ -85,6 +85,22 @@ describe("AudioGenerationPanel", () => {
 describe("QuestionAudioStatus", () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it("shows separate question, input and output narration for Coding", async () => {
+    api.getQuestionAudioGeneration.mockResolvedValue({
+      questionId: "question-1", totalSegments: 3, ready: 1, workerEnabled: true,
+      segments: [
+        { ...failedSegment, optionId: null, segment: "Question", generationStatus: "Ready" },
+        { ...failedSegment, optionId: null, segment: "CodingInput", generationStatus: "Processing" },
+        { ...failedSegment, optionId: null, segment: "CodingOutput", generationStatus: "Pending" },
+      ],
+    });
+    show(<QuestionAudioStatus questionId="question-1" showActions={false} />);
+    expect(await screen.findByText("Question text")).toBeInTheDocument();
+    expect(screen.getByText("Input description")).toBeInTheDocument();
+    expect(screen.getByText("Output description")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+  });
+
   it("lists each segment with its status and retries this question", async () => {
     api.getQuestionAudioGeneration.mockResolvedValue({
       questionId: "question-1", totalSegments: 2, ready: 1, workerEnabled: true,
