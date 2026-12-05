@@ -12,6 +12,10 @@ import { cn } from "@/shared/ui/cn";
 
 const t = vi.a11ySettings;
 
+/** Laid out on screen; jsdom has no layout, so there every element counts. */
+const isShown = (element: HTMLElement) =>
+  element.getClientRects().length > 0 || typeof element.checkVisibility !== "function";
+
 /** Remembers whether this viewer left the card open — a convenience only. */
 const OPEN_KEY = "learnable.a11yCard.open";
 function wasOpen() {
@@ -58,6 +62,35 @@ export function AccessibilityCard({
     setOpen(next);
     rememberOpen(next);
   };
+  const panel = useRef<HTMLElement>(null);
+  /** Opens the card with the keyboard and puts focus on its first control, ready to change. */
+  const openAndEnter = () => {
+    toggle(true);
+    requestAnimationFrame(() => {
+      // Skips the hidden native select a custom select keeps for forms.
+      const first = [...(panel.current?.querySelectorAll<HTMLElement>("button, select, input, a[href]") ?? [])].find(
+        (control) => control.tabIndex >= 0 && !control.closest('[aria-hidden="true"]') && isShown(control),
+      );
+      first?.focus();
+    });
+  };
+
+  // A opens the card from anywhere, but never while typing or over a dialog.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented) return;
+      if (event.key.toLowerCase() !== "a") return;
+      const target = event.target as HTMLElement | null;
+      if (target?.isContentEditable || (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      // Only the visible card answers, when a page has more than one.
+      if (!button.current || !isShown(button.current)) return;
+      event.preventDefault();
+      openAndEnter();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -96,6 +129,12 @@ export function AccessibilityCard({
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
+        aria-keyshortcuts="A"
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowDown") return;
+          event.preventDefault();
+          openAndEnter();
+        }}
         aria-label={floating ? t.card.toggle : undefined}
         title={floating ? t.card.toggle : undefined}
         onClick={() => toggle(!open)}
@@ -115,6 +154,9 @@ export function AccessibilityCard({
           <>
             <Eye aria-hidden className="size-6" />
             {t.card.toggle}
+            <kbd aria-hidden className="rounded border-2 border-current px-1.5 font-mono text-base">
+              A
+            </kbd>
             <ChevronDown
               aria-hidden
               className={cn(
@@ -127,6 +169,7 @@ export function AccessibilityCard({
       </button>
 
       <section
+        ref={panel}
         id={panelId}
         aria-label={t.card.panelLabel}
         hidden={!open}

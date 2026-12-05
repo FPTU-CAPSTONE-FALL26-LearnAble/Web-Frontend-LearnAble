@@ -1,9 +1,8 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import { Link } from "react-router";
 import { site } from "@/features/landing/content";
 import { container, cta } from "@/features/landing/components/publicStyles";
-import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { cn } from "@/shared/ui/cn";
 
 type PublicPageProps = {
@@ -19,8 +18,9 @@ type PublicPageProps = {
 };
 
 /**
- * One public page: its own tab title, a heading that takes focus when the page
- * opens (so a screen reader starts reading there), and a link to the next page.
+ * One public page: its own tab title, a heading and a link to the next page.
+ * Opening a page does not move focus onto its content: the layout says only
+ * the page's key and name, and ↓ or Tab then enters the page.
  */
 export function PublicPage({
   title,
@@ -31,7 +31,9 @@ export function PublicPage({
   next,
   actions,
 }: PublicPageProps) {
-  useRouteAnnouncer(`${title}${site.titleSuffix}`, heading);
+  useEffect(() => {
+    document.title = `${title}${site.titleSuffix}`;
+  }, [title]);
 
   return (
     <>

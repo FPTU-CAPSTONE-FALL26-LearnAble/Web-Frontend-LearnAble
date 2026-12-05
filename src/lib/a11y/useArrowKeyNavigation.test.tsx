@@ -21,6 +21,9 @@ function Page({ dialog = false }: { dialog?: boolean }) {
         <div role="menu" tabIndex={-1}>
           <button role="menuitem">Menu item</button>
         </div>
+        <label>
+          Year <input type="number" />
+        </label>
         <button>Last button</button>
       </main>
       {dialog ? <div role="dialog" aria-label="Open dialog" /> : null}
@@ -37,9 +40,18 @@ describe("useArrowKeyNavigation", () => {
     expect(screen.getByRole("button", { name: "Second button" })).toHaveFocus();
     await userEvent.keyboard("{ArrowDown}");
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveFocus();
+    // A one-line field moves on too: there ↓ would only open the browser's past entries.
+    await userEvent.keyboard("{ArrowDown}");
+    expect(screen.getByRole("checkbox", { name: "Agree" })).toHaveFocus();
     await userEvent.keyboard("{ArrowUp}");
-    // A text field keeps its arrows for the caret.
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveFocus();
+  });
+
+  it("leaves the arrows to fields that change their value with them", async () => {
+    render(<Page />);
+    screen.getByRole("spinbutton", { name: "Year" }).focus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(screen.getByRole("spinbutton", { name: "Year" })).toHaveFocus();
   });
 
   it("stops at the ends and leaves components with their own arrow keys alone", async () => {

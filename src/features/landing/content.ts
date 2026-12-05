@@ -25,6 +25,8 @@ const enSite = {
   navLabel: "Site pages",
   next: "Next",
   titleSuffix: " — LearnAble",
+  /** Said on arriving at a page, so the number names the key that opens it. */
+  pageArrival: "Page {key}: {label}",
 };
 
 const enHome = {
@@ -270,6 +272,7 @@ export const site = localized(enSite, {
   navLabel: "Các trang",
   next: "Tiếp theo",
   titleSuffix: " — LearnAble",
+  pageArrival: "Trang {key}: {label}",
 });
 
 /** The bottom key bar: one number per page, in menu order, and 0 to sign in. */
