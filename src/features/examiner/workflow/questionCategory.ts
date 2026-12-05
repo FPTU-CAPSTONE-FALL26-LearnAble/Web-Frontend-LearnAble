@@ -2,7 +2,7 @@ export const questionCategoryOptions = [
   { value: "Single", label: "Single choice" },
   { value: "Multiple", label: "Multiple choice" },
   { value: "Essay", label: "Essay" },
-  { value: "Diagram", label: "Diagram (PlantUML)" },
+  { value: "Diagram", label: "PlantUML" },
   { value: "Coding", label: "Coding" },
 ] as const;
 

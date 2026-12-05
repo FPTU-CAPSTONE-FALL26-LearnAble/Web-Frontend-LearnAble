@@ -355,7 +355,7 @@ describe("Examiner routes", () => {
   it("filters the latest imported Draft questions and requests audio only for those questions", async () => {
     sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ examPaperId: "paper-1", paperETag: "etag-1", examTypeId: "type-1", subjectId: "subject-1", selectedQuestions: [] }));
     lecturerApi.importQuestions.mockResolvedValueOnce({ subjectId: "subject-1", importedQuestions: 1, importedOptions: 0, status: "Draft", items: [{ questionId: "imported-1", excelRowNumber: 2, optionCount: 0 }] });
-    api.getQuestion.mockResolvedValueOnce({ ...question, questionId: "imported-1", content: "Imported coding problem", questionType: "Coding", status: "Draft" });
+    api.getQuestion.mockResolvedValueOnce({ ...question, questionId: "imported-1", content: "Draw a use case diagram", questionType: "Essay", answerFormat: "PlantUml", status: "Draft" });
     lecturerApi.getQuestionAudioGeneration.mockResolvedValue({ questionId: "imported-1", totalSegments: 2, ready: 1, workerEnabled: true, segments: [{ questionId: "imported-1", optionId: null, generationStatus: "Ready", hasAudio: true, attemptCount: 1 }, { questionId: "imported-1", optionId: null, generationStatus: "Processing", hasAudio: false, attemptCount: 1 }] });
     renderRoute(<QuestionSelectionRoute />);
     await screen.findByText("Which process is iterative?", { exact: false });
@@ -366,7 +366,8 @@ describe("Examiner routes", () => {
     fireEvent.click(await within(dialog).findByRole("button", { name: "Import draft questions" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Import questions for this paper" })).not.toBeInTheDocument());
     expect(screen.getByRole("combobox", { name: "Filter by import" })).toHaveTextContent("Just imported (1)");
-    expect(await screen.findByText("Imported coding problem")).toBeInTheDocument();
+    expect(await screen.findByText("Draw a use case diagram")).toBeInTheDocument();
+    expect(within(screen.getByRole("article")).getByText("PlantUML")).toBeInTheDocument();
     expect(screen.queryByText("Which process is iterative?", { exact: false })).not.toBeInTheDocument();
     expect(screen.getByText("1 shown · 0 eligible")).toBeInTheDocument();
     expect(await screen.findByText("Audio: Generating · 1/2 segments")).toBeInTheDocument();
@@ -925,7 +926,7 @@ describe("Examiner routes", () => {
     renderRoute(<QuestionSelectionRoute />);
     await screen.findByText("Which process is iterative?", { exact: false });
     fireEvent.click(screen.getByRole("combobox", { name: "Filter by question type" }));
-    for (const name of ["Single choice", "Multiple choice", "Essay", "Diagram (PlantUML)", "Coding"]) expect(await screen.findByRole("option", { name })).toBeInTheDocument();
+    for (const name of ["Single choice", "Multiple choice", "Essay", "PlantUML", "Coding"]) expect(await screen.findByRole("option", { name })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("option", { name: "Multiple choice" }));
     expect(screen.queryAllByRole("article")).toHaveLength(0);
   });
@@ -940,10 +941,10 @@ describe("Examiner routes", () => {
     await screen.findByText("Select all correct statements");
     expect(examApi.getAvailableExamQuestions).toHaveBeenCalledWith("paper-1", { EligibleOnly: false, PageNumber: 2, PageSize: 100 });
     const filter = async (name: string) => { fireEvent.click(screen.getByRole("combobox", { name: "Filter by question type" })); fireEvent.click(await screen.findByRole("option", { name })); };
-    await filter("Diagram (PlantUML)");
+    await filter("PlantUML");
     expect(screen.getAllByRole("article")).toHaveLength(1);
     expect(screen.getByRole("article")).toHaveTextContent("Draw a class diagram");
-    expect(within(screen.getByRole("article")).getByText("Diagram (PlantUML)")).toBeInTheDocument();
+    expect(within(screen.getByRole("article")).getByText("PlantUML")).toBeInTheDocument();
     await filter("Essay");
     expect(screen.getAllByRole("article")).toHaveLength(1);
     expect(screen.getByRole("article")).toHaveTextContent("Explain a queue");
@@ -959,9 +960,9 @@ describe("Examiner routes", () => {
     api.getQuestions.mockResolvedValue(page([diagram]));
     sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ examPaperId: "paper-1", examTypeId: "type-1", subjectId: "subject-1", selectedQuestions: [] }));
     renderRoute(<QuestionSelectionRoute />);
-    await screen.findByText("Diagram (PlantUML)");
+    await screen.findByText("PlantUML");
     fireEvent.click(screen.getByRole("combobox", { name: "Filter by question type" }));
-    fireEvent.click(await screen.findByRole("option", { name: "Diagram (PlantUML)" }));
+    fireEvent.click(await screen.findByRole("option", { name: "PlantUML" }));
     expect(screen.getByRole("article")).toHaveTextContent("Draw an activity diagram");
   });
 

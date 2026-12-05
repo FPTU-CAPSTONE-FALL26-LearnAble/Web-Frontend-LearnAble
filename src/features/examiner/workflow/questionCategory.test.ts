@@ -5,7 +5,7 @@ import { questionCategory, questionCategoryLabel } from "./questionCategory";
 it("preserves answerFormat from BE rather than stripping Diagram metadata", () => {
   const question = availableExamQuestionSchema.parse({ questionId: "q", questionType: "Essay", answerFormat: "PlantUml", difficulty: "Medium", defaultScore: 1, eligible: true, reasons: [], examTypeId: "exam" });
   expect(questionCategory(question)).toBe("Diagram");
-  expect(questionCategoryLabel(question)).toBe("Diagram (PlantUML)");
+  expect(questionCategoryLabel(question)).toBe("PlantUML");
   expect(question.questionType).toBe("Essay");
 });
 it("keeps Multiple and text essays distinct from diagrams", () => {

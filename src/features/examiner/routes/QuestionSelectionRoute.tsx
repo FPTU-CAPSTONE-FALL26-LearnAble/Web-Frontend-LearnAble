@@ -160,10 +160,13 @@ export function QuestionSelectionRoute() {
   const recentRows = recentQuestions.map((result, index) => {
     const question = result.data;
     const questionId = recentImportIds[index];
-    return allRows.find((item) => item.questionId === questionId) ?? {
+    const availableRow = allRows.find((item) => item.questionId === questionId);
+    if (availableRow) return { ...availableRow, answerFormat: availableRow.answerFormat ?? question?.answerFormat };
+    return {
       questionId,
       content: question?.content ?? (result.isPending ? "Loading question details…" : "Question details unavailable"),
       questionType: question?.questionType ?? "Unknown",
+      answerFormat: question?.answerFormat,
       difficulty: question?.difficulty ?? "Unknown",
       defaultScore: question?.defaultScore ?? 0,
       eligible: false,
