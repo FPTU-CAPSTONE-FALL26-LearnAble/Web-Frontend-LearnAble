@@ -70,7 +70,7 @@ export function QuestionImportDialog({
     onError: (reason) => setError(describeFailure(reason, "The Excel template could not be downloaded. Try again.")),
   });
   const review = useMutation({
-    mutationFn: () => { assertExcelImportFile(file!); return validateQuestionImport(subjectId, file!); },
+    mutationFn: () => { assertExcelImportFile(file!); return validateQuestionImport(subjectId, file!, examPaperId); },
     onSuccess: (result) => {
       setValidation(result);
       setWarningsAccepted(false);
@@ -79,7 +79,7 @@ export function QuestionImportDialog({
     onError: (reason) => setError(describeFailure(reason, "The workbook could not be validated. Check its format and try again.")),
   });
   const submit = useMutation({
-    mutationFn: () => importQuestions(subjectId, file!, validation!, warningsAccepted),
+    mutationFn: () => importQuestions(subjectId, file!, validation!, warningsAccepted, examPaperId),
     onSuccess: async (result) => {
       try {
         await queueMissingSubjectAudioGeneration(subjectId);
@@ -108,11 +108,11 @@ export function QuestionImportDialog({
           <FileSpreadsheet className="size-4" aria-hidden />Import Excel
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle>Import questions for this paper</DialogTitle>
           <DialogDescription>
-            Validate a LearnAble workbook and add its questions to the {subjectCode || "selected"} question bank. Imported questions remain Draft until they pass readiness checks.
+            Validate a LearnAble workbook for this draft paper. Its Exam sheet can set the shared scenario and instructions. Imported questions remain Draft until they pass readiness checks.
           </DialogDescription>
         </DialogHeader>
 
@@ -158,9 +158,10 @@ export function QuestionImportDialog({
                 <div><h3 id="paper-import-result" className="font-bold">Validation result</h3><p className="text-sm text-muted-foreground">{validation.validRows} of {validation.totalRows} rows are valid.</p></div>
                 <Badge variant={validation.canImport ? "default" : "destructive"}>{validation.canImport ? "Ready to import" : `${validation.invalidRows} invalid rows`}</Badge>
               </div>
-              {issues.length ? <ul className="max-h-48 divide-y divide-border overflow-auto rounded-lg border border-border">{issues.map((issue, index) => <li key={`${issue.code}-${issue.rowNumber}-${index}`} className="p-3 text-sm"><strong>{issue.rowNumber ? `Row ${issue.rowNumber}` : "Workbook"}{issue.column ? ` · ${issue.column}` : ""}</strong><span className="ml-2 text-muted-foreground">{issue.message}</span></li>)}</ul> : <p className="flex items-center gap-2 text-sm font-semibold"><CheckCircle2 className="size-5 text-success-foreground" aria-hidden />No validation issues found.</p>}
+              {issues.length ? <ul className="max-h-[40dvh] divide-y divide-border overflow-auto rounded-lg border border-border">{issues.map((issue, index) => <li key={`${issue.code}-${issue.rowNumber}-${index}`} className="p-3 text-sm"><strong>{issue.rowNumber ? `Row ${issue.rowNumber}` : "Workbook"}{issue.column ? ` · ${issue.column}` : ""}</strong><span className="ml-2 text-muted-foreground">{issue.message}</span></li>)}</ul> : <p className="flex items-center gap-2 text-sm font-semibold"><CheckCircle2 className="size-5 text-success-foreground" aria-hidden />No validation issues found.</p>}
               {validation.requiresWarningAcknowledgement ? <div className="flex items-start gap-3 rounded-lg border border-warning-border p-4 text-sm"><Checkbox id="paper-import-warning-acknowledgement" checked={warningsAccepted} onCheckedChange={(value) => setWarningsAccepted(value === true)} /><label htmlFor="paper-import-warning-acknowledgement"><strong>I reviewed the warnings.</strong><br /><span className="text-muted-foreground">Import valid rows using the validated file fingerprint.</span></label></div> : null}
-              <Button type="button" disabled={!validation.canImport || submit.isPending || (validation.requiresWarningAcknowledgement && !warningsAccepted)} onClick={() => submit.mutate()}>
+              {examPaperId && validation.paperRevision == null ? <p role="alert" className="text-sm text-destructive">The draft paper could not be verified. Validate the workbook again before importing.</p> : null}
+              <Button type="button" disabled={!validation.canImport || submit.isPending || (Boolean(examPaperId) && validation.paperRevision == null) || (validation.requiresWarningAcknowledgement && !warningsAccepted)} onClick={() => submit.mutate()}>
                 {submit.isPending ? "Importing questions…" : "Import draft questions"}
               </Button>
             </section>

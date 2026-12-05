@@ -201,6 +201,7 @@ describe("Examiner routes", () => {
       errors: [],
       warnings: [],
       warningFingerprint: "warning-hash",
+      paperRevision: 1,
     });
     lecturerApi.importQuestions.mockResolvedValue({ subjectId: "subject-1", importedQuestions: 2, importedOptions: 8, status: "Draft", items: [] });
     lecturerApi.queueMissingSubjectAudioGeneration.mockResolvedValue({ requeued: 0, queued: 10 });
@@ -331,6 +332,7 @@ describe("Examiner routes", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Validate workbook" }));
 
     expect(await within(dialog).findByText("2 of 2 rows are valid.")).toBeInTheDocument();
+    expect(lecturerApi.validateQuestionImport).toHaveBeenCalledWith("subject-1", expect.objectContaining({ name: "SWE201-questions.xlsx" }), "paper-1");
     fireEvent.click(within(dialog).getByRole("button", { name: "Import draft questions" }));
 
     await waitFor(() => expect(lecturerApi.importQuestions).toHaveBeenCalledWith(
@@ -338,6 +340,7 @@ describe("Examiner routes", () => {
       expect.objectContaining({ name: "SWE201-questions.xlsx" }),
       expect.objectContaining({ fileSha256: "file-hash" }),
       false,
+      "paper-1",
     ));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Import questions for this paper" })).not.toBeInTheDocument());
     expect(lecturerApi.queueMissingSubjectAudioGeneration).toHaveBeenCalledWith("subject-1");
