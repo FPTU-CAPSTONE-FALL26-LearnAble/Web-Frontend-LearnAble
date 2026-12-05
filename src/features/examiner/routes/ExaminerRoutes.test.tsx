@@ -395,11 +395,28 @@ describe("Examiner routes", () => {
     examApi.getExamPaper.mockResolvedValue({ examPaperId: "paper-1", scenario: "Security guard service management" });
     examApi.getExamPaperScenarioAudio.mockResolvedValue({ status: "Failed", errorCode: "TTS_OR_STORAGE_FAILED", audio: null });
     renderRoute(<QuestionSelectionRoute />);
-    expect(await screen.findByText("Shared scenario audio:")).toBeInTheDocument();
+    const scenario = await screen.findByRole("region", { name: "Shared scenario" });
+    expect(within(scenario).getByText("Security guard service management")).toBeInTheDocument();
     expect(screen.getByText("Failed")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Create scenario audio" }));
     await waitFor(() => expect(examApi.retryExamPaperScenarioAudio).toHaveBeenCalledWith("paper-1"));
     expect(await screen.findByText("Queued")).toBeInTheDocument();
+  });
+
+  it("shows the scenario and explains when completed question audio has not passed backend readiness", async () => {
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ examPaperId: "paper-1", examTypeId: "type-1", subjectId: "subject-1", selectedQuestions: [] }));
+    sessionStorage.setItem("learnable:paper:paper-1:recent-import", JSON.stringify(["imported-1"]));
+    examApi.getExamPaper.mockResolvedValue({ examPaperId: "paper-1", scenario: "Security guard service management" });
+    examApi.getAvailableExamQuestions.mockResolvedValue(page([{ ...question, questionId: "imported-1", eligible: false, reasons: ["Question needs audio."], examTypeId: "type-1" }]));
+    api.getQuestion.mockResolvedValue({ ...question, questionId: "imported-1" });
+    lecturerApi.getQuestionAudioGeneration.mockResolvedValue({ questionId: "imported-1", totalSegments: 1, ready: 1, workerEnabled: false, segments: [{ questionId: "imported-1", optionId: null, generationStatus: "Ready", hasAudio: true, attemptCount: 1 }] });
+    renderRoute(<QuestionSelectionRoute />);
+    expect(await screen.findByText("Security guard service management")).toBeInTheDocument();
+    expect(await screen.findByText(/Server TTS is disabled/)).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("combobox", { name: "Filter by import" }));
+    await userEvent.setup().click(screen.getByRole("option", { name: "Just imported (1)" }));
+    expect(await screen.findByText("Audio job is ready, but the question bank still reports no attached audio.")).toBeInTheDocument();
+    expect(examApi.getAvailableExamQuestions.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 
   it("shows how balanced the selected questions are by difficulty and type", async () => {
