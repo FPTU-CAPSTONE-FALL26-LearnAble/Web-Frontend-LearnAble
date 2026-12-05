@@ -162,6 +162,12 @@ export const integrityReviewSchema = z.object({
 export const getAttemptIntegrity = (attemptId: string, page = 1, pageSize = 100) =>
   unwrap(`/exam-attempts/${attemptId}/integrity${queryString({ Page: page, PageSize: pageSize })}`, integrityReviewSchema);
 
+export const reportAttemptIntegrity = (attemptId: string, input: {
+  operationId: string; reportKind: "Suspected" | "Observed"; reason: string;
+}) => unwrap(`/exam-attempts/${attemptId}/integrity/reports`, integrityReviewSchema, {
+  method: "POST", json: input,
+});
+
 export const resolveAttemptIntegrity = (
   attemptId: string,
   revision: string,

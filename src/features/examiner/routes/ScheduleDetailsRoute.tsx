@@ -14,6 +14,7 @@ import { ApiNotice, Field, PreparationHeader, PreparationSteps } from "@/feature
 import { getScheduleTimeError } from "@/features/examiner/workflow/scheduleValidation";
 import { copyLocalDate, toLocalInput } from "@/features/examiner/workflow/dateTime";
 import { DateTimeField } from "@/features/examiner/workflow/DateEntryFields";
+import { SubjectSearchPicker } from "@/features/examiner/components/SubjectSearchPicker";
 import { Button } from "@/shared/ui/primitives/button";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
 import { Input } from "@/shared/ui/primitives/input";
@@ -204,10 +205,10 @@ export function ScheduleDetailsRoute() {
       <section className="examiner-major p-6">
         <div className="flex items-center gap-3"><CalendarClock className="size-5 text-primary" /><h2 className="text-xl font-semibold">Exam and time window</h2></div>
         <div className="mt-6 grid items-start gap-5 sm:grid-cols-2">
-          <div className="sm:col-span-2"><Field label="Subject"><Select value={subjectFilter} disabled={Boolean(editId) || Boolean(createdWithoutPackage) || subjectCatalog.isPending} onValueChange={(subjectId) => {
+          <div className="sm:col-span-2"><Field label="Subject"><SubjectSearchPicker subjects={subjectCatalog.data?.items ?? []} value={subjectFilter || existingExam?.subjectId || ""} disabled={Boolean(editId) || Boolean(createdWithoutPackage) || subjectCatalog.isPending} onChange={(subjectId) => {
             setSubjectFilter(subjectId);
             if (selectedExam && selectedExam.subjectId !== subjectId) setDraft((value) => ({ ...value, examSubjectId: "" }));
-          }}><SelectTrigger size="exam" className="w-full"><SelectValue placeholder="Select a subject" /></SelectTrigger><SelectContent>{(subjectCatalog.data?.items ?? []).map((subject) => <SelectItem key={subject.subjectId} value={subject.subjectId}>{subject.subjectCode}{subject.subjectNameEn ? ` · ${subject.subjectNameEn}` : ""}</SelectItem>)}</SelectContent></Select>{subjectCatalog.error ? <span role="alert" className="text-xs text-destructive">Subjects could not be loaded. Reload to try again.</span> : null}</Field></div>
+          }} />{subjectCatalog.error ? <span role="alert" className="text-xs text-destructive">Subjects could not be loaded. Reload to try again.</span> : null}</Field></div>
           <div className="sm:col-span-2"><Field label="Exam configuration"><Select value={draft.examSubjectId} disabled={!subjectFilter || Boolean(editId) || Boolean(createdWithoutPackage)} onValueChange={(examSubjectId) => { if (!examSubjectId) return; setCreatedWithoutPackage(null); setDraft((value) => ({ ...value, examSubjectId })); }}><SelectTrigger size="exam" className="w-full"><SelectValue placeholder={subjectFilter ? "Select handed-over exam" : "Select a subject first"} /></SelectTrigger><SelectContent>{visibleExams.map((item) => <SelectItem key={item.examSubjectId} value={item.examSubjectId}>{item.name}</SelectItem>)}</SelectContent></Select>{subjectFilter && handedOverPapers.isSuccess && subjects.isSuccess && !visibleExams.length ? <span role="status" className="text-xs text-muted-foreground">No handed-over exams to show for this subject.</span> : null}</Field></div>
           <div className="sm:col-span-2"><Field label="Shift name" hint="A short name for this room-bound exam shift."><Input size="exam" value={draft.shiftName} onChange={(event) => setDraft((value) => ({ ...value, shiftName: event.target.value }))} placeholder="Morning shift · Room A302" /></Field></div>
           <DateTimeField

@@ -84,6 +84,9 @@ export const examPaperSchema = z.object({
   createdAt: z.string(),
   totalScore: z.number(),
   questions: z.array(examQuestionSchema).nullable().transform((value) => value ?? []),
+  scenario: nullableString,
+  instructions: nullableString,
+  preserveQuestionOrder: z.boolean().optional(),
   eTag: z.string().nullable().optional(),
 });
 export type ExamPaper = z.infer<typeof examPaperSchema>;
@@ -152,6 +155,7 @@ export const availableExamQuestionSchema = z.object({
   questionId: z.string(),
   content: z.string().nullable().optional(),
   questionType: z.string(),
+  answerFormat: nullableString,
   difficulty: z.string(),
   defaultScore: z.number(),
   eligible: z.boolean(),
@@ -341,7 +345,7 @@ export const createExamSubject = (input: CreateExamSubjectInput) =>
 
 export const createExamPaper = (
   examSubjectId: string,
-  input: { paperCode: string; name: string },
+  input: { paperCode: string; name: string; scenario?: string; instructions?: string; preserveQuestionOrder?: boolean },
 ) => unwrap(`/examsubjects/${examSubjectId}/papers`, examPaperSchema, {
   method: "POST",
   json: input,
@@ -350,7 +354,7 @@ export const createExamPaper = (
 export const getExamPaper = (paperId: string) =>
   unwrap(`/exampapers/${paperId}`, examPaperSchema);
 
-export const updateExamPaper = (paperId: string, input: { paperCode: string; name: string }, eTag?: string | null) =>
+export const updateExamPaper = (paperId: string, input: { paperCode: string; name: string; scenario?: string; instructions?: string; preserveQuestionOrder?: boolean }, eTag?: string | null) =>
   unwrap(`/exampapers/${paperId}`, examPaperSchema, { method: "PUT", headers: eTag ? { "If-Match": eTag } : undefined, json: input });
 
 export const deleteExamPaper = (paperId: string, eTag?: string | null) =>
@@ -450,6 +454,7 @@ export const examPaperPreviewSchema = z.object({
   durationMinutes: z.number(),
   totalScore: z.number(),
   instructions: nullableString,
+  scenario: z.object({ content: nullableString, instructions: nullableString, preserveQuestionOrder: z.boolean(), audio: z.unknown().nullable().optional() }).nullable().optional(),
   questions: z.array(previewQuestionSchema).nullable().transform((value) => value ?? []),
   message: nullableString,
 });

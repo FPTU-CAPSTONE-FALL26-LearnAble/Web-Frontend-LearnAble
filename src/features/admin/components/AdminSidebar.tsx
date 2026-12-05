@@ -1,6 +1,5 @@
 import {
   Activity,
-  AudioLines,
   ChevronDown,
   Hand,
   Inbox,
@@ -76,11 +75,6 @@ export const adminNavigation: { dashboard: Item; groups: Group[] } = {
       id: "accessibility",
       icon: Settings2,
       items: [
-        {
-          label: "Voices and speeds",
-          path: "/admin/voice-settings",
-          icon: AudioLines,
-        },
         {
           label: "Keyboard shortcuts",
           path: "/admin/exam-shortcuts",

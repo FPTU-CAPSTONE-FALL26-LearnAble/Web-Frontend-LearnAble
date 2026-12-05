@@ -1,35 +1,14 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import {
-  getMonitoring,
-  getVoiceSettings,
-  saveVoiceSettings,
-  type VoiceSettings,
-} from "@/api/adminSystem";
+import { getMonitoring } from "@/api/adminSystem";
 import { useAuthStore } from "@/features/auth/store/authStore";
 import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations";
 import { AdminSidebar } from "../components/AdminSidebar";
 import { AdminDashboardRoute } from "./AdminDashboardRoute";
 import { SystemMonitoringRoute } from "./SystemMonitoringRoute";
-import { VoiceSettingsRoute, validateVoiceSettings } from "./VoiceSettingsRoute";
-
-const voiceSettings: VoiceSettings = {
-  voices: [
-    { voiceKey: "vi-VN-HoaiMyNeural", displayName: "Hoài My", languageCode: "vi-VN", gender: "Female", isActive: true },
-    { voiceKey: "en-US-JennyNeural", displayName: "Jenny", languageCode: "en-US", gender: "Female", isActive: true },
-  ],
-  speeds: [
-    { value: 1, isActive: true },
-    { value: 1.5, isActive: true },
-  ],
-  defaultVoiceKey: "vi-VN-HoaiMyNeural",
-  defaultSpeed: 1,
-  updatedAt: "2026-11-01T09:30:00Z",
-  updatedBy: "System Admin",
-};
 
 vi.mock("@/api/admin", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/api/admin")>();
@@ -50,8 +29,6 @@ vi.mock("@/api/adminSystem", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/api/adminSystem")>();
   return {
     ...actual,
-    getVoiceSettings: vi.fn(),
-    saveVoiceSettings: vi.fn(async (body) => ({ ...body, updatedAt: null, updatedBy: null })),
     getMonitoring: vi.fn(),
   };
 });
@@ -69,7 +46,6 @@ function view(element: ReactNode) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(getVoiceSettings).mockResolvedValue(structuredClone(voiceSettings));
   vi.mocked(getMonitoring).mockResolvedValue({
     timestamp: "2026-12-02T15:37:54Z",
     status: "healthy",
@@ -114,6 +90,7 @@ describe("Admin navigation after the Staff split", () => {
     }
     expect(within(nav).queryByText("Departments")).not.toBeInTheDocument();
     expect(within(nav).queryByText("Semesters")).not.toBeInTheDocument();
+    expect(within(nav).queryByText("Voices and speeds")).not.toBeInTheDocument();
   });
 
   it("gives every admin a way to reach university configuration", () => {
@@ -169,6 +146,7 @@ describe("Admin navigation after the Staff split", () => {
     expect(
       await screen.findByRole("link", { name: "Manage universities" }),
     ).toHaveAttribute("href", "/admin/universities");
+    expect(screen.queryByRole("link", { name: /Voices and speeds/i })).not.toBeInTheDocument();
   });
 });
 
@@ -205,51 +183,6 @@ describe("Dashboard system status", { timeout: 30000 }, () => {
     vi.mocked(getMonitoring).mockRejectedValueOnce(new Error("Network down"));
     view(<AdminDashboardRoute />);
     expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
-  });
-});
-
-describe("Voices and speeds", { timeout: 30000 }, () => {
-  it("blocks a configuration whose default is hidden from students", () => {
-    expect(
-      validateVoiceSettings({
-        ...voiceSettings,
-        voices: voiceSettings.voices.map((v) =>
-          v.voiceKey === "vi-VN-HoaiMyNeural" ? { ...v, isActive: false } : v,
-        ),
-      }),
-    ).toEqual([
-      "Choose a default voice that is available to students.",
-      "Keep at least one Vietnamese voice available, or questions in that language cannot be read aloud.",
-    ]);
-  });
-
-  it("validates before saving and saves the edited configuration", async () => {
-    const user = userEvent.setup();
-    const result = view(<VoiceSettingsRoute />);
-    expect(await screen.findByText("Hoài My")).toBeInTheDocument();
-    await expectNoAxeViolations(result.container);
-
-    await user.click(screen.getByLabelText("Available — Hoài My"));
-    await user.click(screen.getByRole("button", { name: "Save changes" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Choose a default voice that is available to students.",
-    );
-    expect(saveVoiceSettings).not.toHaveBeenCalled();
-
-    await user.click(screen.getByLabelText("Hidden — Hoài My"));
-    await user.type(screen.getByLabelText("New speed"), "3");
-    await user.click(screen.getByRole("button", { name: "Add speed" }));
-    expect(screen.getByText("Speed must be between 0.5 and 2.")).toBeInTheDocument();
-    await user.clear(screen.getByLabelText("New speed"));
-    await user.type(screen.getByLabelText("New speed"), "1.25");
-    await user.click(screen.getByRole("button", { name: "Add speed" }));
-    expect(screen.getByLabelText("1.25×")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Save changes" }));
-    await waitFor(() => expect(saveVoiceSettings).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(saveVoiceSettings).mock.calls[0][0].speeds.map((s) => s.value)).toEqual([
-      1, 1.25, 1.5,
-    ]);
   });
 });
 

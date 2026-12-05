@@ -9,8 +9,9 @@ import { PlantUmlAnswer } from "./PlantUmlAnswer";
 import { toStudentPreviewQuestion, type StudentPreviewQuestion } from "./studentPaperPreviewModel";
 import "./student-paper-preview.css";
 
-export function StudentPaperPreview({ title, code, durationMinutes, totalScore, instructions, questions, renderMedia }: {
+export function StudentPaperPreview({ title, code, durationMinutes, totalScore, instructions, scenario, questions, renderMedia }: {
   title: string; code?: string; durationMinutes: number; totalScore: number; instructions?: string | null;
+  scenario?: { content?: string | null; instructions?: string | null } | null;
   questions: StudentPreviewQuestion[]; renderMedia?: (question: StudentPreviewQuestion, index: number) => ReactNode;
 }) {
   const heading = useId();
@@ -29,6 +30,7 @@ export function StudentPaperPreview({ title, code, durationMinutes, totalScore, 
       <Button size="exam" variant="outline" aria-pressed={expanded} onClick={() => setExpanded((value) => !value)}>{expanded ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}{expanded ? "Exit expanded view" : "Expand preview"}</Button>
     </header>
     {instructions ? <details className="border-b border-border bg-card px-4"><summary className="min-h-11 cursor-pointer py-3 font-semibold">Student instructions</summary><p className="whitespace-pre-wrap pb-4 text-sm">{instructions}</p></details> : null}
+    {scenario?.content || scenario?.instructions ? <section aria-label="Shared scenario" className="space-y-2 border-b border-border bg-card px-4 py-4"><h3 className="font-bold text-primary">Shared scenario</h3>{scenario.content ? <p className="whitespace-pre-wrap text-sm">{scenario.content}</p> : null}{scenario.instructions ? <p className="whitespace-pre-wrap text-sm">{scenario.instructions}</p> : null}</section> : null}
     <p className="border-b border-border bg-muted/30 px-4 py-2 text-sm text-muted-foreground">Student view · Try answers locally. Changes are not saved or scored.</p>
     {!questions.length ? <p className="p-6">This paper has no questions yet.</p> : unsupported ? <p role="alert" className="p-6 text-destructive">This paper contains an unsupported question type. Its preview cannot be displayed safely.</p> : <div className="student-paper-preview-player">
       <AssessmentPlayer title={title} examCode={code} candidate={{ id: "Preview", name: "Student" }} status="Preview only" remainingTime={`${durationMinutes}:00`} questions={playerQuestions.filter((question) => question !== null)} answers={answers} flagged={flagged}

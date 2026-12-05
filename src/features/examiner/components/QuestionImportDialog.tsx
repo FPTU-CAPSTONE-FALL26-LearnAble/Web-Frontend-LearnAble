@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { AlertCircle, CheckCircle2, Download, FileSpreadsheet, Upload } from "lucide-react";
 import { ApiFailure } from "@/api/client";
-import { assertExcelImportFile } from "@/lib/excelImport";
+import { assertExcelImportFile, saveImportTemplate } from "@/lib/excelImport";
 import {
   downloadQuestionImportTemplate,
   importQuestions,
@@ -14,7 +14,9 @@ import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/shared/ui/primitives/dialog";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/primitives/select";
 import { toast } from "@/shared/ui/primitives/toast";
+import { prepareQuestionImportTemplate, type QuestionImportTemplateKind } from "@/features/lecturer/questions/model/questionImportTemplate";
 
 function describeFailure(error: unknown, fallback: string) {
   if (error instanceof ApiFailure && error.detail.kind === "server") {
@@ -23,28 +25,22 @@ function describeFailure(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
 }
 
-function download(blob: Blob, fileName: string) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = fileName;
-  anchor.click();
-  URL.revokeObjectURL(url);
-}
-
 export function QuestionImportDialog({
   subjectId,
   subjectCode,
+  examPaperId,
   onImported,
 }: {
   subjectId: string;
   subjectCode: string;
-  onImported: () => Promise<void> | void;
+  examPaperId?: string;
+  onImported: (questionIds: string[]) => Promise<void> | void;
 }) {
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [validation, setValidation] = useState<QuestionImportValidation | null>(null);
   const [warningsAccepted, setWarningsAccepted] = useState(false);
+  const [templateKind, setTemplateKind] = useState<QuestionImportTemplateKind | "">("");
   const [error, setError] = useState("");
   const validFile = useMemo(() => Boolean(file && /\.xlsx$/i.test(file.name)), [file]);
   const issues = validation ? [...validation.errors, ...validation.warnings] : [];
@@ -53,6 +49,7 @@ export function QuestionImportDialog({
     setFile(null);
     setValidation(null);
     setWarningsAccepted(false);
+    setTemplateKind("");
     setError("");
   };
   const chooseFile = (next: File | null) => {
@@ -62,8 +59,14 @@ export function QuestionImportDialog({
     setError(next && !/\.xlsx$/i.test(next.name) ? "Choose an .xlsx workbook generated from the LearnAble template." : "");
   };
   const template = useMutation({
-    mutationFn: () => downloadQuestionImportTemplate(subjectId),
-    onSuccess: ({ blob, fileName }) => download(blob, fileName ?? "LearnAble-question-import-template.xlsx"),
+    mutationFn: async (kind: QuestionImportTemplateKind) => {
+      const result = await downloadQuestionImportTemplate(subjectId, kind === "plantuml" ? examPaperId : undefined);
+      return prepareQuestionImportTemplate(result.blob, kind);
+    },
+    onSuccess: (blob, kind) => {
+      saveImportTemplate({ blob, fileName: `LearnAble-${subjectCode || "questions"}-${kind}-template-v6.xlsx` }, "LearnAble-question-import-template.xlsx");
+      setError("");
+    },
     onError: (reason) => setError(describeFailure(reason, "The Excel template could not be downloaded. Try again.")),
   });
   const review = useMutation({
@@ -87,7 +90,7 @@ export function QuestionImportDialog({
           variant: "error",
         });
       }
-      await onImported();
+      await onImported(result.items.map((item) => item.questionId));
       toast({
         title: "Question list imported",
         description: `${result.importedQuestions} draft questions and ${result.importedOptions} answer options were added to ${subjectCode || "this subject"}.`,
@@ -121,11 +124,22 @@ export function QuestionImportDialog({
             <p className="mt-1 font-bold">{subjectCode || "Subject selected during exam setup"}</p>
           </section>
 
+          <div className="flex flex-col gap-2">
+            <label htmlFor="paper-question-template" className="text-sm font-semibold">Question template</label>
+            <Select value={templateKind} onValueChange={(value) => setTemplateKind(value as QuestionImportTemplateKind)}>
+              <SelectTrigger id="paper-question-template" size="exam" className="w-full"><SelectValue placeholder="Select a template" /></SelectTrigger>
+              <SelectContent><SelectGroup>
+                <SelectItem value="general">Single, Multiple & Essay</SelectItem>
+                <SelectItem value="coding">Coding</SelectItem>
+                <SelectItem value="plantuml">PlantUML (SWR)</SelectItem>
+              </SelectGroup></SelectContent>
+            </Select>
+          </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Button type="button" variant="outline" disabled={template.isPending} onClick={() => template.mutate()}>
-              <Download className="size-4" aria-hidden />{template.isPending ? "Downloading…" : "Download template"}
+            <Button type="button" variant="outline" size="exam" className="w-full" disabled={!templateKind || template.isPending} onClick={() => templateKind && template.mutate(templateKind)}>
+              <Download className="size-4" aria-hidden />{template.isPending ? "Downloading…" : "Download selected template"}
             </Button>
-            <label htmlFor="paper-question-workbook" className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-input bg-background px-4 text-sm font-semibold transition-colors hover:bg-accent focus-within:ring-2 focus-within:ring-ring">
+            <label htmlFor="paper-question-workbook" className="flex min-h-[calc(2.75rem*var(--text-scale))] w-full cursor-pointer items-center justify-center gap-2 rounded-md border border-input bg-card px-4 text-base font-semibold shadow-xs transition-colors hover:bg-accent focus-within:ring-2 focus-within:ring-ring">
               <Upload className="size-4" aria-hidden />Choose XLSX file
               <input id="paper-question-workbook" className="sr-only" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Choose question workbook" onChange={(event) => chooseFile(event.target.files?.[0] ?? null)} />
             </label>

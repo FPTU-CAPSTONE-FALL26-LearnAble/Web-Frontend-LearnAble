@@ -12,12 +12,14 @@ import {
   Send,
   ShieldAlert,
   Users,
+  Activity,
 } from "lucide-react";
 import { getExamSchedule, getSharedExamShift } from "@/api/exams";
 import { ApiFailure } from "@/api/client";
 import { getAttemptCodingReview, isCodingReviewPending } from "@/api/codingReview";
 import { ReviewQuestion } from "@/features/examiner/components/ReviewQuestion";
 import { AttemptRecordingsPanel } from "@/features/examiner/components/AttemptRecordingsPanel";
+import { AttemptActivityPanel } from "@/features/examiner/components/AttemptActivityPanel";
 import { reviewPoints } from "@/features/examiner/components/CodingReviewResults";
 import { ShiftGraderAssignmentPanel } from "@/features/examiner/components/ShiftGraderAssignmentPanel";
 import { GradingScheduleQueue } from "@/features/examiner/components/GradingScheduleQueue";
@@ -87,6 +89,7 @@ export function ResultReview({
     wasGrading.current = pending;
   }, [attemptId, client, coding.data]);
   const [questionFilter, setQuestionFilter] = useState("all");
+  const [showLog, setShowLog] = useState(false);
   if (detail.isPending)
     return (
       <p role="status" className="rounded-xl border border-border p-5">
@@ -118,13 +121,15 @@ export function ResultReview({
           <h2 className="text-xl font-semibold text-primary">
             {detail.data.studentName} · Answer review
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {questions.length} {questions.length === 1 ? "question" : "questions"} · {questions.length - pending} scored · {pending} awaiting a score
-          </p>
         </div>
+        <div className="flex flex-wrap gap-2">
+        <Button size="exam" variant="outline" aria-expanded={showLog} aria-controls={`review-log-${attemptId}`} onClick={() => setShowLog((value) => !value)}>
+          <Activity aria-hidden />{showLog ? "Hide log" : "View log"}
+        </Button>
         <Button size="exam" variant="outline" onClick={onClose}>
           Close review
         </Button>
+        </div>
       </div>
 <div className="flex flex-wrap items-center justify-between gap-3">
       <dl className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
@@ -133,6 +138,9 @@ export function ResultReview({
       <div className="flex max-w-sm items-center gap-3"><label htmlFor="review-question-filter" className="shrink-0 text-sm font-semibold">Show questions</label><Select value={questionFilter} onValueChange={setQuestionFilter}><SelectTrigger size="exam" id="review-question-filter"><SelectValue /></SelectTrigger><SelectContent size="exam"><SelectItem value="all">All questions ({questions.length})</SelectItem><SelectItem value="pending">Awaiting score ({pending})</SelectItem><SelectItem value="graded">Scored ({questions.length - pending})</SelectItem></SelectContent></Select></div>
 </div>
       {pending > 0 ? <p role="status" className="rounded-lg border border-warning-border bg-warning p-4 text-sm text-warning-foreground">{pending} question(s) still need a score. For Essay questions, assign a Lecturer to mark them and confirm completion before reviewing the final result.</p> : null}
+      </div>
+      <div id={`review-log-${attemptId}`} hidden={!showLog} className={showLog ? "border-b border-border p-4" : undefined}>
+        {showLog ? <AttemptActivityPanel key={attemptId} attemptId={attemptId} /> : null}
       </div>
       <div className="divide-y divide-border">
         {shown.map((question) => (
@@ -180,6 +188,10 @@ export function GradeReleaseRoute() {
   const { scheduleId = "" } = useParams();
   const navigate = useNavigate();
   const [reviewAttemptId, setReviewAttemptId] = useState("");
+  const reviewRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (reviewAttemptId) reviewRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }, [reviewAttemptId]);
   const client = useQueryClient();
   const gradebook = useQuery({
     queryKey: ["examiner", "gradebook", scheduleId],
@@ -242,6 +254,13 @@ export function GradeReleaseRoute() {
       }),
   });
   const data = gradebook.data;
+  const notifiedReady = useRef(new Set<string>());
+  const readyToApprove = Boolean(data && !gradebook.isError && data.submitted > 0 && !data.releasedAt && approvalBlockers(data).length === 0 && (data.canRelease || data.blockingReasons.includes("REVIEW_INCOMPLETE")));
+  useEffect(() => {
+    if (!scheduleId || !readyToApprove || notifiedReady.current.has(scheduleId)) return;
+    notifiedReady.current.add(scheduleId);
+    toast({ title: "Results ready", description: "All submitted results are ready to approve and release.", variant: "success" });
+  }, [scheduleId, readyToApprove]);
   const metrics = data
     ? ([
         ["Registered", data.registered],
@@ -314,15 +333,6 @@ export function GradeReleaseRoute() {
             </div>
           ) : null}
           <ShiftGraderAssignmentPanel key={scheduleId} scheduleId={scheduleId} onChanged={refresh} />
-          {approvalBlockers(data).length === 0 ? (
-            <p className="flex items-center gap-2 rounded-xl border border-success-border p-4 font-semibold">
-              <CheckCircle2
-                className="size-5 text-success-foreground"
-                aria-hidden
-              />
-              All submitted results are ready to approve and release.
-            </p>
-          ) : null}
           <section className="overflow-hidden rounded-xl border-2 border-border">
             <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3"><h2 className="flex items-center gap-2 font-semibold text-primary"><Users className="size-5" aria-hidden />Student results</h2><Button variant="outline" onClick={() => void refresh()}>Refresh gradebook</Button></header>
             <div className="overflow-x-auto">
@@ -394,11 +404,13 @@ export function GradeReleaseRoute() {
             ) : null}
           </section>
           {reviewAttemptId ? (
-            <ResultReview
-              key={reviewAttemptId}
-              attemptId={reviewAttemptId}
-              onClose={() => setReviewAttemptId("")}
-            />
+            <div ref={reviewRef} className="scroll-mt-6">
+              <ResultReview
+                key={reviewAttemptId}
+                attemptId={reviewAttemptId}
+                onClose={() => setReviewAttemptId("")}
+              />
+            </div>
           ) : null}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-muted-foreground">Review confirmation and publication are completed together.</p>

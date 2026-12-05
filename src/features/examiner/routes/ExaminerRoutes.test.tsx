@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { ApiFailure } from "@/api/client";
 import { useOperationProgress } from "@/features/examiner/workflow/operationProgress";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -56,6 +57,7 @@ const lecturerApi = vi.hoisted(() => ({
   validateQuestionImport: vi.fn(),
   importQuestions: vi.fn(),
   queueMissingSubjectAudioGeneration: vi.fn(),
+  getQuestionAudioGeneration: vi.fn(),
   downloadQuestionImportTemplate: vi.fn(),
 }));
 
@@ -103,6 +105,9 @@ describe("Examiner routes", () => {
 
   beforeEach(() => {
     Element.prototype.scrollIntoView = vi.fn();
+    Element.prototype.hasPointerCapture = vi.fn(() => false);
+    Element.prototype.setPointerCapture = vi.fn();
+    Element.prototype.releasePointerCapture = vi.fn();
     sessionStorage.clear();
     localStorage.removeItem("learnable.exam-paper-bank.filters-hidden");
     invigilationApi.getInvigilationPeriods.mockResolvedValue(page([{ periodId: "period-1", name: "Fall invigilation", status: "Open" }]));
@@ -287,6 +292,8 @@ describe("Examiner routes", () => {
     ).toEqual(expect.objectContaining({ selectedQuestions: [{ questionId: "q-live-1", maxScore: 0.25 }] }));
     expect(examApi.getAvailableExamQuestions).toHaveBeenCalledWith("paper-1", {
       EligibleOnly: false,
+      PageNumber: 1,
+      PageSize: 100,
     });
   });
 
@@ -309,6 +316,15 @@ describe("Examiner routes", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Import Excel" }));
     const dialog = await screen.findByRole("dialog", { name: "Import questions for this paper" });
+    const download = within(dialog).getByRole("button", { name: "Download selected template" });
+    expect(download).toBeDisabled();
+    await userEvent.setup().click(within(dialog).getByRole("combobox", { name: "Question template" }));
+    for (const name of ["Single, Multiple & Essay", "Coding", "PlantUML (SWR)"]) {
+      expect(screen.getByRole("option", { name })).toBeInTheDocument();
+    }
+    await userEvent.setup().click(screen.getByRole("option", { name: "Coding" }));
+    expect(download).toBeEnabled();
+    expect(lecturerApi.downloadQuestionImportTemplate).not.toHaveBeenCalled();
     fireEvent.change(within(dialog).getByLabelText("Choose question workbook"), {
       target: { files: [new File(["questions"], "SWE201-questions.xlsx")] },
     });
@@ -326,6 +342,27 @@ describe("Examiner routes", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Import questions for this paper" })).not.toBeInTheDocument());
     expect(lecturerApi.queueMissingSubjectAudioGeneration).toHaveBeenCalledWith("subject-1");
     expect(examApi.getAvailableExamQuestions.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("filters the latest imported Draft questions and shows their audio progress", async () => {
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ examPaperId: "paper-1", paperETag: "etag-1", examTypeId: "type-1", subjectId: "subject-1", selectedQuestions: [] }));
+    lecturerApi.importQuestions.mockResolvedValueOnce({ subjectId: "subject-1", importedQuestions: 1, importedOptions: 0, status: "Draft", items: [{ questionId: "imported-1", excelRowNumber: 2, optionCount: 0 }] });
+    api.getQuestion.mockResolvedValueOnce({ ...question, questionId: "imported-1", content: "Imported coding problem", questionType: "Coding", status: "Draft" });
+    lecturerApi.getQuestionAudioGeneration.mockResolvedValue({ questionId: "imported-1", totalSegments: 2, ready: 1, workerEnabled: true, segments: [{ questionId: "imported-1", optionId: null, generationStatus: "Ready", hasAudio: true, attemptCount: 1 }, { questionId: "imported-1", optionId: null, generationStatus: "Processing", hasAudio: false, attemptCount: 1 }] });
+    renderRoute(<QuestionSelectionRoute />);
+    await screen.findByText("Which process is iterative?", { exact: false });
+    fireEvent.click(screen.getByRole("button", { name: "Import Excel" }));
+    const dialog = await screen.findByRole("dialog", { name: "Import questions for this paper" });
+    fireEvent.change(within(dialog).getByLabelText("Choose question workbook"), { target: { files: [new File(["questions"], "questions.xlsx")] } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Validate workbook" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Import draft questions" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Import questions for this paper" })).not.toBeInTheDocument());
+    expect(screen.getByRole("combobox", { name: "Filter by import" })).toHaveTextContent("Just imported (1)");
+    expect(await screen.findByText("Imported coding problem")).toBeInTheDocument();
+    expect(screen.queryByText("Which process is iterative?", { exact: false })).not.toBeInTheDocument();
+    expect(screen.getByText("1 shown · 0 eligible")).toBeInTheDocument();
+    expect(await screen.findByText("Audio: Generating · 1/2 segments")).toBeInTheDocument();
+    expect(sessionStorage.getItem("learnable:paper:paper-1:recent-import")).toBe('["imported-1"]');
   });
 
   it("shows how balanced the selected questions are by difficulty and type", async () => {
@@ -381,7 +418,7 @@ describe("Examiner routes", () => {
     await waitFor(() => expect(examApi.createExamSubject).toHaveBeenCalledWith(expect.objectContaining({
       purpose: "Practice", examTypeId: "type-1", cameraRequired: false,
     })));
-    expect(examApi.createExamPaper).toHaveBeenCalledWith("practice-subject-1", { paperCode: "SWE201-PRACTICE-01", name: "Practice paper" });
+    expect(examApi.createExamPaper).toHaveBeenCalledWith("practice-subject-1", { paperCode: "SWE201-PRACTICE-01", name: "Practice paper", scenario: "", instructions: "", preserveQuestionOrder: false });
   });
 
   it("starts a Practice paper from the session page without reusing an Official draft", async () => {
@@ -476,9 +513,11 @@ describe("Examiner routes", () => {
     renderRoute(<ExamSetupRoute />, ["/?edit=1"]);
     expect(await screen.findByRole("heading", { name: "Edit draft exam and paper" })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Duration (minutes)"), { target: { value: "120" } });
+    fireEvent.change(screen.getByLabelText(/Shared scenario/), { target: { value: "Library scenario" } });
+    fireEvent.change(screen.getByLabelText(/Paper instructions/), { target: { value: "Draw the diagram" } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes and review questions" }));
     await waitFor(() => expect(examApi.updateExamSubject).toHaveBeenCalledWith("exam-subject-1", expect.objectContaining({ durationMinutes: 120, subjectId: "subject-1" }), "subject-etag"));
-    await waitFor(() => expect(examApi.updateExamPaper).toHaveBeenCalledWith("paper-1", { paperCode: "CSD201-FINAL-FA26-01", name: "CSD201 Final FA26 Paper 1" }, "paper-etag"));
+    await waitFor(() => expect(examApi.updateExamPaper).toHaveBeenCalledWith("paper-1", { paperCode: "CSD201-FINAL-FA26-01", name: "CSD201 Final FA26 Paper 1", scenario: "Library scenario", instructions: "Draw the diagram", preserveQuestionOrder: false }, "paper-etag"));
     expect(examApi.updateExamSubject).toHaveBeenCalledTimes(1);
     // The save is reported in the progress tracker too.
     await waitFor(() => expect(useOperationProgress.getState()).toMatchObject({ phase: "done", title: "Saving the draft exam" }));
@@ -515,7 +554,7 @@ describe("Examiner routes", () => {
     renderRoute(<QuestionSelectionRoute />);
     const balance = await screen.findByRole("region", { name: "Paper balance" });
     fireEvent.click(screen.getByRole("combobox", { name: "Filter by question type" }));
-    fireEvent.click(await screen.findByRole("option", { name: "Single" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Single choice" }));
     fireEvent.change(within(balance).getByLabelText("Questions in this paper"), { target: { value: "3" } });
     fireEvent.click(within(balance).getByRole("button", { name: action }));
     await waitFor(() => {
@@ -812,7 +851,7 @@ describe("Examiner routes", () => {
     examApi.getSharedExamShift.mockResolvedValue({ shiftId: "shift-9", name: "Existing shift", startsAt: "2026-11-20T09:00:00", endsAt: "2026-11-20T11:00:00", status: "Draft", scheduleIds: ["sch-1"], examSubjectId: "saved-exam" });
     examApi.getExamSchedule.mockResolvedValue({ examScheduleId: "sch-1", examRoomId: "room-1", entryOpensAt: "2026-11-20T09:00:00", entryClosesAt: "2026-11-20T09:30:00" });
     renderRoute(<ScheduleDetailsRoute />, ["/examiner/schedule/new/details?edit=shift-9"]);
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Subject" })).toHaveTextContent("SWE201 · Software Engineering"));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Subject" })).toHaveValue("SWE201 · Software Engineering"));
     expect(screen.getByRole("combobox", { name: "Exam configuration" })).toHaveTextContent("SWE201 saved configuration");
     expect(screen.getByRole("combobox", { name: "Subject" })).toBeDisabled();
     expect(screen.getByRole("combobox", { name: "Exam configuration" })).toBeDisabled();
@@ -868,6 +907,51 @@ describe("Examiner routes", () => {
     expect(await screen.findByText(/Camera and proctoring rules are configured by the Examiner/)).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: /Require a camera for this exam/ })).not.toBeInTheDocument();
     expect(screen.queryByText("If a camera is unavailable")).not.toBeInTheDocument();
+  });
+
+  it("always offers Multiple choice and Diagram even when the loaded bank has only Single", async () => {
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ examPaperId: "paper-1", examTypeId: "type-1", selectedQuestions: [] }));
+    renderRoute(<QuestionSelectionRoute />);
+    await screen.findByText("Which process is iterative?", { exact: false });
+    fireEvent.click(screen.getByRole("combobox", { name: "Filter by question type" }));
+    for (const name of ["Single choice", "Multiple choice", "Essay", "Diagram (PlantUML)", "Coding"]) expect(await screen.findByRole("option", { name })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("option", { name: "Multiple choice" }));
+    expect(screen.queryAllByRole("article")).toHaveLength(0);
+  });
+
+  it("separates diagram and text essays and includes Multiple questions from later pages", async () => {
+    const essay = { ...question, questionId: "essay-text", questionType: "Essay", answerFormat: "Text", content: "Explain a queue", eligible: true, reasons: [] };
+    const diagram = { ...essay, questionId: "essay-diagram", answerFormat: "PlantUml", content: "Draw a class diagram" };
+    const multiple = { ...question, questionId: "multiple-question", questionType: "Multiple", content: "Select all correct statements", eligible: true, reasons: [] };
+    examApi.getAvailableExamQuestions.mockResolvedValueOnce({ ...page([essay, diagram]), totalPages: 2 }).mockResolvedValueOnce({ ...page([multiple]), pageNumber: 2, totalPages: 2 });
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ examPaperId: "paper-1", examTypeId: "type-1", selectedQuestions: [] }));
+    renderRoute(<QuestionSelectionRoute />);
+    await screen.findByText("Select all correct statements");
+    expect(examApi.getAvailableExamQuestions).toHaveBeenCalledWith("paper-1", { EligibleOnly: false, PageNumber: 2, PageSize: 100 });
+    const filter = async (name: string) => { fireEvent.click(screen.getByRole("combobox", { name: "Filter by question type" })); fireEvent.click(await screen.findByRole("option", { name })); };
+    await filter("Diagram (PlantUML)");
+    expect(screen.getAllByRole("article")).toHaveLength(1);
+    expect(screen.getByRole("article")).toHaveTextContent("Draw a class diagram");
+    expect(within(screen.getByRole("article")).getByText("Diagram (PlantUML)")).toBeInTheDocument();
+    await filter("Essay");
+    expect(screen.getAllByRole("article")).toHaveLength(1);
+    expect(screen.getByRole("article")).toHaveTextContent("Explain a queue");
+    await filter("Multiple choice");
+    expect(screen.getAllByRole("article")).toHaveLength(1);
+    expect(screen.getByRole("article")).toHaveTextContent("Select all correct statements");
+  });
+
+  it("uses bank answerFormat metadata when an older available-questions response omits it", async () => {
+    const diagram = { ...question, questionType: "Essay", answerFormat: "PlantUml", content: "Draw an activity diagram" };
+    const legacy = { ...diagram, answerFormat: undefined };
+    examApi.getAvailableExamQuestions.mockResolvedValue(page([{ ...legacy, eligible: true, reasons: [] }]));
+    api.getQuestions.mockResolvedValue(page([diagram]));
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ examPaperId: "paper-1", examTypeId: "type-1", subjectId: "subject-1", selectedQuestions: [] }));
+    renderRoute(<QuestionSelectionRoute />);
+    await screen.findByText("Diagram (PlantUML)");
+    fireEvent.click(screen.getByRole("combobox", { name: "Filter by question type" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Diagram (PlantUML)" }));
+    expect(screen.getByRole("article")).toHaveTextContent("Draw an activity diagram");
   });
 
   it("does not render fixture candidates when no routed room id is available", async () => {

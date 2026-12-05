@@ -2,18 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { ExamSchedule } from "@/api/exams";
 import type { ExamGradebook } from "@/api/grading";
 import {
-  currentSemester,
   isScheduleEligible,
-  needsGrading,
+  hasGradingResults,
 } from "./GradingScheduleQueue";
 
 const now = new Date("2026-11-23T10:00:00Z");
-const semester = {
-  semesterId: "fall-26",
-  startDate: "2026-09-07T00:00:00Z",
-  endDate: "2026-12-25T23:59:59Z",
-  status: "Active",
-};
 const schedule = (values: Partial<ExamSchedule> = {}) =>
   ({
     startsAt: "2026-11-22T08:00:00Z",
@@ -35,38 +28,26 @@ const gradebook = (values: Partial<ExamGradebook> = {}) =>
   }) as ExamGradebook;
 
 describe("grading schedule queue", () => {
-  it("chooses the active semester", () => {
+  it("keeps completed schedules, including earlier semesters", () => {
+    expect(isScheduleEligible(schedule(), undefined, now)).toBe(true);
     expect(
-      currentSemester(
-        [
-          { ...semester, status: "Closed" },
-          { ...semester, semesterId: "active", status: "Active" },
-        ],
-        now,
-      )?.semesterId,
-    ).toBe("active");
-  });
-
-  it("keeps only completed schedules in this semester", () => {
-    expect(isScheduleEligible(schedule(), semester, now)).toBe(true);
-    expect(
-      isScheduleEligible(schedule({ status: "Cancelled" }), semester, now),
+      isScheduleEligible(schedule({ status: "Cancelled" }), undefined, now),
     ).toBe(false);
     expect(
       isScheduleEligible(
-        schedule({ endsAt: "2026-11-24T09:30:00Z" }),
-        semester,
+        schedule({ status: "Open", endsAt: "2026-11-24T09:30:00Z" }),
+        undefined,
         now,
       ),
     ).toBe(false);
   });
 
-  it("shows unfinished grading and hides released or empty gradebooks", () => {
-    expect(needsGrading(gradebook())).toBe(true);
-    expect(needsGrading(gradebook({ ungraded: 0, needsManual: 0, unreviewed: 0, canRelease: true }))).toBe(true);
-    expect(needsGrading(gradebook({ releasedAt: now.toISOString() }))).toBe(
-      false,
+  it("includes graded and published results while hiding empty gradebooks", () => {
+    expect(hasGradingResults(gradebook())).toBe(true);
+    expect(hasGradingResults(gradebook({ ungraded: 0, needsManual: 0, unreviewed: 0, canRelease: true }))).toBe(true);
+    expect(hasGradingResults(gradebook({ releasedAt: now.toISOString() }))).toBe(
+      true,
     );
-    expect(needsGrading(gradebook({ submitted: 0 }))).toBe(false);
+    expect(hasGradingResults(gradebook({ submitted: 0 }))).toBe(false);
   });
 });

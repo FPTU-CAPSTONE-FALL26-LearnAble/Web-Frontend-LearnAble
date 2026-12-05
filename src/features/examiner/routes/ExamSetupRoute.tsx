@@ -15,6 +15,7 @@ import { ApiNotice, Field, PreparationHeader, PreparationSteps } from "@/feature
 import { Button } from "@/shared/ui/primitives/button";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
 import { Input } from "@/shared/ui/primitives/input";
+import { Textarea } from "@/shared/ui/primitives/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/primitives/select";
 import { SubjectSearchSelect } from "@/features/examiner/components/SubjectSearchSelect";
 import { fetchAllPages } from "@/api/pagination";
@@ -139,7 +140,7 @@ export function ExamSetupRoute() {
         const subject = await updateExamSubject(draft.examSubjectId, examSubjectInput(draft), draft.examSubjectETag);
         setDraft((current) => ({ ...current, examSubjectETag: subject.eTag ?? current.examSubjectETag }));
         operation.step(1);
-        const paper = await updateExamPaper(draft.examPaperId, { paperCode: draft.paperCode.trim(), name: draft.paperName.trim() }, draft.paperETag);
+        const paper = await updateExamPaper(draft.examPaperId, { paperCode: draft.paperCode.trim(), name: draft.paperName.trim(), scenario: draft.paperScenario.trim(), instructions: draft.paperInstructions.trim(), preserveQuestionOrder: draft.preserveQuestionOrder }, draft.paperETag);
         return { examSubjectId: draft.examSubjectId, paper };
       }
       let examSubjectId = draft.examSubjectId;
@@ -150,7 +151,7 @@ export function ExamSetupRoute() {
         setDraft((current) => ({ ...current, examSubjectId }));
       }
       if (!draft.examSubjectId) operation.step(1);
-      const paper = await createExamPaper(examSubjectId, { paperCode: draft.paperCode.trim(), name: draft.paperName.trim() });
+      const paper = await createExamPaper(examSubjectId, { paperCode: draft.paperCode.trim(), name: draft.paperName.trim(), scenario: draft.paperScenario.trim(), instructions: draft.paperInstructions.trim(), preserveQuestionOrder: draft.preserveQuestionOrder });
       return { examSubjectId, paper };
     },
     onError: (error) => operation.fail(creationErrorMessage(error)),
@@ -241,7 +242,7 @@ export function ExamSetupRoute() {
         <dl className="divide-y divide-border rounded-xl border border-border text-sm">
           {summary.map(([label, value]) => <div key={label} className="flex items-baseline justify-between gap-4 px-4 py-2.5"><dt className="text-muted-foreground">{label}</dt><dd className="min-w-0 text-right font-medium wrap-anywhere">{value}</dd></div>)}
         </dl>
-        <div className="space-y-5"><Field label="Paper code"><Input value={draft.paperCode} onChange={(event) => setDraft((value) => ({ ...value, paperCode: event.target.value }))} placeholder="SWE201-FE-FA26-01" /></Field><Field label="Paper name"><Input value={draft.paperName} onChange={(event) => setDraft((value) => ({ ...value, paperName: event.target.value }))} placeholder="SWE201 final paper A" /></Field></div>
+        <div className="space-y-5"><Field label="Paper code"><Input value={draft.paperCode} onChange={(event) => setDraft((value) => ({ ...value, paperCode: event.target.value }))} placeholder="SWE201-FE-FA26-01" /></Field><Field label="Paper name"><Input value={draft.paperName} onChange={(event) => setDraft((value) => ({ ...value, paperName: event.target.value }))} placeholder="SWE201 final paper A" /></Field><Field label="Shared scenario" hint="Shown before the questions. For SWR, describe the common system or case here."><Textarea value={draft.paperScenario} maxLength={50000} onChange={(event) => setDraft((value) => ({ ...value, paperScenario: event.target.value }))} /></Field><Field label="Paper instructions" hint="Shown with the shared scenario. Keep question-specific requirements in each question."><Textarea value={draft.paperInstructions} maxLength={10000} onChange={(event) => setDraft((value) => ({ ...value, paperInstructions: event.target.value }))} /></Field><label className="flex items-center gap-3 text-sm font-medium"><Checkbox checked={draft.preserveQuestionOrder} onCheckedChange={(checked) => setDraft((value) => ({ ...value, preserveQuestionOrder: checked === true }))} />Keep questions in the selected order</label></div>
         <div className="border-t border-border pt-5">
           <p className="text-sm text-muted-foreground">The paper code and name are suggested from the configuration. You can edit either before creating the draft.</p>
           {draft.examSubjectId && !draft.examPaperId && !editing ? <ApiNotice><strong>Exam configuration saved.</strong> The next attempt will create only the Draft Paper.</ApiNotice> : null}

@@ -1,13 +1,14 @@
 /* eslint-disable jsx-a11y/label-has-associated-control -- Radix checkbox rows and score controls are explicitly named. */
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Check, CheckCheck, CircleAlert, ClipboardList, Eye, FileQuestion, RotateCcw, Search, Sigma } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { getQuestions, getSubjects, getTopics } from "@/api/catalog";
+import { getQuestion, getQuestions, getSubjects, getTopics } from "@/api/catalog";
 import { fetchAllPages } from "@/api/pagination";
 import { getAvailableExamQuestions, setExamPaperQuestions } from "@/api/exams";
 import { describeError } from "@/app/providers";
 import { QuestionPreviewDialog } from "@/features/lecturer/questions/components/QuestionPreviewDialog";
+import { useQuestionAudio, type QuestionAudio } from "@/features/lecturer/questions/audioStatus";
 import { questionListPrompt } from "@/features/lecturer/questions/model/codingSpokenContent";
 import { PaperBalance } from "@/features/examiner/components/PaperBalance";
 import { QuestionImportDialog } from "@/features/examiner/components/QuestionImportDialog";
@@ -21,10 +22,25 @@ import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
 import { Input } from "@/shared/ui/primitives/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/primitives/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/primitives/select";
 import { toast } from "@/shared/ui/primitives/toast";
 import { formatQuestionId } from "@/shared/strings/questionId";
+import { questionCategory, questionCategoryLabel, questionCategoryOptions } from "@/features/examiner/workflow/questionCategory";
 
+const recentImportKey = (paperId: string) => `learnable:paper:${paperId}:recent-import`;
+function readRecentImport(paperId: string): string[] {
+  try {
+    const ids = JSON.parse(sessionStorage.getItem(recentImportKey(paperId)) ?? "[]");
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+function audioProgress(audio: QuestionAudio | undefined) {
+  if (!audio || !("total" in audio)) return "Checking status…";
+  const label = audio.state === "ready" ? "Ready" : audio.state === "failed" ? "Failed" : audio.state === "waiting" ? "Generating" : "Not started";
+  return `${label} · ${audio.ready}/${audio.total} segments`;
+}
 
 function eligibilityReasons(
   question: { examTypeId: string; reasons: string[] },
@@ -56,11 +72,20 @@ export function QuestionSelectionRoute() {
   const [typeFilter, setTypeFilter] = useState("all");
   const [difficultyFilter, setDifficultyFilter] = useState("all");
   const [readinessFilter, setReadinessFilter] = useState("all");
+  const [sourceFilter, setSourceFilter] = useState("all");
+  const [recentImportIds, setRecentImportIds] = useState<string[]>(() => readRecentImport(draft.examPaperId));
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const recentQuestions = useQueries({ queries: recentImportIds.map((id) => ({
+    queryKey: ["exam-paper", draft.examPaperId, "imported-question", id],
+    queryFn: () => getQuestion(id),
+    retry: false,
+  })) });
+  const recentAudio = useQuestionAudio(recentImportIds);
+  const recentAudioReady = recentImportIds.filter((id) => recentAudio.get(id)?.state === "ready").length;
   const available = useQuery({
     queryKey: ["exam-paper", draft.examPaperId, "available-questions"],
-    queryFn: () =>
-      getAvailableExamQuestions(draft.examPaperId, { EligibleOnly: false }),
+    queryFn: () => fetchAllPages((PageNumber, PageSize) =>
+      getAvailableExamQuestions(draft.examPaperId, { EligibleOnly: false, PageNumber, PageSize })),
     enabled: Boolean(draft.examPaperId),
   });
   const subjectTopics = useQuery({
@@ -85,7 +110,8 @@ export function QuestionSelectionRoute() {
   const scoreFor = (question: { defaultScore: number }) => draft.pointsPerQuestion > 0 ? draft.pointsPerQuestion : question.defaultScore;
   const selected = new Map(draft.selectedQuestions.map((item) => [item.questionId, item.maxScore]));
   const allRows = useMemo(() => {
-    const exactMatches = available.data?.items ?? [];
+    const bankQuestions = new Map((activeQuestions.data?.items ?? []).map((item) => [item.questionId, item]));
+    const exactMatches = (available.data?.items ?? []).map((item) => ({ ...item, answerFormat: item.answerFormat ?? bankQuestions.get(item.questionId)?.answerFormat }));
     const exactIds = new Set(exactMatches.map((item) => item.questionId));
     const topicIds = new Set((subjectTopics.data?.items ?? []).map((topic) => topic.topicId));
     const wrongExamType = (activeQuestions.data?.items ?? [])
@@ -100,6 +126,7 @@ export function QuestionSelectionRoute() {
         questionId: question.questionId,
         content: question.content,
         questionType: question.questionType,
+        answerFormat: question.answerFormat,
         difficulty: question.difficulty,
         defaultScore: question.defaultScore,
         eligible: false,
@@ -108,32 +135,42 @@ export function QuestionSelectionRoute() {
       }));
     return [...exactMatches, ...wrongExamType];
   }, [activeQuestions.data, available.data, draft.examTypeId, subjectTopics.data]);
-  const questionTypes = useMemo(
-    () => [...new Set(allRows.map((item) => item.questionType).filter(Boolean))].sort(),
-    [allRows],
-  );
+  const recentRows = recentQuestions.map((result, index) => {
+    const question = result.data;
+    const questionId = recentImportIds[index];
+    return allRows.find((item) => item.questionId === questionId) ?? {
+      questionId,
+      content: question?.content ?? (result.isPending ? "Loading question details…" : "Question details unavailable"),
+      questionType: question?.questionType ?? "Unknown",
+      difficulty: question?.difficulty ?? "Unknown",
+      defaultScore: question?.defaultScore ?? 0,
+      eligible: false,
+      reasons: [result.isError ? "Question details could not be loaded" : question?.status === "Draft" ? "Activate this question after its audio is ready" : "Refresh question eligibility"],
+      examTypeId: question?.examTypeId ?? draft.examTypeId,
+    };
+  });
   const difficulties = useMemo(
     () => [...new Set(allRows.map((item) => item.difficulty).filter(Boolean))].sort(),
     [allRows],
   );
   const rows = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return allRows.filter((item) => {
+    return (sourceFilter === "imported" ? recentRows : allRows).filter((item) => {
       const eligible = item.eligible && eligibilityReasons(item, draft.examTypeId).length === 0;
       return (
         (!query || item.content?.toLowerCase().includes(query) || item.questionId.toLowerCase().includes(query)) &&
-        (typeFilter === "all" || item.questionType === typeFilter) &&
+        (typeFilter === "all" || questionCategory(item) === typeFilter) &&
         (difficultyFilter === "all" || item.difficulty === difficultyFilter) &&
         (readinessFilter === "all" || (readinessFilter === "eligible" ? eligible : !eligible))
       );
     });
-  }, [allRows, difficultyFilter, draft.examTypeId, readinessFilter, search, typeFilter]);
+  }, [allRows, recentRows, sourceFilter, difficultyFilter, draft.examTypeId, readinessFilter, search, typeFilter]);
   const eligibleRows = useMemo(() => rows.filter(
     (item) => item.eligible && eligibilityReasons(item, draft.examTypeId).length === 0,
   ), [rows, draft.examTypeId]);
   const eligibleCount = eligibleRows.length;
   const allVisibleEligibleSelected = eligibleRows.length > 0 && eligibleRows.every((item) => selected.has(item.questionId));
-  const filtersActive = Boolean(search.trim()) || typeFilter !== "all" || difficultyFilter !== "all" || readinessFilter !== "all";
+  const filtersActive = Boolean(search.trim()) || typeFilter !== "all" || difficultyFilter !== "all" || readinessFilter !== "all" || sourceFilter !== "all";
   const toggleAllEligible = () => {
     setDraft((current) => {
       const visibleIds = new Set(eligibleRows.map((item) => item.questionId));
@@ -157,6 +194,7 @@ export function QuestionSelectionRoute() {
     setTypeFilter("all");
     setDifficultyFilter("all");
     setReadinessFilter("all");
+    setSourceFilter("all");
   };
   const [autoResult, setAutoResult] = useState<{ summary: string; warnings: string[] } | null>(null);
   const [undoSnapshot, setUndoSnapshot] = useState<typeof draft.selectedQuestions | null>(null);
@@ -231,19 +269,28 @@ export function QuestionSelectionRoute() {
             <QuestionImportDialog
               subjectId={draft.subjectId}
               subjectCode={subjectCode}
-              onImported={async () => {
+              examPaperId={draft.examPaperId}
+              onImported={async (questionIds) => {
+                setRecentImportIds(questionIds);
+                sessionStorage.setItem(recentImportKey(draft.examPaperId), JSON.stringify(questionIds));
+                setSearch(""); setTypeFilter("all"); setDifficultyFilter("all"); setReadinessFilter("all");
+                setSourceFilter(questionIds.length ? "imported" : "all");
                 await Promise.all([available.refetch(), activeQuestions.refetch()]);
               }}
             />
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_auto_auto] xl:items-center">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[repeat(4,minmax(0,1fr))_auto_auto] xl:items-center">
+            <Select value={sourceFilter} onValueChange={setSourceFilter}>
+              <SelectTrigger aria-label="Filter by import"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectGroup><SelectItem value="all">All questions</SelectItem><SelectItem value="imported" disabled={!recentImportIds.length}>Just imported ({recentImportIds.length})</SelectItem></SelectGroup></SelectContent>
+            </Select>
             <Select value={readinessFilter} onValueChange={setReadinessFilter}>
               <SelectTrigger aria-label="Filter by readiness"><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="all">All readiness</SelectItem><SelectItem value="eligible">Eligible only</SelectItem><SelectItem value="blocked">Needs attention</SelectItem></SelectContent>
             </Select>
             <Select value={typeFilter} onValueChange={setTypeFilter}>
               <SelectTrigger aria-label="Filter by question type"><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="all">All question types</SelectItem>{questionTypes.map((type) => <SelectItem key={type} value={type}>{type}</SelectItem>)}</SelectContent>
+              <SelectContent><SelectItem value="all">All question types</SelectItem>{questionCategoryOptions.map((type) => <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>)}</SelectContent>
             </Select>
             <Select value={difficultyFilter} onValueChange={setDifficultyFilter}>
               <SelectTrigger aria-label="Filter by difficulty"><SelectValue /></SelectTrigger>
@@ -254,12 +301,14 @@ export function QuestionSelectionRoute() {
               <RotateCcw className="size-4" aria-hidden />Reset
             </Button>
           </div>
+          {sourceFilter === "imported" ? <p role="status" className="text-sm text-muted-foreground">Latest import · Audio ready for {recentAudioReady} of {recentImportIds.length} questions. Progress refreshes while generation is running.</p> : null}
         </div>
-        {available.isPending ? <p role="status" className="p-6">Checking question eligibility…</p> : null}
-        {available.isSuccess && rows.length === 0 ? (
+        {sourceFilter === "all" && available.isPending ? <p role="status" className="p-6">Checking question eligibility…</p> : null}
+        {sourceFilter === "imported" && recentQuestions.some((result) => result.isPending) ? <p role="status" className="p-6">Loading imported questions…</p> : null}
+        {(sourceFilter === "imported" ? !recentQuestions.some((result) => result.isPending) : available.isSuccess) && rows.length === 0 ? (
           <div className="p-8 text-center">
-            <p className="font-semibold">No questions are available for this paper.</p>
-            <p className="mt-2 text-sm text-muted-foreground">Check that questions belong to this subject and exam type.</p>
+            <p className="font-semibold">{filtersActive ? "No questions match these filters." : "No questions are available for this paper."}</p>
+            <p className="mt-2 text-sm text-muted-foreground">{filtersActive ? "Try another question type or reset the filters." : "Check that questions belong to this subject and exam type."}</p>
           </div>
         ) : null}
         <div className="space-y-3 bg-muted/30 p-3">{rows.map((question) => {
@@ -269,7 +318,7 @@ export function QuestionSelectionRoute() {
           const topicName = topicNames.get(topicOfQuestion.get(question.questionId) ?? "");
           return <article key={question.questionId} data-selected={eligible && checked ? "true" : undefined} className={`grid gap-4 rounded-xl border border-border bg-card p-5 transition-colors md:grid-cols-[auto_1fr_120px] md:items-start ${eligible && checked ? "border-success-border bg-success/35" : ""}`}>
             <Checkbox aria-label={`Select question ${question.questionId}`} disabled={!eligible} checked={eligible && checked} onCheckedChange={() => setDraft((current) => ({ ...current, selectedQuestions: checked ? current.selectedQuestions.filter((item) => item.questionId !== question.questionId) : [...current.selectedQuestions, { questionId: question.questionId, maxScore: scoreFor(question) }] }))} />
-            <div className="min-w-0"><div className="flex flex-wrap gap-2"><Badge variant="outline">{question.questionType}</Badge><Badge variant="outline">{question.difficulty}</Badge>{eligible ? <Badge variant={checked ? "outline" : "secondary"}>Eligible</Badge> : <Badge variant="destructive">Needs attention</Badge>}</div><h2 className={`mt-3 break-words font-semibold leading-relaxed ${question.questionType === "Coding" ? "line-clamp-3" : ""}`}>{questionListPrompt(question.content, question.questionType)}</h2>{reasons.length ? <ul className="mt-3 space-y-1" aria-label="Question eligibility issues">{reasons.map((reason) => <li key={reason} className="flex items-start gap-2 text-sm text-destructive"><CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /><span>{reason}</span></li>)}</ul> : null}{subjectCode || topicName ? <p className="mt-2 text-sm"><span className="font-semibold text-primary">{subjectCode}</span>{subjectCode && topicName ? " · " : ""}{topicName ? <span className="text-muted-foreground">{topicName}</span> : null}</p> : null}<p className="mt-2 text-xs text-muted-foreground" title={question.questionId} aria-label={`Question ID ${question.questionId}`}>{formatQuestionId(question.questionId)}</p><Button type="button" variant="outline" className="mt-3" onClick={() => setPreviewId(question.questionId)}><Eye aria-hidden />Preview<span className="sr-only"> question {formatQuestionId(question.questionId)}</span></Button></div>
+            <div className="min-w-0"><div className="flex flex-wrap gap-2"><Badge variant="outline">{questionCategoryLabel(question)}</Badge><Badge variant="outline">{question.difficulty}</Badge>{eligible ? <Badge variant={checked ? "outline" : "secondary"}>Eligible</Badge> : <Badge variant="destructive">Needs attention</Badge>}</div><h2 className={`mt-3 break-words font-semibold leading-relaxed ${question.questionType === "Coding" ? "line-clamp-3" : ""}`}>{questionListPrompt(question.content, question.questionType)}</h2>{sourceFilter === "imported" ? <p className="mt-2 text-sm font-semibold" aria-label={`Audio progress for question ${question.questionId}`}>Audio: {audioProgress(recentAudio.get(question.questionId))}</p> : null}{reasons.length ? <ul className="mt-3 space-y-1" aria-label="Question eligibility issues">{reasons.map((reason) => <li key={reason} className="flex items-start gap-2 text-sm text-destructive"><CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /><span>{reason}</span></li>)}</ul> : null}{subjectCode || topicName ? <p className="mt-2 text-sm"><span className="font-semibold text-primary">{subjectCode}</span>{subjectCode && topicName ? " · " : ""}{topicName ? <span className="text-muted-foreground">{topicName}</span> : null}</p> : null}<p className="mt-2 text-xs text-muted-foreground" title={question.questionId} aria-label={`Question ID ${question.questionId}`}>{formatQuestionId(question.questionId)}</p><Button type="button" variant="outline" className="mt-3" onClick={() => setPreviewId(question.questionId)}><Eye aria-hidden />Preview<span className="sr-only"> question {formatQuestionId(question.questionId)}</span></Button></div>
             <label className="grid gap-2 text-sm font-semibold">Max score<Input type="number" min={0.01} step="any" disabled={!eligible || !checked} value={checked ? selected.get(question.questionId) : scoreFor(question)} onChange={(event) => setDraft((current) => ({ ...current, selectedQuestions: current.selectedQuestions.map((item) => item.questionId === question.questionId ? { ...item, maxScore: Number(event.target.value) } : item) }))} /></label>
           </article>;
         })}</div>
