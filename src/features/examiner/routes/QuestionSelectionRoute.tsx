@@ -6,11 +6,11 @@ import { Link, useNavigate } from "react-router";
 import { getQuestion, getQuestions, getSubjects, getTopics } from "@/api/catalog";
 import { fetchAllPages } from "@/api/pagination";
 import { getAvailableExamQuestions, setExamPaperQuestions } from "@/api/exams";
-import { queueQuestionAudioGeneration } from "@/api/lecturer";
 import { describeError } from "@/app/providers";
 import { QuestionPreviewDialog } from "@/features/lecturer/questions/components/QuestionPreviewDialog";
 import { useQuestionAudio, type QuestionAudio } from "@/features/lecturer/questions/audioStatus";
 import { audioGenerationKey } from "@/features/lecturer/questions/components/AudioGenerationStatus";
+import { requestQuestionAudio } from "@/features/lecturer/questions/model/requestQuestionAudio";
 import { questionListPrompt } from "@/features/lecturer/questions/model/codingSpokenContent";
 import { PaperBalance } from "@/features/examiner/components/PaperBalance";
 import { QuestionImportDialog } from "@/features/examiner/components/QuestionImportDialog";
@@ -89,18 +89,22 @@ export function QuestionSelectionRoute() {
     mutationFn: async () => {
       const ids = [...new Set(recentImportIds)].filter((id) => recentAudio.get(id)?.state !== "ready");
       let failed = 0;
+      let serverQueued = 0;
+      let firstError = "";
       for (const id of ids) {
         try {
-          await queueQuestionAudioGeneration(id);
-        } catch {
+          if (await requestQuestionAudio(id) === "server") serverQueued++;
+        } catch (error) {
           failed++;
+          firstError ||= describeError(error);
         }
       }
-      return { total: ids.length, failed };
+      return { total: ids.length, failed, serverQueued, firstError };
     },
-    onSuccess: ({ total, failed }) => {
+    onSuccess: ({ total, failed, serverQueued, firstError }) => {
       void queryClient.invalidateQueries({ queryKey: audioGenerationKey });
-      if (failed) toast({ title: "Some audio requests failed", description: `${total - failed} of ${total} imported questions were sent. Try again for the remaining questions.`, variant: "error" });
+      if (failed) toast({ title: "Some audio requests failed", description: `${total - failed} of ${total} imported questions were sent. ${firstError}`, variant: "error" });
+      else if (serverQueued) toast({ title: "Audio sent to the server queue", description: `The Local TTS endpoint was unavailable for ${serverQueued} question${serverQueued === 1 ? "" : "s"}. Your desktop Agent will remain idle for those requests.` });
       else toast({ title: "Audio requested", description: `Checked ${total} newly imported question${total === 1 ? "" : "s"} for missing or failed audio.` });
     },
   });

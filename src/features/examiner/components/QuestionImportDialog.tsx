@@ -6,7 +6,6 @@ import { assertExcelImportFile, saveImportTemplate } from "@/lib/excelImport";
 import {
   downloadQuestionImportTemplate,
   importQuestions,
-  queueQuestionAudioGeneration,
   validateQuestionImport,
   type QuestionImportValidation,
 } from "@/api/lecturer";
@@ -17,6 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/primitives/select";
 import { toast } from "@/shared/ui/primitives/toast";
 import { prepareQuestionImportTemplate, type QuestionImportTemplateKind } from "@/features/lecturer/questions/model/questionImportTemplate";
+import { requestQuestionAudio } from "@/features/lecturer/questions/model/requestQuestionAudio";
 
 function describeFailure(error: unknown, fallback: string) {
   if (error instanceof ApiFailure && error.detail.kind === "server") {
@@ -83,17 +83,23 @@ export function QuestionImportDialog({
     onSuccess: async (result) => {
       const importedIds = result.items.map((item) => item.questionId);
       let failedAudioRequests = 0;
+      let serverQueued = 0;
+      let firstAudioError = "";
       for (let index = 0; index < importedIds.length; index += 5) {
-        const outcomes = await Promise.allSettled(importedIds.slice(index, index + 5).map((id) => queueQuestionAudioGeneration(id)));
+        const outcomes = await Promise.allSettled(importedIds.slice(index, index + 5).map((id) => requestQuestionAudio(id)));
         failedAudioRequests += outcomes.filter((outcome) => outcome.status === "rejected").length;
+        serverQueued += outcomes.filter((outcome) => outcome.status === "fulfilled" && outcome.value === "server").length;
+        const failure = outcomes.find((outcome) => outcome.status === "rejected");
+        if (failure?.status === "rejected") firstAudioError ||= describeFailure(failure.reason, "The Local TTS Agent could not receive the request.");
       }
       if (failedAudioRequests) {
         toast({
           title: "Questions imported; some audio was not queued",
-          description: `Retry audio for ${failedAudioRequests} imported question${failedAudioRequests === 1 ? "" : "s"} from this paper builder. Do not import the file again.`,
+          description: `${firstAudioError} Retry audio for ${failedAudioRequests} imported question${failedAudioRequests === 1 ? "" : "s"} from this paper builder. Do not import the file again.`,
           variant: "error",
         });
       }
+      if (serverQueued) toast({ title: "Audio sent to the server queue", description: `The Local TTS endpoint was unavailable for ${serverQueued} question${serverQueued === 1 ? "" : "s"}. Your desktop Agent will remain idle for those requests.` });
       await onImported(importedIds);
       toast({
         title: "Question list imported",

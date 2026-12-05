@@ -58,6 +58,7 @@ const lecturerApi = vi.hoisted(() => ({
   importQuestions: vi.fn(),
   queueMissingSubjectAudioGeneration: vi.fn(),
   queueQuestionAudioGeneration: vi.fn(),
+  generateLocalQuestionAudio: vi.fn(),
   getQuestionAudioGeneration: vi.fn(),
   downloadQuestionImportTemplate: vi.fn(),
 }));
@@ -207,6 +208,7 @@ describe("Examiner routes", () => {
     lecturerApi.importQuestions.mockResolvedValue({ subjectId: "subject-1", importedQuestions: 2, importedOptions: 8, status: "Draft", items: [] });
     lecturerApi.queueMissingSubjectAudioGeneration.mockResolvedValue({ requeued: 0, queued: 10 });
     lecturerApi.queueQuestionAudioGeneration.mockResolvedValue({ requeued: 0, queued: 1 });
+    lecturerApi.generateLocalQuestionAudio.mockResolvedValue([]);
   });
 
   function renderRoute(node: React.ReactNode, entries = ["/"]) {
@@ -346,8 +348,9 @@ describe("Examiner routes", () => {
       "paper-1",
     ));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Import questions for this paper" })).not.toBeInTheDocument());
-    expect(lecturerApi.queueQuestionAudioGeneration).toHaveBeenCalledWith("imported-1");
-    expect(lecturerApi.queueQuestionAudioGeneration).toHaveBeenCalledWith("imported-2");
+    expect(lecturerApi.generateLocalQuestionAudio).toHaveBeenCalledWith("imported-1", { includeOptions: true, force: false });
+    expect(lecturerApi.generateLocalQuestionAudio).toHaveBeenCalledWith("imported-2", { includeOptions: true, force: false });
+    expect(lecturerApi.queueQuestionAudioGeneration).not.toHaveBeenCalled();
     expect(lecturerApi.queueMissingSubjectAudioGeneration).not.toHaveBeenCalled();
     expect(examApi.getAvailableExamQuestions.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
@@ -372,9 +375,9 @@ describe("Examiner routes", () => {
     expect(screen.getByText("1 shown · 0 eligible")).toBeInTheDocument();
     expect(await screen.findByText("Audio: Generating · 1/2 segments")).toBeInTheDocument();
     expect(sessionStorage.getItem("learnable:paper:paper-1:recent-import")).toBe('["imported-1"]');
-    lecturerApi.queueQuestionAudioGeneration.mockClear();
+    lecturerApi.generateLocalQuestionAudio.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Create audio for imported questions" }));
-    await waitFor(() => expect(lecturerApi.queueQuestionAudioGeneration).toHaveBeenCalledExactlyOnceWith("imported-1"));
+    await waitFor(() => expect(lecturerApi.generateLocalQuestionAudio).toHaveBeenCalledExactlyOnceWith("imported-1", { includeOptions: true, force: false }));
   });
 
   it("shows how balanced the selected questions are by difficulty and type", async () => {
