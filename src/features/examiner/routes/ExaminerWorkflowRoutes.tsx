@@ -99,6 +99,7 @@ function IntegrityWorkspace() {
       });
       setReason("");
       await Promise.all([
+        client.invalidateQueries({ queryKey: ["candidate-alerts"] }),
         client.invalidateQueries({
           queryKey: ["examiner", "integrity-reviews"],
         }),

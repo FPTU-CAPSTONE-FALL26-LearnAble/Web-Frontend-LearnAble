@@ -443,7 +443,7 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
   it("offers import and an official template instead of page export", async () => {
     view(<QuestionBankRoute purpose="exam" />);
     expect(screen.getByRole("link", { name: "Import" })).toHaveAttribute("href", "/lecturer/questions/import");
-    expect(screen.getByRole("button", { name: "Download Excel template" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Download Excel template" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Export current page (.xlsx)" })).not.toBeInTheDocument();
   });
 

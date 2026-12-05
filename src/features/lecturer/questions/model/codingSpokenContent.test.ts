@@ -23,6 +23,9 @@ describe("coding question spoken content", () => {
     expect(spoken).toContain("Sample expected output:\n9");
     expect(spoken).not.toContain("secret input");
     expect(spoken).toContain("Starter code:\nprint('starter')");
+    expect(spoken).toContain("Input: Read from standard input.");
+    expect(spoken).toContain("Output: Print to standard output.");
+    expect(spoken).toContain("Constraints: At most 100 integers.");
     expect(spoken).toContain("Example 2:");
     expect(spoken).not.toContain("secret output");
     expect(questionPromptWithoutGeneratedDetails(spoken)).toBe(draft.content);

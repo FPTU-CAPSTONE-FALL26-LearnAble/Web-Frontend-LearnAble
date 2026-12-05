@@ -20,6 +20,10 @@ import { ExtendTimeDialog } from "@/features/examiner/components/ExtendTimeDialo
 import { isScheduleMonitorable } from "@/features/examiner/monitoring/liveSchedule";
 import { getMonitoringSchedules } from "@/features/examiner/monitoring/getMonitoringSchedules";
 import { candidateConnection } from "@/features/examiner/monitoring/connectionState";
+import { useCandidateAlerts } from "@/features/shared/integrity/useCandidateAlerts";
+import type { CandidateAlert } from "@/features/shared/integrity/candidateAlert";
+import { CandidateAlertLabel } from "@/features/shared/integrity/CandidateAlertLabel";
+import { ReportIncidentButton } from "@/features/shared/integrity/ReportIncidentButton";
 import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
 import {
@@ -153,11 +157,8 @@ function ScheduleTelemetry({
   seats: RoomSeat[];
 }) {
   const [view, setView] = useState<"list" | "seats">("list");
-  const monitoring = useQuery({
-    queryKey: ["examiner", "monitoring", scheduleId],
-    queryFn: () => getExamMonitoring(scheduleId),
-    refetchInterval: 10_000,
-  });
+  const signals = useCandidateAlerts(scheduleId);
+  const monitoring = signals.monitoring;
   const students = monitoring.data?.students ?? [];
   const connected = students.filter((student) =>
     candidateConnection(student).kind === "online",
@@ -209,6 +210,7 @@ function ScheduleTelemetry({
         </div>
       </CardHeader>
       <CardContent>
+        {signals.error ? <p role="alert" className="mb-4 text-sm text-destructive">Incident reports could not be loaded. Incident colours may be incomplete.</p> : null}
         {monitoring.isPending ? (
           <p role="status">Loading live candidate telemetry…</p>
         ) : monitoring.error ? (
@@ -282,6 +284,7 @@ function ScheduleTelemetry({
                 roomId={roomId}
                 seats={seats}
                 students={students}
+                alerts={signals.alerts}
               />
             ) : (
               <div className="overflow-x-auto">
@@ -300,6 +303,7 @@ function ScheduleTelemetry({
                   <tbody>
                     {students.map((student) => {
                       const connection = candidateConnection(student);
+                      const alert = signals.alerts.get(student.studentId);
                       const online = connection.kind === "online";
                       const cameraIssue =
                         Boolean(student.attemptId) && /off|denied|unavailable|blocked|failed/i.test(
@@ -308,7 +312,7 @@ function ScheduleTelemetry({
                       return (
                         <tr
                           key={student.enrollmentId}
-                          className={`border-t border-border ${(connection.kind !== "inactive" && !online) || cameraIssue ? "bg-warning/30" : ""}`}
+                          className={`border-t border-border ${alert?.className ?? ""}`}
                         >
                           <td className="p-3">
                             <strong className="block">
@@ -317,6 +321,7 @@ function ScheduleTelemetry({
                             <span className="font-mono text-sm text-muted-foreground">
                               {student.studentCode ?? student.studentId}
                             </span>
+                            <CandidateAlertLabel alert={alert} />
                           </td>
                           <td className="p-3 font-mono">
                             {student.seatCode ?? "—"}
@@ -372,6 +377,7 @@ function ScheduleTelemetry({
                           <td className="p-3">
                             {student.attemptId ? (
                               <div className="flex flex-wrap gap-2">
+                                <ReportIncidentButton attemptId={student.attemptId} studentName={student.studentName ?? "This candidate"} />
                                 <ExtendTimeDialog
                                   attemptId={student.attemptId}
                                   studentName={
@@ -414,10 +420,12 @@ function MonitoringSeatMap({
   roomId,
   seats,
   students,
+  alerts,
 }: {
   roomId: string;
   seats: RoomSeat[];
   students: MonitoringStudent[];
+  alerts: Map<string, CandidateAlert>;
 }) {
   const studentBySeat = new Map(
     students
@@ -441,6 +449,7 @@ function MonitoringSeatMap({
               roomId={roomId}
               seatCode={student.seatCode ?? "Unassigned"}
               student={student}
+              alert={alerts.get(student.studentId)}
             />
           ))}
         </div>
@@ -480,6 +489,7 @@ function MonitoringSeatMap({
                   seat.seatCode ?? `${seat.rowNumber}-${seat.columnNumber}`
                 }
                 student={student}
+                alert={student ? alerts.get(student.studentId) : undefined}
                 unavailable={!seat.isAvailable}
               />
             </li>
@@ -490,6 +500,10 @@ function MonitoringSeatMap({
         aria-label="Seating map legend"
         className="mt-4 flex flex-wrap gap-4 text-sm text-muted-foreground"
       >
+        <li className="flex items-center gap-2">
+          <span className="size-3 rounded border border-destructive bg-destructive/10" aria-hidden />
+          Violation reported or invalidated
+        </li>
         <li className="flex items-center gap-2">
           <span
             className="size-3 rounded border border-success-border bg-success"
@@ -528,11 +542,13 @@ function CandidateSeat({
   seatCode,
   student,
   unavailable = false,
+  alert,
 }: {
   roomId: string;
   seatCode: string;
   student?: MonitoringStudent;
   unavailable?: boolean;
+  alert?: CandidateAlert;
 }) {
   const connection = candidateConnection(student);
   const online = connection.kind === "online";
@@ -541,6 +557,8 @@ function CandidateSeat({
   );
   const stateClass = unavailable
     ? "border-dashed border-border bg-muted text-muted-foreground"
+    : alert?.tone !== "neutral" && alert?.className
+      ? alert.className
     : student && online && !cameraIssue
       ? "border-success-border bg-success text-success-foreground"
       : student && connection.kind !== "inactive"
@@ -567,6 +585,7 @@ function CandidateSeat({
             {student.studentName ?? "Unknown student"}
           </p>
           <p className="text-xs">{student.studentCode ?? student.studentId}</p>
+          <CandidateAlertLabel alert={alert} />
           <p className="mt-2 text-xs font-semibold">
             {student.answeredQuestionCount}/{student.totalQuestionCount}{" "}
             answered
@@ -574,6 +593,7 @@ function CandidateSeat({
           </p>
           {student.attemptId ? (
             <div className="mt-auto flex flex-wrap gap-2 pt-3">
+              <ReportIncidentButton attemptId={student.attemptId} studentName={student.studentName ?? "This candidate"} />
               <ExtendTimeDialog
                 attemptId={student.attemptId}
                 studentName={student.studentName ?? "This candidate"}

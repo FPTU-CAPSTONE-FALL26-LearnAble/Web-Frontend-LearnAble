@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { examPaperPreviewSchema } from "@/api/exams";
@@ -92,5 +92,13 @@ describe("PaperPreview", () => {
   it("says so when the paper has no questions", () => {
     renderPreview({ ...preview, questions: [] });
     expect(screen.getByText("This paper has no questions yet.")).toBeInTheDocument();
+  });
+
+  it("shows the shared SWR scenario separately from question content", () => {
+    renderPreview({ ...preview, scenario: { content: "Campus library case", instructions: "Draw the use case diagram.", preserveQuestionOrder: true, audio: null } });
+    const scenario = screen.getByRole("region", { name: "Shared scenario" });
+    expect(within(scenario).getByText("Campus library case")).toBeInTheDocument();
+    expect(within(scenario).getByText("Draw the use case diagram.")).toBeInTheDocument();
+    expect(screen.getByText("Which structure is last in, first out?")).toBeInTheDocument();
   });
 });

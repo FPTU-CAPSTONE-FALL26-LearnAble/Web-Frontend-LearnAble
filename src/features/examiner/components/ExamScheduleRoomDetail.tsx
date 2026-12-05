@@ -1,3 +1,5 @@
+import { saveRoomPeopleDraft, useRoomPeopleDraft } from "@/features/examiner/workflow/roomPeopleDraft";
+import { useIsMutating } from "@tanstack/react-query";
 import { PersonAvatar } from "@/components/workbench/PersonAvatar";
 import { StudentPortrait } from "./StudentPortrait";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -51,7 +53,6 @@ import {
 } from "@/shared/ui/primitives/alert-dialog";
 import { toast } from "@/shared/ui/primitives/toast";
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 
 type ConfirmAction = "cancel" | "delete" | null;
 
@@ -104,7 +105,7 @@ function StatTile({ icon, label, value, detail }: { icon: React.ReactNode; label
   );
 }
 
-export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false, editPortalTarget }: { roomScheduleId?: string; embedded?: boolean; editPortalTarget?: HTMLElement | null }) {
+export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { roomScheduleId?: string; embedded?: boolean }) {
   const params = useParams();
   const scheduleId = roomScheduleId ?? params.scheduleId ?? "";
   const navigate = useNavigate();
@@ -113,8 +114,11 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false, editP
   const [editShiftId, setEditShiftId] = useState("");
   const [entryOpensAt, setEntryOpensAt] = useState("");
   const [entryClosesAt, setEntryClosesAt] = useState("");
-  const [selectedStudents, setSelectedStudents] = useState<Set<string> | null>(null);
-  const [selectedInvigilators, setSelectedInvigilators] = useState<Set<string> | null>(null);
+  const draft = useRoomPeopleDraft((state) => state.rooms[scheduleId]);
+  const selectedStudents = draft?.students ?? null;
+  const selectedInvigilators = draft?.invigilators ?? null;
+  const setSelectedStudents = (value: Set<string> | null) => useRoomPeopleDraft.getState().set(scheduleId, "students", value);
+  const setSelectedInvigilators = (value: Set<string> | null) => useRoomPeopleDraft.getState().set(scheduleId, "invigilators", value);
   const studentFileRef = useRef<HTMLInputElement>(null);
   const invigilatorFileRef = useRef<HTMLInputElement>(null);
   const template = useMutation({
@@ -150,7 +154,14 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false, editP
     ]);
   };
   const publish = useMutation({
-    mutationFn: () => publishExamSchedule(scheduleId),
+    mutationKey: ["examiner", "room-people", scheduleId],
+    mutationFn: async () => {
+      await saveRoomPeopleDraft(scheduleId);
+      await queryClient.invalidateQueries({ queryKey: ["examiner", "shared-room", scheduleId] });
+      const readiness = await getScheduleValidation(scheduleId);
+      if (!readiness.isValid) throw new Error(readiness.errors.join(" ") || "Complete room setup before publishing.");
+      return publishExamSchedule(scheduleId);
+    },
     onSuccess: async () => { await refreshSchedules(); toast({ title: "Schedule published", description: "Assigned students and lecturers can now see this exam schedule." }); },
     onError: (reason) => toast({ title: "Schedule could not be published", description: reason instanceof Error ? reason.message : "Resolve the readiness issues and try again." }),
   });
@@ -182,6 +193,7 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false, editP
     onError: (reason) => toast({ title: "Schedule could not be updated", description: reason instanceof Error ? reason.message : "Refresh and try again." }),
   });
   const importStudents = useMutation({
+    mutationKey: ["examiner", "room-people", scheduleId],
     mutationFn: async (file: File) => {
       assertExcelImportFile(file);
       const report = await validateStudentImport(schedule.data!.examSubjectId, file);
@@ -225,6 +237,7 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false, editP
     },
   });
   const importInvigilators = useMutation({
+    mutationKey: ["examiner", "room-people", scheduleId],
     mutationFn: async (file: File) => {
       assertExcelImportFile(file);
       const report = await validateInvigilatorImport(schedule.data!.examShiftId, file);
@@ -248,33 +261,10 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false, editP
     },
   });
 
-  const savePeople = useMutation({
-    mutationFn: async (kind: "students" | "invigilators") => {
-      if (kind === "students" && selectedStudents) {
-        const current = (enrollments.data ?? []).filter((student) => !/cancel/i.test(student.status));
-        for (const student of current) {
-          if (!selectedStudents.has(student.studentId)) await cancelExamEnrollment(scheduleId, student.enrollmentId);
-        }
-        await autoAssignSeats(scheduleId);
-      }
-      if (kind === "invigilators" && selectedInvigilators) {
-        const selected = (invigilators.data ?? []).filter((lecturer) => selectedInvigilators.has(lecturer.lecturerId));
-        await setExamInvigilators(scheduleId, selected.map((lecturer, index) => ({ lecturerId: lecturer.lecturerId, assignmentRole: index === 0 ? "Chief" : "Assistant" })));
-      }
-    },
-    onSuccess: async (_, kind) => {
-      if (kind === "students") setSelectedStudents(null);
-      else setSelectedInvigilators(null);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["examiner", "shared-room", scheduleId, "enrollments"] }),
-        queryClient.invalidateQueries({ queryKey: ["examiner", "shared-room", scheduleId, "invigilators"] }),
-        queryClient.invalidateQueries({ queryKey: ["examiner", "shared-room", scheduleId, "seating"] }),
-        queryClient.invalidateQueries({ queryKey: ["examiner", "shared-room", scheduleId, "validation"] }),
-      ]);
-      toast({ title: kind === "students" ? "Student selection saved" : "Invigilator selection saved" });
-    },
-    onError: (reason) => toast({ title: "Selection could not be saved", description: importErrorText(reason), variant: "error" }),
-  });
+  const savePeople = { isPending: useIsMutating({ mutationKey: ["examiner", "room-people"] }) > 0 };
+  const saveSelection = (kind: "students" | "invigilators", selection: Set<string>) => {
+    if (kind === "students") setSelectedStudents(selection); else setSelectedInvigilators(selection);
+  };
 
   if (schedule.isPending) return <p role="status" className="rounded-xl border border-border p-6">Loading exam schedule…</p>;
   if (schedule.error || !schedule.data) return <div role="alert" className="rounded-xl border border-destructive p-6 text-destructive"><p className="font-bold">This exam schedule could not be loaded.</p><Button size="exam" variant="outline" onClick={() => void schedule.refetch()}>Retry</Button></div>;
@@ -283,7 +273,7 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false, editP
   const startsInFuture = new Date(item.startsAt) > new Date();
   const canDelete = item.status === "Draft";
   const canCancel = startsInFuture && (item.status === "Draft" || item.status === "Published");
-  const canPublish = item.status === "Draft" && validation.data?.isValid;
+  const canPublish = item.status === "Draft" && (validation.data?.isValid || Boolean(draft && (draft.students?.size ?? 1) > 0 && (draft.invigilators?.size ?? 1) > 0)) && !validation.isFetching && !savePeople.isPending && !importStudents.isPending && !importInvigilators.isPending;
   const look = statusLook[item.status] ?? { label: item.status, className: "border-border bg-muted text-muted-foreground", note: "" };
   const students = enrollments.isError ? [] : (enrollments.data ?? []).filter((student) => !/cancel/i.test(student.status));
   const seatByStudent = new Map((seating.data ?? []).map((seat) => [seat.studentId, seat]));
@@ -387,8 +377,7 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false, editP
           <header className="space-y-4 border-b border-border px-5 py-4">
             <div className="flex items-center justify-between gap-3"><h2 className="flex items-center gap-2 text-lg font-bold text-primary"><Users className="size-5 shrink-0" aria-hidden />Students</h2><span className="text-sm text-muted-foreground">{enrollments.isError ? "Not available" : students.length} in total</span></div>
             {item.status === "Draft" ? <>
-              <p className="text-sm leading-relaxed text-muted-foreground">Import an Excel file to set this room’s student list. Importing again replaces the list and updates extra time and accommodations from the new file.</p>
-              <div className="flex flex-wrap gap-2"><Button size="sm" className="min-h-11" type="button" variant="outline" disabled={template.isPending || importStudents.isPending} onClick={() => template.mutate("students")}>Student template</Button><input ref={studentFileRef} className="sr-only" type="file" accept=".xlsx" aria-label="Choose student import file" disabled={importStudents.isPending} onChange={(event) => { const file = event.target.files?.[0]; if (file) importStudents.mutate(file); }} /><Button size="sm" className="min-h-11" type="button" disabled={importStudents.isPending || !enrollments.isSuccess} onClick={() => studentFileRef.current?.click()}><Upload aria-hidden />{importStudents.isPending ? "Importing…" : "Import students"}</Button>{selectedStudents ? <Button size="sm" className="min-h-11" type="button" variant="outline" disabled={savePeople.isPending} onClick={() => savePeople.mutate("students")}>Save selection</Button> : null}</div>
+              <div className="flex flex-wrap gap-2"><Button size="sm" className="min-h-11" type="button" variant="outline" disabled={template.isPending || importStudents.isPending} onClick={() => template.mutate("students")}>Student template</Button><input ref={studentFileRef} className="sr-only" type="file" accept=".xlsx" aria-label="Choose student import file" disabled={importStudents.isPending} onChange={(event) => { const file = event.target.files?.[0]; if (file) importStudents.mutate(file); }} /><button className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 text-sm font-medium text-foreground transition-colors hover:border-primary hover:bg-primary hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50" type="button" disabled={importStudents.isPending || !enrollments.isSuccess} onClick={() => studentFileRef.current?.click()}><Upload aria-hidden className="size-4" />{importStudents.isPending ? "Importing…" : "Import students"}</button></div>
             </> : null}
             {importStudents.isPending ? <p role="status" className="text-sm font-medium text-primary">Updating students and assigning seats…</p> : null}
             {importStudents.isSuccess ? <p role="status" className="break-words text-sm font-medium text-success-foreground">Student list saved from {importStudents.variables?.name ?? "the latest file"}.</p> : null}
@@ -397,13 +386,13 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false, editP
           {students.length ? (
             <div className="overflow-x-auto"><table className="w-full text-sm">
               <caption className="sr-only">Students of this schedule, with their seat and status</caption>
-              <thead><tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">{item.status === "Draft" ? <th scope="col" className="pl-5"><input type="checkbox" aria-label="Select all students" checked={students.every((student) => selectedStudents?.has(student.studentId) ?? true)} onChange={(event) => setSelectedStudents(new Set(event.target.checked ? students.map((student) => student.studentId) : []))} className="size-4 accent-primary" /></th> : null}<th scope="col" className="px-5 py-2 font-semibold">Student</th><th scope="col" className="px-3 py-2 font-semibold">Seat</th><th scope="col" className="px-5 py-2 text-right font-semibold">Status</th></tr></thead>
+              <thead><tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">{item.status === "Draft" ? <th scope="col" className="pl-5"><input type="checkbox" aria-label="Select all students" checked={students.every((student) => selectedStudents?.has(student.studentId) ?? true)} disabled={savePeople.isPending || importStudents.isPending || importInvigilators.isPending} onChange={(event) => saveSelection("students", new Set(event.target.checked ? students.map((student) => student.studentId) : []))} className="size-4 accent-primary" /></th> : null}<th scope="col" className="px-5 py-2 font-semibold">Student</th><th scope="col" className="px-3 py-2 font-semibold">Seat</th><th scope="col" className="px-5 py-2 text-right font-semibold">Status</th></tr></thead>
               <tbody>
                 {students.map((student) => {
                   const seat = seatByStudent.get(student.studentId);
                   return (
                     <tr key={student.enrollmentId} className="border-b border-border last:border-0">
-                      {item.status === "Draft" ? <td className="pl-5"><label className="flex min-h-11 min-w-11 items-center"><input type="checkbox" aria-label={`Include ${student.studentName ?? student.studentCode ?? "student"}`} checked={selectedStudents?.has(student.studentId) ?? true} onChange={(event) => setSelectedStudents((current) => { const next = new Set(current ?? students.map((entry) => entry.studentId)); if (event.target.checked) next.add(student.studentId); else next.delete(student.studentId); return next; })} className="size-4 accent-primary" /></label></td> : null}
+                      {item.status === "Draft" ? <td className="pl-5"><label className="flex min-h-11 min-w-11 items-center"><input type="checkbox" aria-label={`Include ${student.studentName ?? student.studentCode ?? "student"}`} checked={selectedStudents?.has(student.studentId) ?? true} disabled={savePeople.isPending || importStudents.isPending || importInvigilators.isPending} onChange={(event) => { const next = new Set(selectedStudents ?? students.map((entry) => entry.studentId)); if (event.target.checked) next.add(student.studentId); else next.delete(student.studentId); saveSelection("students", next); }} className="size-4 accent-primary" /></label></td> : null}
                       <td className="px-5 py-4"><div className="flex items-center gap-4"><StudentPortrait name={student.studentName} src={student.avatarUrl} /><div className="min-w-0 space-y-1"><p className="font-semibold">{student.studentName ?? "Student"}</p>{student.studentCode ? <p className="text-xs text-muted-foreground">{student.studentCode}</p> : null}{student.extraTimeMinutes > 0 ? <p className="text-xs font-medium text-primary">+{student.extraTimeMinutes} min</p> : null}{student.accommodationNotes ? <p className="max-w-xs break-words text-xs leading-relaxed text-muted-foreground">{student.accommodationNotes}</p> : null}</div></div></td>
                       <td className="px-3 py-3 font-semibold tabular-nums">{seat?.seatCode ?? "—"}</td>
                       <td className="px-5 py-3 text-right"><Badge variant="outline">{attendanceWords[student.status] ?? student.status}</Badge></td>
@@ -415,13 +404,13 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false, editP
           ) : <p className="p-5 text-sm text-muted-foreground">{enrollments.isError ? "Student list unavailable." : enrollments.isPending ? "Loading students…" : "No students assigned."}</p>}
         </div>
         <div className="overflow-hidden rounded-2xl border border-border bg-card">
-          <header className="space-y-3 border-b border-border px-5 py-4"><div className="flex items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-lg font-bold text-primary"><UserRound className="size-5 shrink-0" aria-hidden />Invigilators</h2><span className="text-sm text-muted-foreground">{invigilators.isError ? "Not available" : invigilators.data?.length ?? 0} in total</span></div>{item.status === "Draft" ? <div className="flex flex-wrap gap-2"><Button size="sm" className="min-h-11" type="button" variant="outline" disabled={template.isPending} onClick={() => template.mutate("lecturers")}>Lecturer template</Button><input ref={invigilatorFileRef} className="sr-only" type="file" accept=".xlsx" aria-label="Choose lecturer import file" onChange={(event) => { const file = event.target.files?.[0]; if (file) importInvigilators.mutate(file); }} /><Button size="sm" className="min-h-11" type="button" variant="outline" disabled={importInvigilators.isPending} onClick={() => invigilatorFileRef.current?.click()}><Upload aria-hidden />{importInvigilators.isPending ? "Importing…" : "Import lecturers"}</Button>{selectedInvigilators ? <Button size="sm" className="min-h-11" type="button" variant="outline" disabled={savePeople.isPending} onClick={() => savePeople.mutate("invigilators")}>Save selection</Button> : null}</div> : null}</header>
+          <header className="space-y-3 border-b border-border px-5 py-4"><div className="flex items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-lg font-bold text-primary"><UserRound className="size-5 shrink-0" aria-hidden />Invigilators</h2><span className="text-sm text-muted-foreground">{invigilators.isError ? "Not available" : invigilators.data?.length ?? 0} in total</span></div>{item.status === "Draft" ? <div className="flex flex-wrap gap-2"><Button size="sm" className="min-h-11" type="button" variant="outline" disabled={template.isPending} onClick={() => template.mutate("lecturers")}>Lecturer template</Button><input ref={invigilatorFileRef} className="sr-only" type="file" accept=".xlsx" aria-label="Choose lecturer import file" onChange={(event) => { const file = event.target.files?.[0]; if (file) importInvigilators.mutate(file); }} /><Button size="sm" className="min-h-11" type="button" variant="outline" disabled={importInvigilators.isPending} onClick={() => invigilatorFileRef.current?.click()}><Upload aria-hidden />{importInvigilators.isPending ? "Importing…" : "Import lecturers"}</Button></div> : null}</header>
           {importInvigilators.isError ? <div role="alert" className="max-h-64 overflow-auto whitespace-pre-line border-b border-destructive p-5 text-sm text-destructive">{importErrorText(importInvigilators.error)}</div> : null}
           {(invigilators.data ?? []).length ? (
             <ul className="divide-y divide-border">
               {(invigilators.data ?? []).map((lecturer) => (
                 <li key={lecturer.assignmentId} className="flex items-center gap-3 px-5 py-3 text-sm">
-                  {item.status === "Draft" ? <label className="flex min-h-11 min-w-11 items-center"><input type="checkbox" aria-label={`Include ${lecturer.lecturerName ?? "lecturer"}`} checked={selectedInvigilators?.has(lecturer.lecturerId) ?? true} onChange={(event) => setSelectedInvigilators((current) => { const next = new Set(current ?? (invigilators.data ?? []).map((entry) => entry.lecturerId)); if (event.target.checked) next.add(lecturer.lecturerId); else next.delete(lecturer.lecturerId); return next; })} className="size-4 accent-primary" /></label> : null}
+                  {item.status === "Draft" ? <label className="flex min-h-11 min-w-11 items-center"><input type="checkbox" aria-label={`Include ${lecturer.lecturerName ?? "lecturer"}`} checked={selectedInvigilators?.has(lecturer.lecturerId) ?? !/cancel/i.test(lecturer.status ?? "")} disabled={savePeople.isPending || importStudents.isPending || importInvigilators.isPending} onChange={(event) => { const next = new Set(selectedInvigilators ?? (invigilators.data ?? []).filter((entry) => !/cancel/i.test(entry.status ?? "")).map((entry) => entry.lecturerId)); if (event.target.checked) next.add(lecturer.lecturerId); else next.delete(lecturer.lecturerId); saveSelection("invigilators", next); }} className="size-4 accent-primary" /></label> : null}
                   <PersonAvatar name={lecturer.lecturerName} />
                   <span className="min-w-0 flex-1 truncate font-medium">{lecturer.lecturerName ?? "Lecturer"}</span>
                   <Badge variant={lecturer.assignmentRole === "Chief" ? "default" : "outline"}>{lecturer.assignmentRole === "Chief" ? "Chief" : "Assistant"}</Badge>
@@ -443,7 +432,7 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false, editP
         </section>
       ) : null}
 
-      {embedded ? (editPortalTarget && editSection ? createPortal(editSection, editPortalTarget) : null) : editSection}
+      {!embedded ? editSection : null}
 
       {!embedded ? <footer className="flex flex-wrap justify-end gap-3 border-t border-border pt-5">
         {canDelete ? <Button size="exam" variant="outline" onClick={() => setConfirmAction("delete")}><Trash2 />Delete draft</Button> : null}

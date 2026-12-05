@@ -40,7 +40,7 @@ export function SharedShiftRoute() {
   const queryClient = useQueryClient();
   const [cancelling, setCancelling] = useState(false);
   const [endingEarly, setEndingEarly] = useState(false);
-  const [editPortalTarget, setEditPortalTarget] = useState<HTMLDivElement | null>(null);
+  const [publishTarget, setPublishTarget] = useState<HTMLDivElement | null>(null);
   const shift = useQuery({ queryKey: ["examiner", "shift-package", shiftId, "shift"], queryFn: () => getSharedExamShift(shiftId), enabled: Boolean(shiftId), refetchInterval: 15_000, meta: { silent: true } });
   useRouteAnnouncer(`${shift.data?.name ?? "Exam shift"} — LearnAble`, "Exam shift details");
   const selection = useQuery({ queryKey: ["examiner", "shift-package", shiftId, "selection"], queryFn: () => getShiftPaperSelection(shiftId), enabled: Boolean(shiftId), meta: { silent: true } });
@@ -158,7 +158,7 @@ export function SharedShiftRoute() {
           </li>
         ))}
       </ol> : null}
-      <ShiftPackagePanel shiftId={shiftId} scheduleStatus={data.status ?? "Draft"} compact overview={
+      <ShiftPackagePanel shiftId={shiftId} scheduleStatus={data.status ?? "Draft"} compact publishTarget={publishTarget} overview={
         <header className="space-y-3">
           <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
             <div className="min-w-0">
@@ -174,11 +174,11 @@ export function SharedShiftRoute() {
           {now.getTime() >= new Date(data.endsAt).getTime() ? <p className="text-xs text-muted-foreground">Scheduled time ended · <strong className="font-semibold">{schedules.every((query) => query.isSuccess) ? `${rooms.filter((room) => room.status === "Closed").length}/${data.scheduleIds.length} rooms closed` : "Room status unavailable"}</strong></p> : null}
           {canChange ? <div className="flex flex-wrap gap-2 border-t border-border pt-3">{isDraft ? <Button size="exam" variant="outline" asChild><Link to={`/examiner/schedule/new/details?edit=${shiftId}`}>Edit rooms and times</Link></Button> : null}<Button size="exam" variant="outline" onClick={() => setCancelling(true)}>Cancel the shift</Button></div> : null}
           {canEndEarly ? <Button size="exam" variant="destructive" onClick={() => setEndingEarly(true)}>End entire shift now</Button> : null}
-          {isDraft && selectedId ? <div className="border-t border-border pt-4" ref={setEditPortalTarget} /> : null}
         </header>
       } />
       <ShiftRoomsPanel rooms={roomRows} selectedId={selectedId} onSelect={selectRoom} onRetry={retryRoom} canAdd={hasPackage && isDraft && rooms.length === data.scheduleIds.length && rooms.length > 0} onAdd={addPeople} isDraft={isDraft} />
-      {selectedId ? <ExamScheduleRoomDetail key={`${shiftId}:${selectedId}`} roomScheduleId={selectedId} embedded editPortalTarget={editPortalTarget} /> : null}
+      {selectedId ? <ExamScheduleRoomDetail key={`${shiftId}:${selectedId}`} roomScheduleId={selectedId} embedded /> : null}
+      {isDraft && hasPackage ? <section aria-label="Publish shift" className="flex flex-col gap-4 rounded-xl border border-primary/30 bg-primary/5 p-6"><div><h2 className="text-xl font-bold text-primary">Publish this shift</h2><p className="mt-1 text-sm text-muted-foreground">Review the package, rooms, students and invigilators above before publishing.</p></div><div ref={setPublishTarget} /></section> : null}
       <AlertDialog open={cancelling} onOpenChange={(open) => { if (!open && !cancelShift.isPending) setCancelling(false); }}>
         <AlertDialogContent>
           <AlertDialogHeader>

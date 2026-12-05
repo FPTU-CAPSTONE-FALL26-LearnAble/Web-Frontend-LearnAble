@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ExamScheduleRoomDetail as ExamScheduleDetailRoute } from "../components/ExamScheduleRoomDetail";
+import { useRoomPeopleDraft } from "../workflow/roomPeopleDraft";
 
 const exams = vi.hoisted(() => ({
   getExamSchedule: vi.fn(), getExamEnrollments: vi.fn(), getExamInvigilators: vi.fn(), getExamSeating: vi.fn(),
@@ -36,6 +37,7 @@ function show() {
 }
 
 beforeEach(() => {
+  useRoomPeopleDraft.setState({ rooms: {} });
   vi.clearAllMocks();
   exams.getExamEnrollments.mockResolvedValue([
     { enrollmentId: "e1", examScheduleId: "sch-1", studentId: "s1", studentName: "Tran Quoc Toan", extraTimeMinutes: 15, accommodationNotes: null, registeredAt: "2026-11-01", status: "Registered" },
@@ -57,6 +59,20 @@ beforeEach(() => {
 });
 
 describe("exam schedule page", () => {
+  it("keeps a renewed assignment local until Publish is clicked", async () => {
+    exams.getExamSchedule.mockResolvedValue(schedule("Draft"));
+    exams.getScheduleValidation.mockResolvedValue({ isValid: false, errors: ["Assign a Chief"] });
+    exams.getExamInvigilators.mockResolvedValue([{ assignmentId: "a1", lecturerId: "l1", lecturerName: "Lecturer One", assignmentRole: "Chief", status: "Cancelled" }]);
+    exams.setExamInvigilators.mockResolvedValue([]);
+    show();
+    const lecturer = await screen.findByRole("checkbox", { name: "Include Lecturer One" });
+    expect(lecturer).not.toBeChecked();
+    fireEvent.click(lecturer);
+    expect(exams.setExamInvigilators).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Publish schedule" }));
+    await waitFor(() => expect(exams.setExamInvigilators).toHaveBeenCalledWith("sch-1", [{ lecturerId: "l1", assignmentRole: "Chief" }]));
+    await waitFor(() => expect(exams.getScheduleValidation.mock.calls.length).toBeGreaterThan(1));
+  });
   it("selects imported people by default and saves excluded students and invigilators", async () => {
     exams.getExamSchedule.mockResolvedValue(schedule("Draft"));
     exams.getScheduleValidation.mockResolvedValue({ isValid: false, errors: [] });
@@ -66,11 +82,13 @@ describe("exam schedule page", () => {
     expect(student).toBeChecked();
     expect(lecturer).toBeChecked();
     fireEvent.click(student);
-    fireEvent.click(screen.getAllByRole("button", { name: "Save selection" })[0]);
-    await waitFor(() => expect(exams.cancelExamEnrollment).toHaveBeenCalledWith("sch-1", "e1"));
+    expect(exams.cancelExamEnrollment).not.toHaveBeenCalled();
+    await waitFor(() => expect(lecturer).not.toBeDisabled());
     fireEvent.click(lecturer);
-    fireEvent.click(screen.getAllByRole("button", { name: "Save selection" }).at(-1)!);
-    await waitFor(() => expect(exams.setExamInvigilators).toHaveBeenCalledWith("sch-1", []));
+    expect(exams.setExamInvigilators).not.toHaveBeenCalled();
+    expect(student).not.toBeChecked();
+    expect(lecturer).not.toBeChecked();
+    expect(screen.queryByRole("button", { name: "Save selection" })).not.toBeInTheDocument();
   });
   it("offers both templates and blocks invalid students with row details before enrollment", async () => {
     exams.getExamSchedule.mockResolvedValue(schedule("Draft"));

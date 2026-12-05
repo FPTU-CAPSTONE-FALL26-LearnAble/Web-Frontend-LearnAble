@@ -386,6 +386,9 @@ export const questionImportValidationSchema = z.object({
   errors: z.array(importIssueSchema),
   warnings: z.array(importIssueSchema),
   warningFingerprint: z.string(),
+  scenario: z.string().nullable().optional(),
+  instructions: z.string().nullable().optional(),
+  paperRevision: z.number().nullable().optional(),
 });
 export type QuestionImportValidation = z.infer<typeof questionImportValidationSchema>;
 
@@ -404,16 +407,17 @@ function importForm(file: File, fields: Record<string, string | boolean> = {}) {
   return form;
 }
 
-export const downloadQuestionImportTemplate = (subjectId: string) =>
-  requestBlob(`/subjects/${subjectId}/questions/import/template`);
-export const validateQuestionImport = (subjectId: string, file: File) =>
-  unwrap(`/subjects/${subjectId}/questions/import/validate`, questionImportValidationSchema, { method: "POST", body: importForm(file) });
-export const importQuestions = (subjectId: string, file: File, validation: QuestionImportValidation, acknowledgeWarnings: boolean) =>
+export const downloadQuestionImportTemplate = (subjectId: string, examPaperId?: string) =>
+  requestBlob(`/subjects/${subjectId}/questions/import/template${examPaperId ? `?examPaperId=${encodeURIComponent(examPaperId)}` : ""}`);
+export const validateQuestionImport = (subjectId: string, file: File, examPaperId?: string) =>
+  unwrap(`/subjects/${subjectId}/questions/import/validate`, questionImportValidationSchema, { method: "POST", body: importForm(file, examPaperId ? { ExamPaperId: examPaperId } : {}) });
+export const importQuestions = (subjectId: string, file: File, validation: QuestionImportValidation, acknowledgeWarnings: boolean, examPaperId?: string) =>
   unwrap(`/subjects/${subjectId}/questions/import`, questionImportResultSchema, {
     method: "POST",
     body: importForm(file, {
       ExpectedFileSha256: validation.fileSha256,
       ExpectedWarningFingerprint: validation.warningFingerprint,
       AcknowledgeWarnings: acknowledgeWarnings,
+      ...(examPaperId ? { ExamPaperId: examPaperId, ExpectedPaperRevision: String(validation.paperRevision) } : {}),
     }),
   });

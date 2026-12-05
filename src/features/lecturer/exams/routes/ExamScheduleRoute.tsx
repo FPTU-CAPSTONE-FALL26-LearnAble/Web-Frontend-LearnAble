@@ -67,7 +67,7 @@ function ScheduleCard({ item, timing, now }: { item: MyExamSchedule; timing: Sch
         </div>
         <div>
           {canOpen ? (
-            <Button size="xl" asChild><Link to={`/lecturer/exams/${schedule.examScheduleId}/attendance`}><Users />{actionLabel}</Link></Button>
+            <Button size="exam" asChild><Link to={`/lecturer/exams/${schedule.examScheduleId}/attendance`}><Users aria-hidden /><span className="text-sm font-semibold">{actionLabel}</span></Link></Button>
           ) : (
             <p className="max-w-xs text-sm text-muted-foreground">Attendance opens at the student entry time and closes when the shift ends.</p>
           )}
