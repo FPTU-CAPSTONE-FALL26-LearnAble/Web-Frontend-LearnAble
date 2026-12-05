@@ -70,11 +70,15 @@ export function PublicLayout() {
             <Link to="/" aria-label={site.homeLabel} className="shrink-0">
               <BrandIdentity prominent />
             </Link>
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="public-actions flex flex-wrap items-center gap-3">
               <Link to="/student/login" className={cn(cta.base, cta.primary)}>
                 {site.signIn}{" "}
                 <ArrowRight aria-hidden className="size-6" strokeWidth={3} />
               </Link>
+              {/* Text size and colours sit in the header, next to sign-in, on every public page. */}
+              <div className="public-accessibility">
+                <AccessibilityCard />
+              </div>
               <button
                 type="button"
                 ref={menuButton}
@@ -103,10 +107,10 @@ export function PublicLayout() {
                     end={"end" in page}
                     className={({ isActive }) =>
                       cn(
-                        "public-nav-link relative flex min-h-14 items-center px-3 text-lg font-semibold underline-offset-8 hover:underline",
-                        // An underline identifies the current page in every colour theme.
+                        "public-nav-link relative flex min-h-14 items-center px-3 text-xl font-extrabold underline-offset-8 hover:underline",
+                        // The current page is marked by a thick ink bar, not by colour, in every theme.
                         isActive &&
-                          "after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-primary",
+                          "after:absolute after:inset-x-3 after:bottom-0 after:h-1.5 after:bg-foreground",
                       )
                     }
                   >
@@ -158,7 +162,6 @@ export function PublicLayout() {
         {/* Every page is one button away, each with its own key. */}
         <KeyNavBar actions={publicKeyActions()} className="public-key-nav" />
         <AudioGuide area="public" />
-        <AccessibilityCard floating />
       </div>
     </>
   );

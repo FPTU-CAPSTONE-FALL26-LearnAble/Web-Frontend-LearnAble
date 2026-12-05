@@ -25,8 +25,9 @@
   background: var(--foreground);
   color: var(--background);
 }
+/* A thick ink rule closes the header, as on every other LearnAble surface. */
 .public-header {
-  border-bottom: 1px solid var(--border);
+  border-bottom: 4px solid var(--foreground);
 }
 .public-utility {
   background: var(--secondary);
@@ -73,13 +74,10 @@
   font-weight: 600;
 }
 .public-navigation {
-  border-top: 1px solid var(--border);
+  border-top: 2px solid var(--border);
 }
 .public-navigation > ul {
   justify-content: space-between;
-}
-.public-nav-link:hover {
-  color: var(--primary);
 }
 .public-hero {
   background: var(--secondary);
@@ -307,17 +305,6 @@
   max-width: 32rem;
   font-size: var(--text-sm);
   margin-top: 1rem;
-}
-.public-site .public-key-nav {
-  border-top-width: 1px;
-  position: relative;
-}
-.public-key-nav a,
-.public-key-nav kbd {
-  border-width: 1px;
-}
-.public-site .public-key-nav a {
-  font-weight: 500;
 }
 .public-registration {
   max-width: 65rem;
@@ -580,8 +567,22 @@
 .public-registration-form > [role="alert"] {
   margin: 1rem 2rem 0;
 }
+/* The key bar keeps its own sticky, heavy style; only leave room for the floating buttons. */
 .public-site .public-key-nav > div {
   padding-inline-end: 6rem;
+}
+/* On a phone the sticky bar would cover most of the screen, so it closes the page instead. */
+@media (max-width: 47.99rem) {
+  .public-site .public-key-nav {
+    position: static;
+  }
+  /* The Accessibility card opens under the whole action group, so it stays on screen. */
+  .public-actions {
+    position: relative;
+  }
+  .public-accessibility > div {
+    position: static;
+  }
 }
 @media (max-width: 63.99rem) {
   .public-registration-layout {
