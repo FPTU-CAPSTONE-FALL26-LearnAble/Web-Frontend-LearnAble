@@ -1,14 +1,16 @@
 /* eslint-disable jsx-a11y/label-has-associated-control -- Radix checkbox rows and score controls are explicitly named. */
-import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Check, CheckCheck, CircleAlert, ClipboardList, Eye, FileQuestion, RotateCcw, Search, Sigma } from "lucide-react";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, ArrowRight, AudioLines, Check, CheckCheck, CircleAlert, ClipboardList, Eye, FileQuestion, RotateCcw, Search, Sigma } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { getQuestion, getQuestions, getSubjects, getTopics } from "@/api/catalog";
 import { fetchAllPages } from "@/api/pagination";
 import { getAvailableExamQuestions, setExamPaperQuestions } from "@/api/exams";
+import { queueQuestionAudioGeneration } from "@/api/lecturer";
 import { describeError } from "@/app/providers";
 import { QuestionPreviewDialog } from "@/features/lecturer/questions/components/QuestionPreviewDialog";
 import { useQuestionAudio, type QuestionAudio } from "@/features/lecturer/questions/audioStatus";
+import { audioGenerationKey } from "@/features/lecturer/questions/components/AudioGenerationStatus";
 import { questionListPrompt } from "@/features/lecturer/questions/model/codingSpokenContent";
 import { PaperBalance } from "@/features/examiner/components/PaperBalance";
 import { QuestionImportDialog } from "@/features/examiner/components/QuestionImportDialog";
@@ -66,6 +68,7 @@ function eligibilityReasons(
 
 export function QuestionSelectionRoute() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const paths = usePreparationPaths();
   const { draft, setDraft } = useExamPreparationDraft();
   const [search, setSearch] = useState("");
@@ -82,6 +85,25 @@ export function QuestionSelectionRoute() {
   })) });
   const recentAudio = useQuestionAudio(recentImportIds);
   const recentAudioReady = recentImportIds.filter((id) => recentAudio.get(id)?.state === "ready").length;
+  const requestImportedAudio = useMutation({
+    mutationFn: async () => {
+      const ids = [...new Set(recentImportIds)].filter((id) => recentAudio.get(id)?.state !== "ready");
+      let failed = 0;
+      for (const id of ids) {
+        try {
+          await queueQuestionAudioGeneration(id);
+        } catch {
+          failed++;
+        }
+      }
+      return { total: ids.length, failed };
+    },
+    onSuccess: ({ total, failed }) => {
+      void queryClient.invalidateQueries({ queryKey: audioGenerationKey });
+      if (failed) toast({ title: "Some audio requests failed", description: `${total - failed} of ${total} imported questions were sent. Try again for the remaining questions.`, variant: "error" });
+      else toast({ title: "Audio requested", description: `Checked ${total} newly imported question${total === 1 ? "" : "s"} for missing or failed audio.` });
+    },
+  });
   const available = useQuery({
     queryKey: ["exam-paper", draft.examPaperId, "available-questions"],
     queryFn: () => fetchAllPages((PageNumber, PageSize) =>
@@ -301,7 +323,7 @@ export function QuestionSelectionRoute() {
               <RotateCcw className="size-4" aria-hidden />Reset
             </Button>
           </div>
-          {sourceFilter === "imported" ? <p role="status" className="text-sm text-muted-foreground">Latest import · Audio ready for {recentAudioReady} of {recentImportIds.length} questions. Progress refreshes while generation is running.</p> : null}
+          {sourceFilter === "imported" ? <div className="flex flex-wrap items-center justify-between gap-3"><p role="status" className="text-sm text-muted-foreground">Latest import · Audio ready for {recentAudioReady} of {recentImportIds.length} questions. Progress refreshes while generation is running.</p><Button type="button" size="exam" variant="outline" disabled={!recentImportIds.length || recentAudioReady === recentImportIds.length || requestImportedAudio.isPending} onClick={() => requestImportedAudio.mutate()}><AudioLines aria-hidden />{requestImportedAudio.isPending ? "Requesting audio…" : "Create audio for imported questions"}</Button></div> : null}
         </div>
         {sourceFilter === "all" && available.isPending ? <p role="status" className="p-6">Checking question eligibility…</p> : null}
         {sourceFilter === "imported" && recentQuestions.some((result) => result.isPending) ? <p role="status" className="p-6">Loading imported questions…</p> : null}
