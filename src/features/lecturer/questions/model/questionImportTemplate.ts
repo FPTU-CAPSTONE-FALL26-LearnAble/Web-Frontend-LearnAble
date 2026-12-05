@@ -42,8 +42,11 @@ export async function prepareQuestionImportTemplate(blob: Blob, kind: QuestionIm
 
   for (const sheet of sheets) {
     const name = sheet.getAttribute("name");
-    if (name === "_Metadata") sheet.setAttribute("state", "veryHidden");
-    else if (name === "Lists" || (kind !== "coding" && name?.startsWith("Coding"))) sheet.setAttribute("state", "hidden");
+    if (name === "_Metadata" || name === "Lists" || (kind !== "coding" && name?.startsWith("Coding"))) {
+      sheet.setAttribute("state", "veryHidden");
+    } else {
+      sheet.removeAttribute("state");
+    }
   }
   const typeChoices = Array.from(workbook.getElementsByTagNameNS(spreadsheetNamespace, "definedName"))
     .find((entry) => entry.getAttribute("name") === "QuestionTypeChoices");

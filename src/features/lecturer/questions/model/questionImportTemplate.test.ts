@@ -35,7 +35,10 @@ it("keeps the subject metadata and hides Coding sheets in the general template",
   const questions = strFromU8(files["xl/worksheets/sheet2.xml"]);
   const examples = strFromU8(files["xl/worksheets/sheet3.xml"]);
   expect(workbook).toContain("Lists!$E$2:$E$4");
-  expect(workbook).toMatch(/name="CodingSettings"[^>]*state="hidden"/);
+  expect(workbook).toMatch(/name="CodingSettings"[^>]*state="veryHidden"/);
+  expect(workbook).toMatch(/name="CodingStarterCodes"[^>]*state="veryHidden"/);
+  expect(workbook).toMatch(/name="CodingTestCases"[^>]*state="veryHidden"/);
+  expect(workbook).toMatch(/name="Lists"[^>]*state="veryHidden"/);
   expect(workbook).toMatch(/name="_Metadata"[^>]*state="veryHidden"/);
   expect(questions).toMatch(/min="18"[^>]*hidden="1"/);
   expect(examples).toMatch(/r="5"[^>]*hidden="1"/);
@@ -48,7 +51,7 @@ it("shows Coding sheets and only Coding examples in the Coding template", async 
   const questions = strFromU8(files["xl/worksheets/sheet2.xml"]);
   const examples = strFromU8(files["xl/worksheets/sheet3.xml"]);
   expect(workbook).toContain("Lists!$E$5:$E$5");
-  expect(workbook).toMatch(/name="CodingSettings"(?![^>]*state="hidden")/);
+  expect(workbook).toMatch(/name="CodingSettings"(?![^>]*state="veryHidden")/);
   expect(questions).toMatch(/min="7"[^>]*hidden="1"/);
   expect(questions).not.toMatch(/min="18"[^>]*hidden="1"/);
   expect(examples).toMatch(/r="2"[^>]*hidden="1"/);
@@ -61,7 +64,9 @@ it("restricts SWR questions to Essay with PlantUML answers and keeps the Exam sh
   const questions = strFromU8(files["xl/worksheets/sheet2.xml"]);
   expect(workbook).toContain("Lists!$E$4:$E$4");
   expect(workbook).toContain("Lists!$G$3:$G$3");
-  expect(workbook).toMatch(/name="CodingSettings"[^>]*state="hidden"/);
+  expect(workbook).toMatch(/name="CodingSettings"[^>]*state="veryHidden"/);
+  expect(workbook).toMatch(/name="CodingStarterCodes"[^>]*state="veryHidden"/);
+  expect(workbook).toMatch(/name="CodingTestCases"[^>]*state="veryHidden"/);
   expect(questions).toMatch(/min="7"[^>]*hidden="1"/);
   expect(questions).not.toMatch(/min="17"[^>]*hidden="1"/);
   expect(strFromU8(files["xl/worksheets/sheet1.xml"])).toBe("exam context");
