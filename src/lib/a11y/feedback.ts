@@ -3,6 +3,8 @@ import { persist } from "zustand/middleware";
 import { announce, onAnnounce } from "@/shared/a11y/announcer";
 import { onStudentFacingPage } from "@/lib/a11y/area";
 import { useTtsStore } from "@/lib/a11y/ttsStore";
+import { studentVoicesAndThemes } from "@/lib/a11y/voicesAndThemesPolicy";
+import { clampSpeed, resolveVoice } from "@/shared/a11y/voicesAndThemes";
 import { getLocale } from "@/shared/strings/catalog";
 
 /**
@@ -112,7 +114,9 @@ function pickVoice(): SpeechSynthesisVoice | null {
   const language = getLocale();
   const { voiceUri } = useTtsStore.getState();
   const speaks = (voice: SpeechSynthesisVoice) => voice.lang.toLowerCase().startsWith(language);
-  return voices.find((voice) => voice.voiceURI === voiceUri && speaks(voice)) ?? voices.find(speaks) ?? null;
+  // Only voices LearnAble offers (UC-62); with none installed, the device's own voice still reads.
+  const offered = resolveVoice(studentVoicesAndThemes(), voices, language === "vi" ? "vi-VN" : "en-US", voiceUri).voice;
+  return offered ?? voices.find(speaks) ?? null;
 }
 
 /**
@@ -156,7 +160,7 @@ export function speak(message: string, { interrupt = false, force = false } = {}
   } else {
     utterance.lang = getLocale() === "vi" ? "vi-VN" : "en-US";
   }
-  utterance.rate = useTtsStore.getState().rate;
+  utterance.rate = clampSpeed(studentVoicesAndThemes(), useTtsStore.getState().rate);
   if (interrupt) speechSynthesis.cancel();
   speechSynthesis.speak(utterance);
 }

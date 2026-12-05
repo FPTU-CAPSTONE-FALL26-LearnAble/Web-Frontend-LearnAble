@@ -7,6 +7,8 @@ import {
   setContrastTheme,
   setTextScale,
 } from "./displayPreferences";
+import { BUILT_IN_VOICES_AND_THEMES } from "@/shared/a11y/voicesAndThemes";
+import { setStudentVoicesAndThemes } from "./voicesAndThemesPolicy";
 
 const reply = (data: unknown) =>
   new Response(JSON.stringify({ success: true, message: null, data, errors: null }));
@@ -19,7 +21,30 @@ describe("display preferences", () => {
     localStorage.clear();
     deactivateDisplayPreferences();
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    setStudentVoicesAndThemes(null);
+  });
+
+  it("moves a theme that is no longer offered to the default and saves it", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => reply(preferences));
+    localStorage.setItem("learnable.contrastTheme.student-9", "yellow");
+    setStudentVoicesAndThemes({
+      ...BUILT_IN_VOICES_AND_THEMES,
+      themes: BUILT_IN_VOICES_AND_THEMES.themes.map((t) => ({ ...t, isAvailable: t.theme !== "yellow" })),
+      defaultTheme: "white",
+    });
+    activateDisplayPreferences("student-9");
+    expect(snapshot().theme).toBe("white");
+    expect(root).toHaveAttribute("data-contrast", "white");
+    expect(localStorage.getItem("learnable.contrastTheme.student-9")).toBe("white");
+    await vi.waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        expect.stringContaining("/StudentProfiles/me/preferences"),
+        expect.objectContaining({ method: "PUT" }),
+      ),
+    );
+  });
 
   it("starts on the default look and marks nothing", () => {
     activateDisplayPreferences("student-1");

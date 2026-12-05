@@ -2,6 +2,7 @@ import { useCallback, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, NavLink, Outlet, useNavigate } from "react-router";
 import { AccessibilityCard } from "@/features/accessibility/components/AccessibilityCard";
+import { useKeepVoiceOffered } from "@/features/accessibility/hooks/useKeepVoiceOffered";
 import { AudioGuide, AudioGuideButton } from "@/lib/a11y/AudioGuide";
 import { LanguageSwitch } from "@/lib/i18n/LanguageSwitch";
 import { getUnreadNotificationCount } from "@/api/notifications";
@@ -37,6 +38,8 @@ export function AppLayout() {
   const unreadCount = unread.data?.unreadCount ?? 0;
   // ↑ ↓ travel the controls of whichever page is open.
   useArrowKeyNavigation("main");
+  // A voice LearnAble no longer offers moves to the default one (UC-62).
+  useKeepVoiceOffered();
 
   // Signing out returns to the public home page. Leave the student area first and
   // sign out once that page is showing: signing out while a student page is still

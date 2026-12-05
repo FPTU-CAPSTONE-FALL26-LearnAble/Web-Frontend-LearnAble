@@ -1,13 +1,14 @@
 import { useCallback, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import {
-  CONTRAST_THEMES,
   TEXT_SCALES,
   setContrastTheme,
   setTextScale,
   useDisplayPreferences,
   type TextScale,
 } from "@/lib/a11y/displayPreferences";
+import { availableThemes } from "@/shared/a11y/voicesAndThemes";
+import { studentVoicesAndThemes } from "@/lib/a11y/voicesAndThemesPolicy";
 import { announce } from "@/shared/a11y/announcer";
 import { vi } from "@/shared/strings/vi";
 import { cn } from "@/shared/ui/cn";
@@ -84,7 +85,7 @@ export function ThemeSwatches({ idPrefix, onSave }: ControlProps) {
     <fieldset aria-describedby={currentId} className="flex flex-col gap-3">
       <legend className="mb-3 text-lg font-bold">{t.card.theme}</legend>
       <div className="flex flex-wrap gap-3">
-        {CONTRAST_THEMES.map((option) => {
+        {availableThemes(studentVoicesAndThemes()).map((option) => {
           const selected = option === theme;
           return (
             <label key={option} className="relative cursor-pointer" title={t.themes[option].name}>
