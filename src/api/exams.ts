@@ -354,6 +354,16 @@ export const createExamPaper = (
 export const getExamPaper = (paperId: string) =>
   unwrap(`/exampapers/${paperId}`, examPaperSchema);
 
+const scenarioAudioSchema = z.object({
+  status: z.enum(["Pending", "Processing", "Ready", "Failed", "Missing", "Cancelled"]),
+  errorCode: nullableString,
+  audio: z.unknown().nullable().optional(),
+});
+export const getExamPaperScenarioAudio = (paperId: string) =>
+  unwrap(`/exampapers/${paperId}/scenario-audio`, scenarioAudioSchema);
+export const retryExamPaperScenarioAudio = (paperId: string) =>
+  unwrap(`/exampapers/${paperId}/scenario-audio/retry`, scenarioAudioSchema, { method: "POST" });
+
 export const updateExamPaper = (paperId: string, input: { paperCode: string; name: string; scenario?: string; instructions?: string; preserveQuestionOrder?: boolean }, eTag?: string | null) =>
   unwrap(`/exampapers/${paperId}`, examPaperSchema, { method: "PUT", headers: eTag ? { "If-Match": eTag } : undefined, json: input });
 

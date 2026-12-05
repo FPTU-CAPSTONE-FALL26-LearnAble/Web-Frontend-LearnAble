@@ -27,6 +27,9 @@ const examApi = vi.hoisted(() => ({
   getExamSchedules: vi.fn(),
   publishExamPaper: vi.fn(),
   getExamPaperPreview: vi.fn(),
+  getExamPaper: vi.fn(),
+  getExamPaperScenarioAudio: vi.fn(),
+  retryExamPaperScenarioAudio: vi.fn(),
   getExamSubject: vi.fn(),
   getExamTypes: vi.fn(),
   getExamSubjects: vi.fn(),
@@ -116,6 +119,9 @@ describe("Examiner routes", () => {
     invigilationApi.getInvigilationPeriod.mockResolvedValue({ period: { periodId: "period-1", name: "Fall invigilation", status: "Open" }, slots: [{ slotId: "slot-1", periodId: "period-1", name: "Morning", startsAt: "2026-11-08T09:00", endsAt: "2026-11-08T11:00", revision: "revision-1" }], selectedSlotIds: [] });
     api.getQuestions.mockResolvedValue(page([question]));
     api.getQuestion.mockResolvedValue(question);
+    examApi.getExamPaper.mockResolvedValue({ examPaperId: "paper-1", scenario: null });
+    examApi.getExamPaperScenarioAudio.mockResolvedValue({ status: "Pending", errorCode: null, audio: null });
+    examApi.retryExamPaperScenarioAudio.mockResolvedValue({ status: "Pending", errorCode: null, audio: null });
     api.getSubjects.mockResolvedValue(
       page([
         {
@@ -377,11 +383,23 @@ describe("Examiner routes", () => {
     expect(screen.getByText("1 shown · 0 eligible")).toBeInTheDocument();
     expect(await screen.findByText("Audio: Generating · 1/2 segments")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Imported question audio ready" })).toHaveAttribute("aria-valuenow", "0");
-    expect(screen.getByText("Audio ready: 0/1 · 1 generating")).toBeInTheDocument();
+    expect(screen.getByText("Question audio ready: 0/1 · 1 generating")).toBeInTheDocument();
     expect(sessionStorage.getItem("learnable:paper:paper-1:recent-import")).toBe('["imported-1"]');
     lecturerApi.generateLocalQuestionAudio.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Create audio for imported questions" }));
     await waitFor(() => expect(lecturerApi.generateLocalQuestionAudio).toHaveBeenCalledExactlyOnceWith("imported-1", { includeOptions: true, force: false }));
+  });
+
+  it("shows the shared scenario audio job separately and lets the lecturer retry a failed job", async () => {
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ examPaperId: "paper-1", examTypeId: "type-1", subjectId: "subject-1", selectedQuestions: [] }));
+    examApi.getExamPaper.mockResolvedValue({ examPaperId: "paper-1", scenario: "Security guard service management" });
+    examApi.getExamPaperScenarioAudio.mockResolvedValue({ status: "Failed", errorCode: "TTS_OR_STORAGE_FAILED", audio: null });
+    renderRoute(<QuestionSelectionRoute />);
+    expect(await screen.findByText("Shared scenario audio:")).toBeInTheDocument();
+    expect(screen.getByText("Failed")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Create scenario audio" }));
+    await waitFor(() => expect(examApi.retryExamPaperScenarioAudio).toHaveBeenCalledWith("paper-1"));
+    expect(await screen.findByText("Queued")).toBeInTheDocument();
   });
 
   it("shows how balanced the selected questions are by difficulty and type", async () => {

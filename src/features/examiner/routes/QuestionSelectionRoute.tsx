@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { getQuestion, getQuestions, getSubjects, getTopics } from "@/api/catalog";
 import { fetchAllPages } from "@/api/pagination";
-import { getAvailableExamQuestions, setExamPaperQuestions } from "@/api/exams";
+import { getAvailableExamQuestions, getExamPaper, getExamPaperScenarioAudio, retryExamPaperScenarioAudio, setExamPaperQuestions } from "@/api/exams";
 import { describeError } from "@/app/providers";
 import { QuestionPreviewDialog } from "@/features/lecturer/questions/components/QuestionPreviewDialog";
 import { useQuestionAudio, type QuestionAudio } from "@/features/lecturer/questions/audioStatus";
@@ -89,6 +89,20 @@ export function QuestionSelectionRoute() {
   const recentAudioGenerating = recentImportIds.filter((id) => recentAudio.get(id)?.state === "waiting").length;
   const recentAudioFailed = recentImportIds.filter((id) => recentAudio.get(id)?.state === "failed").length;
   const recentAudioPercent = recentImportIds.length ? Math.round(recentAudioReady / recentImportIds.length * 100) : 0;
+  const paper = useQuery({ queryKey: ["exam-paper", draft.examPaperId, "details"], queryFn: () => getExamPaper(draft.examPaperId), enabled: Boolean(draft.examPaperId) });
+  const hasScenario = Boolean(paper.data?.scenario?.trim());
+  const scenarioAudioKey = ["exam-paper", draft.examPaperId, "scenario-audio"];
+  const scenarioAudio = useQuery({
+    queryKey: scenarioAudioKey,
+    queryFn: () => getExamPaperScenarioAudio(draft.examPaperId),
+    enabled: hasScenario,
+    refetchInterval: (query) => query.state.data?.status === "Pending" || query.state.data?.status === "Processing" ? 5_000 : false,
+  });
+  const retryScenarioAudio = useMutation({
+    mutationFn: () => retryExamPaperScenarioAudio(draft.examPaperId),
+    onSuccess: (result) => { queryClient.setQueryData(scenarioAudioKey, result); toast({ title: "Scenario audio requested" }); },
+    onError: (error) => toast({ title: "Scenario audio could not be requested", description: describeError(error), variant: "error" }),
+  });
   const requestImportedAudio = useMutation({
     mutationFn: async () => {
       const ids = [...new Set(recentImportIds)].filter((id) => recentAudio.get(id)?.state !== "ready");
@@ -308,7 +322,7 @@ export function QuestionSelectionRoute() {
                 sessionStorage.setItem(recentImportKey(draft.examPaperId), JSON.stringify(questionIds));
                 setSearch(""); setTypeFilter("all"); setDifficultyFilter("all"); setReadinessFilter("all");
                 setSourceFilter(questionIds.length ? "imported" : "all");
-                await Promise.all([available.refetch(), activeQuestions.refetch()]);
+                await Promise.all([available.refetch(), activeQuestions.refetch(), paper.refetch()]);
               }}
             />
           </div>
@@ -334,7 +348,8 @@ export function QuestionSelectionRoute() {
               <RotateCcw className="size-4" aria-hidden />Reset
             </Button>
           </div>
-          {sourceFilter === "imported" ? <div className="flex flex-col gap-2"><div className="flex flex-wrap items-center justify-between gap-3"><p role="status" className="text-sm text-muted-foreground">Audio ready: {recentAudioReady}/{recentImportIds.length}{recentAudioGenerating ? ` · ${recentAudioGenerating} generating` : ""}{recentAudioFailed ? ` · ${recentAudioFailed} failed` : ""}</p><Button type="button" size="exam" variant="outline" aria-label="Create audio for imported questions" disabled={!recentImportIds.length || recentAudioReady === recentImportIds.length || requestImportedAudio.isPending} onClick={() => requestImportedAudio.mutate()}><AudioLines aria-hidden />{requestImportedAudio.isPending ? "Requesting…" : "Create audio"}</Button></div><Progress value={recentAudioPercent} aria-valuenow={recentAudioPercent} aria-label="Imported question audio ready" /></div> : null}
+          {sourceFilter === "imported" ? <div className="flex flex-col gap-2"><div className="flex flex-wrap items-center justify-between gap-3"><p role="status" className="text-sm text-muted-foreground">Question audio ready: {recentAudioReady}/{recentImportIds.length}{recentAudioGenerating ? ` · ${recentAudioGenerating} generating` : ""}{recentAudioFailed ? ` · ${recentAudioFailed} failed` : ""}</p><Button type="button" size="exam" variant="outline" aria-label="Create audio for imported questions" disabled={!recentImportIds.length || recentAudioReady === recentImportIds.length || requestImportedAudio.isPending} onClick={() => requestImportedAudio.mutate()}><AudioLines aria-hidden />{requestImportedAudio.isPending ? "Requesting…" : "Create question audio"}</Button></div><Progress value={recentAudioPercent} aria-valuenow={recentAudioPercent} aria-label="Imported question audio ready" /></div> : null}
+          {hasScenario ? <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3"><p role="status" className="text-sm font-medium">Shared scenario audio: <span className="text-muted-foreground">{scenarioAudio.data?.status === "Ready" ? "Ready" : scenarioAudio.data?.status === "Pending" ? "Queued" : scenarioAudio.data?.status === "Processing" ? "Generating" : scenarioAudio.data?.status === "Failed" ? "Failed" : scenarioAudio.isPending ? "Checking…" : "Not available"}</span></p>{scenarioAudio.data && ["Failed", "Missing", "Cancelled"].includes(scenarioAudio.data.status) ? <Button type="button" size="exam" variant="outline" disabled={retryScenarioAudio.isPending} onClick={() => retryScenarioAudio.mutate()}><AudioLines aria-hidden />{retryScenarioAudio.isPending ? "Requesting…" : "Create scenario audio"}</Button> : null}</div> : null}
         </div>
         {sourceFilter === "all" && available.isPending ? <p role="status" className="p-6">Checking question eligibility…</p> : null}
         {sourceFilter === "imported" && recentQuestions.some((result) => result.isPending) ? <p role="status" className="p-6">Loading imported questions…</p> : null}
