@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Menu, X, ArrowRight } from "lucide-react";
-import { Link, NavLink, Outlet, ScrollRestoration } from "react-router";
+import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from "react-router";
 import { BrandIdentity } from "@/components/BrandIdentity";
 import { AccessibilityCard } from "@/features/accessibility/components/AccessibilityCard";
 import { normalizeSupportedRole } from "@/features/auth/roleRouting";
@@ -13,6 +13,7 @@ import {
 import { landing as t } from "@/features/landing/redesignContent";
 import "@/features/landing/public-site.css";
 import { cta } from "@/features/landing/components/publicStyles";
+import { useArrowRow } from "@/features/landing/hooks/useArrowRow";
 import {
   GUEST,
   useDisplayPreferenceScope,
@@ -20,6 +21,7 @@ import {
 import { AudioGuide, AudioGuideButton } from "@/lib/a11y/AudioGuide";
 import { LanguageSwitch } from "@/lib/i18n/LanguageSwitch";
 import { KeyNavBar } from "@/lib/a11y/KeyNavBar";
+import { announce } from "@/shared/a11y/announcer";
 import { SkipLink } from "@/shared/a11y/SkipLink";
 import { cn } from "@/shared/ui/cn";
 
@@ -32,6 +34,10 @@ import { cn } from "@/shared/ui/cn";
 export function PublicLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
+  const pageMenu = useRef<HTMLUListElement>(null);
+  useArrowRow(actions);
+  useArrowRow(pageMenu);
   useEffect(() => {
     if (!menuOpen) return;
     const close = (event: KeyboardEvent) => {
@@ -49,29 +55,30 @@ export function PublicLayout() {
       ? (user?.id ?? null)
       : null;
   useDisplayPreferenceScope(studentId ?? GUEST);
+  usePageArrival();
 
   return (
     <>
       {/* A new page starts at its top, not where the last one was scrolled to. */}
       <ScrollRestoration />
       <SkipLink />
-      <div className="public-site flex min-h-screen flex-col bg-background text-foreground">
+      {/* Each page is named only by its key and name on arrival (usePageArrival). */}
+      <div data-page-arrival="self" className="public-site flex min-h-screen flex-col bg-background text-foreground">
         <header className="public-header bg-background">
           <div className="public-utility">
             <div>
               <span>{t.utility}</span>
-              <div className="public-tools">
-                <LanguageSwitch />
-                <AudioGuideButton />
-              </div>
             </div>
           </div>
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-4 px-4 py-5 sm:px-6 md:px-8">
             <Link to="/" aria-label={site.homeLabel} className="shrink-0">
               <BrandIdentity prominent />
             </Link>
-            <div className="public-actions flex flex-wrap items-center gap-3">
-              <Link to="/student/login" className={cn(cta.base, cta.primary)}>
+            {/* One row of tools: ← and → move between them, each also has its own key. */}
+            <div ref={actions} className="public-actions flex flex-wrap items-center gap-3">
+              <LanguageSwitch />
+              <AudioGuideButton />
+              <Link to="/student/login" aria-keyshortcuts="0" className={cn(cta.base, cta.primary)}>
                 {site.signIn}{" "}
                 <ArrowRight aria-hidden className="size-6" strokeWidth={3} />
               </Link>
@@ -98,7 +105,7 @@ export function PublicLayout() {
             className="public-navigation"
             data-open={menuOpen}
           >
-            <ul className="mx-auto flex max-w-7xl flex-wrap gap-x-2 px-2 sm:px-4 md:px-6">
+            <ul ref={pageMenu} className="mx-auto flex max-w-7xl flex-wrap gap-x-2 px-2 sm:px-4 md:px-6">
               {publicPages.map((page) => (
                 <li key={page.to}>
                   <NavLink
@@ -165,4 +172,22 @@ export function PublicLayout() {
       </div>
     </>
   );
+}
+
+/**
+ * On every page, say only its key and name ("Page 3: Our solution"), so a
+ * visitor learns which number opens which page. Nothing on the page is read
+ * until the visitor moves to it, points at it or selects it.
+ */
+function usePageArrival() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const index = publicPages.findIndex((page) => page.to === pathname);
+    if (index === -1) return;
+    announce(
+      site.pageArrival
+        .replace("{key}", String(index + 1))
+        .replace("{label}", publicPages[index].label),
+    );
+  }, [pathname]);
 }

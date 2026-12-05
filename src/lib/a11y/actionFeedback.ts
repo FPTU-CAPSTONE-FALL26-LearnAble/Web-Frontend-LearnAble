@@ -308,6 +308,13 @@ export function listenForActions(): () => void {
     lastPage = page;
     lastSection = "";
     cancelHover();
+    // A site that names its own pages on arrival (the public site says only
+    // "Page 3: Our solution") gets the tone here, not the page name or its outline.
+    if (document.querySelector("[data-page-arrival='self']")) {
+      window.clearTimeout(outlineTimer);
+      playCue("move");
+      return;
+    }
     confirmAction(t.opened(page), { cue: "move", live: false, interrupt: true });
     // Then what the page holds, once it has drawn: its parts, by their headings.
     window.clearTimeout(outlineTimer);

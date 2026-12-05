@@ -339,6 +339,10 @@
   }
 }
 @media (max-width: 47.99rem) {
+  /* Only the tagline is left up there, and a phone has no room for it. */
+  .public-utility {
+    display: none;
+  }
   .public-utility > div {
     padding-inline: 1rem;
   }
