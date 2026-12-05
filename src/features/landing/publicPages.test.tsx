@@ -198,11 +198,19 @@ describe("public site", () => {
     expect(signIn).toHaveAttribute("href", "/student/login");
   });
 
-  it("offers accessibility as a floating control outside the header", () => {
+  it("keeps Accessibility in the header, and a visitor's theme in this browser", async () => {
+    const user = userEvent.setup();
     view("/");
-    const toggle = screen.getByRole("button", { name: "Accessibility" });
-    expect(toggle).toHaveClass("public-accessibility-toggle");
-    expect(screen.getByRole("banner")).not.toContainElement(toggle);
+    const banner = within(screen.getByRole("banner"));
+    const toggle = banner.getByRole("button", { name: /Accessibility/ });
+    if (toggle.getAttribute("aria-expanded") !== "true") await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+    await user.click(banner.getByRole("radio", { name: /Dark/ }));
+    expect(localStorage.getItem("learnable.contrastTheme.guest")).toBe("dark");
+    expect(document.documentElement).toHaveClass("dark");
+    await user.click(banner.getByRole("radio", { name: /Light/ }));
+    expect(document.documentElement).not.toHaveClass("dark");
   });
 
   it("provides university and student actions and describes all three new images", () => {
