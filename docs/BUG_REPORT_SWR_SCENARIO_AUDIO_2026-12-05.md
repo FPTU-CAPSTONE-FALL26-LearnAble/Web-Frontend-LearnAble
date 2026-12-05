@@ -8,11 +8,15 @@
 
 **Bộ phận cần kiểm tra:** BE và TTS worker.
 
+**Paper ID đã xác nhận:** `772d10a1-7d5a-4d60-93af-b7ac67122abf`.
+
 ## Hiện tượng
 
 Tại bước **Build the exam paper**, đề nháp SWR302 đã có nội dung **Shared scenario**, nhưng trạng thái audio của Scenario luôn là **Queued**. Audio của 4 câu hỏi vừa import đã **Ready** nhờ Local Agent; riêng Scenario không chuyển sang **Generating** hoặc **Ready**. Vì vậy, người dùng chưa thể publish hoặc đóng gói đề có Scenario.
 
-Thông tin trên dựa vào ảnh và phản ánh từ người dùng. Chưa có response API đã đăng nhập, UUID đầy đủ của đề, log worker hoặc cấu hình TTS trên EC2; vì vậy chưa thể khẳng định nguyên nhân gốc.
+Thông tin trên dựa vào ảnh, phản ánh từ người dùng và response Network của phiên Lecturer đang đăng nhập. Chưa có log worker hoặc cấu hình TTS trên EC2; vì vậy chưa thể khẳng định nguyên nhân gốc.
+
+**Response thực tế đã kiểm tra:** `GET /api/v1/exampapers/772d10a1-7d5a-4d60-93af-b7ac67122abf/scenario-audio` trả HTTP `200 OK`, `data.status: "Pending"`, `data.errorCode: null`, `data.audio: null`, `errors: null`. Header `Date` của một response là `Sat, 05 Dec 2026 16:22:54 GMT` (23:22:54 giờ Việt Nam). Một request Scenario sau đó trong cùng phiên Network vẫn trả `Pending` và `errorCode: null`. **Hiện chưa có mã lỗi BE; job đang kẹt ở Pending.**
 
 ![Scenario audio vẫn hiển thị Queued trong trang tạo đề SWR](evidence/swr-scenario-audio-queued.png)
 
@@ -30,7 +34,7 @@ Thông tin trên dựa vào ảnh và phản ánh từ người dùng. Chưa có
 
 ## API và dữ liệu cần lấy để điều tra
 
-Thay `{paperId}` bằng **UUID đầy đủ** của đề. Che access token trước khi gửi log hoặc ảnh Network.
+Paper ID của trường hợp này là `772d10a1-7d5a-4d60-93af-b7ac67122abf`. Che access token trước khi gửi log hoặc ảnh Network.
 
 | API | Dữ liệu cần ghi nhận |
 | --- | --- |
@@ -61,4 +65,4 @@ FE hiển thị `Queued` khi API trả `Pending`. FE tự gọi lại API mỗi 
 - Lecturer publish/đóng gói được đề với nội dung Scenario không đổi.
 - Nếu tạo audio thất bại, API trả `Failed` cùng mã lỗi rõ ràng để có thể thử lại; job không bị kẹt mãi ở `Pending` mà không rõ lý do.
 
-**Cần bổ sung khi chuyển cho dev BE:** UUID đầy đủ của đề và thời điểm gọi API lấy từ Network hoặc log BE. Ảnh trạng thái lỗi đã được đính kèm trong tài liệu này.
+**Cần BE bổ sung khi điều tra:** Log worker và bản ghi job tương ứng với paper ID ở trên. Ảnh trạng thái lỗi đã được đính kèm trong tài liệu này.
