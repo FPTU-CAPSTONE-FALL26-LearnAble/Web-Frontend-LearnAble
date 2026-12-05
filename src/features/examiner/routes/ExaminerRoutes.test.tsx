@@ -322,6 +322,8 @@ describe("Examiner routes", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Import Excel" }));
     const dialog = await screen.findByRole("dialog", { name: "Import questions for this paper" });
+    expect(within(dialog).queryByText(/Validate a LearnAble workbook/)).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("heading", { name: "Import questions for this paper" })).toHaveClass("text-2xl", "text-primary");
     const download = within(dialog).getByRole("button", { name: "Download selected template" });
     expect(download).toBeDisabled();
     await userEvent.setup().click(within(dialog).getByRole("combobox", { name: "Question template" }));
@@ -374,6 +376,8 @@ describe("Examiner routes", () => {
     expect(screen.queryByText("Which process is iterative?", { exact: false })).not.toBeInTheDocument();
     expect(screen.getByText("1 shown · 0 eligible")).toBeInTheDocument();
     expect(await screen.findByText("Audio: Generating · 1/2 segments")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Imported question audio ready" })).toHaveAttribute("aria-valuenow", "0");
+    expect(screen.getByText("Audio ready: 0/1 · 1 generating")).toBeInTheDocument();
     expect(sessionStorage.getItem("learnable:paper:paper-1:recent-import")).toBe('["imported-1"]');
     lecturerApi.generateLocalQuestionAudio.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Create audio for imported questions" }));

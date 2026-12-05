@@ -24,6 +24,7 @@ import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
 import { Input } from "@/shared/ui/primitives/input";
+import { Progress } from "@/shared/ui/primitives/progress";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/primitives/select";
 import { toast } from "@/shared/ui/primitives/toast";
 import { formatQuestionId } from "@/shared/strings/questionId";
@@ -85,6 +86,9 @@ export function QuestionSelectionRoute() {
   })) });
   const recentAudio = useQuestionAudio(recentImportIds);
   const recentAudioReady = recentImportIds.filter((id) => recentAudio.get(id)?.state === "ready").length;
+  const recentAudioGenerating = recentImportIds.filter((id) => recentAudio.get(id)?.state === "waiting").length;
+  const recentAudioFailed = recentImportIds.filter((id) => recentAudio.get(id)?.state === "failed").length;
+  const recentAudioPercent = recentImportIds.length ? Math.round(recentAudioReady / recentImportIds.length * 100) : 0;
   const requestImportedAudio = useMutation({
     mutationFn: async () => {
       const ids = [...new Set(recentImportIds)].filter((id) => recentAudio.get(id)?.state !== "ready");
@@ -326,11 +330,11 @@ export function QuestionSelectionRoute() {
               <SelectContent><SelectItem value="all">All difficulties</SelectItem>{difficulties.map((difficulty) => <SelectItem key={difficulty} value={difficulty}>{difficulty}</SelectItem>)}</SelectContent>
             </Select>
             <Badge variant="outline" className="h-11 justify-center whitespace-nowrap px-3" aria-live="polite">{rows.length} shown · {eligibleCount} eligible</Badge>
-            <Button type="button" variant="ghost" onClick={resetFilters} disabled={!filtersActive}>
+            <Button type="button" variant="outline" onClick={resetFilters} disabled={!filtersActive}>
               <RotateCcw className="size-4" aria-hidden />Reset
             </Button>
           </div>
-          {sourceFilter === "imported" ? <div className="flex flex-wrap items-center justify-between gap-3"><p role="status" className="text-sm text-muted-foreground">Latest import · Audio ready for {recentAudioReady} of {recentImportIds.length} questions. Progress refreshes while generation is running.</p><Button type="button" size="exam" variant="outline" disabled={!recentImportIds.length || recentAudioReady === recentImportIds.length || requestImportedAudio.isPending} onClick={() => requestImportedAudio.mutate()}><AudioLines aria-hidden />{requestImportedAudio.isPending ? "Requesting audio…" : "Create audio for imported questions"}</Button></div> : null}
+          {sourceFilter === "imported" ? <div className="flex flex-col gap-2"><div className="flex flex-wrap items-center justify-between gap-3"><p role="status" className="text-sm text-muted-foreground">Audio ready: {recentAudioReady}/{recentImportIds.length}{recentAudioGenerating ? ` · ${recentAudioGenerating} generating` : ""}{recentAudioFailed ? ` · ${recentAudioFailed} failed` : ""}</p><Button type="button" size="exam" variant="outline" aria-label="Create audio for imported questions" disabled={!recentImportIds.length || recentAudioReady === recentImportIds.length || requestImportedAudio.isPending} onClick={() => requestImportedAudio.mutate()}><AudioLines aria-hidden />{requestImportedAudio.isPending ? "Requesting…" : "Create audio"}</Button></div><Progress value={recentAudioPercent} aria-valuenow={recentAudioPercent} aria-label="Imported question audio ready" /></div> : null}
         </div>
         {sourceFilter === "all" && available.isPending ? <p role="status" className="p-6">Checking question eligibility…</p> : null}
         {sourceFilter === "imported" && recentQuestions.some((result) => result.isPending) ? <p role="status" className="p-6">Loading imported questions…</p> : null}
@@ -380,9 +384,6 @@ export function QuestionSelectionRoute() {
               <dd className="text-2xl font-extrabold tabular-nums text-foreground">{totalScore}</dd>
             </div>
           </dl>
-          <div className="border-t border-border bg-muted/40 px-5 py-3 text-xs text-muted-foreground">
-            {eligibleCount} eligible question{eligibleCount === 1 ? "" : "s"} available
-          </div>
         </section>
         <PaperBalance
           balance={balance}

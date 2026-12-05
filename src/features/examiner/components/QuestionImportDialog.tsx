@@ -12,7 +12,7 @@ import {
 import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/shared/ui/primitives/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/shared/ui/primitives/dialog";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/primitives/select";
 import { toast } from "@/shared/ui/primitives/toast";
 import { prepareQuestionImportTemplate, type QuestionImportTemplateKind } from "@/features/lecturer/questions/model/questionImportTemplate";
@@ -118,12 +118,9 @@ export function QuestionImportDialog({
           <FileSpreadsheet className="size-4" aria-hidden />Import Excel
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl">
+      <DialogContent aria-describedby={undefined} className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl">
         <DialogHeader>
-          <DialogTitle>Import questions for this paper</DialogTitle>
-          <DialogDescription>
-            Validate a LearnAble workbook for this draft paper. Its Exam sheet can set the shared scenario and instructions. Imported questions remain Draft until they pass readiness checks.
-          </DialogDescription>
+          <DialogTitle variant="accent-lg">Import questions for this paper</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-5">
