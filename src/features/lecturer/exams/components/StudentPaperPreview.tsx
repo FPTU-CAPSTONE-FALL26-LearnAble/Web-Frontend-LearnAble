@@ -23,7 +23,7 @@ export function StudentPaperPreview({ title, code, durationMinutes, totalScore, 
   const index = Math.max(0, questions.findIndex((question) => question.questionId === navigation.questionId));
   const current = questions[index];
   const unsupported = playerQuestions.some((question) => question === null);
-  return <section aria-label="Paper preview" className={`student-paper-preview ${expanded ? "student-paper-preview-expanded" : ""}`} data-contrast={contrast === "yellowOnBlack" ? "yellow" : contrast === "inverted" ? "dark" : "default"}>
+  return <section aria-label="Paper preview" className={`student-paper-preview ${expanded ? "student-paper-preview-expanded" : ""}`} data-contrast={contrast}>
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-3">
       <div className="min-w-0"><h2 id={heading} className="flex items-center gap-2 font-bold"><Monitor className="size-5 text-primary" aria-hidden />{title || "Exam paper preview"}</h2><p className="mt-1 text-sm text-muted-foreground">{durationMinutes} minutes · {questions.length} questions · {totalScore} points</p></div>
       <Button size="exam" variant="outline" aria-pressed={expanded} onClick={() => setExpanded((value) => !value)}>{expanded ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}{expanded ? "Exit expanded view" : "Expand preview"}</Button>
