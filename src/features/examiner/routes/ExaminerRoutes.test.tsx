@@ -397,6 +397,12 @@ describe("Examiner routes", () => {
     renderRoute(<QuestionSelectionRoute />);
     const scenario = await screen.findByRole("region", { name: "Shared scenario" });
     expect(within(scenario).getByText("Security guard service management")).toBeInTheDocument();
+    const expand = within(scenario).getByRole("button", { name: "Expand" });
+    expect(expand).toHaveAttribute("aria-expanded", "false");
+    expect(within(scenario).getByText("Security guard service management")).toHaveClass("max-h-40");
+    fireEvent.click(expand);
+    expect(within(scenario).getByRole("button", { name: "Collapse" })).toHaveAttribute("aria-expanded", "true");
+    expect(within(scenario).getByText("Security guard service management")).not.toHaveClass("max-h-40");
     expect(screen.getByText("Failed")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Create scenario audio" }));
     await waitFor(() => expect(examApi.retryExamPaperScenarioAudio).toHaveBeenCalledWith("paper-1"));

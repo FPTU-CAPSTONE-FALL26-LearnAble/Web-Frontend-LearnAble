@@ -1,6 +1,6 @@
 /* eslint-disable jsx-a11y/label-has-associated-control -- Radix checkbox rows and score controls are explicitly named. */
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, AudioLines, Check, CheckCheck, CircleAlert, ClipboardList, Eye, FileQuestion, RotateCcw, Search, Sigma } from "lucide-react";
+import { ArrowLeft, ArrowRight, AudioLines, Check, CheckCheck, ChevronDown, CircleAlert, ClipboardList, Eye, FileQuestion, RotateCcw, Search, Sigma } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { getQuestion, getQuestions, getSubjects, getTopics } from "@/api/catalog";
@@ -21,6 +21,7 @@ import { PREPARATION_STEPS, practicePreparationSteps, usePreparationPaths } from
 import { useExamPreparationDraft } from "@/features/examiner/workflow/examPreparation";
 import { ApiNotice, PreparationHeader, PreparationSteps } from "@/features/examiner/workflow/PreparationShell";
 import { Badge } from "@/shared/ui/primitives/badge";
+import { cn } from "@/shared/ui/cn";
 import { Button } from "@/shared/ui/primitives/button";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
 import { Input } from "@/shared/ui/primitives/input";
@@ -79,6 +80,7 @@ export function QuestionSelectionRoute() {
   const [sourceFilter, setSourceFilter] = useState("all");
   const [recentImportIds, setRecentImportIds] = useState<string[]>(() => readRecentImport(draft.examPaperId));
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const [scenarioExpanded, setScenarioExpanded] = useState(false);
   const recentQuestions = useQueries({ queries: recentImportIds.map((id) => ({
     queryKey: ["exam-paper", draft.examPaperId, "imported-question", id],
     queryFn: () => getQuestion(id),
@@ -355,7 +357,21 @@ export function QuestionSelectionRoute() {
             </Button>
           </div>
           {sourceFilter === "imported" ? <div className="flex flex-col gap-2"><div className="flex flex-wrap items-center justify-between gap-3"><p role="status" className="text-sm text-muted-foreground">Question audio ready: {recentAudioReady}/{recentImportIds.length}{recentAudioGenerating ? ` · ${recentAudioGenerating} generating` : ""}{recentAudioFailed ? ` · ${recentAudioFailed} failed` : ""}</p><Button type="button" size="exam" variant="outline" aria-label="Create audio for imported questions" disabled={!recentImportIds.length || recentAudioReady === recentImportIds.length || requestImportedAudio.isPending} onClick={() => requestImportedAudio.mutate()}><AudioLines aria-hidden />{requestImportedAudio.isPending ? "Requesting…" : "Create question audio"}</Button></div><Progress value={recentAudioPercent} aria-valuenow={recentAudioPercent} aria-label="Imported question audio ready" /></div> : null}
-          {hasScenario ? <section aria-labelledby="shared-scenario-heading" className="flex flex-col gap-2 border-t border-border pt-3"><div className="flex flex-wrap items-center justify-between gap-3"><h2 id="shared-scenario-heading" className="font-semibold">Shared scenario</h2><p role="status" className="text-sm font-medium">Audio: <span className="text-muted-foreground">{scenarioAudio.data?.status === "Ready" ? "Ready" : scenarioAudio.data?.status === "Pending" ? "Queued" : scenarioAudio.data?.status === "Processing" ? "Generating" : scenarioAudio.data?.status === "Failed" ? "Failed" : scenarioAudio.isPending ? "Checking…" : "Not available"}</span></p>{scenarioAudio.data && ["Failed", "Missing", "Cancelled"].includes(scenarioAudio.data.status) ? <Button type="button" size="exam" variant="outline" disabled={retryScenarioAudio.isPending} onClick={() => retryScenarioAudio.mutate()}><AudioLines aria-hidden />{retryScenarioAudio.isPending ? "Requesting…" : "Create scenario audio"}</Button> : null}</div><p className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg border border-border bg-card p-3 text-sm leading-relaxed">{paper.data?.scenario}</p>{scenarioAudio.data?.status === "Pending" && serverTtsEnabled === false ? <p className="text-sm text-destructive">Server TTS is disabled. Scenario audio will stay queued until the backend worker is enabled.</p> : null}</section> : null}
+          {hasScenario ? <section aria-labelledby="shared-scenario-heading" className="flex flex-col gap-2 border-t border-border pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 id="shared-scenario-heading" className="font-semibold">Shared scenario</h2>
+                <Button type="button" size="exam" variant="outline" aria-expanded={scenarioExpanded} aria-controls="shared-scenario-content" onClick={() => setScenarioExpanded((value) => !value)}>
+                  <ChevronDown aria-hidden className={cn("transition-transform", scenarioExpanded && "rotate-180")} />
+                  {scenarioExpanded ? "Collapse" : "Expand"}
+                </Button>
+              </div>
+              <p role="status" className="text-sm font-medium">Audio: <span className="text-muted-foreground">{scenarioAudio.data?.status === "Ready" ? "Ready" : scenarioAudio.data?.status === "Pending" ? "Queued" : scenarioAudio.data?.status === "Processing" ? "Generating" : scenarioAudio.data?.status === "Failed" ? "Failed" : scenarioAudio.isPending ? "Checking…" : "Not available"}</span></p>
+              {scenarioAudio.data && ["Failed", "Missing", "Cancelled"].includes(scenarioAudio.data.status) ? <Button type="button" size="exam" variant="outline" disabled={retryScenarioAudio.isPending} onClick={() => retryScenarioAudio.mutate()}><AudioLines aria-hidden />{retryScenarioAudio.isPending ? "Requesting…" : "Create scenario audio"}</Button> : null}
+            </div>
+            <p id="shared-scenario-content" className={cn("whitespace-pre-wrap rounded-lg border border-border bg-card p-3 text-sm leading-relaxed", scenarioExpanded ? "overflow-visible" : "max-h-40 overflow-y-auto")}>{paper.data?.scenario}</p>
+            {scenarioAudio.data?.status === "Pending" && serverTtsEnabled === false ? <p className="text-sm text-destructive">Server TTS is disabled. Scenario audio will stay queued until the backend worker is enabled.</p> : null}
+          </section> : null}
         </div>
         {sourceFilter === "all" && available.isPending ? <p role="status" className="p-6">Checking question eligibility…</p> : null}
         {sourceFilter === "imported" && recentQuestions.some((result) => result.isPending) ? <p role="status" className="p-6">Loading imported questions…</p> : null}
