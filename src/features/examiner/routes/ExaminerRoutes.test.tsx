@@ -314,6 +314,7 @@ describe("Examiner routes", () => {
 
   it("imports an Excel question list without leaving the paper builder", async () => {
     sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ examPaperId: "paper-1", paperETag: "etag-1", examTypeId: "type-1", subjectId: "subject-1", selectedQuestions: [] }));
+    lecturerApi.importQuestions.mockResolvedValueOnce({ subjectId: "subject-1", importedQuestions: 2, importedOptions: 8, status: "Draft", items: [{ questionId: "imported-1", excelRowNumber: 2, optionCount: 4 }, { questionId: "imported-2", excelRowNumber: 3, optionCount: 4 }] });
     renderRoute(<QuestionSelectionRoute />);
     await screen.findByText("Which process is iterative?", { exact: false });
 
@@ -345,7 +346,9 @@ describe("Examiner routes", () => {
       "paper-1",
     ));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Import questions for this paper" })).not.toBeInTheDocument());
-    expect(lecturerApi.queueMissingSubjectAudioGeneration).toHaveBeenCalledWith("subject-1");
+    expect(lecturerApi.queueQuestionAudioGeneration).toHaveBeenCalledWith("imported-1");
+    expect(lecturerApi.queueQuestionAudioGeneration).toHaveBeenCalledWith("imported-2");
+    expect(lecturerApi.queueMissingSubjectAudioGeneration).not.toHaveBeenCalled();
     expect(examApi.getAvailableExamQuestions.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 
@@ -368,6 +371,7 @@ describe("Examiner routes", () => {
     expect(screen.getByText("1 shown · 0 eligible")).toBeInTheDocument();
     expect(await screen.findByText("Audio: Generating · 1/2 segments")).toBeInTheDocument();
     expect(sessionStorage.getItem("learnable:paper:paper-1:recent-import")).toBe('["imported-1"]');
+    lecturerApi.queueQuestionAudioGeneration.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Create audio for imported questions" }));
     await waitFor(() => expect(lecturerApi.queueQuestionAudioGeneration).toHaveBeenCalledExactlyOnceWith("imported-1"));
   });

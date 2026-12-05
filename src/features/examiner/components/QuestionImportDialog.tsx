@@ -6,7 +6,7 @@ import { assertExcelImportFile, saveImportTemplate } from "@/lib/excelImport";
 import {
   downloadQuestionImportTemplate,
   importQuestions,
-  queueMissingSubjectAudioGeneration,
+  queueQuestionAudioGeneration,
   validateQuestionImport,
   type QuestionImportValidation,
 } from "@/api/lecturer";
@@ -81,16 +81,20 @@ export function QuestionImportDialog({
   const submit = useMutation({
     mutationFn: () => importQuestions(subjectId, file!, validation!, warningsAccepted, examPaperId),
     onSuccess: async (result) => {
-      try {
-        await queueMissingSubjectAudioGeneration(subjectId);
-      } catch {
+      const importedIds = result.items.map((item) => item.questionId);
+      let failedAudioRequests = 0;
+      for (let index = 0; index < importedIds.length; index += 5) {
+        const outcomes = await Promise.allSettled(importedIds.slice(index, index + 5).map((id) => queueQuestionAudioGeneration(id)));
+        failedAudioRequests += outcomes.filter((outcome) => outcome.status === "rejected").length;
+      }
+      if (failedAudioRequests) {
         toast({
-          title: "Questions imported; audio was not queued",
-          description: "Do not import the file again. Retry audio generation from the question bank.",
+          title: "Questions imported; some audio was not queued",
+          description: `Retry audio for ${failedAudioRequests} imported question${failedAudioRequests === 1 ? "" : "s"} from this paper builder. Do not import the file again.`,
           variant: "error",
         });
       }
-      await onImported(result.items.map((item) => item.questionId));
+      await onImported(importedIds);
       toast({
         title: "Question list imported",
         description: `${result.importedQuestions} draft questions and ${result.importedOptions} answer options were added to ${subjectCode || "this subject"}.`,
