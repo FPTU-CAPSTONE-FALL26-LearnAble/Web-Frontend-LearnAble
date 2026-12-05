@@ -15,6 +15,7 @@ import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { bankQuestions, courses } from "@/features/lecturer/questions/data/fixtures";
 import { getExamTypes } from "@/api/exams";
+import { saveCodingQuestion } from "@/api/coding";
 // Every row asks for its own audio state, so under a busy full run the page needs longer than one second.
 configure({ asyncUtilTimeout: 4000 });
 const lecturerApi = vi.hoisted(() => ({
@@ -442,7 +443,7 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
   it("offers import and an official template instead of page export", async () => {
     view(<QuestionBankRoute purpose="exam" />);
     expect(screen.getByRole("link", { name: "Import" })).toHaveAttribute("href", "/lecturer/questions/import");
-    expect(screen.getByRole("button", { name: "Download Excel template" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Download Excel template" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Export current page (.xlsx)" })).not.toBeInTheDocument();
   });
 
@@ -523,6 +524,36 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     ).not.toBeInTheDocument();
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
+  });
+  it("saves Coding content separately from input, output and constraints", async () => {
+    const draft = createDraft("code");
+    if (draft.type !== "code") throw new Error("Expected a Coding draft");
+    Object.assign(draft, {
+      examTypeId: "exam-type-final",
+      course: bankQuestions[0].course,
+      topic: bankQuestions[0].topic,
+      content: "Find the largest value.",
+      language: "python3",
+      inputDescription: "Read n integers.",
+      outputDescription: "Print the largest integer.",
+      constraints: "1 to 100 integers.",
+      starterCode: "",
+      testCases: [
+        { id: "public", input: "3 1 9 2", expectedOutput: "9", weight: 1, isPublic: true },
+        { id: "hidden", input: "2 -2 -1", expectedOutput: "-1", weight: 1, isPublic: false },
+      ],
+    });
+    localStorage.setItem(draftKey("question-test", "exam"), JSON.stringify(draft));
+    const user = userEvent.setup();
+    view(<CreateQuestionRoute />, "/?purpose=exam");
+    await user.click(screen.getByRole("button", { name: "Save to Question Bank" }));
+    await waitFor(() => expect(lecturerApi.createQuestionWithOptions).toHaveBeenCalled());
+    expect(lecturerApi.createQuestionWithOptions).toHaveBeenCalledWith(
+      expect.objectContaining({ content: "Find the largest value.", questionType: "Coding" }), [],
+    );
+    expect(saveCodingQuestion).toHaveBeenCalledWith("created-question", expect.objectContaining({
+      inputDescription: "Read n integers.", outputDescription: "Print the largest integer.", constraints: "1 to 100 integers.",
+    }));
   });
   it("opens the shared bank for a legacy Practice entry with a normal exam type", async () => {
     vi.mocked(getExamTypes).mockResolvedValueOnce([{ examTypeId: "exam-type-final", code: "FE", name: "Final Exam", isActive: true }]);

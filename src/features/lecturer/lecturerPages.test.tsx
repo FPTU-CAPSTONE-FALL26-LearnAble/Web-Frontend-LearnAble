@@ -57,6 +57,25 @@ beforeAll(() => {
   HTMLElement.prototype.releasePointerCapture = () => {};
   HTMLElement.prototype.scrollIntoView = () => {};
 });
+it("selects a course from the filename and clears it for a different unrecognized file", async () => {
+  const user = userEvent.setup();
+  view(<UploadMaterialRoute />, "/lecturer/materials/new");
+  await user.upload(screen.getByLabelText("Material file"), new File(["content"], "SWE201-lecture.pdf", { type: "application/pdf" }));
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "Course (required)" })).toHaveTextContent("SWE201"));
+  await user.upload(screen.getByLabelText("Material file"), new File(["content"], "unrelated-notes.pdf", { type: "application/pdf" }));
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "Course (required)" })).not.toHaveTextContent("SWE201"));
+  expect(screen.getByText("No unique course match in the file name. Choose a course.")).toBeInTheDocument();
+});
+
+it("keeps learning objectives optional and collapsed", async () => {
+  const user = userEvent.setup();
+  view(<UploadMaterialRoute />, "/lecturer/materials/new");
+  const details = screen.getByText("Learning objectives (optional)").closest("details");
+  expect(details).not.toHaveAttribute("open");
+  await user.click(screen.getByText("Learning objectives (optional)"));
+  expect(details).toHaveAttribute("open");
+  expect(screen.getByRole("textbox", { name: "Objective 1" })).toBeVisible();
+});
 describe("Lecturer workspaces", { timeout: 30000 }, () => {
   it("reads user-scoped materials, searches, paginates and selects without writing", async () => {
     const user = userEvent.setup(); const result = view(<LearningMaterialsRoute />);

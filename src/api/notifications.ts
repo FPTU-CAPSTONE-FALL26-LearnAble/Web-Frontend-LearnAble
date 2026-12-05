@@ -28,7 +28,8 @@ export type NotificationWriteInput = {
   notificationType: "GeneralAnnouncement" | "SystemMaintenance";
   actionUrl: string | null;
   expiresAt: string | null;
-  audience: { type: "Users" | "Roles" | "University"; userIds: string[]; roles: string[] };
+  /** `System` (every account, every university) is the admin's scope; staff use the others. */
+  audience: { type: "Users" | "Roles" | "University" | "System"; userIds: string[]; roles: string[] };
 };
 const notificationTag = (id: string, revision: string) => `"${id.replaceAll("-", "")}-${revision.replaceAll("-", "")}"`;
 export const getMyNotifications = () => unwrap(`/me/notifications${queryString({ Page: 1, PageSize: 50 })}`, pageSchema(inboxNotificationSchema));

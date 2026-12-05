@@ -1,12 +1,15 @@
 import {
   createQuestion,
+  generateLocalQuestionAudio,
   getMaterials,
   getQuestion,
+  getQuestionAudioGeneration,
   getQuestions,
   getSemesters,
   getSubjects,
   getTopics,
   queryString,
+  validateQuestionImport,
 } from "./lecturer";
 import { tokenStore } from "@/lib/auth/tokenStore";
 const page = {
@@ -51,6 +54,37 @@ describe("Lecturer read API", () => {
         PageNumber: 2,
       }),
     ).toBe("?SearchTerm=API+%26+routing&CreatedBy=lecturer&PageNumber=2");
+  });
+  it("reads Coding audio segments, including a segment with no queued job", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ success: true, data: {
+      questionId: "q1", totalSegments: 3, ready: 1, workerEnabled: true,
+      segments: [
+        { questionId: "q1", optionId: null, generationStatus: "Ready", hasAudio: true, attemptCount: 1, segment: "Question" },
+        { questionId: "q1", optionId: null, generationStatus: null, hasAudio: false, attemptCount: 0, segment: "CodingInput" },
+        { questionId: "q1", optionId: null, generationStatus: "Pending", hasAudio: false, attemptCount: 0, segment: "CodingOutput" },
+      ],
+    }, errors: null })));
+    const audio = await getQuestionAudioGeneration("q1");
+    expect(audio.segments.map((segment) => segment.segment)).toEqual(["Question", "CodingInput", "CodingOutput"]);
+    expect(audio.segments[1].generationStatus).toBeNull();
+  });
+  it("reads the Coding preview and sheet location from v5 import validation", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ success: true, data: {
+      templateVersion: 5, fileSha256: "hash", subjectId: "subject", totalRows: 1, validRows: 0, invalidRows: 1,
+      canImport: false, requiresWarningAcknowledgement: false, warningFingerprint: "fingerprint", warnings: [],
+      errors: [{ rowNumber: 3, sheet: "CodingTestCases", column: "Weight", code: "INVALID_TEST_WEIGHT", message: "Invalid weight" }],
+      rows: [{ rowNumber: 2, topic: "Arrays", topicId: "topic", examType: "Final", examTypeId: "exam", content: "Find a value", questionType: "Coding", difficulty: "Easy", defaultScore: 1, options: [], referenceAnswer: null, gradingCriteria: null, maxWords: null, answerFormat: null, coding: { languages: ["c-gcc-9.2"], publicTestCount: 1, hiddenTestCount: 1 } }],
+    }, errors: null })));
+    const result = await validateQuestionImport("subject", new File(["xlsx"], "coding.xlsx"));
+    expect(result.rows[0].coding?.languages).toEqual(["c-gcc-9.2"]);
+    expect(result.errors[0].sheet).toBe("CodingTestCases");
+  });
+  it("accepts the segment returned when Local TTS queues Coding audio", async () => {
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ success: true, data: [
+      { jobId: "job", questionId: "q1", optionId: null, status: "Pending", segment: "CodingInput" },
+    ], errors: null })));
+    expect((await generateLocalQuestionAudio("q1"))[0].segment).toBe("CodingInput");
+    expect(JSON.parse(String(spy.mock.calls[0][1]?.body))).toMatchObject({ includeOptions: true, force: false });
   });
   it("parses questions and uses the session without a write", async () => {
     tokenStore.set(
@@ -244,6 +278,18 @@ describe("Lecturer read API", () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("offline"));
     await expect(getQuestions({})).rejects.toMatchObject({
       detail: { kind: "network" },
+    });
+  });
+  it("preserves a failed response envelope's explanation", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
+      success: false,
+      data: null,
+      message: "Workbook validation failed",
+      errors: ["Enter at least one question in Questions. Examples is not imported."],
+    }), { status: 200 }));
+    await expect(getQuestion("question")).rejects.toMatchObject({
+      detail: { kind: "server", status: 200 },
+      serverMessage: expect.stringContaining("Examples is not imported"),
     });
   });
 });

@@ -1,0 +1,24 @@
+.student-paper-preview {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--background);
+  color: var(--foreground);
+}
+.student-paper-preview-player .h-dvh {
+  height: clamp(36rem, 76dvh, 60rem);
+}
+.student-paper-preview-expanded {
+  position: fixed;
+  inset: 1rem;
+  z-index: 60;
+  overflow: auto;
+}
+.student-paper-preview-expanded .h-dvh {
+  height: calc(100dvh - 14rem);
+  min-height: 28rem;
+}
+@media (max-width: 640px) {
+  .student-paper-preview-expanded { inset: 0; border-radius: 0; }
+}

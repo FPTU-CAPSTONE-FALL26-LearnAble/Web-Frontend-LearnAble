@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   BookOpen,
   Check,
@@ -9,14 +9,16 @@ import {
   Play,
   RotateCcw,
   Settings2,
-  X,
 } from "lucide-react";
 import type { QuestionDraft } from "@/features/lecturer/questions/model";
 import {
   questionWarnings,
   type PreviewImage,
 } from "@/features/lecturer/questions/components/accessibilityReview";
+import { CONTRAST_THEMES, type ContrastTheme } from "@/shared/a11y/contrastTheme";
+import { en as strings } from "@/shared/strings/en";
 import { Button } from "@/shared/ui/primitives/button";
+import { Dialog, DialogContent, DialogTitle } from "@/shared/ui/primitives/dialog";
 import { PlayerQuestion } from "@/shared/ui/patterns/exam/PlayerQuestion";
 import type {
   Answer,
@@ -24,7 +26,7 @@ import type {
 } from "@/shared/ui/patterns/exam/assessment-player-types";
 import { cn } from "@/shared/ui/cn";
 
-type DisplayMode = "default" | "inverted" | "yellowOnBlack";
+type DisplayMode = ContrastTheme;
 type PreviewProps = {
   draft: QuestionDraft;
   images?: PreviewImage[];
@@ -38,15 +40,11 @@ type PreviewProps = {
     memoryKb?: number;
   };
 };
-const modes: { value: DisplayMode; label: string; tokenMode: string }[] = [
-  { value: "default", label: "Default", tokenMode: "white" },
-  { value: "inverted", label: "Inverted", tokenMode: "black" },
-  {
-    value: "yellowOnBlack",
-    label: "Yellow on black",
-    tokenMode: "yellow",
-  },
-];
+/** The four themes a student can read in, as the student settings name them. */
+const modes: { value: DisplayMode; label: string }[] = CONTRAST_THEMES.map((value) => ({
+  value,
+  label: strings.a11ySettings.themes[value].name,
+}));
 const sizes = [100, 150, 175] as const;
 
 /** The lecturer can try the Desktop player without writing a student attempt. */
@@ -63,6 +61,7 @@ export function QuestionPreview({
   const [mode, setMode] = useState<DisplayMode>("default");
   const [size, setSize] = useState<(typeof sizes)[number]>(100);
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const optionsButtonRef = useRef<HTMLButtonElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [code, setCode] = useState(
     draft.type === "code" ? draft.starterCode : "",
@@ -157,13 +156,7 @@ export function QuestionPreview({
       )}
       <section
         aria-label="Student exam preview"
-        data-contrast={
-          mode === "default"
-            ? "default"
-            : mode === "inverted"
-              ? "black"
-              : "yellow"
-        }
+        data-contrast={mode}
         style={{ "--text-scale": String(size / 100) } as CSSProperties}
         className={cn(
           "@container/preview flex min-w-0 flex-col overflow-hidden rounded border border-border bg-secondary text-foreground",
@@ -188,6 +181,7 @@ export function QuestionPreview({
               Question 1 of 1
             </span>
             <Button
+              ref={optionsButtonRef}
               type="button"
               variant="outline"
               size="sm"
@@ -199,24 +193,18 @@ export function QuestionPreview({
             </Button>
           </div>
         </header>
-        {optionsOpen ? (
-          <div
-            className="border-b border-border bg-card p-3 sm:p-4"
-            aria-label="Display options"
+        <Dialog open={optionsOpen} onOpenChange={setOptionsOpen}>
+          <DialogContent
+            data-contrast={mode}
+            style={{ "--text-scale": String(size / 100) } as CSSProperties}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              optionsButtonRef.current?.focus();
+            }}
+            className="sm:max-w-lg"
           >
-            <div className="flex items-start justify-between gap-3">
-              <h3 className="font-semibold">Display options</h3>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Close display options"
-                onClick={() => setOptionsOpen(false)}
-              >
-                <X aria-hidden />
-              </Button>
-            </div>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+            <DialogTitle>Display options</DialogTitle>
+            <div className="grid gap-5 sm:grid-cols-2">
               <fieldset>
                 <legend className="mb-2 text-sm font-semibold">Contrast</legend>
                 <div className="flex flex-wrap gap-2">
@@ -227,14 +215,14 @@ export function QuestionPreview({
                       aria-pressed={mode === item.value}
                       onClick={() => setMode(item.value)}
                       className={cn(
-                        "flex min-h-10 items-center gap-2 rounded border px-2.5 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring",
+                        "flex min-h-11 items-center gap-2 rounded border px-2.5 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring",
                         mode === item.value
                           ? "border-primary bg-primary/10 ring-1 ring-primary"
                           : "border-border bg-background",
                       )}
                     >
                       <span
-                        data-contrast={item.tokenMode}
+                        data-contrast={item.value}
                         aria-hidden
                         className={cn(
                           "flex size-6 items-center justify-center rounded border border-border bg-background text-xs text-foreground",
@@ -259,7 +247,7 @@ export function QuestionPreview({
                       aria-pressed={size === item}
                       onClick={() => setSize(item)}
                       className={cn(
-                        "min-h-10 rounded border px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring",
+                        "min-h-11 rounded border px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring",
                         size === item
                           ? "border-primary bg-primary/10 ring-1 ring-primary"
                           : "border-border bg-background",
@@ -271,8 +259,8 @@ export function QuestionPreview({
                 </div>
               </fieldset>
             </div>
-          </div>
-        ) : null}
+          </DialogContent>
+        </Dialog>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 p-2 @min-[900px]/preview:flex-row">
           <section
             className="min-h-0 min-w-0 flex-1 overflow-auto rounded border border-border bg-background px-3 py-5 sm:px-5"

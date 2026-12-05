@@ -25,6 +25,9 @@ export type ExamPreparationDraft = {
   cameraUnavailablePolicy: "Block" | "AllowWithFlag" | "Allow";
   paperCode: string;
   paperName: string;
+  paperScenario: string;
+  paperInstructions: string;
+  preserveQuestionOrder: boolean;
   selectedQuestions: Array<{ questionId: string; maxScore: number }>;
 };
 
@@ -52,7 +55,7 @@ export const emptyExamPreparation: ExamPreparationDraft = {
   examTypeId: "", name: "", instructions: "", durationMinutes: 90, passScore: 5, plannedQuestionCount: 0, pointsPerQuestion: 0,
   shuffleQuestions: true, shuffleOptions: true, scoringPolicy: "AllOrNothing",
   cameraRequired: true, cameraUnavailablePolicy: "AllowWithFlag",
-  paperCode: "", paperName: "", selectedQuestions: [],
+  paperCode: "", paperName: "", paperScenario: "", paperInstructions: "", preserveQuestionOrder: false, selectedQuestions: [],
 };
 
 export const emptySchedulePreparation: SchedulePreparationDraft = {

@@ -1,12 +1,12 @@
 import {
   Activity,
-  AudioLines,
   ChevronDown,
   Hand,
   Inbox,
   Keyboard,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   Network,
   Settings2,
   University,
@@ -67,6 +67,7 @@ export const adminNavigation: { dashboard: Item; groups: Group[] } = {
       icon: Activity,
       items: [
         { label: "System monitoring", path: "/admin/monitoring", icon: Activity },
+        { label: "System announcements", path: "/admin/announcements", icon: Megaphone },
       ],
     },
     {
@@ -74,11 +75,6 @@ export const adminNavigation: { dashboard: Item; groups: Group[] } = {
       id: "accessibility",
       icon: Settings2,
       items: [
-        {
-          label: "Voices and speeds",
-          path: "/admin/voice-settings",
-          icon: AudioLines,
-        },
         {
           label: "Keyboard shortcuts",
           path: "/admin/exam-shortcuts",

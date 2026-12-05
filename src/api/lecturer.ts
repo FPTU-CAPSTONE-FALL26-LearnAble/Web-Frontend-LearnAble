@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ApiFailure, request, requestBlob } from "@/api/client";
+import { ApiFailure, envelopeFailure, request, requestBlob } from "@/api/client";
 import {
   materialSchema,
   questionSchema,
@@ -26,7 +26,7 @@ async function unwrap<T extends z.ZodTypeAny>(
 ): Promise<z.output<T>> {
   const response = await request(path, envelope(schema), init);
   if (!response.success || response.data == null) {
-    throw new ApiFailure({ kind: "server", status: 200 });
+    throw envelopeFailure(response);
   }
   return response.data;
 }
@@ -189,6 +189,7 @@ const localQuestionTtsJobSchema = z.object({
   questionId: z.string(),
   optionId: z.string().nullable(),
   status: z.string(),
+  segment: z.string().nullish(),
 });
 
 /** Queue the question and its answer options for the lecturer's paired Local TTS Agent. */
@@ -219,13 +220,14 @@ const audioSegmentSchema = z.object({
   questionId: z.string(),
   optionId: z.string().nullable().optional(),
   displayOrder: z.number().nullable().optional(),
-  generationStatus: z.enum(["Pending", "Processing", "Ready", "Failed"]),
+  generationStatus: z.enum(["Pending", "Processing", "Ready", "Failed"]).nullable(),
   hasAudio: z.boolean(),
   attemptCount: z.number(),
   lastError: z.string().nullable().optional(),
   durationSeconds: z.number().nullable().optional(),
   nextAttemptAt: z.string().nullable().optional(),
   updatedAt: z.string().nullable().optional(),
+  segment: z.string().nullish(),
 });
 export type AudioSegment = z.infer<typeof audioSegmentSchema>;
 
@@ -346,8 +348,14 @@ const importIssueSchema = z.object({
   column: z.string(),
   code: z.string(),
   message: z.string(),
+  sheet: z.string().nullish(),
 });
 const importOptionSchema = z.object({ letter: z.string(), content: z.string(), isCorrect: z.boolean() });
+const importCodingPreviewSchema = z.object({
+  languages: z.array(z.string()),
+  publicTestCount: z.number(),
+  hiddenTestCount: z.number(),
+});
 const importRowSchema = z.object({
   rowNumber: z.number(),
   topic: z.string(),
@@ -362,6 +370,8 @@ const importRowSchema = z.object({
   referenceAnswer: z.string().nullable(),
   gradingCriteria: z.string().nullable(),
   maxWords: z.number().nullable(),
+  answerFormat: z.string().nullish(),
+  coding: importCodingPreviewSchema.nullish(),
 });
 export const questionImportValidationSchema = z.object({
   templateVersion: z.number(),
@@ -376,6 +386,9 @@ export const questionImportValidationSchema = z.object({
   errors: z.array(importIssueSchema),
   warnings: z.array(importIssueSchema),
   warningFingerprint: z.string(),
+  scenario: z.string().nullable().optional(),
+  instructions: z.string().nullable().optional(),
+  paperRevision: z.number().nullable().optional(),
 });
 export type QuestionImportValidation = z.infer<typeof questionImportValidationSchema>;
 
@@ -394,16 +407,17 @@ function importForm(file: File, fields: Record<string, string | boolean> = {}) {
   return form;
 }
 
-export const downloadQuestionImportTemplate = (subjectId: string) =>
-  requestBlob(`/subjects/${subjectId}/questions/import/template`);
-export const validateQuestionImport = (subjectId: string, file: File) =>
-  unwrap(`/subjects/${subjectId}/questions/import/validate`, questionImportValidationSchema, { method: "POST", body: importForm(file) });
-export const importQuestions = (subjectId: string, file: File, validation: QuestionImportValidation, acknowledgeWarnings: boolean) =>
+export const downloadQuestionImportTemplate = (subjectId: string, examPaperId?: string) =>
+  requestBlob(`/subjects/${subjectId}/questions/import/template${examPaperId ? `?examPaperId=${encodeURIComponent(examPaperId)}` : ""}`);
+export const validateQuestionImport = (subjectId: string, file: File, examPaperId?: string) =>
+  unwrap(`/subjects/${subjectId}/questions/import/validate`, questionImportValidationSchema, { method: "POST", body: importForm(file, examPaperId ? { ExamPaperId: examPaperId } : {}) });
+export const importQuestions = (subjectId: string, file: File, validation: QuestionImportValidation, acknowledgeWarnings: boolean, examPaperId?: string) =>
   unwrap(`/subjects/${subjectId}/questions/import`, questionImportResultSchema, {
     method: "POST",
     body: importForm(file, {
       ExpectedFileSha256: validation.fileSha256,
       ExpectedWarningFingerprint: validation.warningFingerprint,
       AcknowledgeWarnings: acknowledgeWarnings,
+      ...(examPaperId ? { ExamPaperId: examPaperId, ExpectedPaperRevision: String(validation.paperRevision) } : {}),
     }),
   });

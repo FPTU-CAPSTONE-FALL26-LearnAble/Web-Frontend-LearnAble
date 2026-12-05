@@ -1,8 +1,10 @@
+import { codingLanguageLabel } from "@/features/shared/codingLanguageLabel";
 import { ScrollRegion } from "@/components/workbench/Workbench";
+import { CodeEditor } from "@/shared/ui/patterns/exam/CodeEditor";
 import { parseCodingQuestionDetails } from "./parseCodingQuestionDetails";
 
-function CodeBlock({ label, value }: { label: string; value: string }) {
-  return <ScrollRegion label={label} className="max-h-80 overflow-auto rounded-lg border border-border bg-muted/30 p-4 focus-visible:outline-2 focus-visible:outline-ring">
+function CodeBlock({ label, value, stretch = false }: { label: string; value: string; stretch?: boolean }) {
+  return <ScrollRegion label={label} className={`${stretch ? "min-h-20 flex-1 " : ""}max-h-80 overflow-auto rounded-lg border border-border bg-muted/30 p-4 focus-visible:outline-2 focus-visible:outline-ring`}>
     <pre className="font-mono text-sm leading-relaxed">{value === "" ? "(empty)" : value}</pre>
   </ScrollRegion>;
 }
@@ -15,7 +17,7 @@ export function CodingQuestionDetails({ content }: { content: string }) {
     <section aria-label="Problem statement" className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h4 className="font-semibold text-primary">Problem statement</h4>
-        <p className="text-sm text-muted-foreground">Language: <span className="font-medium text-foreground">{details.language}</span></p>
+        <p className="text-sm text-muted-foreground">Language: <span className="font-medium text-foreground">{codingLanguageLabel(details.language.replace(/\.$/, ""))}</span></p>
       </div>
       <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{details.statement || "No problem statement provided."}</p>
     </section>
@@ -38,14 +40,16 @@ export function CodingQuestionDetails({ content }: { content: string }) {
         <h4 className="font-semibold text-primary">Starter code</h4>
         <p className="text-xs text-muted-foreground">Code provided with the question.</p>
       </div>
-      <CodeBlock label="Question starter code source" value={details.starterCode} />
+      <div className="max-h-80 overflow-auto rounded-lg border border-border">
+        <CodeEditor key={details.starterCode} initialValue={details.starterCode} label="Question starter code source" readOnly onChange={() => {}} />
+      </div>
     </section> : null}
     {details.examples.length ? <section aria-label="Public examples" className="min-w-0 space-y-5 border-t border-border pt-5">
       {details.examples.map((example, index) => <div key={index} className="min-w-0 space-y-3">
         <h4 className="font-semibold text-primary">Example {index + 1}</h4>
         <div className="grid min-w-0 gap-4 md:grid-cols-2">
-          <div className="min-w-0 space-y-2"><h5 className="text-sm font-medium">Sample input</h5><CodeBlock label={`Example ${index + 1} input`} value={example.input} /></div>
-          <div className="min-w-0 space-y-2"><h5 className="text-sm font-medium">Expected output</h5><CodeBlock label={`Example ${index + 1} expected output`} value={example.output} /></div>
+          <div className="flex min-w-0 flex-col gap-2"><h5 className="text-sm font-medium">Sample input</h5><CodeBlock label={`Example ${index + 1} input`} value={example.input} stretch /></div>
+          <div className="flex min-w-0 flex-col gap-2"><h5 className="text-sm font-medium">Expected output</h5><CodeBlock label={`Example ${index + 1} expected output`} value={example.output} stretch /></div>
         </div>
       </div>)}
     </section> : null}

@@ -296,14 +296,19 @@ it("preserves the saved shift name and groups its totals with the exam package",
   expect(screen.getAllByRole("region", { name: "Exam package" })).toHaveLength(1);
 });
 
-it("shows the selected room's draft editor inside the shift panel above its name", async () => {
+it("uses the edit route and places the primary publishing action after room setup", async () => {
   exams.getShiftPaperSelection.mockResolvedValue(attached);
+  exams.getScheduleValidation.mockResolvedValue({ isValid: true, errors: [] });
   show();
-  const packagePanel = await screen.findByRole("region", { name: "Exam package" });
-  const editor = await within(packagePanel).findByRole("heading", { name: "Edit draft schedule" });
-  const shiftName = within(packagePanel).getByRole("heading", { level: 1, name: "FE morning" });
-  expect(editor.compareDocumentPosition(shiftName) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(screen.getAllByRole("button", { name: "Save draft changes" })).toHaveLength(1);
+  const publish = await screen.findByRole("button", { name: "Publish shift" });
+  const footer = screen.getByRole("region", { name: "Publish shift" });
+  expect(footer).toContainElement(publish);
+  expect(screen.queryByRole("heading", { name: "Edit draft schedule" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Save draft changes" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Release package" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Edit rooms and times" })).toHaveAttribute("href", "/examiner/schedule/new/details?edit=sh");
+  const packagePanel = screen.getByRole("region", { name: "Exam package" });
+  expect(packagePanel.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it("groups shift actions with the overview and removes the redundant attached label", async () => {

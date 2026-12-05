@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, Navigate, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { getReportableShifts } from "@/features/examiner/reports/reportableShifts";
+import { ReportCharts } from "@/features/examiner/reports/ReportCharts";
 import {
   CheckCircle2,
   Download,
-  Flag,
   Search,
   ShieldCheck,
   UsersRound,
@@ -14,7 +15,6 @@ import {
   getExamSchedules,
   updateExamEnrollment,
 } from "@/api/exams";
-import { getExamSubjects } from "@/api/exams";
 import {
   downloadExamReport,
   getAttemptActivities,
@@ -41,15 +41,14 @@ import { Textarea } from "@/shared/ui/primitives/textarea";
 import { toast } from "@/shared/ui/primitives/toast";
 export { GradeReleaseRoute } from "./GradeReleaseRoute";
 
-function IntegrityWorkspace({
-  incidentsOnly = false,
-}: {
-  incidentsOnly?: boolean;
-}) {
+function IntegrityWorkspace() {
   const client = useQueryClient();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const scheduleId = searchParams.get("scheduleId")?.trim() ?? "";
+  const incidentsOnly = searchParams.get("incident") === "ongoing";
   const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("all");
+  const [page, setPage] = useState(1);
   const [selectedAttempt, setSelectedAttempt] = useState("");
   const [decision, setDecision] = useState("Dismissed");
   const [reason, setReason] = useState("");
@@ -59,15 +58,18 @@ function IntegrityWorkspace({
       "integrity-reviews",
       scheduleId,
       incidentsOnly,
+      status,
       search,
+      page,
     ],
     queryFn: () => {
       const filters = {
         StudentKeyword: search || undefined,
         IncidentStatus: incidentsOnly ? "Ongoing" : undefined,
-        Page: 1,
-        PageSize: 100,
-        Sort: "-lastFlaggedAt",
+        Status: status === "all" ? undefined : status,
+        Page: page,
+        PageSize: 20,
+        Sort: "FlaggedDesc",
       };
       return scheduleId
         ? getScheduleIntegrityReviews(scheduleId, filters)
@@ -97,6 +99,7 @@ function IntegrityWorkspace({
       });
       setReason("");
       await Promise.all([
+        client.invalidateQueries({ queryKey: ["candidate-alerts"] }),
         client.invalidateQueries({
           queryKey: ["examiner", "integrity-reviews"],
         }),
@@ -115,11 +118,10 @@ function IntegrityWorkspace({
     <main className="space-y-6">
       <header className="border-b border-border pb-5">
         <h1 className="text-3xl font-extrabold tracking-tight">
-          {incidentsOnly ? "Flagged sessions" : "Integrity review"}
+          Integrity review
         </h1>
         <p className="mt-2 text-muted-foreground">
-          Review integrity reports, signal interruptions and the candidate
-          activity timeline returned by the Backend.
+          Review reports, ongoing signal incidents, and candidate activity.
         </p>
       </header>
       {scheduleId ? (
@@ -131,31 +133,80 @@ function IntegrityWorkspace({
             Showing integrity reviews for the selected exam schedule.
           </p>
           <Button variant="outline" asChild>
-            <Link to={incidentsOnly ? "/examiner/flags" : "/examiner/reviews"}>
+            <Link to={incidentsOnly ? "/examiner/reviews?incident=ongoing" : "/examiner/reviews"}>
               Show all schedules
             </Link>
           </Button>
         </div>
       ) : null}
-      <label
-        htmlFor="integrity-student-search"
-        className="block max-w-xl space-y-2 font-semibold"
-      >
-        Search students
-        <span className="relative block">
-          <Search
-            className="absolute left-3 top-3 size-5 text-muted-foreground"
-            aria-hidden
-          />
-          <Input
-            id="integrity-student-search"
-            className="pl-10"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Student name or code"
-          />
-        </span>
-      </label>
+      <div className="flex flex-wrap items-end gap-4">
+        <label htmlFor="integrity-student-search" className="block min-w-60 flex-1 space-y-2 font-semibold">
+          Search students
+          <span className="relative block">
+            <Search
+              className="absolute left-3 top-3 size-5 text-muted-foreground"
+              aria-hidden
+            />
+            <Input
+              id="integrity-student-search"
+              className="pl-10"
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+                setSelectedAttempt("");
+              }}
+              placeholder="Student name or code"
+            />
+          </span>
+        </label>
+        <div className="block min-w-48 space-y-2 font-semibold">
+          <span>Review status</span>
+          <Select value={status} onValueChange={(value) => {
+            setStatus(value);
+            setPage(1);
+            setSelectedAttempt("");
+          }}>
+            <SelectTrigger aria-label="Review status">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All statuses</SelectItem>
+              <SelectItem value="PendingReview">Pending review</SelectItem>
+              <SelectItem value="Dismissed">Dismissed</SelectItem>
+              <SelectItem value="Invalidated">Invalidated</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Incident filter">
+        <Button
+          variant={incidentsOnly ? "outline" : "default"}
+          aria-pressed={!incidentsOnly}
+          onClick={() => {
+            const next = new URLSearchParams(searchParams);
+            next.delete("incident");
+            setSearchParams(next);
+            setPage(1);
+            setSelectedAttempt("");
+          }}
+        >
+          All reviews
+        </Button>
+        <Button
+          variant={incidentsOnly ? "default" : "outline"}
+          aria-pressed={incidentsOnly}
+          onClick={() => {
+            const next = new URLSearchParams(searchParams);
+            next.set("incident", "ongoing");
+            setSearchParams(next);
+            setPage(1);
+            setSelectedAttempt("");
+          }}
+        >
+          Ongoing signal incidents
+        </Button>
+      </div>
       <div className="grid gap-6 xl:grid-cols-[minmax(320px,0.85fr)_minmax(0,1.4fr)]">
         <section
           className="overflow-hidden rounded-xl border border-border"
@@ -209,9 +260,16 @@ function IntegrityWorkspace({
             </div>
           ) : (
             <p className="p-10 text-center text-muted-foreground">
-              No matching integrity reviews.
+              {incidentsOnly ? "No ongoing signal incidents." : "No matching integrity reviews."}
             </p>
           )}
+          {reviews.data && reviews.data.totalPages > 1 ? (
+            <div className="flex items-center justify-between gap-2 border-t border-border p-4">
+              <Button variant="outline" disabled={!reviews.data.hasPreviousPage} onClick={() => { setPage((current) => current - 1); setSelectedAttempt(""); }}>Previous</Button>
+              <span className="text-sm">Page {reviews.data.pageNumber} of {reviews.data.totalPages}</span>
+              <Button variant="outline" disabled={!reviews.data.hasNextPage} onClick={() => { setPage((current) => current + 1); setSelectedAttempt(""); }}>Next</Button>
+            </div>
+          ) : null}
         </section>
         <section
           className="rounded-xl border border-border p-5"
@@ -228,7 +286,7 @@ function IntegrityWorkspace({
                 Its evidence and activity timeline will appear here.
               </p>
             </div>
-          ) : detail.isPending || activities.isPending ? (
+          ) : detail.isPending ? (
             <p role="status">Loading synchronized evidence…</p>
           ) : detail.error ? (
             <p role="alert" className="text-destructive">
@@ -267,10 +325,15 @@ function IntegrityWorkspace({
                     Activities
                   </span>
                   <strong className="mt-1 block text-2xl">
-                    {activities.data?.events.totalCount ?? 0}
+                    {activities.isPending ? "…" : activities.error ? "—" : activities.data?.events.totalCount ?? 0}
                   </strong>
                 </div>
               </div>
+              {activities.error ? (
+                <p role="alert" className="text-sm text-destructive">
+                  Candidate activity could not be loaded. <Button variant="outline" onClick={() => activities.refetch()}>Retry</Button>
+                </p>
+              ) : null}
               <div>
                 <h3 className="font-bold">Evidence timeline</h3>
                 <ol className="mt-3 space-y-3">
@@ -315,7 +378,7 @@ function IntegrityWorkspace({
                     ))}
                 </ol>
               </div>
-              <div className="grid gap-4 border-t border-border pt-5 sm:grid-cols-[200px_minmax(0,1fr)]">
+              {detail.data.status === "PendingReview" ? <div className="grid gap-4 border-t border-border pt-5 sm:grid-cols-[200px_minmax(0,1fr)]">
                 <div className="space-y-2 font-semibold">
                   <span>Decision</span>
                   <Select value={decision} onValueChange={setDecision}>
@@ -324,9 +387,6 @@ function IntegrityWorkspace({
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="Dismissed">Dismiss flag</SelectItem>
-                      <SelectItem value="Confirmed">
-                        Confirm violation
-                      </SelectItem>
                       <SelectItem value="Invalidated">
                         Invalidate attempt
                       </SelectItem>
@@ -341,17 +401,18 @@ function IntegrityWorkspace({
                   <Textarea
                     id="integrity-decision-reason"
                     value={reason}
+                    maxLength={2000}
                     onChange={(event) => setReason(event.target.value)}
                     placeholder="Record the evidence behind this decision"
                   />
                 </label>
-              </div>
-              <Button
+              </div> : null}
+              {detail.data.status === "PendingReview" ? <Button
                 disabled={!reason.trim() || resolve.isPending}
                 onClick={() => resolve.mutate()}
               >
                 {resolve.isPending ? "Saving…" : "Save decision"}
-              </Button>
+              </Button> : null}
             </div>
           ) : null}
         </section>
@@ -364,71 +425,92 @@ export function IntegrityReviewRoute() {
   return <IntegrityWorkspace />;
 }
 export function FlaggedSessionsRoute() {
-  return <IntegrityWorkspace incidentsOnly />;
+  const [searchParams] = useSearchParams();
+  const next = new URLSearchParams(searchParams);
+  next.set("incident", "ongoing");
+  return <Navigate to={`/examiner/reviews?${next.toString()}`} replace />;
 }
 
 export function ExamReportsRoute() {
-  const [examSubjectId, setExamSubjectId] = useState("");
+  const [selectedReportId, setSelectedReportId] = useState("");
   const [search, setSearch] = useState("");
-  const subjects = useQuery({
-    queryKey: ["examiner", "report-subjects"],
-    queryFn: () => getExamSubjects({ PageSize: 100 }),
+  const [studentPage, setStudentPage] = useState(1);
+  const [incidentPage, setIncidentPage] = useState(1);
+  const [isExporting, setIsExporting] = useState(false);
+  const reportShifts = useQuery({
+    queryKey: ["examiner", "reportable-shifts"],
+    queryFn: getReportableShifts,
+    staleTime: 60_000,
   });
+  const selectedShift = reportShifts.data?.find((shift) => shift.id === selectedReportId);
+  const examSubjectId = selectedShift?.examSubjectId ?? "";
+  const shiftId = selectedShift?.shiftId ?? "";
+  useEffect(() => {
+    if (reportShifts.data?.length && !reportShifts.data.some((shift) => shift.id === selectedReportId)) {
+      setSelectedReportId(reportShifts.data[0].id);
+    }
+  }, [selectedReportId, reportShifts.data]);
   const overview = useQuery({
-    queryKey: ["examiner", "report", examSubjectId],
-    queryFn: () => getExamReportOverview(examSubjectId),
-    enabled: Boolean(examSubjectId),
+    queryKey: ["examiner", "report", examSubjectId, shiftId],
+    queryFn: () => getExamReportOverview(examSubjectId, { ShiftId: shiftId }),
+    enabled: Boolean(selectedShift),
   });
   const students = useQuery({
-    queryKey: ["examiner", "report-students", examSubjectId, search],
+    queryKey: ["examiner", "report-students", examSubjectId, shiftId, search, studentPage],
     queryFn: () =>
       getExamReportStudents(examSubjectId, {
+        ShiftId: shiftId,
         StudentKeyword: search || undefined,
-        Page: 1,
-        PageSize: 100,
+        Page: studentPage,
+        PageSize: 20,
       }),
-    enabled: Boolean(examSubjectId),
+    enabled: Boolean(selectedShift),
   });
   const incidents = useQuery({
-    queryKey: ["examiner", "report-incidents", examSubjectId, search],
+    queryKey: ["examiner", "report-incidents", examSubjectId, shiftId, search, incidentPage],
     queryFn: () =>
       getExamReportIncidents(examSubjectId, {
+        ShiftId: shiftId,
         StudentKeyword: search || undefined,
-        Page: 1,
-        PageSize: 100,
+        Page: incidentPage,
+        PageSize: 20,
       }),
-    enabled: Boolean(examSubjectId),
+    enabled: Boolean(selectedShift),
   });
   const exportReport = async () => {
-    const result = await downloadExamReport(examSubjectId);
-    const url = URL.createObjectURL(result.blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = result.fileName ?? "exam-report.xlsx";
-    link.click();
-    URL.revokeObjectURL(url);
+    if (!selectedShift) return;
+    setIsExporting(true);
+    try {
+      const result = await downloadExamReport(examSubjectId, selectedShift.shiftId);
+      const url = URL.createObjectURL(result.blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = result.fileName ?? "exam-report.xlsx";
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast({ title: "Export failed", description: "The Excel report could not be downloaded. Please try again." });
+    } finally {
+      setIsExporting(false);
+    }
   };
   const summary = overview.data?.summary;
   return (
     <main className="space-y-6">
       <header className="border-b border-border pb-5">
-        <h1 className="text-3xl font-extrabold tracking-tight">Exam reports</h1>
-        <p className="mt-2 text-muted-foreground">
-          Review participation, marking outcomes and integrity status, then
-          export the Backend report.
-        </p>
+        <h1 className="text-3xl font-extrabold tracking-tight text-primary">Exam reports</h1>
       </header>
-      <section className="grid gap-4 rounded-xl border border-border p-5 lg:grid-cols-[minmax(280px,1fr)_minmax(220px,1fr)_auto] lg:items-end">
+      <section className="grid gap-4 rounded-xl border border-border bg-card p-5 lg:grid-cols-[minmax(280px,1fr)_minmax(220px,1fr)_auto] lg:items-end">
         <div className="space-y-2 font-semibold">
-          <span>Exam</span>
-          <Select value={examSubjectId} onValueChange={setExamSubjectId}>
-            <SelectTrigger aria-label="Exam report">
-              <SelectValue placeholder="Select an exam" />
+          <span>Graded shift</span>
+          <Select value={selectedReportId} onValueChange={(value) => { setSelectedReportId(value); setStudentPage(1); setIncidentPage(1); setSearch(""); }}>
+            <SelectTrigger aria-label="Graded shift" size="exam" className="w-full">
+              <SelectValue placeholder="Select a graded shift" />
             </SelectTrigger>
             <SelectContent>
-              {subjects.data?.items.map((item) => (
-                <SelectItem key={item.examSubjectId} value={item.examSubjectId}>
-                  {item.name ?? item.examSubjectId}
+              {reportShifts.data?.map((shift) => (
+                <SelectItem key={shift.id} value={shift.id}>
+                  {shift.examName} · {new Date(shift.startsAt).toLocaleString("en-GB", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "medium", timeStyle: "short" })}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -442,22 +524,43 @@ export function ExamReportsRoute() {
           <Input
             id="report-student-search"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => { setSearch(event.target.value); setStudentPage(1); setIncidentPage(1); }}
             placeholder="Name or student code"
           />
         </label>
-        <Button disabled={!examSubjectId} onClick={() => void exportReport()}>
+        <Button size="exam" disabled={!selectedShift || overview.isPending || overview.isError || isExporting} onClick={() => void exportReport()}>
           <Download aria-hidden />
-          Export XLSX
+          {isExporting ? "Preparing Excel…" : "Export XLSX"}
         </Button>
       </section>
-      {!examSubjectId ? (
+      {reportShifts.isPending ? (
+        <Card>
+          <CardContent>
+            <p role="status" className="py-12 text-center">Checking graded shifts…</p>
+          </CardContent>
+        </Card>
+      ) : reportShifts.isError ? (
+        <Card>
+          <CardContent>
+            <div role="alert" className="flex flex-col items-center gap-4 py-12 text-center">
+              <p>Graded shifts could not be loaded.</p>
+              <Button variant="outline" size="exam" onClick={() => void reportShifts.refetch()}>Try again</Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : !reportShifts.data?.length ? (
+        <Card>
+          <CardContent>
+            <div className="py-12 text-center">
+              <h2 className="text-xl font-bold">No graded shifts yet</h2>
+              <p className="mt-2 text-muted-foreground">Reports appear after a shift is closed and its submitted work is fully graded and reviewed.</p>
+            </div>
+          </CardContent>
+        </Card>
+      ) : !selectedShift ? (
         <Card className="shadow-none">
           <CardContent>
-            <div className="py-16 text-center">
-              <Flag className="mx-auto size-10 text-primary" aria-hidden />
-              <h2 className="mt-4 text-xl font-bold">Select an exam</h2>
-            </div>
+            <p role="status" className="py-12 text-center">Opening report…</p>
           </CardContent>
         </Card>
       ) : overview.isPending || students.isPending || incidents.isPending ? (
@@ -473,16 +576,23 @@ export function ExamReportsRoute() {
         </div>
       ) : (
         <>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-bold">{selectedShift?.examName}</h2>
+              <p className="text-sm text-muted-foreground">{selectedShift?.rooms} {selectedShift?.rooms === 1 ? "room" : "rooms"} · {overview.data?.metadata.releaseStatus === "Released" ? "Results released" : "Provisional report"}</p>
+            </div>
+            <span className="text-xs text-muted-foreground">Generated {overview.data?.metadata.generatedAt ? new Date(overview.data.metadata.generatedAt).toLocaleString("en-GB", { timeZone: "Asia/Ho_Chi_Minh" }) : "—"}</span>
+          </div>
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
             {[
               ["Registered", summary?.registered],
-              ["Present", summary?.present],
-              ["Submitted", summary?.submitted],
+              ["Graded", summary?.gradingComplete],
+              ["Average /10", summary?.averageScore == null ? "—" : summary.averageScore.toFixed(1)],
               [
                 "Pass rate",
                 summary?.passRate == null
                   ? "—"
-                  : `${summary.passRate.toFixed(1)}%`,
+                  : `${(summary.passRate * 100).toFixed(1)}%`,
               ],
               ["Flagged", summary?.flaggedAttempts],
             ].map(([label, value]) => (
@@ -494,7 +604,9 @@ export function ExamReportsRoute() {
               </Card>
             ))}
           </section>
+          {overview.data && <ReportCharts report={overview.data} />}
           <section className="overflow-x-auto rounded-xl border border-border">
+            <h2 className="border-b border-border p-4 text-lg font-bold">Student results</h2>
             <table className="w-full min-w-[760px] text-left">
               <thead className="bg-secondary">
                 <tr>
@@ -539,6 +651,16 @@ export function ExamReportsRoute() {
                 ))}
               </tbody>
             </table>
+            {!students.data?.students.items.length && <p className="p-5 text-sm text-muted-foreground">No students match this search.</p>}
+            {(students.data?.students.totalPages ?? 1) > 1 && (
+              <div className="flex items-center justify-between gap-3 border-t border-border p-4 text-sm">
+                <span>Page {studentPage} of {students.data?.students.totalPages}</span>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="exam" disabled={studentPage === 1} onClick={() => setStudentPage((page) => page - 1)}>Previous</Button>
+                  <Button variant="outline" size="exam" disabled={studentPage >= (students.data?.students.totalPages ?? 1)} onClick={() => setStudentPage((page) => page + 1)}>Next</Button>
+                </div>
+              </div>
+            )}
           </section>
           <section className="rounded-xl border border-border">
             <header className="border-b border-border p-5">
@@ -576,7 +698,17 @@ export function ExamReportsRoute() {
                   </time>
                 </article>
               ))}
+              {!incidents.data?.incidents.items.length && <p className="p-4 text-sm text-muted-foreground">No incidents recorded for this shift.</p>}
             </div>
+            {(incidents.data?.incidents.totalPages ?? 1) > 1 && (
+              <div className="flex items-center justify-between gap-3 border-t border-border p-4 text-sm">
+                <span>Page {incidentPage} of {incidents.data?.incidents.totalPages}</span>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="exam" disabled={incidentPage === 1} onClick={() => setIncidentPage((page) => page - 1)}>Previous</Button>
+                  <Button variant="outline" size="exam" disabled={incidentPage >= (incidents.data?.incidents.totalPages ?? 1)} onClick={() => setIncidentPage((page) => page + 1)}>Next</Button>
+                </div>
+              </div>
+            )}
           </section>
         </>
       )}

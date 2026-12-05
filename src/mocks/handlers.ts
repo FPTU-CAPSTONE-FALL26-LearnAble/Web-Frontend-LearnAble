@@ -7,6 +7,7 @@ import { studentScheduleHandlers } from "@/mocks/studentSchedule";
 import { learningAssistantHandlers } from "@/mocks/learningAssistant";
 import { studentPracticeHandlers } from "@/mocks/studentPractice";
 import { universityContactHandlers } from "@/mocks/universityContact";
+import { announcementHandlers } from "@/mocks/announcements";
 
 /**
  * Handlers viết bám SRS §9 — file này đồng thời là bản hợp đồng đưa cho
@@ -137,4 +138,5 @@ export const handlers = [
   // University registration (FR-62 – FR-64) — mirrors /university-contact-requests,
   // with the /Universities and /Users calls the setup checklist makes.
   ...universityContactHandlers,
+  ...announcementHandlers,
 ];

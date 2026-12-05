@@ -24,6 +24,7 @@ import {
   AlertDialogTitle,
 } from "@/shared/ui/primitives/alert-dialog";
 import { toast } from "@/shared/ui/primitives/toast";
+import "./shared-shift.css";
 
 
 /**
@@ -39,7 +40,7 @@ export function SharedShiftRoute() {
   const queryClient = useQueryClient();
   const [cancelling, setCancelling] = useState(false);
   const [endingEarly, setEndingEarly] = useState(false);
-  const [editPortalTarget, setEditPortalTarget] = useState<HTMLDivElement | null>(null);
+  const [publishTarget, setPublishTarget] = useState<HTMLDivElement | null>(null);
   const shift = useQuery({ queryKey: ["examiner", "shift-package", shiftId, "shift"], queryFn: () => getSharedExamShift(shiftId), enabled: Boolean(shiftId), refetchInterval: 15_000, meta: { silent: true } });
   useRouteAnnouncer(`${shift.data?.name ?? "Exam shift"} — LearnAble`, "Exam shift details");
   const selection = useQuery({ queryKey: ["examiner", "shift-package", shiftId, "selection"], queryFn: () => getShiftPaperSelection(shiftId), enabled: Boolean(shiftId), meta: { silent: true } });
@@ -147,7 +148,7 @@ export function SharedShiftRoute() {
     { label: "Open the exam", done: data.status === "Open" || data.status === "Closed" },
   ];
   return (
-    <main className="space-y-4">
+    <main className="shared-shift-page space-y-4">
       <Button size="exam" variant="ghost" asChild><Link to="/examiner/schedule"><ArrowLeft aria-hidden />Back to schedules</Link></Button>
       {isDraft || data.status === "Published" ? <ol aria-label="Shift progress" className="grid grid-cols-2 gap-2 md:grid-cols-4">
         {steps.map((step) => (
@@ -157,7 +158,7 @@ export function SharedShiftRoute() {
           </li>
         ))}
       </ol> : null}
-      <ShiftPackagePanel shiftId={shiftId} scheduleStatus={data.status ?? "Draft"} compact topContent={isDraft && selectedId ? <div ref={setEditPortalTarget} /> : undefined} overview={
+      <ShiftPackagePanel shiftId={shiftId} scheduleStatus={data.status ?? "Draft"} compact publishTarget={publishTarget} overview={
         <header className="space-y-3">
           <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
             <div className="min-w-0">
@@ -176,7 +177,8 @@ export function SharedShiftRoute() {
         </header>
       } />
       <ShiftRoomsPanel rooms={roomRows} selectedId={selectedId} onSelect={selectRoom} onRetry={retryRoom} canAdd={hasPackage && isDraft && rooms.length === data.scheduleIds.length && rooms.length > 0} onAdd={addPeople} isDraft={isDraft} />
-      {selectedId ? <ExamScheduleRoomDetail key={`${shiftId}:${selectedId}`} roomScheduleId={selectedId} embedded editPortalTarget={editPortalTarget} /> : null}
+      {selectedId ? <ExamScheduleRoomDetail key={`${shiftId}:${selectedId}`} roomScheduleId={selectedId} embedded /> : null}
+      {isDraft && hasPackage ? <section aria-label="Publish shift" className="flex flex-col gap-4 rounded-xl border border-primary/30 bg-primary/5 p-6"><div><h2 className="text-xl font-bold text-primary">Publish this shift</h2><p className="mt-1 text-sm text-muted-foreground">Review the package, rooms, students and invigilators above before publishing.</p></div><div ref={setPublishTarget} /></section> : null}
       <AlertDialog open={cancelling} onOpenChange={(open) => { if (!open && !cancelShift.isPending) setCancelling(false); }}>
         <AlertDialogContent>
           <AlertDialogHeader>

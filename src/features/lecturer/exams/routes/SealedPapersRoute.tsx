@@ -410,11 +410,12 @@ export function SealedPapersRoute() {
           </div>
           <div
             aria-hidden="true"
-            className="hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] gap-6 border-b border-border bg-secondary/50 px-5 py-3 text-xs font-semibold text-muted-foreground lg:grid"
+            className={`hidden gap-6 border-b border-border bg-secondary/50 px-5 py-3 text-xs font-semibold text-muted-foreground lg:grid ${lecturer ? "lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto]" : "lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]"}`}
           >
             <span>EXAM PAPER / VERSION</span>
             <span>EXAM DETAILS</span>
             <span>HANDOVER / TIMELINE</span>
+            {lecturer ? <span className="w-36 text-right">ACTIONS</span> : null}
           </div>
           <ul className="divide-y divide-border">
             {visible.map((paper) => (
@@ -423,7 +424,7 @@ export function SealedPapersRoute() {
                   aria-label={paper.name ?? "Sealed package"}
                   className="space-y-3 p-4 transition-colors hover:bg-secondary/20 sm:px-5 sm:py-4"
                 >
-                  <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] lg:items-start lg:gap-6">
+                  <div className={`grid gap-4 lg:items-start lg:gap-6 ${lecturer ? "lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto]" : "lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]"}`}>
                     <div className="min-w-0">
                       <div className="flex items-start gap-3">
                         <span
@@ -504,54 +505,52 @@ export function SealedPapersRoute() {
                         ) : null}
                       </div>
                     </div>
-                  </div>
                   {lecturer ? (
-                    <div className="flex flex-wrap justify-end gap-2 border-t border-border/60 pt-3">
+                    <div className="flex items-center justify-end gap-1.5 lg:self-center">
                       <Button
-                        size="exam"
+                        size="icon-exam"
+                        title="Preview"
+                        aria-label="Preview"
                         variant="outline"
                         onClick={() => setPreviewing(paper)}
                       >
                         <Eye aria-hidden />
-                        Preview
                       </Button>
                       <Button
-                        size="exam"
+                        size="icon-exam"
+                        title="Create new draft"
+                        aria-label={createDraft.isPending && createDraft.variables?.versionId === paper.versionId ? "Creating draft…" : "Create new draft"}
                         variant="outline"
                         disabled={createDraft.isPending}
                         onClick={() => createDraft.mutate(paper)}
                       >
                         <CopyPlus aria-hidden />
-                        {createDraft.isPending &&
-                        createDraft.variables?.versionId === paper.versionId
-                          ? "Creating draft…"
-                          : "Create new draft"}
                       </Button>
                       {paper.publishedToPoolAt ? (
                         <Button
-                          size="exam"
+                          size="icon-exam"
+                          title="Withdraw"
+                          aria-label="Withdraw"
                           variant="outline"
                           disabled={withdraw.isPending}
                           onClick={() => setWithdrawing(paper)}
                         >
                           <ArrowDownToLine aria-hidden />
-                          Withdraw
                         </Button>
                       ) : (
                         <Button
-                          size="exam"
+                          size="icon-exam"
+                          title="Hand over to examiners"
+                          aria-label={handover.isPending && handover.variables?.versionId === paper.versionId ? "Handing over…" : "Hand over to examiners"}
                           disabled={handover.isPending}
                           onClick={() => handover.mutate(paper)}
                         >
                           <Send aria-hidden />
-                          {handover.isPending &&
-                          handover.variables?.versionId === paper.versionId
-                            ? "Handing over…"
-                            : "Hand over to examiners"}
                         </Button>
                       )}
                     </div>
                   ) : null}
+                  </div>
                 </article>
               </li>
             ))}

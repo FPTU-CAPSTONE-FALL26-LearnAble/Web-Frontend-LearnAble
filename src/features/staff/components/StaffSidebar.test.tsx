@@ -10,7 +10,7 @@ const destinations = [
   "Dashboard",
   "User Accounts", "Student Records", "Lecturer Records", "Examiner Records",
   "Departments", "Majors",
-  "Subjects", "Topics", "Curriculums", "Default Exam Policy",
+  "Subjects", "Topics", "Curriculums", "Semesters", "Exam Types", "Default Exam Policy",
   "Exam Rooms & Seats",
 ];
 
@@ -53,6 +53,14 @@ describe("StaffSidebar collapsed", () => {
     expect(topics).toHaveAttribute("href", "/staff/topics");
     expect(topics).toHaveAttribute("aria-current", "page");
     await person.click(topics);
+  });
+
+  it("reaches semesters and exam types from the academic structure group", () => {
+    renderSidebar("/staff/exam-types");
+    expect(screen.getByRole("link", { name: "Semesters" })).toHaveAttribute("href", "/staff/semesters");
+    const examTypes = screen.getByRole("link", { name: "Exam Types" });
+    expect(examTypes).toHaveAttribute("href", "/staff/exam-types");
+    expect(examTypes).toHaveAttribute("aria-current", "page");
   });
 
   it("opens again from the toggle and can be folded from the full sidebar", async () => {

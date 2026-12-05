@@ -1,5 +1,4 @@
 import {
-  AlertTriangle,
   CalendarDays,
   ChartNoAxesCombined,
   ChevronDown,
@@ -12,7 +11,6 @@ import {
   PackageCheck,
   Bell,
   BellRing,
-  Code2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -83,7 +81,6 @@ const groups: NavigationGroup[] = [
         path: "/examiner/monitoring",
         icon: MonitorCheck,
       },
-      { label: "Coding jobs", path: "/examiner/coding-jobs", icon: Code2 },
     ],
   },
   {
@@ -97,11 +94,6 @@ const groups: NavigationGroup[] = [
         icon: ClipboardCheck,
       },
       { label: "Integrity review", path: "/examiner/reviews", icon: Flag },
-      {
-        label: "Flagged sessions",
-        path: "/examiner/flags",
-        icon: AlertTriangle,
-      },
       {
         label: "Exam reports",
         path: "/examiner/reports",
@@ -187,7 +179,6 @@ export function ExaminerSidebar({
   user,
   onNavigate,
   onSignOut,
-  onUnavailable,
   collapsed = false,
   onToggleCollapsed,
 }: {
@@ -237,19 +228,6 @@ export function ExaminerSidebar({
             icon={dashboard.icon}
             end
           />
-          <SidebarRailLink
-            to={notifications.path}
-            label={notifications.label}
-            icon={Bell}
-            end
-            badge={unreadCount}
-          />
-          <SidebarRailLink
-            to="/examiner/notifications/manage"
-            label="Send notifications"
-            icon={BellRing}
-            end
-          />
           {groups.map((group) => (
             <Fragment key={group.id}>
               <SidebarRailDivider />
@@ -264,11 +242,18 @@ export function ExaminerSidebar({
             </Fragment>
           ))}
           <SidebarRailDivider />
-          <SidebarRailButton
-            label="Emergency"
-            icon={AlertTriangle}
-            danger
-            onClick={() => onUnavailable("Emergency workspace")}
+          <SidebarRailLink
+            to={notifications.path}
+            label={notifications.label}
+            icon={Bell}
+            end
+            badge={unreadCount}
+          />
+          <SidebarRailLink
+            to="/examiner/notifications/manage"
+            label="Send notifications"
+            icon={BellRing}
+            end
           />
         </nav>
         <div className="flex shrink-0 flex-col items-center gap-2 border-t border-border pt-3">
@@ -312,33 +297,6 @@ export function ExaminerSidebar({
           <DashboardIcon className="size-5 shrink-0" aria-hidden />
           {dashboard.label}
         </NavLink>
-        <NavLink
-          to={notifications.path}
-          end
-          onClick={onNavigate}
-          className={({ isActive }) => itemClasses(isActive)}
-        >
-          <Bell className="size-5 shrink-0" aria-hidden />
-          <span className="min-w-0 flex-1">{notifications.label}</span>
-          {unreadNotifications.data?.unreadCount ? (
-            <span
-              aria-label={`${unreadNotifications.data.unreadCount} unread notifications`}
-              className="inline-flex min-w-6 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-xs font-bold text-primary-foreground"
-            >
-              {unreadNotifications.data.unreadCount > 99
-                ? "99+"
-                : unreadNotifications.data.unreadCount}
-            </span>
-          ) : null}
-        </NavLink>
-        <NavLink
-          to="/examiner/notifications/manage"
-          onClick={onNavigate}
-          className={({ isActive }) => itemClasses(isActive)}
-        >
-          <BellRing className="size-5 shrink-0" aria-hidden />
-          <span>Send notifications</span>
-        </NavLink>
         {groups.map((group) => (
           <NavigationGroup
             key={group.id}
@@ -347,14 +305,35 @@ export function ExaminerSidebar({
             onNavigate={onNavigate}
           />
         ))}
-        <button
-          type="button"
-          onClick={() => onUnavailable("Emergency workspace")}
-          className="flex min-h-11 w-full items-center gap-3 rounded-lg border border-transparent px-3 text-left text-sm font-semibold text-sidebar-foreground/70 transition-colors hover:bg-destructive/10 hover:text-destructive"
-        >
-          <AlertTriangle className="size-5 text-destructive" aria-hidden />
-          Emergency
-        </button>
+        <div className="mt-3 border-t border-border pt-3">
+          <NavLink
+            to={notifications.path}
+            end
+            onClick={onNavigate}
+            className={({ isActive }) => itemClasses(isActive)}
+          >
+            <Bell className="size-5 shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1">{notifications.label}</span>
+            {unreadNotifications.data?.unreadCount ? (
+              <span
+                aria-label={`${unreadNotifications.data.unreadCount} unread notifications`}
+                className="inline-flex min-w-6 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-xs font-bold text-primary-foreground"
+              >
+                {unreadNotifications.data.unreadCount > 99
+                  ? "99+"
+                  : unreadNotifications.data.unreadCount}
+              </span>
+            ) : null}
+          </NavLink>
+          <NavLink
+            to="/examiner/notifications/manage"
+            onClick={onNavigate}
+            className={({ isActive }) => itemClasses(isActive)}
+          >
+            <BellRing className="size-5 shrink-0" aria-hidden />
+            <span>Send notifications</span>
+          </NavLink>
+        </div>
       </nav>
       <div className="shrink-0 border-t border-border pt-3">
         <div className="flex items-center gap-3">

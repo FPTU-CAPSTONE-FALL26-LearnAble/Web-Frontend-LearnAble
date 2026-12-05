@@ -1,0 +1,641 @@
+/* Public-site visual language: human imagery, generous editorial rhythm, semantic colours. */
+.public-site {
+  --public-section-space: clamp(3.5rem, 7vw, 6rem);
+}
+:root:not(.dark):not([data-contrast]) .public-site,
+[data-contrast="default"] .public-site {
+  --primary: var(--color-brand-700);
+  --primary-hover: var(--color-brand-800);
+}
+.public-site :is(h1, h2, h3) {
+  text-wrap: balance;
+  line-height: 1.2;
+}
+.public-site p {
+  text-wrap: pretty;
+}
+.public-site :is(h1, h2, h3, p, a) {
+  overflow-wrap: anywhere;
+}
+.public-site :is(a, button, select, input, textarea):focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 4px;
+}
+.public-site ::selection {
+  background: var(--foreground);
+  color: var(--background);
+}
+/* A thick ink rule closes the header, as on every other LearnAble surface. */
+.public-header {
+  border-bottom: 4px solid var(--foreground);
+}
+.public-utility {
+  background: var(--secondary);
+  border-bottom: 1px solid var(--border);
+}
+.public-utility > div {
+  max-width: 80rem;
+  margin: auto;
+  padding: 0.5rem 2rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.public-utility > div > span {
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+.public-tools {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.public-tools > [role="group"] {
+  font-size: var(--text-sm);
+}
+.public-tools > [role="group"] > div {
+  border-width: 1px;
+}
+.public-tools > [role="group"] button {
+  font-size: var(--text-sm);
+}
+.public-menu-toggle {
+  display: none;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+.public-navigation {
+  border-top: 2px solid var(--border);
+}
+.public-navigation > ul {
+  justify-content: space-between;
+}
+.public-hero {
+  background: var(--secondary);
+}
+.public-hero-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: clamp(2rem, 5vw, 4.5rem);
+  padding-block: clamp(2.5rem, 5vw, 4.5rem);
+}
+.public-hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  min-width: 0;
+}
+.public-hero-copy h1 {
+  max-width: 18ch;
+  line-height: 1.16;
+  letter-spacing: -0.03em;
+}
+.public-hero-copy > p {
+  max-width: 58ch;
+}
+.public-hero-image {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1.08;
+  object-fit: cover;
+  border-radius: 1rem;
+}
+.public-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0.75rem;
+  padding-top: 0.5rem;
+}
+.public-cta {
+  text-align: center;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+.public-cta:hover {
+  text-decoration: underline;
+}
+.public-hero-text-only {
+  grid-template-columns: 1fr;
+}
+.public-hero-text-only h1 {
+  max-width: 25ch;
+}
+.public-page-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--public-section-space);
+  padding-block: var(--public-section-space);
+}
+.public-section-intro {
+  max-width: 48rem;
+  display: grid;
+  align-content: start;
+  gap: 1.25rem;
+  margin-bottom: 2.5rem;
+}
+.public-section-intro > p,
+.public-story-copy > p,
+.public-invitation p {
+  font-size: var(--text-lg);
+  line-height: 1.75;
+}
+.public-benefit-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2.5rem;
+}
+.public-benefit-list > li {
+  border-top: 1px solid var(--border);
+  padding-top: 1.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+.public-benefit-list > li > svg {
+  color: var(--primary);
+}
+.public-benefit-list p,
+.public-steps p {
+  font-size: var(--text-lg);
+  line-height: 1.7;
+}
+.public-story {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(2rem, 5vw, 4.5rem);
+  align-items: center;
+}
+.public-story > img {
+  width: 100%;
+  aspect-ratio: 1;
+  height: auto;
+  object-fit: cover;
+  border-radius: 1rem;
+}
+.public-story-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  font-size: var(--text-lg);
+}
+.public-story-copy li > svg {
+  color: var(--primary);
+}
+.public-text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+.public-text-link:hover {
+  color: var(--primary);
+}
+.public-journey {
+  border-block: 1px solid var(--border);
+  padding-block: 3rem;
+}
+.public-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2rem;
+  margin-bottom: 2rem;
+}
+.public-steps li {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.public-step-number {
+  display: inline-grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background: var(--secondary);
+  color: var(--foreground);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+.public-explore {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: 4rem;
+}
+.public-explore-links li {
+  border-top: 1px solid var(--border);
+}
+.public-explore-links li:last-child {
+  border-bottom: 1px solid var(--border);
+}
+.public-explore-links a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding-block: 1.5rem;
+}
+.public-explore-links a > span {
+  display: grid;
+  gap: 0.5rem;
+}
+.public-explore-links a > span > span {
+  font-size: var(--text-lg);
+  line-height: 1.6;
+}
+.public-explore-links a:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.public-invitation {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3rem;
+  background: var(--secondary);
+  border-radius: 1rem;
+  overflow: hidden;
+}
+.public-invitation > div {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding: 3rem 0 3rem 3rem;
+}
+.public-invitation > img {
+  width: 100%;
+  height: 100%;
+  min-height: 22rem;
+  object-fit: cover;
+}
+.public-footer {
+  padding-block: 3.5rem;
+  border-top: 1px solid var(--border);
+}
+.public-footer-links {
+  display: grid;
+  margin-top: 1rem;
+}
+.public-footer > div > div {
+  min-width: 0;
+}
+.public-footer-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.public-image-note {
+  max-width: 32rem;
+  font-size: var(--text-sm);
+  margin-top: 1rem;
+}
+.public-registration {
+  max-width: 65rem;
+  margin-inline: auto;
+  width: 100%;
+}
+@media (min-width: 64rem) {
+  .public-hero-copy h1 {
+    font-size: calc(clamp(2.5rem, 3.8vw, 3.6rem) * var(--text-scale, 1));
+  }
+}
+@media (max-width: 63.99rem) {
+  .public-hero-grid {
+    grid-template-columns: 1fr;
+  }
+  .public-hero-copy h1 {
+    max-width: 23ch;
+  }
+  .public-hero-image {
+    aspect-ratio: 1.7;
+    max-height: 35rem;
+  }
+  .public-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .public-story,
+  .public-invitation {
+    gap: 2rem;
+  }
+  .public-explore {
+    gap: 2rem;
+  }
+}
+@media (max-width: 47.99rem) {
+  /* Only the tagline is left up there, and a phone has no room for it. */
+  .public-utility {
+    display: none;
+  }
+  .public-utility > div {
+    padding-inline: 1rem;
+  }
+  .public-utility > div > span {
+    display: none;
+  }
+  .public-tools {
+    gap: 0.5rem;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .public-tools > [role="group"] > svg {
+    display: none;
+  }
+  .public-menu-toggle {
+    display: inline-flex;
+  }
+  .public-navigation {
+    display: none;
+  }
+  .public-navigation[data-open="true"] {
+    display: block;
+  }
+  .public-navigation > ul {
+    display: grid;
+    gap: 0;
+  }
+  .public-hero-actions {
+    flex-direction: column;
+  }
+  .public-benefit-list,
+  .public-story,
+  .public-explore,
+  .public-invitation {
+    grid-template-columns: 1fr;
+  }
+  .public-story > img {
+    aspect-ratio: 1.25;
+  }
+  .public-invitation > div {
+    padding: 2rem 1.5rem 0;
+  }
+  .public-invitation > img {
+    min-height: 0;
+    height: auto;
+    aspect-ratio: 1.5;
+  }
+  .public-footer {
+    padding-block: 2.5rem;
+  }
+  .public-steps {
+    gap: 1.5rem;
+  }
+}
+@media (max-width: 30rem) {
+  .public-steps {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .public-cta {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .public-cta,
+  .public-menu-toggle,
+  .public-step-number {
+    border: 1px solid ButtonText;
+  }
+}
+
+/* Floating accessibility is enabled only by the public layout. */
+.public-accessibility-float {
+  position: fixed;
+  inset-inline-end: max(1.5rem, env(safe-area-inset-right));
+  bottom: max(5.25rem, calc(env(safe-area-inset-bottom) + 4.5rem));
+  z-index: 60;
+}
+.public-accessibility-toggle {
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  border: 2px solid var(--background);
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--foreground) 22%, transparent);
+  transition: background-color 160ms ease;
+}
+.public-accessibility-toggle:hover {
+  background: var(--primary-hover);
+}
+.public-accessibility-panel {
+  position: absolute;
+  inset-inline-end: 0;
+  bottom: 4.75rem;
+  width: 24rem;
+  max-width: calc(100vw - 2rem);
+  max-height: calc(100dvh - 11rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  box-shadow: 0 12px 36px color-mix(in srgb, var(--foreground) 18%, transparent);
+}
+.public-accessibility-panel hr {
+  border-width: 1px 0 0;
+  border-color: var(--border);
+}
+.public-accessibility-panel > div > a {
+  border-width: 1px;
+  font-size: var(--text-base);
+}
+.public-registration-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 2fr);
+  gap: clamp(2rem, 4vw, 4rem);
+  align-items: start;
+}
+.public-registration-aside {
+  display: grid;
+  gap: 1.5rem;
+}
+.public-registration-aside-icon {
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  border-radius: 1rem;
+  background: var(--secondary);
+  color: var(--primary);
+}
+.public-registration-steps {
+  display: grid;
+  gap: 1.75rem;
+}
+.public-registration-steps li {
+  display: flex;
+  gap: 1rem;
+  align-items: start;
+}
+.public-registration-steps li > span {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  font-weight: 600;
+}
+.public-registration-steps p {
+  margin-top: 0.5rem;
+  font-size: var(--text-base);
+  line-height: 1.7;
+}
+.public-registration-privacy {
+  border-top: 1px solid var(--border);
+  padding-top: 1.5rem;
+  display: flex;
+  gap: 0.75rem;
+  font-size: var(--text-sm);
+  line-height: 1.65;
+}
+.public-registration-privacy > svg {
+  color: var(--primary);
+}
+.public-registration-privacy p {
+  margin-top: 0.5rem;
+}
+.public-registration-form {
+  display: flex;
+  flex-direction: column;
+}
+.public-registration-form-heading {
+  padding: 2rem;
+  display: grid;
+  gap: 0.75rem;
+  background: var(--secondary);
+  border-radius: 1rem 1rem 0 0;
+  border-bottom: 1px solid var(--border);
+}
+.public-registration-form-heading p {
+  line-height: 1.7;
+}
+.public-registration-fields {
+  padding: 2rem;
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+.public-registration-legend {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-top: 2rem;
+  font-size: var(--text-xl);
+  font-weight: 600;
+}
+.public-registration-legend svg {
+  color: var(--primary);
+}
+.public-registration-fields > div > label > span {
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+.public-registration-fields > div > label > span > span {
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+.public-registration-consent {
+  padding: 2rem 2rem 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.public-registration-consent label > span {
+  font-size: var(--text-base);
+  font-weight: 400;
+}
+.public-registration-submit {
+  padding: 2rem;
+  display: flex;
+  justify-content: flex-end;
+}
+.public-registration-form > [role="alert"] {
+  margin: 1rem 2rem 0;
+}
+/* The key bar keeps its own sticky, heavy style; only leave room for the floating buttons. */
+.public-site .public-key-nav > div {
+  padding-inline-end: 6rem;
+}
+/* On a phone the sticky bar would cover most of the screen, so it closes the page instead. */
+@media (max-width: 47.99rem) {
+  .public-site .public-key-nav {
+    position: static;
+  }
+  /* The Accessibility card opens under the whole action group, so it stays on screen. */
+  .public-actions {
+    position: relative;
+  }
+  .public-accessibility > div {
+    position: static;
+  }
+}
+@media (max-width: 63.99rem) {
+  .public-registration-layout {
+    grid-template-columns: 1fr;
+  }
+  .public-registration-steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 47.99rem) {
+  .public-accessibility-float {
+    inset-inline-end: 1rem;
+    bottom: max(5rem, calc(env(safe-area-inset-bottom) + 4.5rem));
+  }
+  .public-accessibility-toggle {
+    width: 3.5rem;
+    height: 3.5rem;
+  }
+  .public-accessibility-panel {
+    bottom: 4.25rem;
+  }
+  .public-registration-steps {
+    grid-template-columns: 1fr;
+  }
+  .public-registration-fields {
+    padding: 1.5rem;
+  }
+  .public-registration-form-heading,
+  .public-registration-submit {
+    padding: 1.5rem;
+  }
+  .public-registration-consent {
+    padding: 1.5rem 1.5rem 0;
+  }
+  .public-registration-submit > button {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .public-accessibility-toggle {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .public-accessibility-toggle {
+    border-color: ButtonText;
+  }
+}
+.public-registration-fields > div > label {
+  min-height: 2.75rem;
+  align-items: flex-start;
+}

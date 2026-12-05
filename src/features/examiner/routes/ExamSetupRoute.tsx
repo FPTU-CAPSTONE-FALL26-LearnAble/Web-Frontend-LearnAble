@@ -15,8 +15,10 @@ import { ApiNotice, Field, PreparationHeader, PreparationSteps } from "@/feature
 import { Button } from "@/shared/ui/primitives/button";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
 import { Input } from "@/shared/ui/primitives/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/primitives/select";
 import { Textarea } from "@/shared/ui/primitives/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/primitives/select";
+import { SubjectSearchSelect } from "@/features/examiner/components/SubjectSearchSelect";
+import { fetchAllPages } from "@/api/pagination";
 import { toast } from "@/shared/ui/primitives/toast";
 import { ApiFailure } from "@/api/client";
 
@@ -86,7 +88,7 @@ export function ExamSetupRoute() {
   const paths = usePreparationPaths();
   const { draft, setDraft, reset } = useExamPreparationDraft();
   const [params] = useSearchParams();
-  const subjects = useQuery({ queryKey: ["catalog", "subjects"], queryFn: () => getSubjects() });
+  const subjects = useQuery({ queryKey: ["catalog", "subjects"], queryFn: () => fetchAllPages((PageNumber, PageSize) => getSubjects({ PageNumber, PageSize })) });
   const semesters = useQuery({ queryKey: ["catalog", "semesters"], queryFn: () => getSemesters() });
   const examTypes = useQuery({ queryKey: ["exam-types"], queryFn: getExamTypes });
   const lastAutomaticPaper = useRef({ code: "", name: "" });
@@ -138,7 +140,7 @@ export function ExamSetupRoute() {
         const subject = await updateExamSubject(draft.examSubjectId, examSubjectInput(draft), draft.examSubjectETag);
         setDraft((current) => ({ ...current, examSubjectETag: subject.eTag ?? current.examSubjectETag }));
         operation.step(1);
-        const paper = await updateExamPaper(draft.examPaperId, { paperCode: draft.paperCode.trim(), name: draft.paperName.trim() }, draft.paperETag);
+        const paper = await updateExamPaper(draft.examPaperId, { paperCode: draft.paperCode.trim(), name: draft.paperName.trim(), scenario: draft.paperScenario.trim(), instructions: draft.paperInstructions.trim(), preserveQuestionOrder: draft.preserveQuestionOrder }, draft.paperETag);
         return { examSubjectId: draft.examSubjectId, paper };
       }
       let examSubjectId = draft.examSubjectId;
@@ -149,7 +151,7 @@ export function ExamSetupRoute() {
         setDraft((current) => ({ ...current, examSubjectId }));
       }
       if (!draft.examSubjectId) operation.step(1);
-      const paper = await createExamPaper(examSubjectId, { paperCode: draft.paperCode.trim(), name: draft.paperName.trim() });
+      const paper = await createExamPaper(examSubjectId, { paperCode: draft.paperCode.trim(), name: draft.paperName.trim(), scenario: draft.paperScenario.trim(), instructions: draft.paperInstructions.trim(), preserveQuestionOrder: draft.preserveQuestionOrder });
       return { examSubjectId, paper };
     },
     onError: (error) => operation.fail(creationErrorMessage(error)),
@@ -202,7 +204,7 @@ export function ExamSetupRoute() {
             <SectionTitle step={1} title="What is being examined" />
             <div className="grid gap-5 sm:grid-cols-2">
               <div className="sm:col-span-2"><Field label="Paper purpose"><Select disabled={editing} value={draft.purpose} onValueChange={(value: "Official" | "Practice") => updateConfiguration({ purpose: value, examTypeId: "", cameraRequired: value !== "Practice" })}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Official">Official exam</SelectItem><SelectItem value="Practice">Practice</SelectItem></SelectContent></Select></Field></div>
-              <div className="sm:col-span-2"><Field label="Subject"><Select disabled={editing} value={draft.subjectId} onValueChange={(subjectId) => updateConfiguration({ subjectId })}><SelectTrigger className="w-full"><SelectValue placeholder="Select subject" /></SelectTrigger><SelectContent>{subjects.data?.items.map((item) => <SelectItem key={item.subjectId} value={item.subjectId}>{item.subjectCode} · {item.subjectNameEn ?? "Unnamed subject"}</SelectItem>)}</SelectContent></Select></Field></div>
+              <div className="sm:col-span-2"><div className="grid min-w-0 gap-2 text-sm font-semibold"><span>Subject</span><SubjectSearchSelect disabled={editing} value={draft.subjectId} subjects={subjects.data?.items ?? []} onChange={(subjectId) => updateConfiguration({ subjectId })} /></div></div>
               <Field label="Semester"><Select disabled={editing} value={draft.semesterId} onValueChange={(semesterId) => updateConfiguration({ semesterId })}><SelectTrigger className="w-full"><SelectValue placeholder="Select semester" /></SelectTrigger><SelectContent>{semesters.data?.items.map((item) => <SelectItem key={item.semesterId} value={item.semesterId}>{item.semesterName} · {item.academicYear}</SelectItem>)}</SelectContent></Select></Field>
               <Field label="Exam type"><Select disabled={editing} value={draft.examTypeId} onValueChange={(examTypeId) => updateConfiguration({ examTypeId })}><SelectTrigger className="w-full"><SelectValue placeholder="Select exam type" /></SelectTrigger><SelectContent>{buildExamTypeOptions(purposeExamTypes).map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent></Select></Field>
               {examTypes.isSuccess && purposeExamTypes.length === 0 ? <p role="alert" className="sm:col-span-2 text-sm text-destructive">No active exam type is available. Ask an administrator to enable one.</p> : null}
@@ -220,7 +222,6 @@ export function ExamSetupRoute() {
                 {plan.complete ? <p className="rounded-xl border border-border bg-muted/40 p-3 text-sm">{draft.plannedQuestionCount} questions × {draft.pointsPerQuestion} points = <strong>{plan.totalScore} points in total</strong>{plan.passPercent !== null ? `. A pass score of ${draft.passScore} is ${plan.passPercent}% of the total.` : "."}</p> : null}
                 {plan.warnings.map((warning) => <p key={warning} className="mt-2 rounded-xl border border-warning bg-warning p-3 text-sm text-warning-foreground">{warning}</p>)}
               </div>
-              <div className="sm:col-span-2"><Field label="Student instructions" hint="Shown to students before the exam begins."><Textarea value={draft.instructions} onChange={(event) => updateConfiguration({ instructions: event.target.value })} placeholder="For example: no materials are allowed. Read each question carefully." /></Field></div>
             </div>
           </div>
           <fieldset className="space-y-4 rounded-xl border border-border bg-background p-5">
@@ -241,7 +242,7 @@ export function ExamSetupRoute() {
         <dl className="divide-y divide-border rounded-xl border border-border text-sm">
           {summary.map(([label, value]) => <div key={label} className="flex items-baseline justify-between gap-4 px-4 py-2.5"><dt className="text-muted-foreground">{label}</dt><dd className="min-w-0 text-right font-medium wrap-anywhere">{value}</dd></div>)}
         </dl>
-        <div className="space-y-5"><Field label="Paper code"><Input value={draft.paperCode} onChange={(event) => setDraft((value) => ({ ...value, paperCode: event.target.value }))} placeholder="SWE201-FE-FA26-01" /></Field><Field label="Paper name"><Input value={draft.paperName} onChange={(event) => setDraft((value) => ({ ...value, paperName: event.target.value }))} placeholder="SWE201 final paper A" /></Field></div>
+        <div className="space-y-5"><Field label="Paper code"><Input value={draft.paperCode} onChange={(event) => setDraft((value) => ({ ...value, paperCode: event.target.value }))} placeholder="SWE201-FE-FA26-01" /></Field><Field label="Paper name"><Input value={draft.paperName} onChange={(event) => setDraft((value) => ({ ...value, paperName: event.target.value }))} placeholder="SWE201 final paper A" /></Field><Field label="Shared scenario" hint="Shown before the questions. For SWR, describe the common system or case here."><Textarea value={draft.paperScenario} maxLength={50000} onChange={(event) => setDraft((value) => ({ ...value, paperScenario: event.target.value }))} /></Field><Field label="Paper instructions" hint="Shown with the shared scenario. Keep question-specific requirements in each question."><Textarea value={draft.paperInstructions} maxLength={10000} onChange={(event) => setDraft((value) => ({ ...value, paperInstructions: event.target.value }))} /></Field><label className="flex items-center gap-3 text-sm font-medium"><Checkbox checked={draft.preserveQuestionOrder} onCheckedChange={(checked) => setDraft((value) => ({ ...value, preserveQuestionOrder: checked === true }))} />Keep questions in the selected order</label></div>
         <div className="border-t border-border pt-5">
           <p className="text-sm text-muted-foreground">The paper code and name are suggested from the configuration. You can edit either before creating the draft.</p>
           {draft.examSubjectId && !draft.examPaperId && !editing ? <ApiNotice><strong>Exam configuration saved.</strong> The next attempt will create only the Draft Paper.</ApiNotice> : null}

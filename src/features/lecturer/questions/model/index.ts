@@ -169,7 +169,6 @@ export function validateDraft(draft: QuestionDraft): string[] {
     errors.push("Answer instructions are required.");
   if (draft.type === "code") {
     errors.push(...codingPointErrors(draft.testCases, draft.points));
-    if (!draft.starterCode.trim()) errors.push("Starter code is required.");
     if (draft.starterCode.length > 16_384) errors.push("Starter code must be 16,384 characters or fewer.");
     if (draft.constraints.length > 4_000) errors.push("Constraints must be 4,000 characters or fewer.");
     if (draft.testCases.length < 2 || draft.testCases.length > 20) errors.push("Provide between 2 and 20 test cases.");

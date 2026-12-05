@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Volume2 } from "lucide-react";
 import { getSealedPaperAudio, getSealedPaperImage, getSealedPaperPreview, type SealedPaper } from "@/api/exams";
 import { describeError } from "@/app/providers";
-import { Badge } from "@/shared/ui/primitives/badge";
+import { StudentPaperPreview } from "./StudentPaperPreview";
 import { Button } from "@/shared/ui/primitives/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/primitives/dialog";
 
@@ -49,41 +49,30 @@ export function SealedPackagePreview({ paper, onClose }: { paper: SealedPaper | 
   const questions = [...(preview.data?.questions ?? [])].sort((a, b) => a.displayOrder - b.displayOrder);
   return (
     <Dialog open={Boolean(paper)} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
+      <DialogContent closeButtonSize="icon" className="max-h-[96dvh] overflow-y-auto sm:max-w-[96vw]">
         <DialogHeader>
           <DialogTitle>{paper?.name ?? "Sealed package"} · version {paper?.versionNumber}</DialogTitle>
-          <DialogDescription>The package as it was locked. You can read and listen, but nothing can be changed.</DialogDescription>
+          <DialogDescription>The locked package in student view. Trial answers stay in this preview and never change the package.</DialogDescription>
         </DialogHeader>
         {preview.isPending ? <div role="status" aria-label="Loading the package" className="space-y-3"><div className="h-20 animate-pulse rounded-xl bg-muted" /><div className="h-20 animate-pulse rounded-xl bg-muted" /></div> : null}
         {preview.isError ? <p role="alert" className="text-sm text-destructive">The package could not be opened. {describeError(preview.error)}</p> : null}
         {paper && preview.data ? (
-          <ol aria-label="Questions" className="space-y-4">
-            {questions.map((question, index) => {
+          <StudentPaperPreview key={paper.versionId} title={paper.name ?? "Sealed package"} code={`Version ${paper.versionNumber}`}
+            durationMinutes={preview.data.durationMinutes} totalScore={questions.reduce((sum, question) => sum + question.maxScore, 0)}
+            questions={questions.map((question) => ({
+              ...question.snapshot, content: question.snapshot.content ?? null, questionId: question.examQuestionId, maxScore: question.maxScore,
+              options: [...question.snapshot.options].sort((a, b) => a.originalDisplayOrder - b.originalDisplayOrder),
+              images: [],
+            }))}
+            renderMedia={(active, index) => {
+              const question = questions.find((item) => item.examQuestionId === active.questionId)!;
               const options = [...question.snapshot.options].sort((a, b) => a.originalDisplayOrder - b.originalDisplayOrder);
-              const images = [...(question.snapshot.images ?? [])].sort((a, b) => a.displayOrder - b.displayOrder);
-              return (
-                <li key={question.examQuestionId} className="space-y-3 rounded-xl border border-border p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-bold">Question {index + 1}</p>
-                    <Badge variant="outline">{question.maxScore} points</Badge>
-                  </div>
-                  <p className="whitespace-pre-wrap">{question.snapshot.content}</p>
-                  {images.map((image) => <LockedImage key={image.imageId} paper={paper} examQuestionId={question.examQuestionId} image={image} />)}
-                  <LockedAudio paper={paper} examQuestionId={question.examQuestionId} label={`question ${index + 1}`} />
-                  {options.length ? (
-                    <ul className="space-y-2">
-                      {options.map((option, position) => (
-                        <li key={option.optionId} className="space-y-2 rounded-lg border border-border p-3">
-                          <p className="flex flex-wrap items-center gap-2 text-sm"><span className="font-bold">{String.fromCharCode(65 + position)}.</span>{option.content}{option.isCorrect ? <Badge>Correct answer</Badge> : null}</p>
-                          <LockedAudio paper={paper} examQuestionId={question.examQuestionId} optionId={option.optionId} label={`answer ${String.fromCharCode(65 + position)} of question ${index + 1}`} />
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ol>
+              return <>
+                {[...(question.snapshot.images ?? [])].sort((a, b) => a.displayOrder - b.displayOrder).map((image) => <LockedImage key={image.imageId} paper={paper} examQuestionId={question.examQuestionId} image={image} />)}
+                <LockedAudio key={`${question.examQuestionId}-question`} paper={paper} examQuestionId={question.examQuestionId} label={`question ${index + 1}`} />
+                {options.map((option, position) => <div key={option.optionId} className="space-y-2"><p className="text-sm font-semibold">{String.fromCharCode(65 + position)}. {option.content}</p><LockedAudio paper={paper} examQuestionId={question.examQuestionId} optionId={option.optionId} label={`answer ${String.fromCharCode(65 + position)} of question ${index + 1}`} /></div>)}
+              </>;
+            }} />
         ) : null}
       </DialogContent>
     </Dialog>

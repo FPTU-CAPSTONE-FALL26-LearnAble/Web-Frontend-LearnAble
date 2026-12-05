@@ -84,6 +84,9 @@ export const examPaperSchema = z.object({
   createdAt: z.string(),
   totalScore: z.number(),
   questions: z.array(examQuestionSchema).nullable().transform((value) => value ?? []),
+  scenario: nullableString,
+  instructions: nullableString,
+  preserveQuestionOrder: z.boolean().optional(),
   eTag: z.string().nullable().optional(),
 });
 export type ExamPaper = z.infer<typeof examPaperSchema>;
@@ -152,6 +155,7 @@ export const availableExamQuestionSchema = z.object({
   questionId: z.string(),
   content: z.string().nullable().optional(),
   questionType: z.string(),
+  answerFormat: nullableString,
   difficulty: z.string(),
   defaultScore: z.number(),
   eligible: z.boolean(),
@@ -341,7 +345,7 @@ export const createExamSubject = (input: CreateExamSubjectInput) =>
 
 export const createExamPaper = (
   examSubjectId: string,
-  input: { paperCode: string; name: string },
+  input: { paperCode: string; name: string; scenario?: string; instructions?: string; preserveQuestionOrder?: boolean },
 ) => unwrap(`/examsubjects/${examSubjectId}/papers`, examPaperSchema, {
   method: "POST",
   json: input,
@@ -350,7 +354,17 @@ export const createExamPaper = (
 export const getExamPaper = (paperId: string) =>
   unwrap(`/exampapers/${paperId}`, examPaperSchema);
 
-export const updateExamPaper = (paperId: string, input: { paperCode: string; name: string }, eTag?: string | null) =>
+const scenarioAudioSchema = z.object({
+  status: z.enum(["Pending", "Processing", "Ready", "Failed", "Missing", "Cancelled"]),
+  errorCode: nullableString,
+  audio: z.unknown().nullable().optional(),
+});
+export const getExamPaperScenarioAudio = (paperId: string) =>
+  unwrap(`/exampapers/${paperId}/scenario-audio`, scenarioAudioSchema);
+export const retryExamPaperScenarioAudio = (paperId: string) =>
+  unwrap(`/exampapers/${paperId}/scenario-audio/retry`, scenarioAudioSchema, { method: "POST" });
+
+export const updateExamPaper = (paperId: string, input: { paperCode: string; name: string; scenario?: string; instructions?: string; preserveQuestionOrder?: boolean }, eTag?: string | null) =>
   unwrap(`/exampapers/${paperId}`, examPaperSchema, { method: "PUT", headers: eTag ? { "If-Match": eTag } : undefined, json: input });
 
 export const deleteExamPaper = (paperId: string, eTag?: string | null) =>
@@ -368,6 +382,7 @@ export const getAvailableExamQuestions = (
 ) => unwrap(
   `/exampapers/${paperId}/available-questions${queryString({ PageNumber: 1, PageSize: 100, EligibleOnly: true, ...filters })}`,
   pageSchema(availableExamQuestionSchema),
+  { cache: "no-store" },
 );
 
 export const setExamPaperQuestions = (
@@ -394,6 +409,15 @@ const previewOptionSchema = z.object({
  * One question of the preview. The Backend wraps the question text and type in `snapshot` and
  * gives the paper-specific order, score and answer options beside it; this flattens them for the screen.
  */
+const previewCodingSchema = z.object({
+  starterCode: z.string().nullish(),
+  starterCodes: z.record(z.string()).nullish(),
+  inputDescription: z.string().nullish(), outputDescription: z.string().nullish(), constraints: z.string().nullish(),
+  cpuSeconds: z.number().nullish(), memoryKb: z.number().nullish(),
+  testCases: z.array(z.object({ input: z.string(), expectedOutput: z.string(), isPublic: z.boolean() })).nullish(),
+  examples: z.array(z.object({ input: z.string(), expectedOutput: z.string() })).nullish(),
+}).nullish();
+
 const previewQuestionSchema = z.object({
   examQuestionId: z.string().optional(),
   displayOrder: z.number().nullable().optional(),
@@ -405,8 +429,12 @@ const previewQuestionSchema = z.object({
     difficulty: nullableString,
     referenceAnswer: nullableString,
     gradingCriteria: nullableString,
+    answerFormat: nullableString,
+    maxWords: z.number().nullish(),
+    coding: previewCodingSchema,
   }).nullable().optional(),
   audio: previewAudioSchema,
+  images: z.array(z.object({ imageId: z.string(), description: nullableString, displayOrder: z.number(), url: nullableString })).nullish(),
   options: z.array(previewOptionSchema).nullable().optional(),
 }).transform((question) => ({
   questionId: question.snapshot?.questionId ?? question.examQuestionId ?? "",
@@ -417,6 +445,10 @@ const previewQuestionSchema = z.object({
   difficulty: question.snapshot?.difficulty ?? null,
   referenceAnswer: question.snapshot?.referenceAnswer ?? null,
   gradingCriteria: question.snapshot?.gradingCriteria ?? null,
+  answerFormat: question.snapshot?.answerFormat,
+  maxWords: question.snapshot?.maxWords,
+  coding: question.snapshot?.coding,
+  images: question.images ?? [],
   audioUrl: question.audio?.url ?? null,
   options: (question.options ?? []).map((option) => ({
     optionId: option.optionId,
@@ -433,6 +465,7 @@ export const examPaperPreviewSchema = z.object({
   durationMinutes: z.number(),
   totalScore: z.number(),
   instructions: nullableString,
+  scenario: z.object({ content: nullableString, instructions: nullableString, preserveQuestionOrder: z.boolean(), audio: z.unknown().nullable().optional() }).nullable().optional(),
   questions: z.array(previewQuestionSchema).nullable().transform((value) => value ?? []),
   message: nullableString,
 });
@@ -529,6 +562,7 @@ export const setExamInvigilators = (
 export const getExamEnrollments = (scheduleId: string) =>
   unwrap(`/examschedules/${scheduleId}/enrollments`, z.array(z.object({
     enrollmentId: z.string(), examScheduleId: z.string(), studentId: z.string(), studentName: nullableString,
+    studentCode: z.string().nullish(), avatarUrl: z.string().nullish(),
     extraTimeMinutes: z.number(), accommodationNotes: nullableString, registeredAt: z.string(), status: z.string(),
   })));
 
@@ -841,6 +875,11 @@ const sealedQuestionSchema = z.object({
       width: z.number(), height: z.number(), contentType: nullableString,
     })).nullish().transform((value) => value ?? []),
     answerFormat: nullableString,
+    difficulty: nullableString,
+    referenceAnswer: nullableString,
+    gradingCriteria: nullableString,
+    maxWords: z.number().nullish(),
+    coding: previewCodingSchema,
   }),
 });
 

@@ -38,7 +38,8 @@ describe("AssessmentPlayer", () => {
   it("opens on the contents table with the candidate and title", () => {
     renderPlayer();
     expect(screen.getByText("C1 - Candidate")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Demo assessment" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Demo assessment" })).toHaveClass("sr-only");
+    expect(screen.getByRole("heading", { level: 2, name: "Demo assessment" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "1 Unattempted Multiple choice" })).toBeInTheDocument();
   });
 
@@ -90,12 +91,15 @@ describe("AssessmentPlayer", () => {
     await user.click(screen.getByRole("button", { name: "Open options" }));
     await user.click(screen.getByRole("button", { name: "Contrast" }));
 
-    expect(screen.getByRole("radio", { name: "Default" })).toBeChecked();
-    await user.click(screen.getByRole("radio", { name: "Inverted" }));
-    expect(onContrastChange).toHaveBeenCalledWith("inverted");
+    expect(screen.getByRole("radio", { name: "Light" })).toBeChecked();
+    await user.click(screen.getByRole("radio", { name: "Dark" }));
+    expect(onContrastChange).toHaveBeenCalledWith("dark");
 
     await user.click(screen.getByRole("radio", { name: "Yellow on black" }));
-    expect(onContrastChange).toHaveBeenCalledWith("yellowOnBlack");
+    expect(onContrastChange).toHaveBeenCalledWith("yellow");
+
+    await user.click(screen.getByRole("radio", { name: "Black on white" }));
+    expect(onContrastChange).toHaveBeenCalledWith("white");
   });
 
   it("supports controlled navigation, interactionLocked, and disabled clear when canClearAnswer is false", async () => {

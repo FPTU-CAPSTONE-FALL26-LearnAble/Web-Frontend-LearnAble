@@ -1,8 +1,10 @@
+import { createPortal } from "react-dom";
+import { saveRoomPeopleDraft, useRoomPeopleDraft } from "@/features/examiner/workflow/roomPeopleDraft";
 import { useRef, type ReactNode } from "react";
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Clock3, FileQuestion, PackageCheck, Star, Tag } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { getScheduleValidation, getSealedExamPapers, getSharedExamShift, getShiftPaperSelection, openSharedExamShift, publishSharedExamShift, releaseShiftPaper, selectShiftPaper } from "@/api/exams";
+import { getScheduleValidation, getSealedExamPapers, getSharedExamShift, getShiftPaperSelection, openSharedExamShift, publishSharedExamShift, selectShiftPaper } from "@/api/exams";
 import { describeError } from "@/app/providers";
 import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
@@ -23,6 +25,7 @@ export function ShiftPackagePanel({
   topContent,
   overview,
   compact = false,
+  publishTarget,
 }: {
   shiftId: string;
   scheduleStatus: string;
@@ -32,8 +35,11 @@ export function ShiftPackagePanel({
   topContent?: ReactNode;
   overview?: ReactNode;
   compact?: boolean;
+  publishTarget?: HTMLElement | null;
 }) {
   const compactLayout = Boolean(overview || compact);
+  const savingPeople = useIsMutating({ mutationKey: ["examiner", "room-people"] }) > 0;
+  const peopleDrafts = useRoomPeopleDraft((state) => state.rooms);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -60,16 +66,18 @@ export function ShiftPackagePanel({
     },
     onError: (error) => toast({ title: "The package could not be attached", description: describeError(error), variant: "error" }),
   });
-  const release = useMutation({
-    mutationFn: () => releaseShiftPaper(shiftId, shift.data?.eTag),
-    onSuccess: async () => {
-      toast({ title: "Package released", description: "This shift has no package until you attach one." });
-      await refresh();
-    },
-    onError: (error) => toast({ title: "The package could not be released", description: describeError(error), variant: "error" }),
-  });
   const publishShift = useMutation({
-    mutationFn: () => publishSharedExamShift(shiftId, shift.data?.eTag),
+    mutationKey: ["examiner", "room-people", shiftId],
+    mutationFn: async () => {
+      for (const id of shift.data?.scheduleIds ?? []) {
+        await saveRoomPeopleDraft(id);
+        await queryClient.invalidateQueries({ queryKey: ["examiner", "shared-room", id] });
+        const readiness = await getScheduleValidation(id);
+        if (!readiness.isValid) throw new Error(readiness.errors.join(" ") || "Complete people setup for every room before publishing.");
+      }
+      const latest = await getSharedExamShift(shiftId);
+      return publishSharedExamShift(shiftId, latest.eTag);
+    },
     onSuccess: async () => {
       await refresh();
       await queryClient.invalidateQueries({ queryKey: ["examiner", "exam-schedules"] });
@@ -94,8 +102,12 @@ export function ShiftPackagePanel({
   const details = attached ? pool.data?.find((paper) => paper.versionId === attached.versionId) : undefined;
   const locked = scheduleStatus === "Open" || scheduleStatus === "Closed" || scheduleStatus === "Cancelled";
   const loading = selection.isPending || shift.isPending;
-  const checkingReadiness = roomValidations.length === 0 || roomValidations.some((query) => query.isPending);
-  const readyToPublish = !checkingReadiness && roomValidations.every((query) => query.data?.isValid === true);
+  const checkingReadiness = savingPeople || roomValidations.length === 0 || roomValidations.some((query) => query.isPending || query.isFetching);
+  const readyToPublish = !checkingReadiness && roomValidations.every((query, index) => {
+    const draft = peopleDrafts[shift.data!.scheduleIds[index]];
+    if (draft?.students?.size === 0 || draft?.invigilators?.size === 0) return false;
+    return query.data?.isValid === true || Boolean(draft);
+  });
   const readinessProblems = [...new Set(roomValidations.flatMap((query) => query.data?.errors ?? []))];
   const packageState = shiftStatus === "Open"
     ? "Exam open"
@@ -108,6 +120,13 @@ export function ShiftPackagePanel({
           : attached
             ? "Attached to draft"
             : "Waiting for package";
+  const publishAction = attached && shiftStatus === "Draft" ? (<div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {readyToPublish ? <Button size={publishTarget !== undefined ? "xl" : "exam"} disabled={publishShift.isPending} onClick={() => publishShift.mutate()}>{publishShift.isPending ? "Publishing…" : "Publish shift"}</Button> : <Button size={publishTarget !== undefined ? "xl" : "exam"} disabled>{checkingReadiness ? "Checking people setup…" : "Complete people setup first"}</Button>}
+            <span className="text-sm text-muted-foreground">{readyToPublish ? "Publishing locks the package for this shift." : "Import students and invigilators for every room before publishing."}</span>
+          </div>
+          {!checkingReadiness && readinessProblems.length ? <ul role="status" className="list-disc space-y-1 pl-5 text-sm text-warning-foreground">{readinessProblems.slice(0, 4).map((problem) => <li key={problem}>{problem}</li>)}</ul> : null}
+        </div>) : null;
   return (
     <section aria-label="Exam package" className={`overflow-hidden rounded-2xl border border-border bg-card ${overview ? "grid lg:grid-cols-2" : ""}`}>
       {topContent ? <div className="border-b border-border p-4 sm:p-5 lg:col-span-2">{topContent}</div> : null}
@@ -178,27 +197,15 @@ export function ShiftPackagePanel({
           </p>
         )
       ) : null}
-      {attached && shiftStatus === "Draft" ? (
-        <div className={overview ? "mt-auto space-y-2 border-t border-border pt-3" : "space-y-2 border-t border-border p-5"}>
-          <div className="flex flex-wrap items-center gap-2">
-            {readyToPublish ? <Button disabled={publishShift.isPending} onClick={() => publishShift.mutate()}>{publishShift.isPending ? "Publishing…" : "Publish shift"}</Button> : <Button disabled>{checkingReadiness ? "Checking people setup…" : "Complete people setup first"}</Button>}
-            <span className="text-sm text-muted-foreground">{readyToPublish ? "Publishing locks the package for this shift." : "Import students and invigilators for every room before publishing."}</span>
-          </div>
-          {!checkingReadiness && readinessProblems.length ? <ul role="status" className="list-disc space-y-1 pl-5 text-sm text-warning-foreground">{readinessProblems.slice(0, 4).map((problem) => <li key={problem}>{problem}</li>)}</ul> : null}
-        </div>
-      ) : null}
+      {publishTarget === undefined ? publishAction : publishTarget && publishAction ? createPortal(publishAction, publishTarget) : null}
       {attached && shiftStatus === "Published" ? (
         <div className={overview ? "mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-3" : "flex flex-wrap items-center gap-2 border-t border-border p-5"}>
           <Button disabled={openShift.isPending} onClick={() => openShift.mutate()}>{openShift.isPending ? "Opening…" : "Open exam for every room"}</Button>
         </div>
       ) : null}
-      {!locked && shiftStatus !== "Published" ? (
+      {!attached && !locked && shiftStatus !== "Published" ? (
         <div className={overview ? "mt-3 flex flex-wrap gap-2 border-t border-border pt-3" : "flex flex-wrap gap-2 border-t border-border p-5"}>
-          {attached ? (
-            <Button variant="outline" disabled={release.isPending || !shift.data} onClick={() => release.mutate()}>{release.isPending ? "Releasing…" : "Release package"}</Button>
-          ) : (
-            <Button disabled={attach.isPending || loading || selection.isError || !shift.data} onClick={() => attach.mutate()}>{attach.isPending ? "Checking the package…" : "Attach a package"}</Button>
-          )}
+          {!attached ? <Button disabled={attach.isPending || loading || selection.isError || !shift.data} onClick={() => attach.mutate()}>{attach.isPending ? "Checking the package…" : "Attach a package"}</Button> : null}
         </div>
       ) : null}
       {overview && scheduleStatus !== "Draft" && scheduleLabel ? <details className="border-t border-border px-4">

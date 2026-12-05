@@ -215,6 +215,21 @@ it("says a new page's parts once it has drawn, by their headings, briefly", asyn
   expect(spoken).toEqual(["Exam schedule page", "3 sections: Upcoming, Past, Filters."]);
 });
 
+it("leaves a site that names its own pages to say so: only the tone, no title or outline", async () => {
+  document.title = "Home — LearnAble";
+  stop();
+  stop = listenForActions();
+  document.body.innerHTML = `
+    <div data-page-arrival="self"><main>
+      <h1>Our solution</h1>
+      <section><h2>Readable materials</h2></section>
+    </main></div>`;
+  document.title = "Our solution — LearnAble";
+  await vi.waitFor(() => expect(tones.length).toBeGreaterThan(0));
+  vi.advanceTimersByTime(1000);
+  expect(spoken).toEqual([]);
+});
+
 it("names the part of the page the keyboard moves into, once, and an item's place in its list", () => {
   document.body.innerHTML = `
     <nav aria-label="Site pages"><ul><li><a href="/a">Home</a></li><li><a href="/b">Practice</a></li></ul></nav>

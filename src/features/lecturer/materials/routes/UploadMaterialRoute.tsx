@@ -25,7 +25,9 @@ import {
 import { Input } from "@/shared/ui/primitives/input";
 import { Label } from "@/shared/ui/primitives/label";
 import { ChoiceField, TextField } from "@/features/lecturer/questions/components/QuestionFields";
-import { useAcademicOptions } from "@/features/lecturer/shared/api/useLecturerData";
+import { getSubjects, getTopics } from "@/api/lecturer";
+import { fetchAllPages } from "@/api/pagination";
+import { matchMaterialSubject } from "../matchMaterialSubject";
 import {
   Breadcrumb,
   notConnected,
@@ -77,6 +79,7 @@ export function UploadMaterialRoute() {
   const [title, setTitle] = useState("");
   const [subjectId, setSubjectId] = useState("");
   const [topicId, setTopicId] = useState("");
+  const manualSubject = useRef(false);
   const [language, setLanguage] = useState("English");
   const [objectives, setObjectives] = useState(["", "", ""]);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -97,7 +100,18 @@ export function UploadMaterialRoute() {
     if (uploadedMaterialId) void navigate(`/lecturer/materials/${uploadedMaterialId}/audio`);
   }, [navigate, uploadedMaterialId]);
   const input = useRef<HTMLInputElement>(null);
-  const academic = useAcademicOptions(subjectId || undefined);
+  const subjects = useQuery({ queryKey: ["lecturer", "subjects", "material-upload"], queryFn: () => fetchAllPages((PageNumber, PageSize) => getSubjects({ PageNumber, PageSize })) });
+  const topics = useQuery({ queryKey: ["lecturer", "topics", subjectId], queryFn: () => getTopics({ SubjectId: subjectId }), enabled: Boolean(subjectId) });
+  const academic = { subjects, topics };
+  useExpiredSession(subjects.error || topics.error);
+  useEffect(() => {
+    if (!file || manualSubject.current || !subjects.data) return;
+    const match = matchMaterialSubject(file.name, subjects.data.items) ?? "";
+    if (subjectId !== match) {
+      setSubjectId(match);
+      setTopicId("");
+    }
+  }, [file, subjects.data, subjectId]);
   const agents = useQuery({
     queryKey: ["material-tts", "agents"],
     queryFn: getMaterialTtsAgents,
@@ -169,7 +183,10 @@ export function UploadMaterialRoute() {
       toast({ title: "Unsupported material file", description: problem, variant: "error" });
       return;
     }
+    manualSubject.current = false;
     setFile(next);
+    setSubjectId("");
+    setTopicId("");
     if (!title)
       setTitle(next.name.replace(/\.[^.]+$/, "").replace(/[_-]/g, " "));
   };
@@ -380,6 +397,7 @@ export function UploadMaterialRoute() {
                           label: `${s.subjectCode} · ${s.subjectNameEn ?? unavailable}`,
                         }))}
                         onChange={(value) => {
+                          manualSubject.current = true;
                           setSubjectId(value);
                           setTopicId("");
                         }}
@@ -395,8 +413,9 @@ export function UploadMaterialRoute() {
                         disabled={!subjectId}
                       />
                     </div>
+                    {file ? <p role="status" className="text-sm text-muted-foreground">{subjectId ? "Check the course and choose a topic before uploading." : "No unique course match in the file name. Choose a course."}</p> : null}
                     <ReadState
-                      pending={academic.subjects.isPending || academic.topics.isPending}
+                      pending={academic.subjects.isPending || (Boolean(subjectId) && academic.topics.isPending)}
                       error={academic.subjects.error || academic.topics.error}
                       retry={() => {
                         void academic.subjects.refetch();
@@ -417,9 +436,10 @@ export function UploadMaterialRoute() {
                     </div>
                   </section>
                 </div>
-                <fieldset className="min-w-0 space-y-4 border-t border-border pt-5 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
-                  <legend className="text-base font-bold">Learning objectives</legend>
-                  <p className="text-sm text-muted-foreground">Optional. Add up to three goals students should achieve.</p>
+                <details className="min-w-0 border-t border-border pt-5 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
+                  <summary className="min-h-11 cursor-pointer py-3 font-bold">Learning objectives (optional)</summary>
+                  <fieldset className="space-y-4"><legend className="sr-only">Learning objectives</legend>
+                  <p className="text-sm text-muted-foreground">What students should learn. Saved with the material description.</p>
                   {objectives.map((value, index) => (
                     <TextField
                       key={index}
@@ -434,7 +454,8 @@ export function UploadMaterialRoute() {
                       }
                     />
                   ))}
-                </fieldset>
+                  </fieldset>
+                </details>
               </div>
             </CardContent>
           </Card>

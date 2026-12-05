@@ -14,12 +14,14 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from "@/shared/ui/primitives/button";
 
 /** Shows a saved question exactly as the live review shows it while writing, with its audio playable. */
-export function QuestionPreviewDialog({ questionId, course, topic, purpose = "exam", onClose }: {
+export function QuestionPreviewDialog({ questionId, course, topic, purpose = "exam", onClose, onActivate, activating = false }: {
   questionId: string | null;
   course: string;
   topic: string;
   purpose?: "exam" | "practice";
   onClose: () => void;
+  onActivate?: () => void;
+  activating?: boolean;
 }) {
   const question = useQuery({
     queryKey: ["question", questionId],
@@ -85,6 +87,10 @@ export function QuestionPreviewDialog({ questionId, course, topic, purpose = "ex
               </ol>
             </section>
             <QuestionAudioStatus questionId={questionId} />
+            {onActivate ? <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+              <p className="text-sm text-muted-foreground">After listening, activate this question to make it available for the paper. The server checks its audio and other requirements.</p>
+              <Button type="button" size="exam" disabled={activating} onClick={onActivate}>{activating ? "Activating…" : "Activate question"}</Button>
+            </div> : null}
           </div>
         ) : null}
       </DialogContent>

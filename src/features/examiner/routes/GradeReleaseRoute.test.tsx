@@ -8,6 +8,7 @@ import { autoGradeExamSchedule, getAttemptGrading, getExamGradebook } from "@/ap
 
 vi.mock("@/features/examiner/workflow/approveResults", async (original) => ({ ...await original<typeof import("@/features/examiner/workflow/approveResults")>(), approveAndReleaseResults: vi.fn(async () => ({ submittedResults: 1 })) }));
 vi.mock("@/features/examiner/components/GradingScheduleQueue", () => ({ GradingScheduleQueue: ({ onSelect }: { onSelect: (id: string) => void }) => <button onClick={() => onSelect("schedule-1")}>Open gradebook</button> }));
+vi.mock("@/features/examiner/components/AttemptActivityPanel", () => ({ AttemptActivityPanel: ({ attemptId }: { attemptId: string }) => <section aria-label="Candidate activity log">Activity for {attemptId}</section> }));
 vi.mock("@/features/examiner/components/ShiftGraderAssignmentPanel", () => ({ ShiftGraderAssignmentPanel: ({ scheduleId }: { scheduleId: string }) => <section aria-label="Shift grader assignment">Whole-shift assignment for {scheduleId}</section> }));
 
 vi.mock("@/api/exams", () => ({
@@ -37,6 +38,7 @@ describe("Attempt answer review", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open gradebook" }));
     expect(await screen.findByRole("heading", { name: "CSD_PLANTUML" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Student results" })).toBeInTheDocument();
+    expect(screen.getByText("Complete")).toHaveClass("bg-success", "text-success-foreground");
     expect(screen.queryByRole("heading", { name: "Exam gradebook" })).not.toBeInTheDocument();
     const context = await screen.findByLabelText("Gradebook exam information");
     expect(context).toHaveTextContent("CSD_PLANTUML");
@@ -53,7 +55,7 @@ describe("Attempt answer review", () => {
   it("distinguishes pending essay marks from scored objective answers and reveals reference guidance", async () => {
     render(<QueryClientProvider client={new QueryClient()}><ResultReview attemptId="attempt-1" onClose={() => {}} /></QueryClientProvider>);
     expect(await screen.findByText("Demo student · Answer review")).toBeInTheDocument();
-    expect(screen.getByText("2 questions · 1 scored · 1 awaiting a score")).toBeInTheDocument();
+    expect(screen.queryByText("2 questions · 1 scored · 1 awaiting a score")).not.toBeInTheDocument();
     expect(screen.getByText("Awaiting score")).toBeInTheDocument();
     expect(screen.getByText("Student selected · Correct answer")).toBeInTheDocument();
     expect(screen.getByText("FIFO")).toBeInTheDocument();
@@ -61,6 +63,12 @@ describe("Attempt answer review", () => {
     fireEvent.click(reference);
     expect(reference.closest("details")).toHaveAttribute("open");
     expect(screen.getByText("First in, first out")).toBeInTheDocument();
+  });
+  it("opens a student's review with the activity log action", async () => {
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/examiner/results/schedule-1"]}><Routes><Route path="/examiner/results/:scheduleId" element={<GradeReleaseRoute />} /></Routes></MemoryRouter></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+    const review = await screen.findByRole("region", { name: "Attempt review" });
+    expect(within(review).getByRole("button", { name: "View log" })).toBeInTheDocument();
   });
   it("runs automatic grading from the page header using the current revision", async () => {
     render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/examiner/results/schedule-1"]}><Routes><Route path="/examiner/results/:scheduleId" element={<GradeReleaseRoute />} /></Routes></MemoryRouter></QueryClientProvider>);
@@ -95,5 +103,27 @@ it("keeps manual grading initialization available without calling it automatic m
   vi.mocked(getAttemptGrading).mockResolvedValueOnce({ questions: [{ questionType: "Essay", answerFormat: "PlantUml" }] } as never);
   render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/examiner/results/schedule-1"]}><Routes><Route path="/examiner/results/:scheduleId" element={<GradeReleaseRoute />} /></Routes></MemoryRouter></QueryClientProvider>);
   expect(await screen.findByRole("button", { name: "Prepare manual grading" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "Run automatic grading" })).not.toBeInTheDocument();
+});
+
+it("opens the selected student's activity log from the gradebook Review action", async () => {
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={["/examiner/results/schedule-1"]}><Routes><Route path="/examiner/results/:scheduleId" element={<GradeReleaseRoute />} /></Routes></MemoryRouter></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+  const viewLog = await screen.findByRole("button", { name: "View log" });
+  expect(screen.queryByRole("region", { name: "Candidate activity log" })).not.toBeInTheDocument();
+  fireEvent.click(viewLog);
+  expect(await screen.findByRole("region", { name: "Candidate activity log" })).toHaveTextContent("Activity for a1");
+  expect(screen.getByRole("button", { name: "Hide log" })).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(screen.getByRole("button", { name: "Hide log" }));
+  expect(screen.queryByRole("region", { name: "Candidate activity log" })).not.toBeInTheDocument();
+});
+
+it("keeps review and activity logs accessible after results have been published", async () => {
+  vi.mocked(getExamGradebook).mockResolvedValueOnce({ revision: "revision-1", registered: 1, submitted: 1, needsManual: 0, unreviewed: 0, pendingIntegrityReviews: 0, invalidated: 0, blockingReasons: [], canRelease: false, releasedAt: "2026-12-05T06:00:00Z", results: { items: [{ enrollmentId: "e1", attemptId: "a1", attemptStatus: "Submitted", fullName: "Student", userCode: "SE01", gradingStatus: "Complete" }] } } as never);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={["/examiner/results/schedule-1"]}><Routes><Route path="/examiner/results/:scheduleId" element={<GradeReleaseRoute />} /></Routes></MemoryRouter></QueryClientProvider>);
+  expect(await screen.findByRole("button", { name: "Results released" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Review" }));
+  fireEvent.click(await screen.findByRole("button", { name: "View log" }));
+  expect(await screen.findByRole("region", { name: "Candidate activity log" })).toHaveTextContent("Activity for a1");
   expect(screen.queryByRole("button", { name: "Run automatic grading" })).not.toBeInTheDocument();
 });

@@ -1,12 +1,18 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { CircleDot, Download, FilePlus2, LayoutGrid, List, Pencil, Trash2, Upload } from "lucide-react";
+import { Search, SlidersHorizontal, CircleDot, Download, FilePlus2, LayoutGrid, List, Pencil, Trash2, Upload } from "lucide-react";
 import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
 import { Input } from "@/shared/ui/primitives/input";
-import { Label } from "@/shared/ui/primitives/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/primitives/select";
+import { getSubjects, getSemesters } from "@/api/catalog";
+import { fetchAllPages } from "@/api/pagination";
+import { getExamTypes } from "@/api/exams";
+import { ChoiceField } from "@/features/lecturer/questions/components/QuestionFields";
+import { SubjectSearchSelect } from "@/features/examiner/components/SubjectSearchSelect";
+import { usePersistedFlag } from "@/lib/usePersistedFlag";
+import { buildExamTypeOptions } from "@/lib/examTypeLabel";
+import { foldText } from "@/lib/foldText";
 import { commonScore } from "@/features/examiner/workflow/examPlan";
 import { usePreparationPaths } from "@/features/examiner/workflow/preparationPaths";
 import { emptyExamPreparation, useExamPreparationDraft } from "@/features/examiner/workflow/examPreparation";
@@ -190,7 +196,15 @@ export function ExamBankRoute() {
   const paths = usePreparationPaths();
   const { setDraft: setPreparationDraft } = useExamPreparationDraft();
   const [query, setQuery] = useState("");
+  const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
+  const [subject, setSubject] = useState("all");
+  const [examType, setExamType] = useState("all");
+  const [semester, setSemester] = useState("all");
+  const [filtersHidden, toggleFilters] = usePersistedFlag("learnable.exam-paper-bank.filters-hidden");
+  const subjects = useQuery({ queryKey: ["catalog", "subjects", "paper-bank"], queryFn: () => fetchAllPages((PageNumber, PageSize) => getSubjects({ PageNumber, PageSize })) });
+  const semesters = useQuery({ queryKey: ["catalog", "semesters", "paper-bank"], queryFn: () => fetchAllPages((PageNumber, PageSize) => getSemesters({ PageNumber, PageSize })) });
+  const examTypes = useQuery({ queryKey: ["exam-types"], queryFn: getExamTypes });
   const [view, setView] = useState<"grid" | "list">("grid");
   const [paperToDelete, setPaperToDelete] = useState<BankPaper | null>(null);
   useRouteAnnouncer("Exam Paper Management", "Exam Paper Management");
@@ -244,18 +258,36 @@ export function ExamBankRoute() {
       cameraUnavailablePolicy: subject.cameraUnavailablePolicy as "Block" | "AllowWithFlag" | "Allow",
       paperCode: paper.paperCode ?? "",
       paperName: paper.name ?? "",
+      paperScenario: paper.scenario ?? "",
+      paperInstructions: paper.instructions ?? "",
+      preserveQuestionOrder: paper.preserveQuestionOrder ?? false,
       plannedQuestionCount: paper.questions.length,
       pointsPerQuestion: commonScore(paper.questions.map((question) => question.maxScore ?? 0)),
       selectedQuestions: paper.questions.map((question) => ({ questionId: question.questionId, maxScore: question.maxScore ?? 0 })),
     });
     navigate(`${paths.setup}?edit=1`);
   };
-  const rows = (bank.data ?? []).filter(
-    (paper) =>
-      `${paper.paperCode ?? ""} ${paper.name ?? ""} ${paper.examSubject.name ?? ""}`
-        .toLowerCase()
-        .includes(query.toLowerCase()) &&
-      (status === "all" || paper.status === status),
+  const subjectOptions = [
+    { subjectId: "all", subjectCode: "All subjects", subjectNameEn: null },
+    ...(subjects.data?.items ?? []),
+    ...[...new Map((bank.data ?? []).filter(paper => paper.examSubject.subjectId && !subjects.data?.items.some(item => item.subjectId === paper.examSubject.subjectId)).map(paper => [paper.examSubject.subjectId, { subjectId: paper.examSubject.subjectId, subjectCode: paper.examSubject.name ?? paper.examSubject.subjectId, subjectNameEn: null }])).values()],
+  ];
+  const typeOptions = [{ value: "all", label: "All exam types" }, ...buildExamTypeOptions(examTypes.data ?? [])];
+  const semesterOptions = [{ value: "all", label: "All semesters" }, ...(semesters.data?.items ?? []).map(item => ({ value: item.semesterId, label: `${item.semesterName} · ${item.academicYear}` }))];
+  const filterSummary = [
+    { name: "Subject", value: subjectOptions.find(item => item.subjectId === subject)?.subjectCode ?? subject, active: subject !== "all" },
+    { name: "Exam type", value: typeOptions.find(item => item.value === examType)?.label ?? examType, active: examType !== "all" },
+    { name: "Semester", value: semesterOptions.find(item => item.value === semester)?.label ?? semester, active: semester !== "all" },
+    { name: "Status", value: status === "all" ? "All statuses" : status, active: status !== "all" },
+  ];
+  const activeFilterCount = filterSummary.filter(item => item.active).length;
+  const resetFilters = () => { setQuery(""); setSearch(""); setStatus("all"); setSubject("all"); setExamType("all"); setSemester("all"); };
+  const rows = (bank.data ?? []).filter(paper =>
+    foldText(`${paper.paperCode ?? ""} ${paper.name ?? ""} ${paper.examSubject.name ?? ""} ${subjectOptions.find(item => item.subjectId === paper.examSubject.subjectId)?.subjectCode ?? ""}`).includes(foldText(search.trim())) &&
+    (status === "all" || paper.status === status) &&
+    (subject === "all" || paper.examSubject.subjectId === subject) &&
+    (examType === "all" || paper.examSubject.examTypeId === examType) &&
+    (semester === "all" || paper.examSubject.semesterId === semester)
   );
   return (
     <div>
@@ -308,46 +340,22 @@ export function ExamBankRoute() {
           detail="Exam papers in this workspace"
         />
       </section>
-      <section className="examiner-panel mt-5 p-4">
-        <div className="grid gap-3 lg:grid-cols-[1fr_200px_auto]">
-          <Label className="relative">
-            <span className="sr-only">Search exam papers</span>
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by code, subject, or title"
-            />
-          </Label>
-          <Select value={status} onValueChange={setStatus}>
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All statuses</SelectItem>
-              <SelectItem value="Published">Published</SelectItem>
-              <SelectItem value="Archived">Archived</SelectItem>
-              <SelectItem value="Draft">Draft</SelectItem>
-            </SelectContent>
-          </Select>
-          <div className="flex rounded-lg border border-border p-1">
-            <Button
-              size="icon"
-              variant={view === "grid" ? "default" : "ghost"}
-              aria-label="Grid view"
-              onClick={() => setView("grid")}
-            >
-              <LayoutGrid />
-            </Button>
-            <Button
-              size="icon"
-              variant={view === "list" ? "default" : "ghost"}
-              aria-label="List view"
-              onClick={() => setView("list")}
-            >
-              <List />
-            </Button>
-          </div>
+      <section aria-label="Exam paper search and filters" className="examiner-panel mt-5 space-y-4 p-4">
+        <form className="flex flex-wrap items-center gap-2" onSubmit={event => { event.preventDefault(); setSearch(query.trim()); }}>
+          <div className="min-w-0 flex-1 basis-60"><Input aria-label="Search exam papers" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search by code, subject, or title" /></div>
+          <Button type="submit" size="exam"><Search aria-hidden />Search</Button>
+          <Button type="button" size="exam" variant="outline" aria-expanded={!filtersHidden} aria-controls="paper-filter-panel" onClick={toggleFilters}><SlidersHorizontal aria-hidden />{filtersHidden ? "Show filters" : "Hide filters"}{activeFilterCount ? <span aria-label={`${activeFilterCount} active`} className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-bold leading-5 text-primary-foreground">{activeFilterCount}</span> : null}</Button>
+          <Button type="button" size="exam" variant="outline" onClick={resetFilters}>Reset filters</Button>
+        </form>
+        {filtersHidden ? <ul aria-label="Active filters" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">{filterSummary.map(item => <li key={item.name}><span className="text-muted-foreground">{item.name}: </span><strong className={item.active ? "font-semibold text-primary" : "font-medium"}>{item.value}</strong></li>)}</ul> : null}
+        <div id="paper-filter-panel" hidden={filtersHidden} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid min-w-0 gap-2 text-sm font-semibold"><span>Subject</span><SubjectSearchSelect subjects={subjectOptions} value={subject} onChange={setSubject} /></div>
+          <ChoiceField label="Exam type" value={examType} options={typeOptions} onChange={setExamType} />
+          <ChoiceField label="Semester" value={semester} options={semesterOptions} onChange={setSemester} />
+          <ChoiceField label="Status" value={status} options={[{value:"all", label:"All statuses"},"Draft","Published","Archived"]} onChange={setStatus} />
         </div>
+        {subjects.isError || semesters.isError || examTypes.isError ? <p role="alert" className="text-sm text-destructive">Some filter options could not be loaded. Search and status filtering remain available.</p> : null}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3"><p role="status" className="text-sm font-semibold">{bank.isPending ? "Loading exam papers…" : `${rows.length} matching exam papers`}</p><div role="group" aria-label="Paper display" className="flex gap-1 rounded-lg border border-border p-1"><Button type="button" size="icon-exam" variant={view === "grid" ? "default" : "ghost"} aria-label="Grid view" aria-pressed={view === "grid"} onClick={() => setView("grid")}><LayoutGrid aria-hidden /></Button><Button type="button" size="icon-exam" variant={view === "list" ? "default" : "ghost"} aria-label="List view" aria-pressed={view === "list"} onClick={() => setView("list")}><List aria-hidden /></Button></div></div>
       </section>
       <ApiState pending={bank.isPending} error={bank.error} empty={!bank.isPending && rows.length === 0} onRetry={() => void bank.refetch()} />
       <section

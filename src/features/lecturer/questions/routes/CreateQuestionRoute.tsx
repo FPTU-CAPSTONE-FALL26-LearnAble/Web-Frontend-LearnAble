@@ -67,7 +67,7 @@ import { QuestionAudioActions, QuestionAudioStatus } from "@/features/lecturer/q
 import { QuestionImagesManager } from "@/features/lecturer/questions/components/QuestionImagesManager";
 import { getCodingLanguages, getCodingQuestion, saveCodingQuestion, validateCodingQuestion } from "@/api/coding";
 import { codingConfiguration, loadCodingConfiguration } from "../model/codingConfiguration";
-import { codingSpokenContent, questionPromptWithoutGeneratedDetails } from "@/features/lecturer/questions/model/codingSpokenContent";
+import { questionPromptWithoutGeneratedDetails } from "@/features/lecturer/questions/model/codingSpokenContent";
 
 export function CreateQuestionRoute() {
   const studioBodyRef = useRef<HTMLDivElement>(null);
@@ -283,7 +283,7 @@ export function CreateQuestionRoute() {
       const questionType = draft.type === "single" ? "Single" : draft.type === "multiple" ? "Multiple" : draft.type === "essay" ? "Essay" : "Coding";
       const input: Omit<CreateQuestionInput, "topicId" | "sourceType"> = {
           examTypeId: draft.examTypeId,
-          content: draft.type === "code" ? codingSpokenContent(draft) : draft.content.trim(),
+          content: draft.type === "code" ? questionPromptWithoutGeneratedDetails(draft.content) : draft.content.trim(),
           questionType,
           difficulty: draft.difficulty,
           defaultScore: Number(draft.points),

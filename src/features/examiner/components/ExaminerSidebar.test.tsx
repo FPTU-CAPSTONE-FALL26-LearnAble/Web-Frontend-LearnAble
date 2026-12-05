@@ -30,9 +30,7 @@ const labels = [
   "Live monitoring",
   "Grade release",
   "Integrity review",
-  "Flagged sessions",
   "Exam reports",
-  "Emergency",
 ];
 
 function renderSidebar(
@@ -61,7 +59,7 @@ describe("ExaminerSidebar collapsed", () => {
     vi.mocked(getUnreadNotificationCount).mockResolvedValue({ unreadCount: 0 }),
   );
 
-  const destinations = labels.filter((label) => label !== "Emergency");
+  const destinations = labels;
 
   it("keeps every destination one click away as an icon with a name", () => {
     renderSidebar("/examiner/dashboard", {
@@ -74,9 +72,7 @@ describe("ExaminerSidebar collapsed", () => {
         "",
       );
     }
-    expect(
-      within(nav).getByRole("button", { name: "Emergency" }),
-    ).toBeInTheDocument();
+    expect(within(nav).queryByRole("button", { name: "Emergency" })).not.toBeInTheDocument();
   });
 
   it("marks the current page", () => {
@@ -161,6 +157,10 @@ describe("ExaminerSidebar", () => {
     for (const label of labels) {
       expect(within(nav).getByText(label)).toBeInTheDocument();
     }
+    expect(within(nav).queryByText("Coding jobs")).not.toBeInTheDocument();
+    const text = nav.textContent ?? "";
+    expect(text.indexOf("Notifications")).toBeGreaterThan(text.indexOf("Exam reports"));
+    expect(text.indexOf("Send notifications")).toBeGreaterThan(text.indexOf("Notifications"));
   });
 
   it("never cuts a label short", async () => {

@@ -6,7 +6,7 @@ import { getRoomSeats } from "@/api/admin";
 import { ApiFailure } from "@/api/client";
 import { fetchAllPages } from "@/api/pagination";
 import { getSemesters, getSubjects } from "@/api/catalog";
-import { createSharedExamShift, getExamRooms, getExamSchedule, getExamSubjects, getSealedExamPapers, getSharedExamShift, previewSharedExamShift, selectShiftPaper, updateSharedExamShift, type SharedExamShiftInput } from "@/api/exams";
+import { createSharedExamShift, getExamRooms, getExamSchedule, getExamSubject, getExamSubjects, getSealedExamPapers, getSharedExamShift, previewSharedExamShift, selectShiftPaper, updateSharedExamShift, type SharedExamShiftInput } from "@/api/exams";
 import { describeError } from "@/app/providers";
 import { toast } from "@/shared/ui/primitives/toast";
 import { useSchedulePreparationDraft } from "@/features/examiner/workflow/examPreparation";
@@ -14,6 +14,7 @@ import { ApiNotice, Field, PreparationHeader, PreparationSteps } from "@/feature
 import { getScheduleTimeError } from "@/features/examiner/workflow/scheduleValidation";
 import { copyLocalDate, toLocalInput } from "@/features/examiner/workflow/dateTime";
 import { DateTimeField } from "@/features/examiner/workflow/DateEntryFields";
+import { SubjectSearchPicker } from "@/features/examiner/components/SubjectSearchPicker";
 import { Button } from "@/shared/ui/primitives/button";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
 import { Input } from "@/shared/ui/primitives/input";
@@ -42,11 +43,13 @@ export function ScheduleDetailsRoute() {
   // With ?edit=<shift id> the page changes a shift that has no package-bound people yet instead of creating one.
   const [params] = useSearchParams();
   const editId = params.get("edit") ?? "";
-  const [subjectFilter, setSubjectFilter] = useState("all");
+  const [subjectFilter, setSubjectFilter] = useState("");
   const subjectCatalog = useQuery({ queryKey: ["catalog", "subjects", "schedule-filter"], queryFn: () => fetchAllPages((PageNumber, PageSize) => getSubjects({ PageNumber, PageSize })) });
   const attachOperationId = useRef(crypto.randomUUID());
   const [createdWithoutPackage, setCreatedWithoutPackage] = useState<{ shiftId: string; message: string } | null>(null);
   const editShift = useQuery({ queryKey: ["examiner", "shift-package", editId, "shift"], queryFn: () => getSharedExamShift(editId), enabled: Boolean(editId), meta: { silent: true } });
+  const savedExamId = editShift.data?.examSubjectId;
+  const savedExam = useQuery({ queryKey: ["exam-subject", savedExamId], queryFn: () => getExamSubject(savedExamId!), enabled: Boolean(editId && savedExamId), meta: { silent: true } });
   const editSchedules = useQueries({ queries: (editShift.data?.scheduleIds ?? []).map((id) => ({ queryKey: ["examiner", "shared-room", id, "schedule"], queryFn: () => getExamSchedule(id), meta: { silent: true } })) });
   const loadedEdit = useRef("");
   useEffect(() => {
@@ -83,10 +86,13 @@ export function ScheduleDetailsRoute() {
   const seatsByRoom = new Map(activeRooms.map((room, index) => [room.examRoomId, seatQueries[index]]));
   // Scheduling is allowed from the examiner's handed-over package pool. ExamSubject status alone
   // cannot prove that a lecturer has handed a package over, and was leaving this select empty.
-  const handedOverExamIds = [...new Set((handedOverPapers.data ?? []).map((paper) => paper.examSubjectId))];
+  const usablePapers = (handedOverPapers.data ?? []).filter((paper) =>
+    paper.publishedToPoolAt != null && paper.status?.toLowerCase() === "available",
+  );
+  const handedOverExamIds = [...new Set(usablePapers.map((paper) => paper.examSubjectId))];
   const schedulableExams = handedOverExamIds.map((examSubjectId) => {
     const subject = subjects.data?.items.find((item) => item.examSubjectId === examSubjectId);
-    const paper = handedOverPapers.data?.find((item) => item.examSubjectId === examSubjectId);
+    const paper = usablePapers.find((item) => item.examSubjectId === examSubjectId);
     return {
       examSubjectId,
       subjectId: subject?.subjectId ?? paper?.subjectId,
@@ -95,9 +101,17 @@ export function ScheduleDetailsRoute() {
       semesterId: subject?.semesterId ?? paper?.semesterId ?? "",
     };
   });
-  const visibleExams = schedulableExams.filter((exam) => subjectFilter === "all" || exam.subjectId === subjectFilter);
-  const selectedExam = schedulableExams.find((item) => item.examSubjectId === draft.examSubjectId);
-  const selectedPackageCount = (handedOverPapers.data ?? []).filter((paper) => paper.examSubjectId === draft.examSubjectId).length;
+  // An assigned package can leave the available pool. Editing must resolve the
+  // saved configuration independently of the packages offered for new shifts.
+  const existingExam = savedExam.data ?? subjects.data?.items.find((item) => item.examSubjectId === savedExamId);
+  const examOptions = editId && existingExam ? [existingExam] : schedulableExams;
+  const visibleExams = examOptions.filter((exam) => Boolean(subjectFilter) && exam.subjectId === subjectFilter);
+  const selectedExam = examOptions.find((item) => item.examSubjectId === draft.examSubjectId);
+  useEffect(() => {
+    if (editId && existingExam?.subjectId) setSubjectFilter(existingExam.subjectId);
+    else if (!subjectFilter && selectedExam?.subjectId) setSubjectFilter(selectedExam.subjectId);
+  }, [editId, existingExam?.subjectId, subjectFilter, selectedExam?.subjectId]);
+  const selectedPackageCount = usablePapers.filter((paper) => paper.examSubjectId === draft.examSubjectId).length;
   const selectedSemester = semesters.data?.items.find((item) => item.semesterId === selectedExam?.semesterId);
   const timeError = getScheduleTimeError({
     startsAt: draft.startsAt,
@@ -112,7 +126,7 @@ export function ScheduleDetailsRoute() {
     && (shiftStartDate < selectedSemester.startDate.slice(0, 10) || shiftEndDate > selectedSemester.endDate.slice(0, 10))
     ? `Shift must fit the semester (${formatDateOnly(selectedSemester.startDate)}–${formatDateOnly(selectedSemester.endDate)}).`
     : null;
-  const validationError = !draft.examSubjectId
+  const validationError = !draft.examSubjectId || (!editId && !visibleExams.some((exam) => exam.examSubjectId === draft.examSubjectId))
     ? "Select a handed-over exam."
     : !draft.shiftName.trim()
       ? "Enter a shift name."
@@ -175,11 +189,13 @@ export function ScheduleDetailsRoute() {
     meta: { silent: true },
   });
   return <main className="space-y-6"><PreparationHeader title={editId ? "Edit the exam shift" : "Create an exam schedule"} /><PreparationSteps steps={steps} current={0} />
-    {handedOverPapers.isSuccess && schedulableExams.length === 0 ? <ApiNotice>No handed-over exam package is ready to schedule. A lecturer must seal the paper and hand it over first.</ApiNotice> : null}
+    {!editId && handedOverPapers.isSuccess && schedulableExams.length === 0 ? <ApiNotice>No handed-over exam package is ready to schedule. A lecturer must seal the paper and hand it over first.</ApiNotice> : null}
+    {editId && savedExam.isError ? <ApiNotice tone="error">The saved exam configuration could not be loaded. <Button type="button" variant="outline" onClick={() => void savedExam.refetch()}>Try again</Button></ApiNotice> : null}
     {subjects.error || handedOverPapers.error || rooms.error ? <ApiNotice tone="error">We couldn’t load the handed-over exams or rooms. Check your connection and try again.</ApiNotice> : null}
     {createdWithoutPackage ? <ApiNotice tone="error"><strong>The shift was created, but no package was attached.</strong> {createdWithoutPackage.message} <Link className="font-semibold underline" to={`/examiner/schedule/shared/${createdWithoutPackage.shiftId}`}>Open this shift</Link>.</ApiNotice> : null}
     <form className="grid gap-6 xl:grid-cols-2" onSubmit={(event) => {
       event.preventDefault();
+      if (editId && (!savedExam.isSuccess || draft.sharedShiftId !== editId)) return;
       if (validationError) {
         toast({ title: "Complete the schedule", description: validationError, variant: "error" });
         return;
@@ -189,12 +205,12 @@ export function ScheduleDetailsRoute() {
       <section className="examiner-major p-6">
         <div className="flex items-center gap-3"><CalendarClock className="size-5 text-primary" /><h2 className="text-xl font-semibold">Exam and time window</h2></div>
         <div className="mt-6 grid items-start gap-5 sm:grid-cols-2">
-          <Field label="Subject"><Select value={subjectFilter} disabled={Boolean(editId) || Boolean(createdWithoutPackage) || subjectCatalog.isPending} onValueChange={(subjectId) => {
+          <div className="sm:col-span-2"><Field label="Subject"><SubjectSearchPicker subjects={subjectCatalog.data?.items ?? []} value={subjectFilter || existingExam?.subjectId || ""} disabled={Boolean(editId) || Boolean(createdWithoutPackage) || subjectCatalog.isPending} onChange={(subjectId) => {
             setSubjectFilter(subjectId);
-            if (subjectId !== "all" && selectedExam?.subjectId !== subjectId) setDraft((value) => ({ ...value, examSubjectId: "" }));
-          }}><SelectTrigger size="exam" className="w-full"><SelectValue placeholder="Select a subject" /></SelectTrigger><SelectContent><SelectItem value="all">All subjects</SelectItem>{(subjectCatalog.data?.items ?? []).map((subject) => <SelectItem key={subject.subjectId} value={subject.subjectId}>{subject.subjectCode}{subject.subjectNameEn ? ` · ${subject.subjectNameEn}` : ""}</SelectItem>)}</SelectContent></Select>{subjectCatalog.error ? <span role="alert" className="text-xs text-destructive">Subjects could not be loaded. Reload to try again.</span> : null}</Field>
-          <Field label="Exam configuration"><Select value={draft.examSubjectId} disabled={Boolean(editId) || Boolean(createdWithoutPackage)} onValueChange={(examSubjectId) => { setCreatedWithoutPackage(null); setDraft((value) => ({ ...value, examSubjectId })); }}><SelectTrigger size="exam" className="w-full"><SelectValue placeholder="Select handed-over exam" /></SelectTrigger><SelectContent>{visibleExams.map((item) => <SelectItem key={item.examSubjectId} value={item.examSubjectId}>{item.name}</SelectItem>)}</SelectContent></Select>{subjectFilter !== "all" && handedOverPapers.isSuccess && subjects.isSuccess && !visibleExams.length ? <span role="status" className="text-xs text-muted-foreground">No handed-over exams for this subject.</span> : null}</Field>
-          <Field label="Shift name" hint="A short name for this room-bound exam shift."><Input size="exam" value={draft.shiftName} onChange={(event) => setDraft((value) => ({ ...value, shiftName: event.target.value }))} placeholder="Morning shift · Room A302" /></Field>
+            if (selectedExam && selectedExam.subjectId !== subjectId) setDraft((value) => ({ ...value, examSubjectId: "" }));
+          }} />{subjectCatalog.error ? <span role="alert" className="text-xs text-destructive">Subjects could not be loaded. Reload to try again.</span> : null}</Field></div>
+          <div className="sm:col-span-2"><Field label="Exam configuration"><Select value={draft.examSubjectId} disabled={!subjectFilter || Boolean(editId) || Boolean(createdWithoutPackage)} onValueChange={(examSubjectId) => { if (!examSubjectId) return; setCreatedWithoutPackage(null); setDraft((value) => ({ ...value, examSubjectId })); }}><SelectTrigger size="exam" className="w-full"><SelectValue placeholder={subjectFilter ? "Select handed-over exam" : "Select a subject first"} /></SelectTrigger><SelectContent>{visibleExams.map((item) => <SelectItem key={item.examSubjectId} value={item.examSubjectId}>{item.name}</SelectItem>)}</SelectContent></Select>{subjectFilter && handedOverPapers.isSuccess && subjects.isSuccess && !visibleExams.length ? <span role="status" className="text-xs text-muted-foreground">No handed-over exams to show for this subject.</span> : null}</Field></div>
+          <div className="sm:col-span-2"><Field label="Shift name" hint="A short name for this room-bound exam shift."><Input size="exam" value={draft.shiftName} onChange={(event) => setDraft((value) => ({ ...value, shiftName: event.target.value }))} placeholder="Morning shift · Room A302" /></Field></div>
           <DateTimeField
             size="exam"
             label="Shift starts"
@@ -211,7 +227,7 @@ export function ScheduleDetailsRoute() {
           <DateTimeField size="exam" label="Entry opens" value={draft.entryOpensAt} onChange={(entryOpensAt) => setDraft((value) => ({ ...value, entryOpensAt }))} />
           <DateTimeField size="exam" label="Entry closes" value={draft.entryClosesAt} onChange={(entryClosesAt) => setDraft((value) => ({ ...value, entryClosesAt }))} />
         </div>
-        {selectedExam && !editId ? <div className="mt-5 rounded-xl border border-warning-foreground/30 bg-warning p-4 text-warning-foreground"><strong className="block">{selectedPackageCount} sealed exam package{selectedPackageCount === 1 ? " has" : "s have"} been submitted</strong></div> : null}
+        {selectedExam && !editId ? <div className="mt-5 rounded-xl border border-warning-foreground/30 bg-warning p-4 text-warning-foreground"><strong className="block">{selectedPackageCount} available exam package{selectedPackageCount === 1 ? "" : "s"}</strong></div> : null}
         {selectedSemester ? <div className="mt-5 flex items-start gap-3 rounded-xl border border-border bg-secondary/50 p-4"><CalendarRange className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden /><div><strong className="block">{selectedSemester.semesterName} · {selectedSemester.academicYear}</strong><span className="text-sm text-muted-foreground">Valid scheduling period: {formatDateOnly(selectedSemester.startDate)} – {formatDateOnly(selectedSemester.endDate)}</span></div></div> : null}
       </section>
       <aside className="examiner-panel p-6">
@@ -246,7 +262,7 @@ export function ScheduleDetailsRoute() {
         {validationError
           ? <ApiNotice tone="error">{validationError}</ApiNotice>
           : <ApiNotice>{`${draft.examRoomIds.length} room${draft.examRoomIds.length === 1 ? "" : "s"} selected. Each room remains independently assignable and publishable.`}</ApiNotice>}
-        <Button type="submit" className="mt-6 w-full" disabled={saveShift.isPending || Boolean(createdWithoutPackage) || Boolean(editId && !editShift.data)}>{saveShift.isPending ? "Saving the shift…" : createdWithoutPackage ? "Shift created — resolve package" : editId ? "Save and continue" : "Create the shift"}<ArrowRight /></Button>
+        <Button type="submit" className="mt-6 w-full" disabled={saveShift.isPending || Boolean(createdWithoutPackage) || Boolean(editId && (!editShift.data || !savedExam.isSuccess || draft.sharedShiftId !== editId))}>{saveShift.isPending ? "Saving the shift…" : createdWithoutPackage ? "Shift created — resolve package" : editId ? "Save and continue" : "Create the shift"}<ArrowRight /></Button>
       </aside>
     </form>
   </main>;

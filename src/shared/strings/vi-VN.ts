@@ -231,7 +231,7 @@ export const viVN: Catalog<EnStrings> = {
       },
       changePagePublic: {
         title: "Chuyển trang",
-        text: "Để chuyển trang, bấm một phím số. Phím 1 mở trang chủ, 2 đến 5 mở các trang khác, phím 0 mở trang đăng nhập. Khi trang mới mở, LearnAble sẽ đọc tên trang.",
+        text: "Để chuyển trang, bấm một phím số. Phím 1 mở trang chủ, 2 đến 6 mở các trang khác, phím 0 mở trang đăng nhập. Khi trang mới mở, LearnAble sẽ đọc tên trang.",
       },
       changePageStudent: {
         title: "Chuyển trang",
@@ -517,9 +517,6 @@ export const viVN: Catalog<EnStrings> = {
       goToSubmission: "Tới trang nộp bài",
       language: "Ngôn ngữ",
       contrast: "Độ tương phản",
-      contrastDefault: "Mặc định",
-      contrastInverted: "Đảo màu",
-      contrastYellowOnBlack: "Vàng trên đen",
       backToOptions: "Quay lại tuỳ chọn",
       textSize: "Cỡ chữ",
       toggleRemainingTime: "Ẩn hoặc hiện thời gian còn lại",

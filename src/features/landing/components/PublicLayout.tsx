@@ -1,15 +1,27 @@
-import { ArrowRight } from "lucide-react";
-import { Link, NavLink, Outlet, ScrollRestoration } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { Menu, X, ArrowRight } from "lucide-react";
+import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from "react-router";
 import { BrandIdentity } from "@/components/BrandIdentity";
 import { AccessibilityCard } from "@/features/accessibility/components/AccessibilityCard";
 import { normalizeSupportedRole } from "@/features/auth/roleRouting";
 import { useAuthStore } from "@/features/auth/store/authStore";
-import { publicKeyActions, publicPages, site } from "@/features/landing/content";
+import {
+  publicKeyActions,
+  publicPages,
+  site,
+} from "@/features/landing/content";
+import { landing as t } from "@/features/landing/redesignContent";
+import "@/features/landing/public-site.css";
 import { cta } from "@/features/landing/components/publicStyles";
-import { GUEST, useDisplayPreferenceScope } from "@/lib/a11y/displayPreferences";
+import { useArrowRow } from "@/features/landing/hooks/useArrowRow";
+import {
+  GUEST,
+  useDisplayPreferenceScope,
+} from "@/lib/a11y/displayPreferences";
 import { AudioGuide, AudioGuideButton } from "@/lib/a11y/AudioGuide";
 import { LanguageSwitch } from "@/lib/i18n/LanguageSwitch";
 import { KeyNavBar } from "@/lib/a11y/KeyNavBar";
+import { announce } from "@/shared/a11y/announcer";
 import { SkipLink } from "@/shared/a11y/SkipLink";
 import { cn } from "@/shared/ui/cn";
 
@@ -20,42 +32,92 @@ import { cn } from "@/shared/ui/cn";
  * signed-in student sees and edits their account's own.
  */
 export function PublicLayout() {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
+  const pageMenu = useRef<HTMLUListElement>(null);
+  useArrowRow(actions);
+  useArrowRow(pageMenu);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        setMenuOpen(false);
+        menuButton.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [menuOpen]);
   const user = useAuthStore((state) => state.user);
-  const studentId = normalizeSupportedRole(user?.role) === "student" ? (user?.id ?? null) : null;
+  const studentId =
+    normalizeSupportedRole(user?.role) === "student"
+      ? (user?.id ?? null)
+      : null;
   useDisplayPreferenceScope(studentId ?? GUEST);
+  usePageArrival();
 
   return (
     <>
       {/* A new page starts at its top, not where the last one was scrolled to. */}
       <ScrollRestoration />
       <SkipLink />
-      <div className="flex min-h-screen flex-col bg-background text-foreground">
-        <header className="border-b-4 border-foreground bg-background">
+      {/* Each page is named only by its key and name on arrival (usePageArrival). */}
+      <div data-page-arrival="self" className="public-site flex min-h-screen flex-col bg-background text-foreground">
+        <header className="public-header bg-background">
+          <div className="public-utility">
+            <div>
+              <span>{t.utility}</span>
+            </div>
+          </div>
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-4 px-4 py-5 sm:px-6 md:px-8">
             <Link to="/" aria-label={site.homeLabel} className="shrink-0">
               <BrandIdentity prominent />
             </Link>
-            <div className="flex flex-wrap items-center gap-3">
-              <Link to="/student/login" className={cn(cta.base, cta.primary)}>
-                {site.signIn} <ArrowRight aria-hidden className="size-6" strokeWidth={3} />
-              </Link>
+            {/* One row of tools: ← and → move between them, each also has its own key. */}
+            <div ref={actions} className="public-actions flex flex-wrap items-center gap-3">
               <LanguageSwitch />
               <AudioGuideButton />
-              <AccessibilityCard />
+              <Link to="/student/login" aria-keyshortcuts="0" className={cn(cta.base, cta.primary)}>
+                {site.signIn}{" "}
+                <ArrowRight aria-hidden className="size-6" strokeWidth={3} />
+              </Link>
+              {/* Text size and colours sit in the header, next to sign-in, on every public page. */}
+              <div className="public-accessibility">
+                <AccessibilityCard />
+              </div>
+              <button
+                type="button"
+                ref={menuButton}
+                aria-expanded={menuOpen}
+                aria-controls="public-navigation"
+                className="public-menu-toggle"
+                onClick={() => setMenuOpen(!menuOpen)}
+              >
+                {menuOpen ? <X aria-hidden /> : <Menu aria-hidden />}
+                {menuOpen ? t.closeMenu : t.menu}
+              </button>
             </div>
           </div>
-          <nav aria-label={site.navLabel} className="border-t-2 border-border">
-            <ul className="mx-auto flex max-w-7xl flex-wrap gap-x-2 px-2 sm:px-4 md:px-6">
+          <nav
+            id="public-navigation"
+            aria-label={site.navLabel}
+            className="public-navigation"
+            data-open={menuOpen}
+          >
+            <ul ref={pageMenu} className="mx-auto flex max-w-7xl flex-wrap gap-x-2 px-2 sm:px-4 md:px-6">
               {publicPages.map((page) => (
                 <li key={page.to}>
                   <NavLink
+                    onClick={() => setMenuOpen(false)}
                     to={page.to}
                     end={"end" in page}
                     className={({ isActive }) =>
                       cn(
-                        "relative flex min-h-14 items-center px-3 text-xl font-extrabold underline-offset-8 hover:underline",
-                        // The current page is marked by a thick bar, not by colour.
-                        isActive && "after:absolute after:inset-x-3 after:bottom-0 after:h-1.5 after:bg-foreground",
+                        "public-nav-link relative flex min-h-14 items-center px-3 text-xl font-extrabold underline-offset-8 hover:underline",
+                        // The current page is marked by a thick ink bar, not by colour, in every theme.
+                        isActive &&
+                          "after:absolute after:inset-x-3 after:bottom-0 after:h-1.5 after:bg-foreground",
                       )
                     }
                   >
@@ -71,19 +133,61 @@ export function PublicLayout() {
           <Outlet />
         </main>
 
-        <footer className="bg-foreground py-10 text-background">
+        <footer className="public-footer bg-secondary text-foreground">
           <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 sm:px-6 md:flex-row md:items-start md:justify-between md:px-8">
             <div className="flex flex-col gap-2">
-              <p className="text-3xl font-extrabold tracking-tight">{site.name}</p>
+              <p className="text-3xl font-semibold tracking-tight">
+                {site.name}
+              </p>
               <p className="max-w-md text-lg">{site.tagline}</p>
+              <p className="public-image-note">{t.footerNote}</p>
+            </div>
+            <div>
+              <h2 className="text-lg font-semibold">{t.footerExplore}</h2>
+              <ul className="public-footer-links">
+                {publicPages.slice(1, 5).map((page) => (
+                  <li key={page.to}>
+                    <Link to={page.to}>{page.label}</Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h2 className="text-lg font-semibold">{t.footerStart}</h2>
+              <ul className="public-footer-links">
+                <li>
+                  <Link to="/register-university">{t.partner}</Link>
+                </li>
+                <li>
+                  <Link to="/student/login">{t.student}</Link>
+                </li>
+              </ul>
             </div>
           </div>
         </footer>
 
         {/* Every page is one button away, each with its own key. */}
-        <KeyNavBar actions={publicKeyActions()} />
+        <KeyNavBar actions={publicKeyActions()} className="public-key-nav" />
         <AudioGuide area="public" />
       </div>
     </>
   );
+}
+
+/**
+ * On every page, say only its key and name ("Page 3: Our solution"), so a
+ * visitor learns which number opens which page. Nothing on the page is read
+ * until the visitor moves to it, points at it or selects it.
+ */
+function usePageArrival() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const index = publicPages.findIndex((page) => page.to === pathname);
+    if (index === -1) return;
+    announce(
+      site.pageArrival
+        .replace("{key}", String(index + 1))
+        .replace("{label}", publicPages[index].label),
+    );
+  }, [pathname]);
 }

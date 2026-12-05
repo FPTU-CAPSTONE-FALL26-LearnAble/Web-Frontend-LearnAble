@@ -53,7 +53,7 @@ import { UniversityRequestsRoute } from "@/features/admin/routes/UniversityReque
 import { UniversityRequestDetailRoute } from "@/features/admin/routes/UniversityRequestDetailRoute";
 import { UniversitySetupRoute } from "@/features/admin/routes/UniversitySetupRoute";
 import { SystemMonitoringRoute } from "@/features/admin/routes/SystemMonitoringRoute";
-import { VoiceSettingsRoute } from "@/features/admin/routes/VoiceSettingsRoute";
+import { SystemAnnouncementsRoute } from "@/features/admin/routes/SystemAnnouncementsRoute";
 import { ExamShortcutsRoute } from "@/features/admin/routes/ExamShortcutsRoute";
 import { GestureConfigRoute } from "@/features/admin/routes/GestureConfigRoute";
 import { DepartmentsRoute } from "@/features/admin/routes/DepartmentsRoute";
@@ -61,6 +61,7 @@ import { MajorsRoute } from "@/features/admin/routes/MajorsRoute";
 import { SubjectsRoute } from "@/features/admin/routes/SubjectsRoute";
 import { TopicsRoute } from "@/features/admin/routes/TopicsRoute";
 import { CurriculumsRoute } from "@/features/admin/routes/CurriculumsRoute";
+import { SemestersRoute } from "@/features/admin/routes/SemestersRoute";
 import {
   ExaminerRecordsRoute,
   UsersRoute,
@@ -72,6 +73,7 @@ import { RequireStaff } from "@/features/staff/components/RequireStaff";
 import { StaffDashboardRoute } from "@/features/staff/routes/StaffDashboardRoute";
 import { ExamRoomsRoute } from "@/features/staff/routes/ExamRoomsRoute";
 import { StaffPolicyRoute } from "@/features/staff/routes/StaffPolicyRoute";
+import { ExamTypesRoute } from "@/features/staff/routes/ExamTypesRoute";
 import { ExaminerLayout } from "@/features/examiner/components/ExaminerLayout";
 import { RequireExaminer } from "@/features/examiner/components/RequireExaminer";
 import {
@@ -104,6 +106,7 @@ import { PublicLayout } from "@/features/landing/components/PublicLayout";
 import { ChallengesRoute } from "@/features/landing/routes/ChallengesRoute";
 import { HowItWorksRoute } from "@/features/landing/routes/HowItWorksRoute";
 import { LandingRoute } from "@/features/landing/routes/LandingRoute";
+import { UniversityRegistrationRoute } from "@/features/landing/routes/UniversityRegistrationRoute";
 import { PublicAccessibilityRoute } from "@/features/landing/routes/PublicAccessibilityRoute";
 import { SolutionRoute } from "@/features/landing/routes/SolutionRoute";
 import { NotificationsRoute } from "@/features/notifications/routes/NotificationsRoute";
@@ -154,6 +157,7 @@ const routes: RouteObject[] = [
       { path: "/solution", element: <SolutionRoute /> },
       { path: "/how-it-works", element: <HowItWorksRoute /> },
       { path: "/accessibility", element: <PublicAccessibilityRoute /> },
+      { path: "/register-university", element: <UniversityRegistrationRoute /> },
     ],
   },
   { path: "/demo/components", element: <ComponentDemoRoute /> },
@@ -267,10 +271,7 @@ const routes: RouteObject[] = [
               { path: "/admin/university-requests/:requestId/setup", element: <UniversitySetupRoute /> },
               { path: "/admin/users", element: <UsersRoute /> },
               { path: "/admin/monitoring", element: <SystemMonitoringRoute /> },
-              {
-                path: "/admin/voice-settings",
-                element: <VoiceSettingsRoute />,
-              },
+              { path: "/admin/announcements", element: <SystemAnnouncementsRoute /> },
               {
                 path: "/admin/exam-shortcuts",
                 element: <ExamShortcutsRoute />,
@@ -322,6 +323,8 @@ const routes: RouteObject[] = [
               { path: "/staff/subjects", element: <SubjectsRoute /> },
               { path: "/staff/topics", element: <TopicsRoute /> },
               { path: "/staff/curriculums", element: <CurriculumsRoute /> },
+              { path: "/staff/semesters", element: <SemestersRoute /> },
+              { path: "/staff/exam-types", element: <ExamTypesRoute /> },
               { path: "/staff/exam-rooms", element: <ExamRoomsRoute /> },
               { path: "/staff/default-policy", element: <StaffPolicyRoute /> },
             ],

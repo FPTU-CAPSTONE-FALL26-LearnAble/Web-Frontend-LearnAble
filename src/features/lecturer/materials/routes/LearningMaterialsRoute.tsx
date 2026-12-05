@@ -32,6 +32,8 @@ import {
 } from "@/shared/ui/primitives/table";
 import { archiveLearningMaterial, deleteLearningMaterial, getLearningMaterialFileLink, getMaterials, publishLearningMaterial, replaceLearningMaterialFile, updateLearningMaterial } from "@/api/lecturer";
 import type { LearningMaterial } from "@/api/catalog";
+import { fetchAllPages } from "@/api/pagination";
+import { summarizeMaterials } from "../materialSummary";
 import { useAuthStore } from "@/features/auth/store/authStore";
 import { ChoiceField } from "@/features/lecturer/questions/components/QuestionFields";
 import { useAcademicOptions } from "@/features/lecturer/shared/api/useLecturerData";
@@ -113,6 +115,16 @@ export function LearningMaterialsRoute() {
     enabled: !!userId,
   });
   useExpiredSession(data.error);
+  const summary = useQuery({
+    queryKey: ["lecturer", "materials", "summary", userId],
+    queryFn: async () => {
+      const all = await fetchAllPages((PageNumber, PageSize) => getMaterials({ UploadedBy: userId, PageNumber, PageSize }));
+      return summarizeMaterials(all.items);
+    },
+    enabled: Boolean(userId),
+    staleTime: 60_000,
+  });
+  useExpiredSession(summary.error);
   const rows = data.data?.items ?? [];
   const statusMutation = useMutation({
     mutationFn: async ({ ids, action }: { ids: string[]; action: "publish" | "archive" }) => {
@@ -192,21 +204,25 @@ export function LearningMaterialsRoute() {
   const stats = [
     {
       label: "Total materials",
+      value: summary.data?.total,
       icon: Folder,
       iconClassName: "bg-primary/10 text-primary",
     },
     {
       label: "Published",
+      value: summary.data?.published,
       icon: CheckCircle2,
       iconClassName: "bg-success text-success-foreground",
     },
     {
       label: "Needs metadata",
+      value: summary.data?.needsMetadata,
       icon: FileText,
       iconClassName: "bg-secondary text-secondary-foreground",
     },
     {
       label: "Archived",
+      value: summary.data?.archived,
       icon: Archive,
       iconClassName: "bg-warning text-warning-foreground",
     },
@@ -228,9 +244,8 @@ export function LearningMaterialsRoute() {
         className="overflow-hidden rounded-2xl border-2 border-border bg-border"
       >
         <div className="grid gap-0.5 sm:grid-cols-2 xl:grid-cols-4">
-          {stats.map((stat, index) => {
-            const value =
-              index === 0 ? (data.data?.totalCount ?? unavailable) : unavailable;
+          {stats.map((stat) => {
+            const value = stat.value ?? (summary.isError ? "Could not load" : "Loading…");
             return (
               <article
                 key={stat.label}
@@ -247,7 +262,7 @@ export function LearningMaterialsRoute() {
                   </span>
                 </div>
                 <p
-                  className={`mt-5 break-words font-extrabold tabular-nums ${value === unavailable ? "text-base text-muted-foreground" : "text-3xl text-primary"}`}
+                  className={`mt-5 break-words font-extrabold tabular-nums ${typeof value === "number" ? "text-3xl text-primary" : "text-base text-muted-foreground"}`}
                 >
                   {value}
                 </p>
@@ -255,6 +270,7 @@ export function LearningMaterialsRoute() {
             );
           })}
         </div>
+        {summary.isError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 bg-card p-4 text-sm"><p>Material counts could not be loaded. Your material list is still available.</p><Button variant="outline" onClick={() => void summary.refetch()}>Retry material counts</Button></div> : null}
       </section>
       <Card className="lecturer-major-card border-2 shadow-none">
         <CardContent className="space-y-5">

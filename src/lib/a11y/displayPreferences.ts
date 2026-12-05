@@ -4,6 +4,12 @@ import {
   updateDisplayPreferences,
   type BackendContrastTheme,
 } from "@/api/accessibility";
+import {
+  applyContrastTheme,
+  CONTRAST_THEMES,
+  toContrastTheme,
+  type ContrastTheme,
+} from "@/shared/a11y/contrastTheme";
 
 /**
  * How the pages look for whoever is reading them: a colour theme and a text
@@ -23,11 +29,10 @@ import {
  * owner and never leaks to the next one. Outside an owner's pages (sign-in,
  * staff, lecturer, examiner, admin) the default look applies.
  *
- * The theme is one attribute on `<html>` (`shared/tokens/tokens.css` does the
- * rest); the text size is the `--text-scale` multiplier of every `text-*` token.
+ * The theme is applied by `shared/a11y/contrastTheme.ts`; the text size is the
+ * `--text-scale` multiplier of every `text-*` token.
  */
-export const CONTRAST_THEMES = ["default", "dark", "yellow", "white"] as const;
-export type ContrastTheme = (typeof CONTRAST_THEMES)[number];
+export { CONTRAST_THEMES, type ContrastTheme };
 
 /** Percentages of the normal text size. 200 % is the WCAG 1.4.4 resize floor. */
 export const TEXT_SCALES = [100, 125, 150, 175, 200] as const;
@@ -61,14 +66,9 @@ function fromFontSize(fontSize: number): TextScale {
 
 const THEME_PREFIX = "learnable.contrastTheme.";
 const SCALE_PREFIX = "learnable.textScale.";
-/** "White on black" was folded into the closest remaining theme. */
-const RETIRED: Record<string, ContrastTheme> = { black: "yellow" };
-const DARK: ReadonlySet<ContrastTheme> = new Set(["dark", "yellow"]);
 const DEFAULTS: DisplayPreferences = { theme: "default", textScale: 100 };
 const listeners = new Set<() => void>();
 
-const isTheme = (value: unknown): value is ContrastTheme =>
-  CONTRAST_THEMES.includes(value as ContrastTheme);
 const isScale = (value: unknown): value is TextScale => TEXT_SCALES.includes(value as TextScale);
 
 /** Whose look is showing: an account id, `GUEST`, or null outside both. */
@@ -91,7 +91,7 @@ function read(key: string): DisplayPreferences {
     const theme = localStorage.getItem(THEME_PREFIX + key) ?? "";
     const scale = Number(localStorage.getItem(SCALE_PREFIX + key));
     return {
-      theme: isTheme(theme) ? theme : (RETIRED[theme] ?? DEFAULTS.theme),
+      theme: toContrastTheme(theme, DEFAULTS.theme),
       textScale: isScale(scale) ? scale : DEFAULTS.textScale,
     };
   }, DEFAULTS);
@@ -101,12 +101,7 @@ function apply(next: DisplayPreferences) {
   current = next;
   const root = document.documentElement;
   const { theme, textScale } = next;
-  root.classList.toggle("dark", DARK.has(theme));
-  if (theme === "default" || theme === "dark") delete root.dataset.contrast;
-  else root.dataset.contrast = theme;
-  // Native controls (scrollbars, selects) follow the theme too.
-  if (theme === "default") root.style.removeProperty("color-scheme");
-  else root.style.colorScheme = DARK.has(theme) ? "dark" : "light";
+  applyContrastTheme(theme, root);
   if (textScale === 100) root.style.removeProperty("--text-scale");
   else root.style.setProperty("--text-scale", String(textScale / 100));
   listeners.forEach((listener) => listener());
