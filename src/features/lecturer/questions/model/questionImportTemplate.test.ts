@@ -29,12 +29,21 @@ async function entries(kind: "general" | "coding" | "plantuml") {
   return unzipSync(new Uint8Array(bytes));
 }
 
+function visibleSheets(workbookXml: string) {
+  const workbook = new DOMParser().parseFromString(workbookXml, "application/xml");
+  return Array.from(workbook.getElementsByTagNameNS("http://schemas.openxmlformats.org/spreadsheetml/2006/main", "sheet"))
+    .filter((sheet) => !sheet.hasAttribute("state"))
+    .map((sheet) => sheet.getAttribute("name"));
+}
+
 it("keeps the subject metadata and hides Coding sheets in the general template", async () => {
   const files = await entries("general");
   const workbook = strFromU8(files["xl/workbook.xml"]);
   const questions = strFromU8(files["xl/worksheets/sheet2.xml"]);
   const examples = strFromU8(files["xl/worksheets/sheet3.xml"]);
   expect(workbook).toContain("Lists!$E$2:$E$4");
+  expect(workbook).toContain("Lists!$G$2:$G$2");
+  expect(visibleSheets(workbook)).toEqual(["Exam", "Questions", "Examples", "Instructions"]);
   expect(workbook).toMatch(/name="CodingSettings"[^>]*state="veryHidden"/);
   expect(workbook).toMatch(/name="CodingStarterCodes"[^>]*state="veryHidden"/);
   expect(workbook).toMatch(/name="CodingTestCases"[^>]*state="veryHidden"/);
@@ -51,6 +60,8 @@ it("shows Coding sheets and only Coding examples in the Coding template", async 
   const questions = strFromU8(files["xl/worksheets/sheet2.xml"]);
   const examples = strFromU8(files["xl/worksheets/sheet3.xml"]);
   expect(workbook).toContain("Lists!$E$5:$E$5");
+  expect(workbook).toContain("Lists!$G$2:$G$2");
+  expect(visibleSheets(workbook)).toEqual(["Exam", "Questions", "Examples", "CodingSettings", "CodingStarterCodes", "CodingTestCases", "Instructions"]);
   expect(workbook).toMatch(/name="CodingSettings"(?![^>]*state="veryHidden")/);
   expect(questions).toMatch(/min="7"[^>]*hidden="1"/);
   expect(questions).not.toMatch(/min="18"[^>]*hidden="1"/);
@@ -64,6 +75,7 @@ it("restricts SWR questions to Essay with PlantUML answers and keeps the Exam sh
   const questions = strFromU8(files["xl/worksheets/sheet2.xml"]);
   expect(workbook).toContain("Lists!$E$4:$E$4");
   expect(workbook).toContain("Lists!$G$3:$G$3");
+  expect(visibleSheets(workbook)).toEqual(["Exam", "Questions", "Examples", "Instructions"]);
   expect(workbook).toMatch(/name="CodingSettings"[^>]*state="veryHidden"/);
   expect(workbook).toMatch(/name="CodingStarterCodes"[^>]*state="veryHidden"/);
   expect(workbook).toMatch(/name="CodingTestCases"[^>]*state="veryHidden"/);

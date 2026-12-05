@@ -52,12 +52,10 @@ export async function prepareQuestionImportTemplate(blob: Blob, kind: QuestionIm
     .find((entry) => entry.getAttribute("name") === "QuestionTypeChoices");
   if (!typeChoices) throw new Error("The question template has changed. Download it again later.");
   typeChoices.textContent = kind === "coding" ? "Lists!$E$5:$E$5" : kind === "plantuml" ? "Lists!$E$4:$E$4" : "Lists!$E$2:$E$4";
-  if (kind === "plantuml") {
-    const answerChoices = Array.from(workbook.getElementsByTagNameNS(spreadsheetNamespace, "definedName"))
-      .find((entry) => entry.getAttribute("name") === "AnswerFormatChoices");
-    if (!answerChoices) throw new Error("The question template has changed. Download it again later.");
-    answerChoices.textContent = "Lists!$G$3:$G$3";
-  }
+  const answerChoices = Array.from(workbook.getElementsByTagNameNS(spreadsheetNamespace, "definedName"))
+    .find((entry) => entry.getAttribute("name") === "AnswerFormatChoices");
+  if (!answerChoices) throw new Error("The question template has changed. Download it again later.");
+  answerChoices.textContent = kind === "plantuml" ? "Lists!$G$3:$G$3" : "Lists!$G$2:$G$2";
   writeXml(files, workbookPath, workbook);
 
   const questionsPath = `xl/worksheets/sheet${sheets.findIndex((sheet) => sheet.getAttribute("name") === "Questions") + 1}.xml`;
