@@ -134,6 +134,13 @@ export function QuestionSelectionRoute() {
     queryFn: () => fetchAllPages((PageNumber, PageSize) =>
       getAvailableExamQuestions(draft.examPaperId, { EligibleOnly: false, PageNumber, PageSize })),
     enabled: Boolean(draft.examPaperId),
+    refetchInterval: (query) => {
+      if (sourceFilter !== "imported" || recentAudioReady === 0) return false;
+      return query.state.data?.items.some((item) =>
+        recentImportIds.includes(item.questionId) &&
+        recentAudio.get(item.questionId)?.state === "ready" &&
+        item.reasons.some((reason) => reason.toLowerCase().includes("question needs audio"))) ? 10_000 : false;
+    },
   });
   useEffect(() => {
     if (sourceFilter === "imported" && recentAudioReady > 0) {
@@ -357,6 +364,7 @@ export function QuestionSelectionRoute() {
             </Button>
           </div>
           {sourceFilter === "imported" ? <div className="flex flex-col gap-2"><div className="flex flex-wrap items-center justify-between gap-3"><p role="status" className="text-sm text-muted-foreground">Question audio ready: {recentAudioReady}/{recentImportIds.length}{recentAudioGenerating ? ` · ${recentAudioGenerating} generating` : ""}{recentAudioFailed ? ` · ${recentAudioFailed} failed` : ""}</p><Button type="button" size="exam" variant="outline" aria-label="Create audio for imported questions" disabled={!recentImportIds.length || recentAudioReady === recentImportIds.length || requestImportedAudio.isPending} onClick={() => requestImportedAudio.mutate()}><AudioLines aria-hidden />{requestImportedAudio.isPending ? "Requesting…" : "Create question audio"}</Button></div><Progress value={recentAudioPercent} aria-valuenow={recentAudioPercent} aria-label="Imported question audio ready" /></div> : null}
+          {sourceFilter === "imported" && recentAudioReady > 0 ? <div className="flex justify-end"><Button type="button" size="exam" variant="outline" disabled={available.isFetching} onClick={() => void available.refetch()}><RotateCcw aria-hidden />{available.isFetching ? "Checking…" : "Check question readiness"}</Button></div> : null}
           {hasScenario ? <section aria-labelledby="shared-scenario-heading" className="flex flex-col gap-2 border-t border-border pt-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-3">

@@ -423,6 +423,12 @@ describe("Examiner routes", () => {
     await userEvent.setup().click(screen.getByRole("option", { name: "Just imported (1)" }));
     expect(await screen.findByText("Audio job is ready, but the question bank still reports no attached audio.")).toBeInTheDocument();
     expect(examApi.getAvailableExamQuestions.mock.calls.length).toBeGreaterThanOrEqual(2);
+    const checkedBefore = examApi.getAvailableExamQuestions.mock.calls.length;
+    examApi.getAvailableExamQuestions.mockResolvedValue(page([{ ...question, questionId: "imported-1", eligible: true, reasons: [], examTypeId: "type-1" }]));
+    fireEvent.click(screen.getByRole("button", { name: "Check question readiness" }));
+    await waitFor(() => expect(examApi.getAvailableExamQuestions.mock.calls.length).toBeGreaterThan(checkedBefore));
+    expect(await screen.findByText("Eligible")).toBeInTheDocument();
+    expect(screen.queryByText("Audio job is ready, but the question bank still reports no attached audio.")).not.toBeInTheDocument();
   });
 
   it("shows how balanced the selected questions are by difficulty and type", async () => {

@@ -382,6 +382,7 @@ export const getAvailableExamQuestions = (
 ) => unwrap(
   `/exampapers/${paperId}/available-questions${queryString({ PageNumber: 1, PageSize: 100, EligibleOnly: true, ...filters })}`,
   pageSchema(availableExamQuestionSchema),
+  { cache: "no-store" },
 );
 
 export const setExamPaperQuestions = (
