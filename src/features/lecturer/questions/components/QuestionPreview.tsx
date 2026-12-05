@@ -16,6 +16,8 @@ import {
   questionWarnings,
   type PreviewImage,
 } from "@/features/lecturer/questions/components/accessibilityReview";
+import { CONTRAST_THEMES, type ContrastTheme } from "@/shared/a11y/contrastTheme";
+import { en as strings } from "@/shared/strings/en";
 import { Button } from "@/shared/ui/primitives/button";
 import { PlayerQuestion } from "@/shared/ui/patterns/exam/PlayerQuestion";
 import type {
@@ -24,7 +26,7 @@ import type {
 } from "@/shared/ui/patterns/exam/assessment-player-types";
 import { cn } from "@/shared/ui/cn";
 
-type DisplayMode = "default" | "inverted" | "yellowOnBlack";
+type DisplayMode = ContrastTheme;
 type PreviewProps = {
   draft: QuestionDraft;
   images?: PreviewImage[];
@@ -38,15 +40,11 @@ type PreviewProps = {
     memoryKb?: number;
   };
 };
-const modes: { value: DisplayMode; label: string; tokenMode: string }[] = [
-  { value: "default", label: "Default", tokenMode: "white" },
-  { value: "inverted", label: "Inverted", tokenMode: "black" },
-  {
-    value: "yellowOnBlack",
-    label: "Yellow on black",
-    tokenMode: "yellow",
-  },
-];
+/** The four themes a student can read in, as the student settings name them. */
+const modes: { value: DisplayMode; label: string }[] = CONTRAST_THEMES.map((value) => ({
+  value,
+  label: strings.a11ySettings.themes[value].name,
+}));
 const sizes = [100, 150, 175] as const;
 
 /** The lecturer can try the Desktop player without writing a student attempt. */
@@ -157,13 +155,7 @@ export function QuestionPreview({
       )}
       <section
         aria-label="Student exam preview"
-        data-contrast={
-          mode === "default"
-            ? "default"
-            : mode === "inverted"
-              ? "black"
-              : "yellow"
-        }
+        data-contrast={mode}
         style={{ "--text-scale": String(size / 100) } as CSSProperties}
         className={cn(
           "@container/preview flex min-w-0 flex-col overflow-hidden rounded border border-border bg-secondary text-foreground",
@@ -234,7 +226,7 @@ export function QuestionPreview({
                       )}
                     >
                       <span
-                        data-contrast={item.tokenMode}
+                        data-contrast={item.value}
                         aria-hidden
                         className={cn(
                           "flex size-6 items-center justify-center rounded border border-border bg-background text-xs text-foreground",
