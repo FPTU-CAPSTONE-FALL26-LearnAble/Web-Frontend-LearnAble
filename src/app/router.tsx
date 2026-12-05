@@ -62,6 +62,7 @@ import { MajorsRoute } from "@/features/admin/routes/MajorsRoute";
 import { SubjectsRoute } from "@/features/admin/routes/SubjectsRoute";
 import { TopicsRoute } from "@/features/admin/routes/TopicsRoute";
 import { CurriculumsRoute } from "@/features/admin/routes/CurriculumsRoute";
+import { SemestersRoute } from "@/features/admin/routes/SemestersRoute";
 import {
   ExaminerRecordsRoute,
   UsersRoute,
@@ -73,6 +74,7 @@ import { RequireStaff } from "@/features/staff/components/RequireStaff";
 import { StaffDashboardRoute } from "@/features/staff/routes/StaffDashboardRoute";
 import { ExamRoomsRoute } from "@/features/staff/routes/ExamRoomsRoute";
 import { StaffPolicyRoute } from "@/features/staff/routes/StaffPolicyRoute";
+import { ExamTypesRoute } from "@/features/staff/routes/ExamTypesRoute";
 import { ExaminerLayout } from "@/features/examiner/components/ExaminerLayout";
 import { RequireExaminer } from "@/features/examiner/components/RequireExaminer";
 import {
@@ -326,6 +328,8 @@ const routes: RouteObject[] = [
               { path: "/staff/subjects", element: <SubjectsRoute /> },
               { path: "/staff/topics", element: <TopicsRoute /> },
               { path: "/staff/curriculums", element: <CurriculumsRoute /> },
+              { path: "/staff/semesters", element: <SemestersRoute /> },
+              { path: "/staff/exam-types", element: <ExamTypesRoute /> },
               { path: "/staff/exam-rooms", element: <ExamRoomsRoute /> },
               { path: "/staff/default-policy", element: <StaffPolicyRoute /> },
             ],

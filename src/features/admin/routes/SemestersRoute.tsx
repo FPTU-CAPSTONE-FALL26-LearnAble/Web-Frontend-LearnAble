@@ -25,6 +25,7 @@ import {
 } from "@/components/workbench/Workbench";
 import { ChoiceField, TextField } from "@/components/workbench/Fields";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
+import { useAuthStore } from "@/features/auth/store/authStore";
 import {
   adminKeys,
   useAdminWrite,
@@ -69,7 +70,13 @@ const statusTone = (status: string) =>
         : ("warning" as const);
 
 export function SemestersRoute() {
-  useRouteAnnouncer("Semesters · LearnAble Admin", "Semesters");
+  const isStaff = useAuthStore(
+    (state) => state.user?.role?.toLowerCase() === "staff",
+  );
+  useRouteAnnouncer(
+    `Semesters · LearnAble ${isStaff ? "Staff" : "Admin"}`,
+    "Semesters",
+  );
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
