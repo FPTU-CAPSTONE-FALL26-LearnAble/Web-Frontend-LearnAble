@@ -19,6 +19,8 @@ import { AssessmentPlayerOverview } from "./AssessmentPlayerOverview";
 import {
   AssessmentPlayerOptions,
   type ContrastOption,
+  type OptionsView,
+  type PlayerControls,
   type PlayerSetting,
   type TextScaleOption,
 } from "./AssessmentPlayerOptions";
@@ -72,6 +74,13 @@ export interface AssessmentPlayerProps {
   enabledSettings?: PlayerSetting[];
   optionsOpen?: boolean;
   onOptionsOpenChange?: (open: boolean) => void;
+  /** Supply with onOptionsViewChange to open the options on a given view, such as "controls". */
+  optionsView?: OptionsView;
+  onOptionsViewChange?: (view: OptionsView) => void;
+  /** The keyboard shortcuts and gestures in force, listed under Options → Keyboard and gestures. */
+  controls?: PlayerControls;
+  /** The key the host binds to open that list (ARIA key name, e.g. "F1"). */
+  controlsShortcut?: string;
   /** Host feedback inside the frame, above the scrolling questions. */
   feedback?: ReactNode;
   /** Focus the recovered view when a full-page host finishes loading it. */
@@ -120,6 +129,10 @@ export function AssessmentPlayer({
   enabledSettings,
   optionsOpen: controlledOptionsOpen,
   onOptionsOpenChange,
+  optionsView,
+  onOptionsViewChange,
+  controls,
+  controlsShortcut,
   feedback,
   focusOnMount = false,
   entryDescription,
@@ -362,6 +375,10 @@ export function AssessmentPlayer({
           interactionLocked={interactionLocked}
           enabledSettings={enabledSettings}
           onRestoreFocus={() => optionsButtonRef.current?.focus()}
+          controls={controls}
+          controlsShortcut={controlsShortcut}
+          view={optionsView}
+          onViewChange={onOptionsViewChange}
         />
         {feedback}
         {/* DOM order = reading/Tab order: question, its controls, then the navigator. */}
