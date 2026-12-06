@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Volume2 } from "lucide-react";
-import { getSealedPaperAudio, getSealedPaperImage, getSealedPaperPreview, type SealedPaper } from "@/api/exams";
+import { getSealedScenarioAudio, getSealedPaperAudio, getSealedPaperImage, getSealedPaperPreview, type SealedPaper } from "@/api/exams";
 import { describeError } from "@/app/providers";
 import { StudentPaperPreview } from "./StudentPaperPreview";
 import { Button } from "@/shared/ui/primitives/button";
@@ -22,6 +22,16 @@ function LockedAudio({ paper, examQuestionId, optionId, label }: { paper: Sealed
   if (audio.isPending) return <p className="text-xs text-muted-foreground">Loading audioâ€¦</p>;
   if (audio.isError || !audio.data.url) return <p className="text-xs text-muted-foreground">This audio could not be loaded. {audio.isError ? describeError(audio.error) : ""}</p>;
   return <audio controls autoPlay preload="metadata" aria-label={label} src={audio.data.url} className="w-full"><track kind="captions" /></audio>;
+}
+
+function LockedScenarioAudio({ paper }: { paper: SealedPaper }) {
+  const [wanted, setWanted] = useState(false);
+  const audio = useQuery({ queryKey: ["sealed-scenario-audio", paper.versionId], queryFn: () => getSealedScenarioAudio(paper.paperId, paper.versionId), enabled: wanted, retry: false, staleTime: 0, meta: { silent: true } });
+  return <div className="flex flex-col gap-2">
+    <Button size="exam" variant="outline" disabled={audio.isFetching} onClick={() => { if (wanted) void audio.refetch(); else setWanted(true); }}><Volume2 aria-hidden />{audio.isFetching ? "Loading…" : wanted ? "Refresh scenario audio" : "Listen to scenario"}</Button>
+    {audio.isError ? <p role="alert">{describeError(audio.error)}</p> : null}
+    {audio.data?.url ? <audio key={audio.data.url} controls aria-label="Shared scenario audio" src={audio.data.url} className="w-full"><track kind="captions" /></audio> : wanted && audio.isSuccess ? <p role="status">Scenario audio is unavailable for this sealed version.</p> : null}
+  </div>;
 }
 
 function LockedImage({ paper, examQuestionId, image }: { paper: SealedPaper; examQuestionId: string; image: { imageId: string; description?: string | null; displayOrder: number } }) {
@@ -56,6 +66,7 @@ export function SealedPackagePreview({ paper, onClose }: { paper: SealedPaper | 
         </DialogHeader>
         {preview.isPending ? <div role="status" aria-label="Loading the package" className="space-y-3"><div className="h-20 animate-pulse rounded-xl bg-muted" /><div className="h-20 animate-pulse rounded-xl bg-muted" /></div> : null}
         {preview.isError ? <p role="alert" className="text-sm text-destructive">The package could not be opened. {describeError(preview.error)}</p> : null}
+        {paper && preview.data?.scenario?.content ? <section aria-label="Shared scenario" className="flex flex-col gap-3 rounded-lg border border-border p-4"><h2 className="font-bold">Shared scenario</h2><p className="whitespace-pre-wrap">{preview.data.scenario.content}</p>{preview.data.scenario.instructions ? <p className="whitespace-pre-wrap">{preview.data.scenario.instructions}</p> : null}<LockedScenarioAudio key={paper.versionId} paper={paper} /></section> : null}
         {paper && preview.data ? (
           <StudentPaperPreview key={paper.versionId} title={paper.name ?? "Sealed package"} code={`Version ${paper.versionNumber}`}
             durationMinutes={preview.data.durationMinutes} totalScore={questions.reduce((sum, question) => sum + question.maxScore, 0)}

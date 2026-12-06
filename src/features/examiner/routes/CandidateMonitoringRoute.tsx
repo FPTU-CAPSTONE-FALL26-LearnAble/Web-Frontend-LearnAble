@@ -69,7 +69,7 @@ export function CandidateMonitoringRoute() {
   });
   return (
     <div className="space-y-6">
-      {candidateId ? <div className="flex justify-end"><ReportIncidentButton attemptId={candidateId} studentName="this candidate" /></div> : null}
+      {candidateId ? <div className="flex justify-end"><ReportIncidentButton iconOnly attemptId={candidateId} studentName="this candidate" /></div> : null}
       <header className="space-y-3 border-b border-border pb-5">
         <Link
           className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"

@@ -40,6 +40,7 @@ async function command(path: string, init: RequestInit & { json?: unknown }) {
 export type EssayAnswerFormat = "Text" | "PlantUml";
 
 export type CreateQuestionInput = {
+  purpose?: "Official" | "Practice";
   examTypeId: string;
   topicId: string;
   content: string;
@@ -374,6 +375,7 @@ const importRowSchema = z.object({
   coding: importCodingPreviewSchema.nullish(),
 });
 export const questionImportValidationSchema = z.object({
+  purpose: z.enum(["Official", "Practice"]).optional(),
   templateVersion: z.number(),
   fileSha256: z.string(),
   subjectId: z.string(),
@@ -407,8 +409,8 @@ function importForm(file: File, fields: Record<string, string | boolean> = {}) {
   return form;
 }
 
-export const downloadQuestionImportTemplate = (subjectId: string, examPaperId?: string) =>
-  requestBlob(`/subjects/${subjectId}/questions/import/template${examPaperId ? `?examPaperId=${encodeURIComponent(examPaperId)}` : ""}`);
+export const downloadQuestionImportTemplate = (subjectId: string, examPaperId?: string, purpose?: "Official" | "Practice") =>
+  requestBlob(`/subjects/${subjectId}/questions/import/template${queryString({ examPaperId, purpose })}`);
 export const validateQuestionImport = (subjectId: string, file: File, examPaperId?: string) =>
   unwrap(`/subjects/${subjectId}/questions/import/validate`, questionImportValidationSchema, { method: "POST", body: importForm(file, examPaperId ? { ExamPaperId: examPaperId } : {}) });
 export const importQuestions = (subjectId: string, file: File, validation: QuestionImportValidation, acknowledgeWarnings: boolean, examPaperId?: string) =>

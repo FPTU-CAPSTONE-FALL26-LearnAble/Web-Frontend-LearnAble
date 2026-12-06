@@ -170,9 +170,9 @@ export function QuestionSelectionRoute() {
   const topicIdList = (subjectTopics.data?.items ?? []).map((topic) => topic.topicId);
   // Every Active question of this subject, topic by topic, so each question can be labelled with its topic.
   const activeQuestions = useQuery({
-    queryKey: ["exam-paper", draft.subjectId, "active-questions", topicIdList.join(",")],
+    queryKey: ["exam-paper", draft.subjectId, "active-questions", draft.purpose, topicIdList.join(",")],
     queryFn: async () => ({
-      items: (await Promise.all(topicIdList.map((topicId) => fetchAllPages((PageNumber, PageSize) => getQuestions({ Status: "Active", TopicId: topicId, PageNumber, PageSize }))))).flatMap((page) => page.items),
+      items: (await Promise.all(topicIdList.map((topicId) => fetchAllPages((PageNumber, PageSize) => getQuestions({ Purpose: draft.purpose === "Practice" ? "Practice" : "Official", Status: "Active", TopicId: topicId, PageNumber, PageSize }))))).flatMap((page) => page.items),
     }),
     enabled: Boolean(draft.subjectId) && subjectTopics.isSuccess,
   });
@@ -467,6 +467,6 @@ export function QuestionSelectionRoute() {
         {!draft.selectedQuestions.length ? <p className="text-center text-xs text-muted-foreground">Select at least one eligible question to continue.</p> : null}
       </aside>
     </div>
-    <QuestionPreviewDialog questionId={previewId} course="" topic="" onClose={() => setPreviewId(null)} onActivate={previewId && recentImportIds.includes(previewId) && recentAudio.get(previewId)?.state === "ready" && !allRows.find((item) => item.questionId === previewId)?.eligible ? () => activateImportedQuestion.mutate(previewId) : undefined} activating={activateImportedQuestion.isPending} />
+    <QuestionPreviewDialog purpose={draft.purpose === "Practice" ? "practice" : "exam"} questionId={previewId} course="" topic="" onClose={() => setPreviewId(null)} onActivate={previewId && recentImportIds.includes(previewId) && recentAudio.get(previewId)?.state === "ready" && !allRows.find((item) => item.questionId === previewId)?.eligible ? () => activateImportedQuestion.mutate(previewId) : undefined} activating={activateImportedQuestion.isPending} />
   </main>;
 }

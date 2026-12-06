@@ -18,7 +18,7 @@ it("offers three templates and downloads the general version for the selected su
   await user.click(screen.getByRole("combobox", { name: "Download Excel template" }));
   expect(screen.getByRole("option", { name: /PlantUML/ })).not.toHaveAttribute("data-disabled");
   await user.click(screen.getByRole("option", { name: "Single, Multiple & Essay" }));
-  await waitFor(() => expect(api.downloadQuestionImportTemplate).toHaveBeenCalledWith("csd", undefined));
+  await waitFor(() => expect(api.downloadQuestionImportTemplate).toHaveBeenCalledWith("csd", undefined, undefined));
   expect(api.prepareQuestionImportTemplate).toHaveBeenCalledWith(expect.any(Blob), "general");
   expect(api.saveImportTemplate).toHaveBeenCalledWith(expect.objectContaining({ fileName: "LearnAble-CSD201-general-template-v6.xlsx" }), expect.any(String));
 });
@@ -28,7 +28,7 @@ it("downloads the PlantUML template with selected draft paper context", async ()
   const user = userEvent.setup();
   await user.click(screen.getByRole("combobox", { name: "Download Excel template" }));
   await user.click(screen.getByRole("option", { name: "PlantUML (SWR)" }));
-  await waitFor(() => expect(api.downloadQuestionImportTemplate).toHaveBeenCalledWith("csd", "paper-1"));
+  await waitFor(() => expect(api.downloadQuestionImportTemplate).toHaveBeenCalledWith("csd", "paper-1", undefined));
   expect(api.prepareQuestionImportTemplate).toHaveBeenCalledWith(expect.any(Blob), "plantuml");
 });
 it("asks for a subject after choosing Coding and returns that choice", async () => {
@@ -43,4 +43,12 @@ it("asks for a subject after choosing Coding and returns that choice", async () 
   await waitFor(() => expect(onSubjectChange).toHaveBeenCalledWith("csd"));
   expect(api.prepareQuestionImportTemplate).toHaveBeenCalledWith(expect.any(Blob), "coding");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("downloads a Practice template with the selected paper context", async () => {
+  render(<QueryClientProvider client={new QueryClient()}><QuestionTemplateButton subjects={subjects} subjectId="csd" examPaperId="practice-paper" purpose="Practice" /></QueryClientProvider>);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("combobox", { name: "Download Excel template" }));
+  await user.click(screen.getByRole("option", { name: "Coding" }));
+  await waitFor(() => expect(api.downloadQuestionImportTemplate).toHaveBeenCalledWith("csd", "practice-paper", "Practice"));
 });

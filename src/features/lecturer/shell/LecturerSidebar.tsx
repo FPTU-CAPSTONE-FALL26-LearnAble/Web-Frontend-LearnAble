@@ -27,7 +27,7 @@ import {
 import { Button } from "@/shared/ui/primitives/button";
 import { Separator } from "@/shared/ui/primitives/separator";
 import { cn } from "@/lib/utils";
-import { NavLink } from "react-router";
+import { Link, NavLink, useLocation } from "react-router";
 import { useEffect, useState } from "react";
 import { getUnreadNotificationCount } from "@/api/notifications";
 import { getMaterialTtsAgents, type MaterialTtsBatch } from "@/api/materialTts";
@@ -47,7 +47,8 @@ interface LecturerSidebarProps {
 }
 
 const questionLinks = [
-  { label: "Question Bank", path: "/lecturer/questions", icon: FileQuestion },
+  { label: "Exam Questions", path: "/lecturer/questions/exam", icon: FileQuestion },
+  { label: "Practice Questions", path: "/lecturer/questions/practice", icon: FileQuestion },
 ];
 
 const examLinks = [
@@ -95,7 +96,9 @@ export function LecturerSidebar({
   collapsed = false,
   onToggleCollapsed,
 }: LecturerSidebarProps) {
-  const questionActive = activePath.startsWith("/lecturer/questions");
+  const { search } = useLocation();
+  const practiceActive = activePath.startsWith("/lecturer/questions/practice") || (activePath.startsWith("/lecturer/questions") && new URLSearchParams(search).get("purpose") === "practice");
+  const questionActive = activePath.startsWith("/lecturer/questions") && !practiceActive;
   const examActive = examLinks.some(
     ({ path }) => activePath === path || activePath.startsWith(`${path}/`),
   );
@@ -147,6 +150,10 @@ export function LecturerSidebar({
           ? "Paired · no recent check-in"
           : "Not paired";
   const [examsOpen, setExamsOpen] = useState(examActive);
+  const [questionsOpen, setQuestionsOpen] = useState(questionActive || practiceActive);
+  useEffect(() => {
+    if (questionActive || practiceActive) setQuestionsOpen(true);
+  }, [questionActive, practiceActive]);
 
   useEffect(() => {
     if (examActive) setExamsOpen(true);
@@ -287,19 +294,32 @@ export function LecturerSidebar({
             </NavLink>
           );
         })}
-        <NavLink
-          to="/lecturer/questions"
-          onClick={onNavigate}
-          className={cn(
-            "flex min-h-11 w-full items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-sm font-semibold transition-colors",
-            questionActive
-              ? "border-sidebar-primary/30 bg-sidebar-accent text-sidebar-accent-foreground"
-              : "border-transparent text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
-          )}
-        >
-          <FileQuestion aria-hidden className="size-5 shrink-0" />
-          <span>Question Bank</span>
-        </NavLink>
+        <div>
+          <button
+            type="button"
+            aria-expanded={questionsOpen}
+            aria-controls="lecturer-question-navigation"
+            onClick={() => setQuestionsOpen((value) => !value)}
+            className={cn(
+              "flex min-h-11 w-full items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-sm font-semibold transition-colors",
+              questionActive || practiceActive
+                ? "border-sidebar-primary/30 bg-sidebar-accent text-sidebar-accent-foreground"
+                : "border-transparent text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
+            )}
+          >
+            <FileQuestion aria-hidden className="size-5 shrink-0" />
+            <span className="flex-1">Question Manager</span>
+            <ChevronDown aria-hidden className={cn("size-4 transition-transform duration-200 motion-reduce:transition-none", questionsOpen && "rotate-180")} />
+          </button>
+          {questionsOpen ? (
+            <div id="lecturer-question-navigation" className="ml-4 mt-0.5 space-y-0.5 border-l border-border pl-2">
+              {questionLinks.map(({ label, path, icon: Icon }) => {
+                const active = path.endsWith("/practice") ? practiceActive : questionActive;
+                return <Link key={path} to={path} onClick={onNavigate} aria-current={active ? "page" : undefined} className={cn("flex min-h-11 items-center gap-2 rounded-lg border px-2.5 py-2 text-sm font-semibold transition-colors", active ? "border-sidebar-primary/30 bg-sidebar-accent text-sidebar-accent-foreground" : "border-transparent text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground")}><Icon aria-hidden className="size-4 shrink-0" />{label}</Link>;
+              })}
+            </div>
+          ) : null}
+        </div>
         <div>
           <button
             type="button"

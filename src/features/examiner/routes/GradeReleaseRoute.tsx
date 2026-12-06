@@ -1,4 +1,4 @@
-import { approvalBlockers, approveAndReleaseResults } from "@/features/examiner/workflow/approveResults";
+import { approvalBlockers, approvalBlockerMessages, approveAndReleaseResults } from "@/features/examiner/workflow/approveResults";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router";
@@ -197,6 +197,7 @@ export function GradeReleaseRoute() {
     queryKey: ["examiner", "gradebook", scheduleId],
     queryFn: () => getExamGradebook(scheduleId),
     enabled: Boolean(scheduleId),
+    refetchInterval: (query) => query.state.data?.releasedAt ? false : 15_000,
   });
   const sampleAttemptId = gradebook.data?.results.items.find((row) => row.attemptId && row.attemptStatus === "Submitted")?.attemptId ?? "";
   const questionTypes = useQuery({ queryKey: ["examiner", "grading-detail", sampleAttemptId], queryFn: () => getAttemptGrading(sampleAttemptId), enabled: Boolean(sampleAttemptId), retry: false, meta: { silent: true } });
@@ -254,6 +255,7 @@ export function GradeReleaseRoute() {
       }),
   });
   const data = gradebook.data;
+  const releaseBlockers = data ? approvalBlockerMessages(data) : [];
   const notifiedReady = useRef(new Set<string>());
   const readyToApprove = Boolean(data && !gradebook.isError && data.submitted > 0 && !data.releasedAt && approvalBlockers(data).length === 0 && (data.canRelease || data.blockingReasons.includes("REVIEW_INCOMPLETE")));
   useEffect(() => {
@@ -413,9 +415,14 @@ export function GradeReleaseRoute() {
             </div>
           ) : null}
           <div className="flex flex-wrap items-center justify-between gap-3">
+            {releaseBlockers.length ? <div role="status" id="result-release-blockers" className="w-full rounded-xl border border-warning-border bg-warning p-4 text-warning-foreground">
+              <p className="font-semibold">Before you can approve and release results</p>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{releaseBlockers.map((reason) => <li key={reason}>{reason}</li>)}</ul>
+            </div> : null}
             <p className="text-sm text-muted-foreground">Review confirmation and publication are completed together.</p>
             <Button
               size="exam"
+              aria-describedby={releaseBlockers.length ? "result-release-blockers" : undefined}
               disabled={
                 approvalBlockers(data).length > 0 || (!data.canRelease && !data.blockingReasons.includes("REVIEW_INCOMPLETE")) || autoGrade.isPending ||
                 release.isPending ||

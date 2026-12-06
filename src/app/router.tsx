@@ -196,15 +196,15 @@ const routes: RouteObject[] = [
               },
               {
                 path: "/lecturer/questions",
-                element: <QuestionBankRoute />,
+                element: <Navigate to="/lecturer/questions/exam" replace />,
               },
               {
                 path: "/lecturer/questions/exam",
-                element: <Navigate to="/lecturer/questions" replace />,
+                element: <QuestionBankRoute key="exam" purpose="exam" />,
               },
               {
                 path: "/lecturer/questions/practice",
-                element: <Navigate to="/lecturer/questions" replace />,
+                element: <QuestionBankRoute key="practice" purpose="practice" />,
               },
               {
                 path: "/lecturer/questions/new",

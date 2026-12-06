@@ -80,7 +80,7 @@ export function CreateQuestionRoute() {
   const editingId = searchParams.get("edit") ?? "";
   const desktopExamOnly = searchParams.get("purpose") === "exam";
   const purposeLabel = "Question";
-  const bankPath = "/lecturer/questions";
+  const bankPath = purpose === "practice" ? "/lecturer/questions/practice" : "/lecturer/questions/exam";
   const navigate = useNavigate();
   useRouteAnnouncer(`${editingId ? "Edit" : "Create"} question`, `${editingId ? "Edit" : "Create"} question`);
   const userId = useAuthStore((state) => state.user?.id) ?? "anonymous";
@@ -282,6 +282,7 @@ export function CreateQuestionRoute() {
       }
       const questionType = draft.type === "single" ? "Single" : draft.type === "multiple" ? "Multiple" : draft.type === "essay" ? "Essay" : "Coding";
       const input: Omit<CreateQuestionInput, "topicId" | "sourceType"> = {
+          ...(!editingId ? { purpose: purpose === "practice" ? "Practice" as const : "Official" as const } : {}),
           examTypeId: draft.examTypeId,
           content: draft.type === "code" ? questionPromptWithoutGeneratedDetails(draft.content) : draft.content.trim(),
           questionType,
@@ -423,7 +424,7 @@ export function CreateQuestionRoute() {
         </nav>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" asChild>
-            <Link to="/lecturer/questions/import">
+            <Link to={`/lecturer/questions/import?purpose=${purpose}`}>
               <FileUp aria-hidden />
               Import question file
             </Link>
@@ -493,6 +494,7 @@ export function CreateQuestionRoute() {
           <CardContent className="space-y-6 px-0">
             <div className="grid gap-3 rounded-xl border border-border p-4 sm:grid-cols-2 xl:grid-cols-3">
               <ChoiceField
+                size="exam"
                 label="Course"
                 value={draft.course}
                 options={courseOptions}
@@ -501,6 +503,7 @@ export function CreateQuestionRoute() {
                 onChange={(course) => update({ ...draft, course, topic: "" })}
               />
               <ChoiceField
+                size="exam"
                 label="Topic"
                 value={draft.topic}
                 options={topicOptions}
@@ -509,6 +512,7 @@ export function CreateQuestionRoute() {
                 onChange={(topic) => update({ ...draft, topic })}
               />
               <ChoiceField
+                size="exam"
                 label="Exam type"
                 value={draft.examTypeId}
                 options={examTypeOptions}
@@ -516,12 +520,14 @@ export function CreateQuestionRoute() {
                 onChange={(examTypeId) => update({ ...draft, examTypeId })}
               />
               <ChoiceField
+                size="exam"
                 label="Difficulty"
                 value={draft.difficulty}
                 options={["Easy", "Medium", "Hard"]}
                 onChange={(difficulty) => update({ ...draft, difficulty: difficulty as "Easy" | "Medium" | "Hard" })}
               />
               <TextField
+                size="exam"
                 label="Points"
                 error={errors.find((error) => error.startsWith("Points"))}
                 type="number"

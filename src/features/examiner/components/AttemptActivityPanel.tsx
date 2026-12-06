@@ -10,7 +10,6 @@ import {
 import {
   getAllAttemptActivities,
   getAttemptActivitySummary,
-  getFilteredAttemptActivities,
   type AttemptActivityFilters,
 } from "@/api/examOperations";
 import { describeError } from "@/app/providers";
@@ -34,13 +33,7 @@ export function AttemptActivityPanel({ attemptId }: { attemptId: string }) {
   const [to, setTo] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
-  const [snapshot, setSnapshot] = useState<string>();
   const [exporting, setExporting] = useState(false);
-  const summary = useQuery({
-    queryKey: ["attempt-activity-summary", attemptId, snapshot],
-    queryFn: () => getAttemptActivitySummary(attemptId, snapshot),
-    meta: { silent: true },
-  });
   const invalid = Boolean(
     (from && (!Number.isFinite(Number(from)) || Number(from) < 0)) ||
     (to && (!Number.isFinite(Number(to)) || Number(to) < 0)) ||
@@ -51,32 +44,29 @@ export function AttemptActivityPanel({ attemptId }: { attemptId: string }) {
     SessionId: sessionId || undefined,
     FromOffsetMs: from ? Number(from) * 1000 : undefined,
     ToOffsetMs: to ? Number(to) * 1000 : undefined,
-    AsOfReceivedAt: snapshot ?? summary.data?.asOfReceivedAt,
   };
   const events = useQuery({
-    queryKey: ["attempt-activity-events", attemptId, filters, page, pageSize],
-    queryFn: () =>
-      getFilteredAttemptActivities(attemptId, {
-        ...filters,
-        Page: page,
-        PageSize: pageSize,
-      }),
-    enabled: !invalid && Boolean(filters.AsOfReceivedAt),
+    queryKey: ["attempt-activity-events", attemptId, filters],
+    queryFn: async () => {
+      const summary = await getAttemptActivitySummary(attemptId);
+      const log = await getAllAttemptActivities(attemptId, { ...filters, AsOfReceivedAt: summary.asOfReceivedAt });
+      return { ...log, summary, events: log.events.sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt) || Date.parse(b.receivedAt) - Date.parse(a.receivedAt) || b.sequenceNumber - a.sequenceNumber) };
+    },
+    enabled: !invalid,
+    refetchInterval: 10_000,
     meta: { silent: true },
   });
+  const summary = { ...events, data: events.data?.summary };
   const change = (set: (value: string) => void, value: string) => {
     set(value);
     setPage(1);
   };
   const refresh = async () => {
-    try {
-      const fresh = await getAttemptActivitySummary(attemptId);
-      setPage(1);
-      setSnapshot(fresh.asOfReceivedAt);
-    } catch (error) {
+    const result = await events.refetch();
+    if (result.error) {
       toast({
         title: "Activity log could not be refreshed",
-        description: describeError(error),
+        description: describeError(result.error),
         variant: "error",
       });
     }
@@ -84,7 +74,8 @@ export function AttemptActivityPanel({ attemptId }: { attemptId: string }) {
   const download = async (format: "csv" | "json") => {
     setExporting(true);
     try {
-      const data = await getAllAttemptActivities(attemptId, filters);
+      const data = await getAllAttemptActivities(attemptId, { ...filters, AsOfReceivedAt: events.data?.asOfReceivedAt });
+      data.events.sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt) || Date.parse(b.receivedAt) - Date.parse(a.receivedAt) || b.sequenceNumber - a.sequenceNumber);
       const columns = [
         "activityId",
         "sessionId",
@@ -136,8 +127,10 @@ export function AttemptActivityPanel({ attemptId }: { attemptId: string }) {
       setExporting(false);
     }
   };
-  const total = events.data?.events.totalCount ?? 0;
-  const pages = Math.max(1, events.data?.events.totalPages ?? 1);
+  const total = events.data?.events.length ?? 0;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const currentPage = Math.min(page, pages);
+  const visibleEvents = events.data?.events.slice((currentPage - 1) * pageSize, currentPage * pageSize) ?? [];
   return (
     <section
       aria-label="Candidate activity log"
@@ -150,7 +143,7 @@ export function AttemptActivityPanel({ attemptId }: { attemptId: string }) {
             Activity log
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Actions received from the student's exam app.
+            Newest actions first · updates every 10 seconds.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -177,6 +170,7 @@ export function AttemptActivityPanel({ attemptId }: { attemptId: string }) {
           ))}
         </div>
       </header>
+      {events.error && events.data ? <p role="status" className="border-b border-border bg-warning px-5 py-3 text-sm text-warning-foreground">The latest update could not be loaded. Showing the last received log; updates will retry automatically.</p> : null}
       {summary.data ? (
         <div className="flex flex-wrap gap-x-6 gap-y-2 border-b border-border bg-secondary/30 px-5 py-3 text-sm">
           <span>
@@ -265,7 +259,7 @@ export function AttemptActivityPanel({ attemptId }: { attemptId: string }) {
         <p role="alert" className="px-5 pb-4 text-sm text-destructive">
           Enter a valid elapsed-time range; the end must be after the start.
         </p>
-      ) : summary.error || events.error ? (
+      ) : events.error && !events.data ? (
         <div role="alert" className="px-5 pb-5 text-sm text-destructive">
           Activity logs could not be loaded.{" "}
           {describeError(summary.error ?? events.error)}{" "}
@@ -273,7 +267,7 @@ export function AttemptActivityPanel({ attemptId }: { attemptId: string }) {
             Try again
           </Button>
         </div>
-      ) : summary.isPending || events.isFetching ? (
+      ) : events.isPending ? (
         <p role="status" className="p-8 text-center text-muted-foreground">
           Loading activity log…
         </p>
@@ -300,7 +294,7 @@ export function AttemptActivityPanel({ attemptId }: { attemptId: string }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {events.data?.events.items.map((event) => (
+                {visibleEvents.map((event) => (
                   <tr key={event.activityId} className="align-top">
                     <td className="whitespace-nowrap px-5 py-4 tabular-nums">
                       <time dateTime={event.occurredAt}>
@@ -347,7 +341,7 @@ export function AttemptActivityPanel({ attemptId }: { attemptId: string }) {
                     </td>
                   </tr>
                 ))}
-                {!events.data?.events.items.length ? (
+                {!visibleEvents.length ? (
                   <tr>
                     <td
                       colSpan={5}
@@ -379,14 +373,14 @@ export function AttemptActivityPanel({ attemptId }: { attemptId: string }) {
             </label>
             <div className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground">
-                {total} events · Page {page} of {pages}
+                {total} events · Page {currentPage} of {pages}
               </span>
               <Button
                 size="icon-exam"
                 variant="outline"
                 aria-label="Previous log page"
-                disabled={page <= 1}
-                onClick={() => setPage(page - 1)}
+                disabled={currentPage <= 1}
+                onClick={() => setPage(currentPage - 1)}
               >
                 <ChevronLeft aria-hidden />
               </Button>
@@ -394,8 +388,8 @@ export function AttemptActivityPanel({ attemptId }: { attemptId: string }) {
                 size="icon-exam"
                 variant="outline"
                 aria-label="Next log page"
-                disabled={page >= pages}
-                onClick={() => setPage(page + 1)}
+                disabled={currentPage >= pages}
+                onClick={() => setPage(currentPage + 1)}
               >
                 <ChevronRight aria-hidden />
               </Button>

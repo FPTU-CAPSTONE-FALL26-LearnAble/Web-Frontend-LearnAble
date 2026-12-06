@@ -4,7 +4,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getReportableShifts } from "@/features/examiner/reports/reportableShifts";
 import { ReportCharts } from "@/features/examiner/reports/ReportCharts";
 import {
+  Activity,
+  CalendarDays,
   CheckCircle2,
+  ChevronRight,
+  ClipboardCheck,
+  Clock3,
+  FileText,
+  ListFilter,
+  Radio,
   Download,
   Search,
   ShieldCheck,
@@ -26,6 +34,8 @@ import {
   getScheduleIntegrityReviews,
   resolveAttemptIntegrity,
 } from "@/api/examOperations";
+import { ApiFailure } from "@/api/client";
+import { describeError } from "@/app/providers";
 import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
 import { Card, CardContent } from "@/shared/ui/primitives/card";
@@ -39,7 +49,49 @@ import {
 } from "@/shared/ui/primitives/select";
 import { Textarea } from "@/shared/ui/primitives/textarea";
 import { toast } from "@/shared/ui/primitives/toast";
+import { AttemptRecordingsPanel } from "../components/AttemptRecordingsPanel";
 export { GradeReleaseRoute } from "./GradeReleaseRoute";
+
+function integrityLabel(value: string | null | undefined) {
+  if (!value) return "Pending review";
+  return value
+    .replace(/_/g, " ")
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .toLowerCase()
+    .replace(/^./, (letter) => letter.toUpperCase());
+}
+
+function IntegrityStatus({ value }: { value: string | null | undefined }) {
+  const tone =
+    value === "Dismissed"
+      ? "bg-success text-success-foreground"
+      : value === "Invalidated"
+        ? "bg-destructive/10 text-destructive"
+        : "bg-warning text-warning-foreground";
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold ${tone}`}
+    >
+      <span className="size-1.5 rounded-full bg-current" aria-hidden />
+      {integrityLabel(value)}
+    </span>
+  );
+}
+
+function integrityTime(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? value
+    : new Intl.DateTimeFormat("en-GB", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false,
+      }).format(date);
+}
 
 function IntegrityWorkspace() {
   const client = useQueryClient();
@@ -50,6 +102,7 @@ function IntegrityWorkspace() {
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
   const [selectedAttempt, setSelectedAttempt] = useState("");
+  const [evidenceFilter, setEvidenceFilter] = useState("all");
   const [decision, setDecision] = useState("Dismissed");
   const [reason, setReason] = useState("");
   const reviews = useQuery({
@@ -86,70 +139,127 @@ function IntegrityWorkspace() {
     queryFn: () => getAttemptActivities(selectedAttempt),
     enabled: Boolean(selectedAttempt),
   });
+  const decisionError = (error: unknown) => {
+    if (error instanceof ApiFailure) {
+      if (error.serverMessage) return error.serverMessage;
+      if (error.detail.kind === "server") {
+        const message = error.detail.errors?.filter(Boolean).join("; ") || error.detail.message;
+        if (message) return message;
+        if ([409, 412, 428].includes(error.detail.status)) return "The review has changed or its revision was not accepted. Refresh the review, check the latest evidence, then save again.";
+        return `The server rejected the decision (HTTP ${error.detail.status}). Refresh the review and try again.`;
+      }
+      if (error.detail.kind === "parse") return "The server response could not be read. Refresh the review to check whether your decision was saved.";
+    }
+    return describeError(error);
+  };
   const resolve = useMutation({
-    mutationFn: () =>
-      resolveAttemptIntegrity(selectedAttempt, detail.data!.revision, {
-        decision,
-        reason: reason.trim(),
+    mutationFn: (submission: { attemptId: string; revision: string; decision: string; reason: string }) =>
+      resolveAttemptIntegrity(submission.attemptId, submission.revision, {
+        decision: submission.decision,
+        reason: submission.reason,
       }),
-    onSuccess: async () => {
+    onSuccess: async (updated, submission) => {
+      client.setQueryData(["examiner", "integrity", submission.attemptId], updated);
+      client.setQueriesData<Awaited<ReturnType<typeof getIntegrityReviews>>>(
+        { queryKey: ["examiner", "integrity-reviews"] },
+        (cached) => cached ? { ...cached, items: cached.items.map((row) => row.attemptId === submission.attemptId ? { ...row, status: updated.status, revision: updated.revision } : row) } : cached,
+      );
       toast({
         title: "Integrity decision saved",
         description: "The review and its audit history were updated.",
       });
-      setReason("");
+      if (selectedAttempt === submission.attemptId) setReason("");
       await Promise.all([
         client.invalidateQueries({ queryKey: ["candidate-alerts"] }),
-        client.invalidateQueries({
-          queryKey: ["examiner", "integrity-reviews"],
-        }),
-        client.invalidateQueries({
-          queryKey: ["examiner", "integrity", selectedAttempt],
-        }),
+        client.invalidateQueries({ queryKey: ["examiner", "integrity-reviews"] }),
       ]);
     },
-    onError: () =>
-      toast({
-        title: "Decision not saved",
-        description: "The review may have changed. Refresh it and try again.",
-      }),
+    onError: (error) => toast({
+      title: "Could not confirm decision",
+      description: decisionError(error),
+      variant: "error",
+    }),
   });
+  const selectedReview = reviews.data?.items.find(
+    (review) => review.attemptId === selectedAttempt,
+  );
+  const timeline = [
+    ...(detail.data?.events.items ?? []).map((event) => ({
+      id: event.eventId,
+      at: event.createdAt,
+      kind: "reports",
+      title: event.eventType ?? event.reportKind ?? "Integrity event",
+      text: event.reason ?? event.reasonCode ?? event.source ?? "No details",
+    })),
+    ...(activities.data?.events.items ?? []).map((event) => ({
+      id: event.activityId,
+      at: event.occurredAt,
+      kind: "activities",
+      title: event.eventType ?? "Activity",
+      text: `Sequence ${event.sequenceNumber}`,
+    })),
+  ]
+    .filter(
+      (event) => evidenceFilter === "all" || event.kind === evidenceFilter,
+    )
+    .sort((a, b) => b.at.localeCompare(a.at));
   return (
-    <main className="space-y-6">
-      <header className="border-b border-border pb-5">
-        <h1 className="text-3xl font-extrabold tracking-tight">
-          Integrity review
-        </h1>
-        <p className="mt-2 text-muted-foreground">
-          Review reports, ongoing signal incidents, and candidate activity.
-        </p>
-      </header>
-      {scheduleId ? (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-secondary/50 p-4"
-        >
-          <p className="text-sm font-semibold">
-            Showing integrity reviews for the selected exam schedule.
+    <main className="space-y-5">
+      <header className="flex items-start gap-3 border-b border-border pb-5">
+        <ShieldCheck
+          className="mt-1 size-7 shrink-0 text-primary"
+          aria-hidden
+        />
+        <div>
+          <h1 className="text-3xl font-extrabold tracking-tight text-primary">
+            Integrity review
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Review candidate reports and evidence, then record your decision.
           </p>
-          <Button variant="outline" asChild>
-            <Link to={incidentsOnly ? "/examiner/reviews?incident=ongoing" : "/examiner/reviews"}>
-              Show all schedules
-            </Link>
-          </Button>
         </div>
-      ) : null}
-      <div className="flex flex-wrap items-end gap-4">
-        <label htmlFor="integrity-student-search" className="block min-w-60 flex-1 space-y-2 font-semibold">
-          Search students
-          <span className="relative block">
-            <Search
-              className="absolute left-3 top-3 size-5 text-muted-foreground"
-              aria-hidden
-            />
+      </header>
+      <section
+        aria-label="Review filters"
+        className="space-y-4 rounded-xl border border-border bg-card p-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+          <h2 className="flex items-center gap-2 text-sm font-bold text-primary">
+            <ListFilter className="size-4" aria-hidden />
+            Review filters
+          </h2>
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <span className="flex items-center gap-2 text-muted-foreground">
+              <CalendarDays className="size-4" aria-hidden />
+              {scheduleId ? "Selected exam schedule" : "All exam schedules"}
+            </span>
+            {scheduleId ? (
+              <Button variant="outline" size="exam" asChild>
+                <Link
+                  to={
+                    incidentsOnly
+                      ? "/examiner/reviews?incident=ongoing"
+                      : "/examiner/reviews"
+                  }
+                >
+                  Show all schedules
+                </Link>
+              </Button>
+            ) : null}
+          </div>
+        </div>
+        <div className="grid items-end gap-3 lg:grid-cols-[minmax(0,1fr)_auto_auto]">
+          <label
+            htmlFor="integrity-student-search"
+            className="min-w-0 space-y-1.5 text-sm font-semibold"
+          >
+            <span className="flex items-center gap-2">
+              <Search className="size-4 text-primary" aria-hidden />
+              Search students
+            </span>
             <Input
+              size="exam"
               id="integrity-student-search"
-              className="pl-10"
               value={search}
               onChange={(event) => {
                 setSearch(event.target.value);
@@ -158,262 +268,463 @@ function IntegrityWorkspace() {
               }}
               placeholder="Student name or code"
             />
-          </span>
-        </label>
-        <div className="block min-w-48 space-y-2 font-semibold">
-          <span>Review status</span>
-          <Select value={status} onValueChange={(value) => {
-            setStatus(value);
-            setPage(1);
-            setSelectedAttempt("");
-          }}>
-            <SelectTrigger aria-label="Review status">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All statuses</SelectItem>
-              <SelectItem value="PendingReview">Pending review</SelectItem>
-              <SelectItem value="Dismissed">Dismissed</SelectItem>
-              <SelectItem value="Invalidated">Invalidated</SelectItem>
-            </SelectContent>
-          </Select>
+          </label>
+          <div className="space-y-1.5 text-sm font-semibold">
+            <span>Review status</span>
+            <Select
+              value={status}
+              onValueChange={(value) => {
+                setStatus(value);
+                setPage(1);
+                setSelectedAttempt("");
+              }}
+            >
+              <SelectTrigger size="exam" aria-label="Review status">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All statuses</SelectItem>
+                <SelectItem value="PendingReview">Pending review</SelectItem>
+                <SelectItem value="Dismissed">Dismissed</SelectItem>
+                <SelectItem value="Invalidated">Invalidated</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div
+            className="flex flex-wrap gap-2"
+            role="group"
+            aria-label="Incident filter"
+          >
+            <Button
+              size="exam"
+              variant={incidentsOnly ? "outline" : "default"}
+              aria-pressed={!incidentsOnly}
+              onClick={() => {
+                const next = new URLSearchParams(searchParams);
+                next.delete("incident");
+                setSearchParams(next);
+                setPage(1);
+                setSelectedAttempt("");
+              }}
+            >
+              All reviews
+            </Button>
+            <Button
+              size="exam"
+              variant={incidentsOnly ? "default" : "outline"}
+              aria-pressed={incidentsOnly}
+              onClick={() => {
+                const next = new URLSearchParams(searchParams);
+                next.set("incident", "ongoing");
+                setSearchParams(next);
+                setPage(1);
+                setSelectedAttempt("");
+              }}
+            >
+              <Radio aria-hidden />
+              Ongoing signal incidents
+            </Button>
+          </div>
         </div>
-      </div>
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Incident filter">
-        <Button
-          variant={incidentsOnly ? "outline" : "default"}
-          aria-pressed={!incidentsOnly}
-          onClick={() => {
-            const next = new URLSearchParams(searchParams);
-            next.delete("incident");
-            setSearchParams(next);
-            setPage(1);
-            setSelectedAttempt("");
-          }}
-        >
-          All reviews
-        </Button>
-        <Button
-          variant={incidentsOnly ? "default" : "outline"}
-          aria-pressed={incidentsOnly}
-          onClick={() => {
-            const next = new URLSearchParams(searchParams);
-            next.set("incident", "ongoing");
-            setSearchParams(next);
-            setPage(1);
-            setSelectedAttempt("");
-          }}
-        >
-          Ongoing signal incidents
-        </Button>
-      </div>
-      <div className="grid gap-6 xl:grid-cols-[minmax(320px,0.85fr)_minmax(0,1.4fr)]">
+      </section>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(260px,0.7fr)_minmax(0,1.65fr)]">
         <section
-          className="overflow-hidden rounded-xl border border-border"
+          className="min-w-0 overflow-hidden rounded-xl border border-border bg-card"
           aria-label="Integrity review queue"
+          aria-busy={reviews.isFetching}
         >
-          <header className="border-b border-border p-5">
-            <h2 className="text-xl font-bold">Review queue</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {reviews.data?.totalCount ?? 0} attempts
-            </p>
+          <header className="flex items-center justify-between gap-2 border-b border-border p-4">
+            <h2 className="flex items-center gap-2 text-base font-bold text-primary">
+              <UsersRound className="size-4" aria-hidden />
+              Review queue
+            </h2>
+            <span className="text-xs text-muted-foreground" role="status">
+              {reviews.isFetching
+                ? "Loading…"
+                : `${reviews.data?.totalCount ?? 0} attempts`}
+            </span>
           </header>
           {reviews.isPending ? (
-            <p role="status" className="p-6">
+            <p role="status" className="p-6 text-sm text-muted-foreground">
               Loading reviews…
             </p>
           ) : reviews.error ? (
-            <div role="alert" className="p-6 text-destructive">
-              Reviews could not be loaded.{" "}
-              <Button variant="outline" onClick={() => reviews.refetch()}>
+            <div
+              role="alert"
+              className="space-y-3 p-4 text-sm text-destructive"
+            >
+              <p>Reviews could not be loaded.</p>
+              <Button
+                variant="outline"
+                size="exam"
+                onClick={() => reviews.refetch()}
+              >
                 Retry
               </Button>
             </div>
           ) : reviews.data?.items.length ? (
-            <div className="divide-y divide-border">
+            <div className="max-h-80 divide-y divide-border overflow-y-auto lg:max-h-[640px]">
               {reviews.data.items.map((review) => (
                 <button
                   type="button"
                   key={review.attemptId}
-                  onClick={() => setSelectedAttempt(review.attemptId)}
-                  className={`min-h-20 w-full px-5 py-4 text-left focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring ${selectedAttempt === review.attemptId ? "bg-accent" : "hover:bg-accent"}`}
+                  aria-pressed={selectedAttempt === review.attemptId}
+                  onClick={() => {
+                    setSelectedAttempt(review.attemptId);
+                    resolve.reset();
+                    setReason("");
+                    setDecision("Dismissed");
+                  }}
+                  className={`min-h-11 w-full space-y-2 p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${selectedAttempt === review.attemptId ? "bg-primary/5" : "hover:bg-accent"}`}
                 >
-                  <span className="flex items-start justify-between gap-3">
-                    <span>
-                      <strong className="block">
-                        {review.studentName ?? "Unknown student"}
-                      </strong>
-                      <span className="font-mono text-sm text-muted-foreground">
-                        {review.userCode ?? review.studentId}
-                      </span>
-                    </span>
-                    <Badge variant="outline">
-                      {review.status ?? "Pending"}
-                    </Badge>
+                  <span className="flex items-start justify-between gap-2">
+                    <strong className="min-w-0 break-words text-sm">
+                      {review.studentName ?? "Unknown student"}
+                    </strong>
+                    <ChevronRight
+                      className={`size-4 shrink-0 ${selectedAttempt === review.attemptId ? "text-primary" : "text-muted-foreground"}`}
+                      aria-hidden
+                    />
                   </span>
-                  <span className="mt-2 block text-sm text-muted-foreground">
-                    {review.latestReason ?? "No reason supplied"} ·{" "}
-                    {review.reportCount} reports
+                  <span className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs text-muted-foreground">
+                      {review.userCode ?? review.studentId}
+                    </span>
+                    <IntegrityStatus value={review.status} />
+                  </span>
+                  <span className="line-clamp-2 block text-sm text-muted-foreground">
+                    {review.latestReason ?? "No reason supplied"}
+                  </span>
+                  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <FileText className="size-3.5" aria-hidden />
+                    {review.reportCount} {review.reportCount === 1 ? "report" : "reports"}
                   </span>
                 </button>
               ))}
             </div>
           ) : (
-            <p className="p-10 text-center text-muted-foreground">
-              {incidentsOnly ? "No ongoing signal incidents." : "No matching integrity reviews."}
-            </p>
+            <div className="space-y-2 px-4 py-10 text-center">
+              <ShieldCheck
+                className="mx-auto size-7 text-muted-foreground"
+                aria-hidden
+              />
+              <p className="text-sm text-muted-foreground">
+                {incidentsOnly
+                  ? "No ongoing signal incidents."
+                  : "No matching integrity reviews."}
+              </p>
+            </div>
           )}
           {reviews.data && reviews.data.totalPages > 1 ? (
-            <div className="flex items-center justify-between gap-2 border-t border-border p-4">
-              <Button variant="outline" disabled={!reviews.data.hasPreviousPage} onClick={() => { setPage((current) => current - 1); setSelectedAttempt(""); }}>Previous</Button>
-              <span className="text-sm">Page {reviews.data.pageNumber} of {reviews.data.totalPages}</span>
-              <Button variant="outline" disabled={!reviews.data.hasNextPage} onClick={() => { setPage((current) => current + 1); setSelectedAttempt(""); }}>Next</Button>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border p-3">
+              <Button
+                size="exam"
+                variant="outline"
+                disabled={!reviews.data.hasPreviousPage}
+                onClick={() => {
+                  setPage((current) => current - 1);
+                  setSelectedAttempt("");
+                }}
+              >
+                Previous
+              </Button>
+              <span className="text-xs">
+                Page {reviews.data.pageNumber} of {reviews.data.totalPages}
+              </span>
+              <Button
+                size="exam"
+                variant="outline"
+                disabled={!reviews.data.hasNextPage}
+                onClick={() => {
+                  setPage((current) => current + 1);
+                  setSelectedAttempt("");
+                }}
+              >
+                Next
+              </Button>
             </div>
           ) : null}
         </section>
         <section
-          className="rounded-xl border border-border p-5"
+          className="min-w-0 overflow-hidden rounded-xl border border-border bg-card"
           aria-label="Integrity review details"
         >
           {!selectedAttempt ? (
-            <div className="py-16 text-center">
+            <div className="px-5 py-20 text-center">
               <ShieldCheck
-                className="mx-auto size-10 text-primary"
+                className="mx-auto size-9 text-primary"
                 aria-hidden
               />
-              <h2 className="mt-4 text-xl font-bold">Select an attempt</h2>
-              <p className="mt-2 text-muted-foreground">
-                Its evidence and activity timeline will appear here.
+              <h2 className="mt-4 text-base font-bold text-primary">
+                Select an attempt
+              </h2>
+              <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
+                Choose a student from the review queue to inspect their evidence
+                and record a decision.
               </p>
             </div>
           ) : detail.isPending ? (
-            <p role="status">Loading synchronized evidence…</p>
-          ) : detail.error ? (
-            <p role="alert" className="text-destructive">
-              The attempt review could not be loaded.
+            <p role="status" className="p-6 text-sm text-muted-foreground">
+              Loading synchronized evidence…
             </p>
+          ) : detail.error ? (
+            <div
+              role="alert"
+              className="space-y-3 p-5 text-sm text-destructive"
+            >
+              <p>The attempt review could not be loaded.</p>
+              <Button
+                size="exam"
+                variant="outline"
+                onClick={() => detail.refetch()}
+              >
+                Retry evidence
+              </Button>
+            </div>
           ) : detail.data ? (
-            <div className="space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-xl font-bold">Attempt evidence</h2>
-                  <p className="font-mono text-sm text-muted-foreground">
-                    {selectedAttempt}
-                  </p>
+            <>
+              <header className="space-y-3 border-b border-border p-4 sm:p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 className="flex items-center gap-2 text-base font-bold text-primary">
+                      <ShieldCheck className="size-4" aria-hidden />
+                      Attempt evidence
+                    </h2>
+                    <p className="mt-2 text-lg font-bold">
+                      {selectedReview?.studentName ?? "Candidate"}
+                      <span className="ml-2 text-sm font-normal text-muted-foreground">
+                        {selectedReview?.userCode ?? selectedReview?.studentId}
+                      </span>
+                    </p>
+                  </div>
+                  <IntegrityStatus value={detail.data.status} />
                 </div>
-                <Badge variant="outline">
-                  {detail.data.status ?? "Pending"}
-                </Badge>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-xl bg-secondary p-4">
-                  <span className="text-sm text-muted-foreground">Reports</span>
-                  <strong className="mt-1 block text-2xl">
-                    {detail.data.events.totalCount}
-                  </strong>
-                </div>
-                <div className="rounded-xl bg-secondary p-4">
-                  <span className="text-sm text-muted-foreground">
-                    Signal incidents
-                  </span>
-                  <strong className="mt-1 block text-2xl">
-                    {detail.data.signalIncidents.length}
-                  </strong>
-                </div>
-                <div className="rounded-xl bg-secondary p-4">
-                  <span className="text-sm text-muted-foreground">
-                    Activities
-                  </span>
-                  <strong className="mt-1 block text-2xl">
-                    {activities.isPending ? "…" : activities.error ? "—" : activities.data?.events.totalCount ?? 0}
-                  </strong>
-                </div>
-              </div>
-              {activities.error ? (
-                <p role="alert" className="text-sm text-destructive">
-                  Candidate activity could not be loaded. <Button variant="outline" onClick={() => activities.refetch()}>Retry</Button>
-                </p>
-              ) : null}
-              <div>
-                <h3 className="font-bold">Evidence timeline</h3>
-                <ol className="mt-3 space-y-3">
-                  {[
-                    ...detail.data.events.items.map((event) => ({
-                      id: event.eventId,
-                      at: event.createdAt,
-                      title:
-                        event.eventType ??
-                        event.reportKind ??
-                        "Integrity event",
-                      text:
-                        event.reason ??
-                        event.reasonCode ??
-                        event.source ??
-                        "No details",
-                    })),
-                    ...(activities.data?.events.items ?? []).map((event) => ({
-                      id: event.activityId,
-                      at: event.occurredAt,
-                      title: event.eventType ?? "Activity",
-                      text: `Sequence ${event.sequenceNumber}`,
-                    })),
-                  ]
-                    .sort((a, b) => b.at.localeCompare(a.at))
-                    .slice(0, 30)
-                    .map((event) => (
-                      <li
-                        key={event.id}
-                        className="rounded-xl border border-border p-4"
-                      >
-                        <div className="flex flex-wrap justify-between gap-2">
-                          <strong>{event.title}</strong>
-                          <time className="text-sm text-muted-foreground">
-                            {new Date(event.at).toLocaleString()}
+                <details className="text-xs text-muted-foreground">
+                  <summary className="min-h-11 cursor-pointer py-3">
+                    Attempt reference
+                  </summary>
+                  <p className="break-all font-mono">{selectedAttempt}</p>
+                </details>
+                <dl className="grid grid-cols-3 divide-x divide-border rounded-lg bg-secondary/50 py-3 text-center">
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Reports</dt>
+                    <dd className="mt-1 text-lg font-bold tabular-nums">
+                      {detail.data.events.totalCount}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">
+                      Signal incidents
+                    </dt>
+                    <dd className="mt-1 text-lg font-bold tabular-nums">
+                      {detail.data.signalIncidents.length}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">
+                      Activities
+                    </dt>
+                    <dd className="mt-1 text-lg font-bold tabular-nums">
+                      {activities.isPending
+                        ? "…"
+                        : activities.error
+                          ? "—"
+                          : (activities.data?.events.totalCount ?? 0)}
+                    </dd>
+                  </div>
+                </dl>
+              </header>
+              <div className="space-y-5 p-4 sm:p-5">
+                {resolve.error && resolve.variables?.attemptId === selectedAttempt ? <div role="alert" className="space-y-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
+                  <p className="font-semibold text-destructive">Could not confirm decision</p>
+                  <p>{decisionError(resolve.error)}</p>
+                  <Button size="exam" variant="outline" disabled={detail.isFetching} onClick={async () => { const result = await detail.refetch(); if (result.isSuccess) { resolve.reset(); await reviews.refetch(); } }}>{detail.isFetching ? "Refreshing…" : "Refresh review"}</Button>
+                </div> : null}
+                {detail.data.signalIncidents.length ? (
+                  <section aria-label="Signal incidents">
+                    <h3 className="mb-2 flex items-center gap-2 text-sm font-bold text-primary">
+                      <Radio className="size-4" aria-hidden />
+                      Signal incidents
+                    </h3>
+                    <ul className="divide-y divide-border rounded-lg border border-border">
+                      {detail.data.signalIncidents.map((incident) => (
+                        <li
+                          key={incident.incidentId}
+                          className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"
+                        >
+                          <span>
+                            {integrityLabel(incident.status)} ·{" "}
+                            {Math.max(
+                              0,
+                              Math.round(incident.durationMs / 1000),
+                            )}
+                            s
+                          </span>
+                          <time
+                            className="text-xs text-muted-foreground"
+                            dateTime={incident.detectedAt}
+                          >
+                            {integrityTime(incident.detectedAt)}
                           </time>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ) : null}
+                <AttemptRecordingsPanel key={selectedAttempt} attemptId={selectedAttempt} embedded />
+                <section aria-label="Evidence timeline">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="flex items-center gap-2 text-sm font-bold text-primary">
+                      <Clock3 className="size-4" aria-hidden />
+                      Evidence timeline
+                    </h3>
+                    <Select
+                      value={evidenceFilter}
+                      onValueChange={setEvidenceFilter}
+                    >
+                      <SelectTrigger size="exam" aria-label="Evidence type">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All evidence</SelectItem>
+                        <SelectItem value="reports">Reports only</SelectItem>
+                        <SelectItem value="activities">
+                          Activities only
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {activities.error ? (
+                    <div
+                      role="alert"
+                      className="mt-3 flex flex-wrap items-center gap-2 text-sm text-destructive"
+                    >
+                      Candidate activity could not be loaded.
+                      <Button
+                        size="exam"
+                        variant="outline"
+                        onClick={() => activities.refetch()}
+                      >
+                        Retry activity
+                      </Button>
+                    </div>
+                  ) : null}
+                  <ol className="mt-3 max-h-96 divide-y divide-border overflow-y-auto">
+                    {timeline.slice(0, 30).map((event) => (
+                      <li
+                        key={`${event.kind}-${event.id}`}
+                        className="flex gap-3 py-3"
+                      >
+                        <span className="mt-0.5 text-muted-foreground">
+                          {event.kind === "reports" ? (
+                            <FileText className="size-4" aria-hidden />
+                          ) : (
+                            <Activity className="size-4" aria-hidden />
+                          )}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+                            <strong className="break-words text-sm">
+                              {integrityLabel(event.title)}
+                            </strong>
+                            <time
+                              className="text-xs tabular-nums text-muted-foreground"
+                              dateTime={event.at}
+                            >
+                              {integrityTime(event.at)}
+                            </time>
+                          </div>
+                          <p className="mt-1 break-words text-sm text-muted-foreground">
+                            {event.text}
+                          </p>
                         </div>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          {event.text}
-                        </p>
                       </li>
                     ))}
-                </ol>
+                  </ol>
+                  {!timeline.length ? (
+                    <p className="py-5 text-sm text-muted-foreground">
+                      {activities.isPending
+                        ? "Loading activity…"
+                        : "No evidence matches this view."}
+                    </p>
+                  ) : (
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      Showing {Math.min(timeline.length, 30)} of{" "}
+                      {timeline.length} loaded events, newest first.
+                    </p>
+                  )}
+                </section>
+                {detail.data.status === "PendingReview" ? (
+                  <section
+                    className="space-y-3 border-t border-border pt-4"
+                    aria-label="Review decision"
+                  >
+                    <h3 className="flex items-center gap-2 text-sm font-bold text-primary">
+                      <ClipboardCheck className="size-4" aria-hidden />
+                      Review decision
+                    </h3>
+                    <div className="grid items-start gap-3 sm:grid-cols-[auto_minmax(0,1fr)]">
+                      <div className="space-y-1.5 text-sm font-semibold">
+                        <Select value={decision} onValueChange={setDecision}>
+                          <SelectTrigger
+                            size="exam"
+                            aria-label="Integrity decision"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Dismissed">
+                              Dismiss flag
+                            </SelectItem>
+                            <SelectItem value="Invalidated">
+                              Invalidate attempt
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <label
+                        htmlFor="integrity-decision-reason"
+                        className="space-y-1.5 text-sm font-semibold"
+                      >
+                        <span className="sr-only">Decision reason</span>
+                        <Textarea
+                          id="integrity-decision-reason"
+                          rows={3}
+                          value={reason}
+                          maxLength={2000}
+                          onChange={(event) => setReason(event.target.value)}
+                          placeholder="Record the evidence behind this decision"
+                        />
+                      </label>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <p className="text-xs text-muted-foreground">
+                        A reason is required. Your decision is recorded in the
+                        audit history.
+                      </p>
+                      <Button
+                        size="exam"
+                        disabled={!reason.trim() || !detail.data.revision || detail.isFetching || resolve.isPending}
+                        onClick={() => resolve.mutate({ attemptId: selectedAttempt, revision: detail.data!.revision, decision, reason: reason.trim() })}
+                      >
+                        <CheckCircle2 aria-hidden />
+                        {resolve.isPending ? "Saving…" : "Save decision"}
+                      </Button>
+                    </div>
+                  </section>
+                ) : detail.data.decisionReason ? (
+                  <section className="space-y-2 border-t border-border pt-4">
+                    <h3 className="flex items-center gap-2 text-sm font-bold text-primary">
+                      <ClipboardCheck className="size-4" aria-hidden />
+                      Recorded decision
+                    </h3>
+                    <p className="whitespace-pre-wrap break-words text-sm">
+                      {detail.data.decisionReason}
+                    </p>
+                  </section>
+                ) : null}
               </div>
-              {detail.data.status === "PendingReview" ? <div className="grid gap-4 border-t border-border pt-5 sm:grid-cols-[200px_minmax(0,1fr)]">
-                <div className="space-y-2 font-semibold">
-                  <span>Decision</span>
-                  <Select value={decision} onValueChange={setDecision}>
-                    <SelectTrigger aria-label="Integrity decision">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Dismissed">Dismiss flag</SelectItem>
-                      <SelectItem value="Invalidated">
-                        Invalidate attempt
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <label
-                  htmlFor="integrity-decision-reason"
-                  className="space-y-2 font-semibold"
-                >
-                  Decision reason
-                  <Textarea
-                    id="integrity-decision-reason"
-                    value={reason}
-                    maxLength={2000}
-                    onChange={(event) => setReason(event.target.value)}
-                    placeholder="Record the evidence behind this decision"
-                  />
-                </label>
-              </div> : null}
-              {detail.data.status === "PendingReview" ? <Button
-                disabled={!reason.trim() || resolve.isPending}
-                onClick={() => resolve.mutate()}
-              >
-                {resolve.isPending ? "Saving…" : "Save decision"}
-              </Button> : null}
-            </div>
+            </>
           ) : null}
         </section>
       </div>

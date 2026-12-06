@@ -26,6 +26,7 @@ export function useQuestionBank(purpose: QuestionPurpose, filters: QuestionBankQ
   const examTypes = useQuery({ queryKey: ["exam-types", "active"], queryFn: getExamTypes });
   const purposeExamTypes = activeExamTypes(examTypes.data ?? []);
   const baseQuery = {
+    Purpose: purpose === "practice" ? "Practice" : "Official",
     ExamTypeId: filters.examTypeId,
     SearchTerm: filters.search || undefined,
     TopicId: filters.topicId || undefined,

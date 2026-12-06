@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiFailure } from "@/api/client";
 import {
+  getSealedScenarioAudio,
   getShiftPaperSelection,
   getSharedExamShiftImage,
   handoverSealedPaper,
@@ -32,6 +33,12 @@ const selection = { selectionId: "a", shiftId, versionId, operationId: "b", sele
 
 describe("sealed paper API", () => {
   beforeEach(() => client.request.mockReset());
+
+  it("requests scenario audio from the selected sealed version", async () => {
+    client.request.mockResolvedValue(envelope({ url: "https://audio.example/scenario.wav", expiresAt: "2026-12-06T12:00:00Z" }));
+    await expect(getSealedScenarioAudio(paperId, versionId)).resolves.toMatchObject({ url: "https://audio.example/scenario.wav" });
+    expect(client.request).toHaveBeenCalledWith(`/lecturer/exam-papers/${paperId}/versions/${versionId}/scenario-audio`, expect.anything(), undefined);
+  });
 
   it("seals a paper with its ETag in If-Match", async () => {
     client.request.mockResolvedValue(envelope(sealed));
