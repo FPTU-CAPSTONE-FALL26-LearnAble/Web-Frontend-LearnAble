@@ -1,6 +1,14 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { PowerOff, ShieldCheck, UserCog, Users } from "lucide-react";
+import { Link } from "react-router";
+import {
+  Building2,
+  FileSpreadsheet,
+  PowerOff,
+  ShieldCheck,
+  UserCog,
+  Users,
+} from "lucide-react";
 import { describeError } from "@/app/providers";
 import {
   activateUser,
@@ -13,7 +21,6 @@ import {
   resetUserPassword,
   staffManagedUserRoles,
   updateUser,
-  userRoles,
   userStatuses,
   type AdminUser,
   type UserRole,
@@ -50,6 +57,7 @@ import {
   useUniversityScope,
 } from "../api/useAdminData";
 import { UniversityField } from "../components/UniversityField";
+import { AccountImportsRoute } from "@/features/staff/routes/AccountImportsRoute";
 import {
   ConfirmAction,
   EmptyRow,
@@ -91,6 +99,35 @@ const emptyDraft: Draft = {
   intakeYear: "",
 };
 const genders = ["Male", "Female", "Other"];
+const adminRoles: readonly UserRole[] = ["Staff"];
+
+/**
+ * Admins never know a Staff member's password. The Backend still requires one
+ * on create, so the browser generates a strong random password, sends it and
+ * discards it. The Staff member needs a Backend password set-up email to sign
+ * in; that endpoint does not exist yet.
+ */
+export function generateTemporaryPassword(length = 14) {
+  const groups = [
+    "ABCDEFGHJKLMNPQRSTUVWXYZ",
+    "abcdefghijkmnopqrstuvwxyz",
+    "23456789",
+    "!@#$%*?",
+  ];
+  const all = groups.join("");
+  const pick = (chars: string) => {
+    const [value] = crypto.getRandomValues(new Uint32Array(1));
+    return chars[value % chars.length];
+  };
+  const chars = groups.map(pick);
+  while (chars.length < length) chars.push(pick(all));
+  for (let i = chars.length - 1; i > 0; i -= 1) {
+    const [value] = crypto.getRandomValues(new Uint32Array(1));
+    const j = value % (i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join("");
+}
 const unset = "unset";
 const REASON_MAX = 500;
 const TEMP_PASSWORD_MIN = 8;
@@ -130,11 +167,21 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
     (state) => state.user?.role?.toLowerCase() === "staff",
   );
   const currentUserId = useAuthStore((state) => state.user?.id);
-  const managedRoles = isStaff ? staffManagedUserRoles : userRoles;
+  /*
+   * Admins manage only university Staff accounts: they create Staff, pick the
+   * Staff member's university, and never change roles. Students, lecturers and
+   * examiners belong to each university's Staff.
+   */
+  const adminView = !isStaff && !fixedRole;
+  const lockedRole: UserRole | undefined = fixedRole ?? (adminView ? "Staff" : undefined);
+  const managedRoles: readonly UserRole[] = isStaff
+    ? staffManagedUserRoles
+    : adminRoles;
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [role, setRole] = useState(fixedRole ?? "all");
   const [status, setStatus] = useState("all");
+  const [universityFilter, setUniversityFilter] = useState("all");
   const [page, setPage] = useState(1);
   const [size, setSize] = useState("10");
   const [creating, setCreating] = useState(false);
@@ -165,8 +212,9 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
   const list = useQuery({
     queryKey: adminKeys.list("users", [
       search,
-      fixedRole ?? role,
+      lockedRole ?? role,
       status,
+      universityFilter,
       page,
       size,
       isStaff,
@@ -175,9 +223,13 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
     queryFn: () =>
       getAdminUsers({
         SearchTerm: search,
-        Role: fixedRole ?? (role === "all" ? undefined : role),
+        Role: lockedRole ?? (role === "all" ? undefined : role),
         Status: status === "all" ? undefined : status,
-        UniversityId: isStaff ? scope.universityId : undefined,
+        UniversityId: isStaff
+          ? scope.universityId
+          : universityFilter === "all"
+            ? undefined
+            : universityFilter,
         PageNumber: page,
         PageSize: Number(size),
         ...(isStaff ? { SortBy: "-createdAt" } : {}),
@@ -186,7 +238,8 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
   useExpiredAdminSession(list.error);
   const rows = (list.data?.items ?? []).filter(
     (row) =>
-      !isStaff || row.universityId === scope.universityId,
+      (!isStaff || row.universityId === scope.universityId) &&
+      (!adminView || row.role === "Staff"),
   );
 
   const closeForm = () => {
@@ -202,6 +255,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
     action: "Create account",
     alsoInvalidate: ["studentProfiles", "lecturerProfiles"],
     mutationFn: async () => {
+      const password = adminView ? generateTemporaryPassword() : draft.password;
       const account =
         createdAccount ??
         (await createUser({
@@ -213,7 +267,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
           dateOfBirth: draft.dateOfBirth || null,
           gender: draft.gender === unset ? null : draft.gender || null,
           role: draft.role,
-          password: draft.password,
+          password,
         }));
       if (!createdAccount) setCreatedAccount(account);
       if (isStaff && draft.role === "Student") {
@@ -333,7 +387,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
       if (!draft.email.trim()) found.push("Email is required.");
       else if (!/^\S+@\S+\.\S+$/.test(draft.email.trim()))
         found.push("Email must be a valid address.");
-      if (draft.password.length < 8)
+      if (!adminView && draft.password.length < 8)
         found.push("Password must be at least 8 characters.");
       if (isStaff && draft.role === "Student") {
         if (!draft.departmentId)
@@ -358,14 +412,19 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
     setSearch("");
     setRole(fixedRole ?? "all");
     setStatus("all");
+    setUniversityFilter("all");
     setPage(1);
   };
   const activeCount = rows.filter((row) => row.status === "Active").length;
   const examinerCount = rows.filter((row) => row.role === "Examiner").length;
-  const startCreate = (role: UserRole = fixedRole ?? "Student") => {
+  const universityCount = new Set(rows.map((row) => row.universityId)).size;
+  const startCreate = (role: UserRole = lockedRole ?? "Student") => {
     setDraft({
       ...emptyDraft,
-      universityId: scope.universityId,
+      universityId:
+        adminView && universityFilter !== "all"
+          ? universityFilter
+          : scope.universityId,
       role,
     });
     setErrors([]);
@@ -375,7 +434,20 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
   return (
     <div className="space-y-6">
       <PageHeading title={pageTitle}>
-        {examinerRecords ? (
+        {adminView ? (
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline">
+              <Link to="/admin/users/import">
+                <FileSpreadsheet aria-hidden />
+                Import from Excel
+              </Link>
+            </Button>
+            <Button onClick={() => startCreate()}>
+              <UserCog aria-hidden />
+              New staff account
+            </Button>
+          </div>
+        ) : examinerRecords ? (
           <Button onClick={() => startCreate("Examiner")}>
             <ShieldCheck aria-hidden />
             New examiner
@@ -399,7 +471,13 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
         className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
       >
         <SummaryCard
-          label={examinerRecords ? "Total examiners" : "Total accounts"}
+          label={
+            examinerRecords
+              ? "Total examiners"
+              : adminView
+                ? "Total staff accounts"
+                : "Total accounts"
+          }
           value={list.data?.totalCount ?? "Not available"}
           icon={<Users aria-hidden className="size-5" />}
         />
@@ -413,13 +491,21 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
           value={rows.length - activeCount}
           icon={<PowerOff aria-hidden className="size-5" />}
         />
-        <SummaryCard
-          label={
-            examinerRecords ? "Examiners on this page" : "Examiner accounts"
-          }
-          value={examinerRecords ? rows.length : examinerCount}
-          icon={<ShieldCheck aria-hidden className="size-5" />}
-        />
+        {adminView ? (
+          <SummaryCard
+            label="Universities on this page"
+            value={universityCount}
+            icon={<Building2 aria-hidden className="size-5" />}
+          />
+        ) : (
+          <SummaryCard
+            label={
+              examinerRecords ? "Examiners on this page" : "Examiner accounts"
+            }
+            value={examinerRecords ? rows.length : examinerCount}
+            icon={<ShieldCheck aria-hidden className="size-5" />}
+          />
+        )}
       </section>
 
       <FilterPanel
@@ -433,7 +519,24 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
         }}
         onReset={reset}
       >
-        {!fixedRole && (
+        {adminView && (
+          <ChoiceField
+            label="University"
+            value={universityFilter}
+            options={[
+              { value: "all", label: "All universities" },
+              ...(universities.data?.items ?? []).map((item) => ({
+                value: item.universityId,
+                label: `${item.code} · ${item.name}`,
+              })),
+            ]}
+            onChange={(value) => {
+              setUniversityFilter(value);
+              setPage(1);
+            }}
+          />
+        )}
+        {!lockedRole && (
           <ChoiceField
             label="Role"
             value={role}
@@ -462,12 +565,24 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
       </FilterPanel>
 
       <TablePanel
-        heading={examinerRecords ? "All examiner accounts" : "All accounts"}
+        heading={
+          examinerRecords
+            ? "All examiner accounts"
+            : adminView
+              ? "Staff accounts"
+              : "All accounts"
+        }
         shown={rows.length}
         total={list.data?.totalCount ?? 0}
-        noun={examinerRecords ? "examiners" : "accounts"}
+        noun={
+          examinerRecords ? "examiners" : adminView ? "staff accounts" : "accounts"
+        }
         tableLabel={
-          examinerRecords ? "Examiner accounts table" : "User accounts table"
+          examinerRecords
+            ? "Examiner accounts table"
+            : adminView
+              ? "Staff accounts table"
+              : "User accounts table"
         }
         read={list}
         page={page}
@@ -485,7 +600,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
             <TableHead>Account</TableHead>
             <TableHead>University</TableHead>
             <TableHead>Contact</TableHead>
-            <TableHead>Role</TableHead>
+            {adminView ? null : <TableHead>Role</TableHead>}
             <TableHead>Status</TableHead>
             <TableHead>Created</TableHead>
             <TableHead>Actions</TableHead>
@@ -518,9 +633,11 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
                   {row.phone ?? "No phone recorded"}
                 </p>
               </TableCell>
-              <TableCell>
-                <StatusBadge value={row.role} tone={roleTone(row.role)} />
-              </TableCell>
+              {adminView ? null : (
+                <TableCell>
+                  <StatusBadge value={row.role} tone={roleTone(row.role)} />
+                </TableCell>
+              )}
               <TableCell>
                 <StatusBadge
                   value={row.status}
@@ -594,12 +711,14 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
                       >
                         Reset password
                       </Button>
-                      <Button
-                        variant="ghost"
-                        onClick={() => openAccountAction(row, "role")}
-                      >
-                        Change role
-                      </Button>
+                      {adminView ? null : (
+                        <Button
+                          variant="ghost"
+                          onClick={() => openAccountAction(row, "role")}
+                        >
+                          Change role
+                        </Button>
+                      )}
                     </>
                   ) : null}
                 </div>
@@ -608,16 +727,20 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
           ))}
           {!rows.length && (
             <EmptyRow
-              columns={8}
+              columns={adminView ? 7 : 8}
               title={
                 examinerRecords
                   ? "No examiner accounts match your filters."
-                  : "No accounts match your filters."
+                  : adminView
+                    ? "No staff accounts match your filters."
+                    : "No accounts match your filters."
               }
               hint={
                 examinerRecords
                   ? "Try another search, or create an examiner account."
-                  : "Try another search, or create the account you need."
+                  : adminView
+                    ? "Try another search, create a staff account, or import staff from Excel."
+                    : "Try another search, or create the account you need."
               }
             />
           )}
@@ -633,7 +756,9 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
           creating
             ? examinerRecords
               ? "New examiner"
-              : "New account"
+              : adminView
+                ? "New staff account"
+                : "New account"
             : "Edit account"
         }
         description={
@@ -677,8 +802,8 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
           <ChoiceField
             label="Role"
             value={draft.role}
-            disabled={!creating || Boolean(fixedRole)}
-            options={(fixedRole ? [fixedRole] : managedRoles).map((value) => ({
+            disabled={!creating || Boolean(lockedRole)}
+            options={(lockedRole ? [lockedRole] : managedRoles).map((value) => ({
               value,
               label: value,
             }))}
@@ -780,6 +905,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
           error={errors.find((e) => e.startsWith("Email"))}
         />
         {creating &&
+          !adminView &&
           (isStaff ? (
             <RevealablePasswordField
               value={draft.password}
@@ -843,9 +969,9 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
         />
         {creating && (
           <p className="text-xs text-muted-foreground">
-            The account owner should change this password after their first
-            sign-in. For Staff-created students and lecturers, the matching
-            academic profile is created immediately after the account.
+            {adminView
+              ? "You do not set or see a password. A random password is created and shown to no one, so the staff member needs a password set-up email before their first sign-in."
+              : "The account owner should change this password after their first sign-in. For Staff-created students and lecturers, the matching academic profile is created immediately after the account."}
           </p>
         )}
         {createdAccount ? (
@@ -939,4 +1065,19 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
 
 export function ExaminerRecordsRoute() {
   return <UsersRoute fixedRole="Examiner" />;
+}
+
+/** Admin import of university Staff accounts from the Backend Excel template. */
+export function AdminStaffImportRoute() {
+  useRouteAnnouncer("Import staff accounts · LearnAble", "Import staff accounts");
+  return (
+    <AccountImportsRoute
+      roles={adminRoles}
+      title="Import staff accounts"
+      backTo={{ label: "Back to user accounts", to: "/admin/users" }}
+      universitySlot={({ value, onChange }) => (
+        <UniversityField value={value} selectable onChange={onChange} />
+      )}
+    />
+  );
 }
