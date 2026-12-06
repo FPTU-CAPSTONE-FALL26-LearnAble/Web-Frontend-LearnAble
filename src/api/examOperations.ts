@@ -252,12 +252,17 @@ const reportSummarySchema = z.object({
   dismissedReviews: z.number(), invalidatedAttempts: z.number(), manualReports: z.number(), systemReports: z.number(),
 });
 
+const reportGroupSchema = z.object({
+  id: z.string(), name: nullableString, registered: z.number(), present: z.number(),
+  eligibleScores: z.number(), averageScore: z.number().nullable(), flaggedAttempts: z.number(),
+});
+
 export const examReportOverviewSchema = z.object({
   metadata: reportMetadataSchema,
   summary: reportSummarySchema,
   histogram: z.array(z.object({ label: nullableString, lowerBound: z.number(), upperBound: z.number(), includesUpperBound: z.boolean(), count: z.number() })).nullable().transform((value) => value ?? []),
-  rooms: z.array(z.unknown()).nullable().transform((value) => value ?? []),
-  shifts: z.array(z.unknown()).nullable().transform((value) => value ?? []),
+  rooms: z.array(reportGroupSchema).nullable().transform((value) => value ?? []),
+  shifts: z.array(reportGroupSchema).nullable().transform((value) => value ?? []),
 });
 
 const reportStudentSchema = z.object({

@@ -67,4 +67,13 @@ describe("Exam reports", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Graded shifts could not be loaded.");
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
+  it("keeps aggregate charts visible when the student list fails", async () => {
+    shifts.getReportableShifts.mockResolvedValue([{ id: "exam-1:shift-1", shiftId: "shift-1", examSubjectId: "exam-1", examName: "CSD201 Final", startsAt: "2026-12-04T08:00:00Z", rooms: 2 }]);
+    reports.getExamReportStudents.mockRejectedValue(new Error("Unavailable"));
+    renderRoute();
+    expect(await screen.findByText("Student results could not be loaded.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Score distribution" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry students" })).toBeInTheDocument();
+  });
+
 });

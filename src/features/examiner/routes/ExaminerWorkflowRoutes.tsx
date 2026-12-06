@@ -2,9 +2,12 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getReportableShifts } from "@/features/examiner/reports/reportableShifts";
+import { ReportSummary } from "@/features/examiner/reports/ReportSummary";
 import { ReportCharts } from "@/features/examiner/reports/ReportCharts";
 import {
   Activity,
+  BarChart3,
+  RefreshCw,
   CalendarDays,
   CheckCircle2,
   ChevronRight,
@@ -805,17 +808,17 @@ export function ExamReportsRoute() {
       setIsExporting(false);
     }
   };
-  const summary = overview.data?.summary;
   return (
     <main className="space-y-6">
-      <header className="border-b border-border pb-5">
-        <h1 className="text-3xl font-extrabold tracking-tight text-primary">Exam reports</h1>
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
+        <div><h1 className="flex items-center gap-3 text-3xl font-extrabold tracking-tight text-primary"><BarChart3 aria-hidden className="size-7" />Exam reports</h1><p className="mt-1 text-sm text-muted-foreground">Results, attendance and integrity across the entire shift.</p></div>
+        <Button variant="outline" size="exam" disabled={reportShifts.isFetching || overview.isFetching || students.isFetching || incidents.isFetching} onClick={() => { void reportShifts.refetch(); if (selectedShift) { void overview.refetch(); void students.refetch(); void incidents.refetch(); } }}><RefreshCw aria-hidden />Refresh report</Button>
       </header>
       <section className="grid gap-4 rounded-xl border border-border bg-card p-5 lg:grid-cols-[minmax(280px,1fr)_minmax(220px,1fr)_auto] lg:items-end">
-        <div className="space-y-2 font-semibold">
+        <div className="min-w-0 space-y-2 font-semibold">
           <span>Graded shift</span>
           <Select value={selectedReportId} onValueChange={(value) => { setSelectedReportId(value); setStudentPage(1); setIncidentPage(1); setSearch(""); }}>
-            <SelectTrigger aria-label="Graded shift" size="exam" className="w-full">
+            <SelectTrigger aria-label="Graded shift" size="exam" className="w-full min-w-0">
               <SelectValue placeholder="Select a graded shift" />
             </SelectTrigger>
             <SelectContent>
@@ -829,11 +832,12 @@ export function ExamReportsRoute() {
         </div>
         <label
           htmlFor="report-student-search"
-          className="space-y-2 font-semibold"
+          className="grid min-w-0 gap-2 font-semibold"
         >
           Find a student
           <Input
             id="report-student-search"
+            size="exam"
             value={search}
             onChange={(event) => { setSearch(event.target.value); setStudentPage(1); setIncidentPage(1); }}
             placeholder="Name or student code"
@@ -874,57 +878,32 @@ export function ExamReportsRoute() {
             <p role="status" className="py-12 text-center">Opening report…</p>
           </CardContent>
         </Card>
-      ) : overview.isPending || students.isPending || incidents.isPending ? (
+      ) : overview.isPending ? (
         <p role="status" className="rounded-xl border border-border p-6">
           Generating report…
         </p>
-      ) : overview.error || students.error || incidents.error ? (
+      ) : overview.error ? (
         <div
           role="alert"
           className="rounded-xl border border-destructive p-6 text-destructive"
         >
-          The report could not be generated.
+          <p>The report could not be generated.</p><Button variant="outline" size="exam" onClick={() => void overview.refetch()}>Retry report</Button>
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-xl font-bold">{selectedShift?.examName}</h2>
-              <p className="text-sm text-muted-foreground">{selectedShift?.rooms} {selectedShift?.rooms === 1 ? "room" : "rooms"} · {overview.data?.metadata.releaseStatus === "Released" ? "Results released" : "Provisional report"}</p>
-            </div>
-            <span className="text-xs text-muted-foreground">Generated {overview.data?.metadata.generatedAt ? new Date(overview.data.metadata.generatedAt).toLocaleString("en-GB", { timeZone: "Asia/Ho_Chi_Minh" }) : "—"}</span>
-          </div>
-          <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-            {[
-              ["Registered", summary?.registered],
-              ["Graded", summary?.gradingComplete],
-              ["Average /10", summary?.averageScore == null ? "—" : summary.averageScore.toFixed(1)],
-              [
-                "Pass rate",
-                summary?.passRate == null
-                  ? "—"
-                  : `${(summary.passRate * 100).toFixed(1)}%`,
-              ],
-              ["Flagged", summary?.flaggedAttempts],
-            ].map(([label, value]) => (
-              <Card key={String(label)} className="shadow-none">
-                <CardContent>
-                  <span className="text-sm text-muted-foreground">{label}</span>
-                  <strong className="mt-2 block text-3xl">{value ?? 0}</strong>
-                </CardContent>
-              </Card>
-            ))}
-          </section>
+          {overview.data && <ReportSummary report={overview.data} shiftName={selectedShift.examName} roomCount={selectedShift.rooms} />}
           {overview.data && <ReportCharts report={overview.data} />}
           <section className="overflow-x-auto rounded-xl border border-border">
-            <h2 className="border-b border-border p-4 text-lg font-bold">Student results</h2>
-            <table className="w-full min-w-[760px] text-left">
+            <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-5"><h2 className="flex items-center gap-2 font-bold text-primary"><UsersRound aria-hidden className="size-5" />Student results</h2><span className="text-sm text-muted-foreground">{students.data?.students.totalCount ?? 0} students{search ? " matching search" : ""}</span></header>
+            {students.isPending ? <p role="status" className="p-5 text-sm text-muted-foreground">Loading student results…</p> : students.isError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 p-5"><p>Student results could not be loaded.</p><Button variant="outline" size="exam" onClick={() => void students.refetch()}>Retry students</Button></div> : <>
+            <table className="w-full min-w-[900px] text-left text-sm">
               <thead className="bg-secondary">
                 <tr>
                   <th className="p-4">Student</th>
                   <th className="p-4">Room / seat</th>
                   <th className="p-4">Attendance</th>
                   <th className="p-4">Score</th>
+                  <th className="p-4">Result</th>
                   <th className="p-4">Integrity</th>
                 </tr>
               </thead>
@@ -946,13 +925,14 @@ export function ExamReportsRoute() {
                       {student.roomName ?? "—"} · {student.seatCode ?? "—"}
                     </td>
                     <td className="p-4">
-                      {student.attendanceStatus ?? "Unknown"}
+                      {student.attendanceStatus ? integrityLabel(student.attendanceStatus) : "Unknown"}
                     </td>
                     <td className="p-4">
                       {student.totalScore == null
                         ? "Not graded"
-                        : `${student.totalScore}/${student.maxScore ?? "—"}`}
+                        : <><strong className="tabular-nums">{student.totalScore}/{student.maxScore ?? "—"}</strong>{student.normalizedScore != null && <p className="mt-1 text-xs text-muted-foreground">{student.normalizedScore.toFixed(1)} / 10 normalized</p>}</>}
                     </td>
+                    <td className="p-4"><span className={`inline-flex rounded-md px-2 py-1 text-xs font-semibold ${student.scoreEligible && student.passed != null ? (student.passed ? "bg-success text-success-foreground" : "bg-destructive/10 text-destructive") : "bg-muted text-muted-foreground"}`}>{student.scoreEligible && student.passed != null ? (student.passed ? "Passed" : "Failed") : "Not eligible"}</span><p className="mt-1 text-xs text-muted-foreground">{student.gradingStatus ? integrityLabel(student.gradingStatus) : "Not graded"}</p></td>
                     <td className="p-4">
                       <Badge variant="outline">
                         {student.integrityStatus ?? "Clear"}
@@ -972,14 +952,16 @@ export function ExamReportsRoute() {
                 </div>
               </div>
             )}
+            </>}
           </section>
           <section className="rounded-xl border border-border">
             <header className="border-b border-border p-5">
-              <h2 className="text-xl font-bold">Integrity incidents</h2>
+              <h2 className="flex items-center gap-2 font-bold text-primary"><ShieldCheck aria-hidden className="size-5" />Integrity incidents</h2>
               <p className="mt-1 text-sm text-muted-foreground">
                 {incidents.data?.incidents.totalCount ?? 0} recorded events
               </p>
             </header>
+            {incidents.isPending ? <p role="status" className="p-5 text-sm text-muted-foreground">Loading incidents…</p> : incidents.isError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 p-5"><p>Incidents could not be loaded.</p><Button variant="outline" size="exam" onClick={() => void incidents.refetch()}>Retry incidents</Button></div> : <>
             <div className="divide-y divide-border">
               {incidents.data?.incidents.items.map((incident) => (
                 <article
@@ -1005,11 +987,11 @@ export function ExamReportsRoute() {
                     </p>
                   </div>
                   <time className="text-sm text-muted-foreground">
-                    {new Date(incident.createdAt).toLocaleString()}
+                    {new Date(incident.createdAt).toLocaleString("en-GB", { timeZone: "Asia/Ho_Chi_Minh" })}
                   </time>
                 </article>
               ))}
-              {!incidents.data?.incidents.items.length && <p className="p-4 text-sm text-muted-foreground">No incidents recorded for this shift.</p>}
+              {!incidents.data?.incidents.items.length && <p className="p-4 text-sm text-muted-foreground">{search ? "No incidents match this search." : "No incidents recorded for this shift."}</p>}
             </div>
             {(incidents.data?.incidents.totalPages ?? 1) > 1 && (
               <div className="flex items-center justify-between gap-3 border-t border-border p-4 text-sm">
@@ -1020,6 +1002,7 @@ export function ExamReportsRoute() {
                 </div>
               </div>
             )}
+            </>}
           </section>
         </>
       )}
