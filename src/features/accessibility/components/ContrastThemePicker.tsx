@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Check } from "lucide-react";
 import {
-  CONTRAST_THEMES,
   setContrastTheme,
   useContrastTheme,
   type ContrastTheme,
 } from "@/lib/a11y/displayPreferences";
+import { availableThemes } from "@/shared/a11y/voicesAndThemes";
+import { studentVoicesAndThemes } from "@/lib/a11y/voicesAndThemesPolicy";
 import { announce } from "@/shared/a11y/announcer";
 import { vi } from "@/shared/strings/vi";
 import { cn } from "@/shared/ui/cn";
@@ -31,7 +32,7 @@ export function ContrastThemePicker() {
     <fieldset className="flex flex-col gap-3">
       <legend className="mb-2 font-medium">{t.themeLegend}</legend>
       <div className="grid gap-3 sm:grid-cols-2">
-        {CONTRAST_THEMES.map((option) => {
+        {availableThemes(studentVoicesAndThemes()).map((option) => {
           const selected = option === theme;
           return (
             <label
