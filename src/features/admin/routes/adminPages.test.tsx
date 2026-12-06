@@ -100,6 +100,20 @@ vi.mock("@/api/admin", async (importOriginal) => {
           createdAt: "2026-01-06T00:00:00Z",
           updatedAt: "2026-01-06T00:00:00Z",
         },
+        {
+          userId: "u2",
+          universityId: "uni-fpt",
+          userCode: "FPTU-STAFF1",
+          email: "lan@fpt.edu.vn",
+          fullName: "Tran Thi Lan",
+          phone: null,
+          dateOfBirth: null,
+          gender: null,
+          role: "Staff",
+          status: "Active",
+          createdAt: "2026-01-06T00:00:00Z",
+          updatedAt: "2026-01-06T00:00:00Z",
+        },
       ]),
     ),
     createUser: vi.fn(async () => undefined),
@@ -255,20 +269,48 @@ describe("Admin workspaces", { timeout: 30000 }, () => {
     await waitFor(() => expect(startSemester).toHaveBeenCalledWith("s1"));
   });
 
+  it("shows an Admin only Staff accounts, filterable by university, with no role changes", async () => {
+    const user = userEvent.setup();
+    view(<UsersRoute />);
+    await screen.findByText("Tran Thi Lan");
+    expect(screen.queryByText("Nguyen Minh Long")).not.toBeInTheDocument();
+    expect(getAdminUsers).toHaveBeenCalledWith(
+      expect.objectContaining({ Role: "Staff", UniversityId: undefined }),
+    );
+    expect(screen.queryByRole("button", { name: "New examiner" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Change role" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Role")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Download Excel template" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Import from Excel" })).toHaveAttribute(
+      "href",
+      "/admin/users/import",
+    );
+
+    await user.click(screen.getByLabelText("University"));
+    await user.click(
+      await screen.findByRole("option", { name: "HUST · Hanoi University" }),
+    );
+    await waitFor(() =>
+      expect(getAdminUsers).toHaveBeenCalledWith(
+        expect.objectContaining({ Role: "Staff", UniversityId: "uni-hust" }),
+      ),
+    );
+  });
+
   it("creates a Staff account for another university", async () => {
     const user = userEvent.setup();
     view(<UsersRoute />);
-    await screen.findByText("Nguyen Minh Long");
+    await screen.findByText("Tran Thi Lan");
     expect(await screen.findByText("FPTU · FPT University")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "New account" }));
+    await user.click(screen.getByRole("button", { name: "New staff account" }));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByLabelText("University"));
     await user.click(
       await screen.findByRole("option", { name: "HUST · Hanoi University" }),
     );
-    await user.click(within(dialog).getByLabelText("Role"));
-    await user.click(await screen.findByRole("option", { name: "Staff" }));
+    expect(within(dialog).getByLabelText("Role")).toBeDisabled();
+    expect(within(dialog).getByLabelText("Role")).toHaveTextContent("Staff");
     await user.type(screen.getByLabelText("Full name"), "Tran Thi Mai");
     await user.type(screen.getByLabelText("User code"), "STF001");
     await user.type(screen.getByLabelText("Email address"), "mai@hust.edu.vn");
@@ -339,12 +381,12 @@ describe("Admin workspaces", { timeout: 30000 }, () => {
   it("requires a valid email and an 8-character password for a new account", async () => {
     const user = userEvent.setup();
     view(<UsersRoute />);
-    await screen.findByText("Nguyen Minh Long");
+    await screen.findByText("Tran Thi Lan");
     expect(getAdminUsers).toHaveBeenCalledWith(
       expect.objectContaining({ PageNumber: 1 }),
     );
 
-    await user.click(screen.getByRole("button", { name: "New account" }));
+    await user.click(screen.getByRole("button", { name: "New staff account" }));
     await user.type(screen.getByLabelText("Full name"), "Tran Thi Mai");
     await user.type(screen.getByLabelText("User code"), "HE180200");
     await user.type(screen.getByLabelText("Email address"), "not-an-email");

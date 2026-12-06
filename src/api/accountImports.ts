@@ -20,10 +20,12 @@ async function unwrap(path: string, init?: RequestInit & { json?: unknown }) {
 }
 
 export const getAccountImportTemplate = (role: string) => requestBlob(`/account-imports/template?role=${encodeURIComponent(role)}`);
-export const previewAccountImport = (role: string, file: File) => {
+export const previewAccountImport = (role: string, file: File, universityId?: string) => {
   const body = new FormData();
   body.set("Role", role);
   body.set("File", file);
+  // Admins import Staff for a chosen university; Staff imports stay in their own scope.
+  if (universityId) body.set("UniversityId", universityId);
   return unwrap("/account-imports/preview", { method: "POST", body });
 };
 export const getAccountImport = (batchId: string) => unwrap(`/account-imports/${batchId}`);

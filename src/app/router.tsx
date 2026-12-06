@@ -64,6 +64,7 @@ import { TopicsRoute } from "@/features/admin/routes/TopicsRoute";
 import { CurriculumsRoute } from "@/features/admin/routes/CurriculumsRoute";
 import { SemestersRoute } from "@/features/admin/routes/SemestersRoute";
 import {
+  AdminStaffImportRoute,
   ExaminerRecordsRoute,
   UsersRoute,
 } from "@/features/admin/routes/UsersRoute";
@@ -271,6 +272,7 @@ const routes: RouteObject[] = [
               { path: "/admin/university-requests/:requestId", element: <UniversityRequestDetailRoute /> },
               { path: "/admin/university-requests/:requestId/setup", element: <UniversitySetupRoute /> },
               { path: "/admin/users", element: <UsersRoute /> },
+              { path: "/admin/users/import", element: <AdminStaffImportRoute /> },
               { path: "/admin/monitoring", element: <SystemMonitoringRoute /> },
               { path: "/admin/announcements", element: <SystemAnnouncementsRoute /> },
               { path: "/admin/voice-settings", element: <VoiceSettingsRoute /> },
