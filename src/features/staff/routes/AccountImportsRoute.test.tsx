@@ -4,8 +4,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { vi, expect, it } from "vitest";
 import { AccountImportsRoute } from "./AccountImportsRoute";
 
-const api = vi.hoisted(() => ({ previewAccountImport: vi.fn(), getAccountImport: vi.fn(), commitAccountImport: vi.fn() }));
-vi.mock("@/api/accountImports", () => ({ ...api, getAccountImportTemplate: vi.fn(), getAccountImportResult: vi.fn(), downloadAccountImportCredentials: vi.fn() }));
+const api = vi.hoisted(() => ({ previewAccountImport: vi.fn(), getAccountImport: vi.fn(), commitAccountImport: vi.fn(), getAccountImportTemplate: vi.fn() }));
+vi.mock("@/api/accountImports", () => ({ ...api, getAccountImportResult: vi.fn(), downloadAccountImportCredentials: vi.fn() }));
 
 it("previews a Staff workbook and confirms only an error-free batch", async () => {
   const user = userEvent.setup();
@@ -34,11 +34,13 @@ it("imports only Staff for the chosen university when an Admin uses it", async (
     )} />
   </QueryClientProvider>);
   expect(screen.queryByLabelText("Account role")).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Download template" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Download template" })).toBeDisabled();
   expect(screen.getByText(/Download the Staff template/)).toBeInTheDocument();
   await user.upload(screen.getByLabelText("Completed Excel file"), new File(["xlsx"], "staff.xlsx"));
   expect(screen.getByRole("button", { name: "Preview import" })).toBeDisabled();
   await user.selectOptions(screen.getByLabelText("University"), "uni-hust");
+  await user.click(screen.getByRole("button", { name: "Download template" }));
+  await waitFor(() => expect(api.getAccountImportTemplate).toHaveBeenCalledWith("Staff", "uni-hust"));
   await user.click(screen.getByRole("button", { name: "Preview import" }));
   await waitFor(() => expect(api.previewAccountImport).toHaveBeenCalledWith("Staff", expect.any(File), "uni-hust"));
 });

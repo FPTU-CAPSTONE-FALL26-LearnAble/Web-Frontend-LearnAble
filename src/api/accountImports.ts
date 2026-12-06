@@ -19,7 +19,12 @@ async function unwrap(path: string, init?: RequestInit & { json?: unknown }) {
   return result.data;
 }
 
-export const getAccountImportTemplate = (role: string) => requestBlob(`/account-imports/template?role=${encodeURIComponent(role)}`);
+export const getAccountImportTemplate = (role: string, universityId?: string) => {
+  const query = new URLSearchParams({ role });
+  // The backend needs the target university to build a Staff template for Admins.
+  if (universityId) query.set("universityId", universityId);
+  return requestBlob(`/account-imports/template?${query.toString()}`);
+};
 export const previewAccountImport = (role: string, file: File, universityId?: string) => {
   const body = new FormData();
   body.set("Role", role);
