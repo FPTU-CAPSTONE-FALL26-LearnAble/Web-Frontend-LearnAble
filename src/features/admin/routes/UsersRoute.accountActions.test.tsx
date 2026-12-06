@@ -212,7 +212,7 @@ describe("Account actions on the Users screen", () => {
   it("lists only Staff accounts for an Admin, with password reset but no role change", async () => {
     renderAs("Admin");
     const labels = names(await rowOf("Staff Five"));
-    expect(labels).toEqual(expect.arrayContaining(["Edit", "Deactivate", "Reset password"]));
+    expect(labels).toEqual(expect.arrayContaining(["Edit", "Photo", "Deactivate", "Reset password"]));
     expect(labels).not.toContain("Change role");
     for (const name of ["Student One", "Lecturer Three", "Admin Four"]) {
       expect(screen.queryByText(name)).not.toBeInTheDocument();
@@ -220,10 +220,10 @@ describe("Account actions on the Users screen", () => {
     expect(api.getAdminUsers).toHaveBeenCalledWith(expect.objectContaining({ Role: "Staff" }));
   });
 
-  it("offers Staff a photo action only on Student accounts", async () => {
+  it("offers Staff a photo action on the accounts they may edit", async () => {
     renderAs("Staff");
     expect(within(await rowOf("Student One")).getByRole("button", { name: "Photo for Student One" })).toBeInTheDocument();
-    expect(names(await rowOf("Lecturer Three"))).not.toContain("Photo");
+    expect(within(await rowOf("Lecturer Three")).getByRole("button", { name: "Photo for Lecturer Three" })).toBeInTheDocument();
     expect(names(await rowOf("Staff Five"))).not.toContain("Photo");
   });
 

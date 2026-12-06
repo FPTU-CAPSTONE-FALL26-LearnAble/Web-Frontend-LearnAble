@@ -58,7 +58,7 @@ import {
 } from "../api/useAdminData";
 import { UniversityField } from "../components/UniversityField";
 import { AccountImportsRoute } from "@/features/staff/routes/AccountImportsRoute";
-import { StudentPhotoDialog } from "@/features/staff/components/StudentPhotoDialog";
+import { AccountPhotoDialog } from "@/features/staff/components/AccountPhotoDialog";
 import {
   ConfirmAction,
   EmptyRow,
@@ -193,7 +193,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
   const [errors, setErrors] = useState<string[]>([]);
   const [deactivating, setDeactivating] = useState<AdminUser | null>(null);
   const [reactivating, setReactivating] = useState<AdminUser | null>(null);
-  const [photoStudent, setPhotoStudent] = useState<AdminUser | null>(null);
+  const [photoOf, setPhotoOf] = useState<AdminUser | null>(null);
   const [accountAction, setAccountAction] = useState<AccountAction | null>(null);
   const [actionDraft, setActionDraft] = useState<AccountActionDraft>(emptyActionDraft);
   const [actionErrors, setActionErrors] = useState<string[]>([]);
@@ -678,11 +678,12 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
                   >
                     Edit
                   </Button>
-                  {isStaff && row.role === "Student" ? (
+                  {/* Whoever may edit an account may change its photo. */}
+                  {!(isStaff && (row.role === "Admin" || row.role === "Staff")) ? (
                     <Button
                       variant="outline"
                       aria-label={`Photo for ${row.fullName}`}
-                      onClick={() => setPhotoStudent(row)}
+                      onClick={() => setPhotoOf(row)}
                     >
                       Photo
                     </Button>
@@ -996,10 +997,10 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
         ) : null}
       </FormDialog>
 
-      <StudentPhotoDialog
-        student={photoStudent}
+      <AccountPhotoDialog
+        person={photoOf}
         onOpenChange={(open) => {
-          if (!open) setPhotoStudent(null);
+          if (!open) setPhotoOf(null);
         }}
       />
 
