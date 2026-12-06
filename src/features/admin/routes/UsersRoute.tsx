@@ -100,6 +100,34 @@ const emptyDraft: Draft = {
 };
 const genders = ["Male", "Female", "Other"];
 const adminRoles: readonly UserRole[] = ["Staff"];
+
+/**
+ * Admins never know a Staff member's password. The Backend still requires one
+ * on create, so the browser generates a strong random password, sends it and
+ * discards it. The Staff member needs a Backend password set-up email to sign
+ * in; that endpoint does not exist yet.
+ */
+export function generateTemporaryPassword(length = 14) {
+  const groups = [
+    "ABCDEFGHJKLMNPQRSTUVWXYZ",
+    "abcdefghijkmnopqrstuvwxyz",
+    "23456789",
+    "!@#$%*?",
+  ];
+  const all = groups.join("");
+  const pick = (chars: string) => {
+    const [value] = crypto.getRandomValues(new Uint32Array(1));
+    return chars[value % chars.length];
+  };
+  const chars = groups.map(pick);
+  while (chars.length < length) chars.push(pick(all));
+  for (let i = chars.length - 1; i > 0; i -= 1) {
+    const [value] = crypto.getRandomValues(new Uint32Array(1));
+    const j = value % (i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join("");
+}
 const unset = "unset";
 const REASON_MAX = 500;
 const TEMP_PASSWORD_MIN = 8;
@@ -227,6 +255,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
     action: "Create account",
     alsoInvalidate: ["studentProfiles", "lecturerProfiles"],
     mutationFn: async () => {
+      const password = adminView ? generateTemporaryPassword() : draft.password;
       const account =
         createdAccount ??
         (await createUser({
@@ -238,7 +267,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
           dateOfBirth: draft.dateOfBirth || null,
           gender: draft.gender === unset ? null : draft.gender || null,
           role: draft.role,
-          password: draft.password,
+          password,
         }));
       if (!createdAccount) setCreatedAccount(account);
       if (isStaff && draft.role === "Student") {
@@ -358,7 +387,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
       if (!draft.email.trim()) found.push("Email is required.");
       else if (!/^\S+@\S+\.\S+$/.test(draft.email.trim()))
         found.push("Email must be a valid address.");
-      if (draft.password.length < 8)
+      if (!adminView && draft.password.length < 8)
         found.push("Password must be at least 8 characters.");
       if (isStaff && draft.role === "Student") {
         if (!draft.departmentId)
@@ -876,6 +905,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
           error={errors.find((e) => e.startsWith("Email"))}
         />
         {creating &&
+          !adminView &&
           (isStaff ? (
             <RevealablePasswordField
               value={draft.password}
@@ -940,7 +970,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
         {creating && (
           <p className="text-xs text-muted-foreground">
             {adminView
-              ? "The staff member should change this password after their first sign-in. They manage the students, lecturers and examiners of their university."
+              ? "You do not set or see a password. A random password is created and shown to no one, so the staff member needs a password set-up email before their first sign-in."
               : "The account owner should change this password after their first sign-in. For Staff-created students and lecturers, the matching academic profile is created immediately after the account."}
           </p>
         )}

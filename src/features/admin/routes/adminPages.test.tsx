@@ -117,6 +117,9 @@ vi.mock("@/api/admin", async (importOriginal) => {
       ]),
     ),
     createUser: vi.fn(async () => undefined),
+    // Staff account forms load these; unmocked they would reach the network.
+    getMajors: vi.fn(async () => page([])),
+    getCurriculums: vi.fn(async () => page([])),
   };
 });
 
@@ -298,6 +301,21 @@ describe("Admin workspaces", { timeout: 30000 }, () => {
   });
 
   it("creates a Staff account for another university", async () => {
+    vi.mocked(createUser).mockResolvedValueOnce({
+      userId: "staff-new",
+      universityId: "uni-hust",
+      userCode: "STF001",
+      email: "mai@hust.edu.vn",
+      fullName: "Tran Thi Mai",
+      phone: null,
+      dateOfBirth: null,
+      gender: null,
+      role: "Staff",
+      status: "Active",
+      createdAt: "2026-12-06T00:00:00Z",
+      updatedAt: "2026-12-06T00:00:00Z",
+      revision: "rev-1",
+    });
     const user = userEvent.setup();
     view(<UsersRoute />);
     await screen.findByText("Tran Thi Lan");
@@ -314,7 +332,7 @@ describe("Admin workspaces", { timeout: 30000 }, () => {
     await user.type(screen.getByLabelText("Full name"), "Tran Thi Mai");
     await user.type(screen.getByLabelText("User code"), "STF001");
     await user.type(screen.getByLabelText("Email address"), "mai@hust.edu.vn");
-    await user.type(screen.getByLabelText("Initial password"), "Staff1234");
+    expect(within(dialog).queryByLabelText("Initial password")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Create account" }));
 
     await waitFor(() =>
@@ -324,9 +342,15 @@ describe("Admin workspaces", { timeout: 30000 }, () => {
           role: "Staff",
           userCode: "STF001",
           email: "mai@hust.edu.vn",
+          password: expect.stringMatching(/^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[!@#$%*?]).{14}$/),
         }),
       ),
     );
+    // The Admin never sees the generated password.
+    const generated = vi.mocked(createUser).mock.calls.at(-1)![0].password;
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.queryByText(generated)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Temporary password/)).not.toBeInTheDocument();
   });
 
   it("locks Staff account creation to the Staff member's university", async () => {
@@ -378,7 +402,7 @@ describe("Admin workspaces", { timeout: 30000 }, () => {
     );
   });
 
-  it("requires a valid email and an 8-character password for a new account", async () => {
+  it("requires a valid email for a new Staff account and asks for no password", async () => {
     const user = userEvent.setup();
     view(<UsersRoute />);
     await screen.findByText("Tran Thi Lan");
@@ -390,11 +414,12 @@ describe("Admin workspaces", { timeout: 30000 }, () => {
     await user.type(screen.getByLabelText("Full name"), "Tran Thi Mai");
     await user.type(screen.getByLabelText("User code"), "HE180200");
     await user.type(screen.getByLabelText("Email address"), "not-an-email");
-    await user.type(screen.getByLabelText("Initial password"), "short");
+    expect(screen.queryByLabelText("Initial password")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Create account" }));
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Email must be a valid address.");
-    expect(alert).toHaveTextContent("Password must be at least 8 characters.");
+    expect(alert).not.toHaveTextContent("Password");
+    expect(createUser).not.toHaveBeenCalled();
   });
 });
