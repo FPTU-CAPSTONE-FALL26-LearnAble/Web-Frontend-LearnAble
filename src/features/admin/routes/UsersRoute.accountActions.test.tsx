@@ -126,11 +126,11 @@ describe("Account actions on the Users screen", () => {
   });
 
   it("does not let an account reset its own password or change its own role", async () => {
-    renderAs("Admin", "u3");
-    const own = names(await rowOf("Lecturer Three"));
+    renderAs("Staff", "u1");
+    const own = names(await rowOf("Student One"));
     expect(own).not.toContain("Reset password");
     expect(own).not.toContain("Change role");
-    expect(names(await rowOf("Student One"))).toEqual(expect.arrayContaining(["Reset password", "Change role"]));
+    expect(names(await rowOf("Lecturer Three"))).toEqual(expect.arrayContaining(["Reset password", "Change role"]));
   });
 
   it("resets a password with a temporary password and a reason", async () => {
@@ -209,13 +209,22 @@ describe("Account actions on the Users screen", () => {
     expect(api.changeUserRole).not.toHaveBeenCalled();
   });
 
-  it("lets an Admin choose Staff and Admin roles too", async () => {
-    const user = userEvent.setup();
+  it("lists only Staff accounts for an Admin, with password reset but no role change", async () => {
     renderAs("Admin");
-    await user.click(within(await rowOf("Student One")).getByRole("button", { name: "Change role" }));
-    await user.click(within(screen.getByRole("dialog")).getByRole("combobox", { name: "New role" }));
-    expect(await screen.findByRole("option", { name: "Staff" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "Admin" })).toBeInTheDocument();
+    const labels = names(await rowOf("Staff Five"));
+    expect(labels).toEqual(expect.arrayContaining(["Edit", "Deactivate", "Reset password"]));
+    expect(labels).not.toContain("Change role");
+    for (const name of ["Student One", "Lecturer Three", "Admin Four"]) {
+      expect(screen.queryByText(name)).not.toBeInTheDocument();
+    }
+    expect(api.getAdminUsers).toHaveBeenCalledWith(expect.objectContaining({ Role: "Staff" }));
+  });
+
+  it("offers Staff a photo action only on Student accounts", async () => {
+    renderAs("Staff");
+    expect(within(await rowOf("Student One")).getByRole("button", { name: "Photo for Student One" })).toBeInTheDocument();
+    expect(names(await rowOf("Lecturer Three"))).not.toContain("Photo");
+    expect(names(await rowOf("Staff Five"))).not.toContain("Photo");
   });
 
   it("explains that the Backend decides about linked profiles", async () => {
