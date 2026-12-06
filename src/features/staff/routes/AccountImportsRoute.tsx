@@ -49,7 +49,7 @@ export function AccountImportsRoute({ roles = staffImportRoles, title = "Import 
     onError: (error) => setMessage(describeError(error)) });
   const download = async (kind: "template" | "result" | "credentials") => {
     try {
-      const result = kind === "template" ? await getAccountImportTemplate(role)
+      const result = kind === "template" ? await getAccountImportTemplate(role, universitySlot ? universityId : undefined)
         : kind === "result" ? await getAccountImportResult(batchId) : await downloadAccountImportCredentials(batchId);
       saveFile(result, `learnable-${kind}.xlsx`);
       if (kind === "credentials") void batchQuery.refetch();
@@ -66,7 +66,7 @@ export function AccountImportsRoute({ roles = staffImportRoles, title = "Import 
         {universitySlot ? <div>{universitySlot({ value: universityId, onChange: (value) => { setUniversityId(value); setBatchId(""); } })}</div> : null}
         <div className="space-y-2"><Label htmlFor="import-file">Completed Excel file</Label><Input id="import-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => { setFile(event.target.files?.[0] ?? null); setBatchId(""); }} /></div>
       </div>
-      <div className="flex flex-wrap gap-3"><Button variant="outline" onClick={() => void download("template")}><Download aria-hidden />Download template</Button><Button disabled={!file || preview.isPending || Boolean(universitySlot && !universityId)} onClick={() => preview.mutate()}><Upload aria-hidden />{preview.isPending ? "Checking…" : "Preview import"}</Button></div>
+      <div className="flex flex-wrap gap-3"><Button variant="outline" disabled={Boolean(universitySlot && !universityId)} onClick={() => void download("template")}><Download aria-hidden />Download template</Button><Button disabled={!file || preview.isPending || Boolean(universitySlot && !universityId)} onClick={() => preview.mutate()}><Upload aria-hidden />{preview.isPending ? "Checking…" : "Preview import"}</Button></div>
     </CardContent></Card>
     {message ? <p role="status" className="rounded-lg border border-border p-3 text-sm">{message}</p> : null}
     {batchQuery.isPending && batchId ? <p role="status">Loading the import…</p> : null}
