@@ -220,6 +220,13 @@ describe("Account actions on the Users screen", () => {
     expect(api.getAdminUsers).toHaveBeenCalledWith(expect.objectContaining({ Role: "Staff" }));
   });
 
+  it("offers Staff a photo action only on Student accounts", async () => {
+    renderAs("Staff");
+    expect(within(await rowOf("Student One")).getByRole("button", { name: "Photo for Student One" })).toBeInTheDocument();
+    expect(names(await rowOf("Lecturer Three"))).not.toContain("Photo");
+    expect(names(await rowOf("Staff Five"))).not.toContain("Photo");
+  });
+
   it("explains that the Backend decides about linked profiles", async () => {
     const user = userEvent.setup();
     renderAs("Staff");
