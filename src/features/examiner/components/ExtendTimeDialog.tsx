@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Clock3 } from "lucide-react";
 import { useState } from "react";
+import { Tooltip } from "radix-ui";
 import { describeError } from "@/app/providers";
 import {
   extendAttemptTime,
@@ -22,9 +23,11 @@ import { toast } from "@/shared/ui/primitives/toast";
 export function ExtendTimeDialog({
   attemptId,
   studentName,
+  iconOnly = false,
 }: {
   attemptId: string;
   studentName: string;
+  iconOnly?: boolean;
 }) {
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -79,9 +82,16 @@ export function ExtendTimeDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-        <Clock3 aria-hidden /> Add time
-      </Button>
+      <Tooltip.Provider delayDuration={150}>
+        <Tooltip.Root>
+          <Tooltip.Trigger asChild>
+            <Button size={iconOnly ? "icon-exam" : "sm"} variant="outline" aria-label="Add time" onClick={() => setOpen(true)}>
+              <Clock3 aria-hidden />{iconOnly ? null : "Add time"}
+            </Button>
+          </Tooltip.Trigger>
+          {iconOnly ? <Tooltip.Portal><Tooltip.Content side="top" sideOffset={6} className="z-50 max-w-64 rounded-md bg-foreground px-3 py-2 text-sm text-background shadow-md">Add extra exam time for {studentName}.</Tooltip.Content></Tooltip.Portal> : null}
+        </Tooltip.Root>
+      </Tooltip.Provider>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Add extra exam time</DialogTitle>

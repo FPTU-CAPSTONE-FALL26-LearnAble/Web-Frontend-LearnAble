@@ -1,10 +1,10 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AttemptActivityPanel } from "./AttemptActivityPanel";
 import {
   getAttemptActivitySummary,
-  getFilteredAttemptActivities,
+  getAllAttemptActivities,
 } from "@/api/examOperations";
 vi.mock("@/api/examOperations", () => ({
   getAttemptActivitySummary: vi.fn(),
@@ -23,17 +23,10 @@ beforeEach(() => {
     sessions: [],
     missingTailDetectable: false,
   });
-  vi.mocked(getFilteredAttemptActivities).mockResolvedValue({
+  vi.mocked(getAllAttemptActivities).mockResolvedValue({
+    attemptId: "a", filters: {},
     asOfReceivedAt: stamp,
-    events: {
-      items: [],
-      totalCount: 21,
-      totalPages: 2,
-      pageNumber: 1,
-      pageSize: 20,
-      hasPreviousPage: false,
-      hasNextPage: true,
-    },
+    events: Array.from({ length: 21 }, (_, i) => ({ activityId: `a${i}`, sessionId: "s", clientEventId: `e${i}`, sequenceNumber: i, eventType: `Action ${i}`, occurredAt: new Date(Date.parse(stamp) + i * 1000).toISOString(), receivedAt: stamp, clientElapsedMs: i * 1000 })),
   });
 });
 function show() {
@@ -54,16 +47,13 @@ it("loads log pages with the snapshot and resets to page one when filtering", as
     await screen.findByRole("button", { name: "Next log page" }),
   );
   await waitFor(() =>
-    expect(getFilteredAttemptActivities).toHaveBeenLastCalledWith(
-      "a",
-      expect.objectContaining({ Page: 2, AsOfReceivedAt: stamp }),
-    ),
+    expect(screen.getByText("21 events · Page 2 of 2")).toBeInTheDocument(),
   );
   await user.selectOptions(screen.getByLabelText("Event type"), "AnswerSaved");
   await waitFor(() =>
-    expect(getFilteredAttemptActivities).toHaveBeenLastCalledWith(
+    expect(getAllAttemptActivities).toHaveBeenLastCalledWith(
       "a",
-      expect.objectContaining({ Page: 1, EventType: "AnswerSaved" }),
+      expect.objectContaining({ EventType: "AnswerSaved", AsOfReceivedAt: stamp }),
     ),
   );
 });
@@ -79,10 +69,26 @@ it("rejects a reversed elapsed-time range without sending that query", async () 
   expect(screen.getByRole("button", { name: "CSV" })).toBeDisabled();
   expect(
     vi
-      .mocked(getFilteredAttemptActivities)
+      .mocked(getAllAttemptActivities)
       .mock.calls.some(
         ([, filters]) =>
           filters.FromOffsetMs === 20000 && filters.ToOffsetMs === 10000,
       ),
   ).toBe(false);
+});
+
+it("puts the latest event first across all pages and polls without clearing the table", async () => {
+  vi.useFakeTimers();
+  const mounted = show();
+  await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+  const rows = within(screen.getByRole("table")).getAllByRole("row");
+  expect(rows[1]).toHaveTextContent("Action 20");
+  expect(screen.queryByText("Action 0")).not.toBeInTheDocument();
+  try {
+    const previous = vi.mocked(getAttemptActivitySummary).mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_100); });
+    expect(vi.mocked(getAttemptActivitySummary).mock.calls.length).toBeGreaterThan(previous);
+    expect(screen.getByText("Action 20")).toBeInTheDocument();
+    expect(screen.queryByText("Loading activity log…")).not.toBeInTheDocument();
+  } finally { mounted.unmount(); vi.useRealTimers(); }
 });

@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Flag } from "lucide-react";
+import { Tooltip } from "radix-ui";
 import { reportAttemptIntegrity } from "@/api/examOperations";
 import { describeError } from "@/app/providers";
 import { Button } from "@/shared/ui/primitives/button";
@@ -18,9 +19,13 @@ import { toast } from "@/shared/ui/primitives/toast";
 export function ReportIncidentButton({
   attemptId,
   studentName,
+  iconOnly = false,
+  framed = false,
 }: {
   attemptId: string;
   studentName: string;
+  iconOnly?: boolean;
+  framed?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<"Suspected" | "Observed">("Suspected");
@@ -71,16 +76,24 @@ export function ReportIncidentButton({
         }
       }}
     >
+      <Tooltip.Provider delayDuration={150}>
+      <Tooltip.Root>
+      <Tooltip.Trigger asChild>
       <DialogTrigger asChild>
         <Button
-          size="exam"
-          variant="outline"
+          size={iconOnly && framed ? "icon-exam" : "exam"}
+          variant={iconOnly && !framed ? "ghost" : "outline"}
+          className={iconOnly && !framed ? "min-w-11" : undefined}
           aria-label={`Report incident for ${studentName}`}
         >
-          <Flag aria-hidden />
-          Report incident
+          <Flag aria-hidden className={iconOnly ? "size-3.5" : undefined} />
+          {iconOnly ? null : "Report incident"}
         </Button>
       </DialogTrigger>
+      </Tooltip.Trigger>
+      {iconOnly ? <Tooltip.Portal><Tooltip.Content side="top" sideOffset={6} className="z-50 max-w-64 rounded-md bg-foreground px-3 py-2 text-sm text-background shadow-md">Report a suspected incident or observed violation for {studentName}.</Tooltip.Content></Tooltip.Portal> : null}
+      </Tooltip.Root>
+      </Tooltip.Provider>
       <DialogContent closeButtonSize="icon-exam">
         <DialogHeader>
           <DialogTitle>Report an incident</DialogTitle>

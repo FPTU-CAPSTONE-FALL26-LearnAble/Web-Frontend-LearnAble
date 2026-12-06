@@ -17,6 +17,7 @@ export function ChoiceField({
   disabled = false,
   placeholder = "Select an option",
   visuallyHiddenLabel = false,
+  size = "default",
 }: {
   label: string;
   value: string;
@@ -25,6 +26,7 @@ export function ChoiceField({
   disabled?: boolean;
   placeholder?: string;
   visuallyHiddenLabel?: boolean;
+  size?: "default" | "exam";
 }) {
   const id = useId();
   return (
@@ -36,7 +38,7 @@ export function ChoiceField({
         {label}
       </Label>
       <Select value={value} onValueChange={onChange} disabled={disabled}>
-        <SelectTrigger id={id} className="min-h-11 w-full">
+        <SelectTrigger id={id} size={size} className="min-h-11 w-full">
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>
@@ -64,6 +66,7 @@ export function TextField({
   error,
   placeholder,
   visuallyHiddenLabel = false,
+  size = "default",
   disabled = false,
   ...props
 }: {
@@ -79,6 +82,7 @@ export function TextField({
   disabled?: boolean;
   error?: string;
   visuallyHiddenLabel?: boolean;
+  size?: "default" | "exam";
 }) {
   const id = label.toLowerCase().replace(/\W+/g, "-");
   return (
@@ -102,6 +106,7 @@ export function TextField({
         />
       ) : (
         <Input
+          size={size}
           id={id}
           aria-invalid={!!error}
           aria-describedby={error ? `${id}-error` : undefined}

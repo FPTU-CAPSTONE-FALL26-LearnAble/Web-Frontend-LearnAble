@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { cn } from "@/shared/ui/cn";
 import { useMutation } from "@tanstack/react-query";
 import { Download, FileCode2, FileQuestion, Shapes } from "lucide-react";
 import { downloadQuestionImportTemplate } from "@/api/lecturer";
@@ -19,15 +20,15 @@ const templateNames: Record<QuestionImportTemplateKind, string> = {
   plantuml: "PlantUML (SWR)",
 };
 
-export function QuestionTemplateButton({ subjects, subjectId = "", examPaperId, onSubjectChange, disabled = false, label = "Download Excel template" }: {
-  subjects: Subject[]; subjectId?: string; examPaperId?: string; onSubjectChange?: (id: string) => void; disabled?: boolean; label?: string;
+export function QuestionTemplateButton({ subjects, subjectId = "", examPaperId, purpose, triggerClassName, onSubjectChange, disabled = false, label = "Download Excel template" }: {
+  subjects: Subject[]; triggerClassName?: string; purpose?: "Official" | "Practice"; subjectId?: string; examPaperId?: string; onSubjectChange?: (id: string) => void; disabled?: boolean; label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState("");
   const [kind, setKind] = useState<QuestionImportTemplateKind>("general");
   const download = useMutation({
     mutationFn: async ({ id, templateKind }: { id: string; templateKind: QuestionImportTemplateKind }) => {
-      const result = await downloadQuestionImportTemplate(id, templateKind === "plantuml" ? examPaperId : undefined);
+      const result = await downloadQuestionImportTemplate(id, examPaperId, purpose);
       return prepareQuestionImportTemplate(result.blob, templateKind);
     },
     onSuccess: (blob, { id, templateKind }) => {
@@ -45,7 +46,7 @@ export function QuestionTemplateButton({ subjects, subjectId = "", examPaperId, 
   };
   return <>
     <Select value="" onValueChange={(value) => choose(value as QuestionImportTemplateKind)} disabled={disabled || !subjects.length || download.isPending}>
-      <SelectTrigger size="exam" aria-label="Download Excel template" className="min-w-48"><Download aria-hidden /><SelectValue placeholder={download.isPending ? "Downloading…" : label} /></SelectTrigger>
+      <SelectTrigger size="exam" aria-label="Download Excel template" className={cn("min-w-48", triggerClassName)}><Download aria-hidden /><SelectValue placeholder={download.isPending ? "Downloading…" : label} /></SelectTrigger>
       <SelectContent position="popper" align="end"><SelectGroup>
         <SelectItem className="min-h-11" value="general"><FileQuestion className="text-primary" aria-hidden />Single, Multiple & Essay</SelectItem>
         <SelectItem className="min-h-11" value="coding"><FileCode2 className="text-primary" aria-hidden />Coding</SelectItem>

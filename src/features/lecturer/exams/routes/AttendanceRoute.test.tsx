@@ -51,6 +51,16 @@ describe("Lecturer attendance", () => {
     await waitFor(() => expect(exams.checkInStudent).toHaveBeenCalledWith("sc", "1"));
   });
 
+  it("frames the report flag in both seating and attendance views", async () => {
+    load("Open", [student("1", "An", { attendanceStatus: "Present", attemptId: "attempt-1" })]);
+    const flags = await screen.findAllByRole("button", { name: "Report incident for An" });
+    expect(flags).toHaveLength(2);
+    for (const flag of flags) {
+      expect(flag).toHaveAttribute("data-variant", "outline");
+      expect(flag).toHaveAttribute("data-size", "icon-exam");
+    }
+  });
+
   it("marks a student absent during pre-exam attendance", async () => {
     const user = userEvent.setup();
     load("Published", [student("1", "An")]);
@@ -121,8 +131,31 @@ describe("Lecturer attendance", () => {
     expect(exams.closeExamSchedule).not.toHaveBeenCalled();
   });
 
-  it("keeps attendance visible and enables closing when the scheduled end is reached", async () => {
+  it("closes early only after every student has checked out or is absent", async () => {
+    load("Open", [student("1", "An", { attendanceStatus: "CheckedOut", attemptProgress: "Submitted" }), student("2", "Binh", { attendanceStatus: "Absent" })]);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "End exam & close room" }));
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "End exam & close room" }));
+    await waitFor(() => expect(exams.closeExamSchedule).toHaveBeenCalledWith("sc"));
+  });
+
+  it("does not close an empty room early", async () => {
+    load("Open", []);
+    expect(await screen.findByRole("button", { name: "End exam & close room" })).toBeDisabled();
+  });
+
+  it("rechecks checkout before closing early", async () => {
     load("Open", [student("1", "An", { attendanceStatus: "CheckedOut", attemptProgress: "Submitted" })]);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "End exam & close room" }));
+    exams.getExamStudents.mockResolvedValueOnce({ items: [student("1", "An", { attendanceStatus: "Present", attemptProgress: "Submitted" })] });
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "End exam & close room" }));
+    await waitFor(() => expect(exams.getExamStudents.mock.calls.length).toBeGreaterThanOrEqual(2));
+    expect(exams.closeExamSchedule).not.toHaveBeenCalled();
+  });
+
+  it("keeps attendance visible and enables closing when the scheduled end is reached", async () => {
+    load("Open", [student("1", "An", { attendanceStatus: "Present", attemptProgress: "Submitted" })]);
     const button = await screen.findByRole("button", { name: "End exam & close room" });
     expect(button).toBeDisabled();
     const room = exams.getExamSeatMap.mock.results[0].value;

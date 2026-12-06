@@ -140,3 +140,14 @@ it("keeps imported questions available for retry when audio is not ready", async
   await user.click(screen.getByRole("button", { name: "Try adding to paper" }));
   await waitFor(() => expect(api.setExamPaperQuestions).toHaveBeenCalledTimes(1));
 });
+
+it("blocks a Practice workbook from being imported into the official bank", async () => {
+  api.validateQuestionImport.mockResolvedValueOnce({ ...validation, purpose: "Practice" });
+  show("&subjectId=csd");
+  const user = userEvent.setup();
+  await user.upload(document.getElementById("question-import-file") as HTMLInputElement, new File(["xlsx"], "practice.xlsx"));
+  await user.click(screen.getByRole("button", { name: "Validate workbook" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Workbook purpose must be Official");
+  expect(screen.queryByRole("button", { name: "Import draft questions" })).not.toBeInTheDocument();
+  expect(api.importQuestions).not.toHaveBeenCalled();
+});

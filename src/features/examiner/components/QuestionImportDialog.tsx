@@ -60,7 +60,7 @@ export function QuestionImportDialog({
   };
   const template = useMutation({
     mutationFn: async (kind: QuestionImportTemplateKind) => {
-      const result = await downloadQuestionImportTemplate(subjectId, kind === "plantuml" ? examPaperId : undefined);
+      const result = await downloadQuestionImportTemplate(subjectId, examPaperId);
       return prepareQuestionImportTemplate(result.blob, kind);
     },
     onSuccess: (blob, kind) => {

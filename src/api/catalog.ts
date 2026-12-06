@@ -46,6 +46,7 @@ export const topicSchema = z
 
 export const questionSchema = z
   .object({
+    purpose: z.enum(["Official", "Practice"]).optional(),
     examTypeId: z.string(),
     examTypeCode: z.string().nullable().optional(),
     examTypeName: z.string().nullable().optional(),
@@ -139,6 +140,7 @@ export type Topic = {
   topicCode?: string | null;
 };
 export type CatalogQuestion = {
+  purpose?: "Official" | "Practice";
   examTypeId: string;
   examTypeCode?: string | null;
   examTypeName?: string | null;

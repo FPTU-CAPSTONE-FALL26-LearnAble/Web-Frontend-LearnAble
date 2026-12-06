@@ -1,9 +1,16 @@
-import { approveAndReleaseResults } from "./approveResults";
+import { approvalBlockerMessages, approveAndReleaseResults } from "./approveResults";
+import type { ExamGradebook } from "@/api/grading";
 const api = vi.hoisted(() => ({ getExamGradebook: vi.fn(), getAttemptGrading: vi.fn(), reviewAttemptResult: vi.fn(), releaseExamResults: vi.fn() }));
 vi.mock("@/api/grading", () => api);
 const row = (id: string) => ({ attemptId: id, attemptStatus: "Submitted", integrityStatus: "None", reviewedAt: null });
 const book = (extra = {}) => ({ releasedAt: null, submitted: 2, revision: "book-r1", canRelease: false, blockingReasons: ["REVIEW_INCOMPLETE"], results: { items: [row("a1")], totalPages: 1 }, ...extra });
 const detail = (extra = {}) => ({ scheduleId: "room1", revision: "attempt-r1", attemptStatus: "Submitted", gradingStatus: "Complete", totalScore: 5, questions: [{ score: 5, maxScore: 5 }], reviewedAt: null, reviewNote: "Existing note", requiresMarkingConfirmation: true, markingCompletedAt: "2026-12-02", ...extra });
+it("explains a release blocker without treating the combined review step as a blocker", () => {
+  expect(approvalBlockerMessages(book() as ExamGradebook)).toEqual([]);
+  expect(approvalBlockerMessages(book({ blockingReasons: ["REVIEW_INCOMPLETE", "SHIFT_NOT_ENDED"] }) as ExamGradebook)).toEqual(["The exam shift has not ended. Results can be released after the shift ends."]);
+  expect(approvalBlockerMessages(book({ blockingReasons: [] }) as ExamGradebook)).toHaveLength(1);
+  expect(approvalBlockerMessages(book({ releasedAt: "released", blockingReasons: ["SHIFT_NOT_ENDED"] }) as ExamGradebook)).toEqual([]);
+});
 beforeEach(() => {
   vi.resetAllMocks();
   api.getAttemptGrading.mockResolvedValue(detail());

@@ -137,7 +137,8 @@ export function AttendanceRoute() {
       // Recheck every student, including later pages, immediately before closing.
       const [room, people] = await Promise.all([getExamSeatMap(scheduleId), getExamStudents(scheduleId)]);
       if (room.scheduleStatus !== "Open") throw new Error("This exam room is no longer open. Refresh its status before continuing.");
-      if (!(Date.now() >= new Date(room.endsAt).getTime())) throw new Error("The scheduled exam end time has not been reached.");
+      const everyoneFinished = people.items.length > 0 && people.items.every((student) => student.attendanceStatus === "CheckedOut" || student.attendanceStatus === "Absent");
+      if (!(Date.now() >= new Date(room.endsAt).getTime()) && !everyoneFinished) throw new Error("Every student must be checked out or absent before closing this room early.");
       if (people.items.some((student) => student.attemptProgress === "InProgress")) throw new Error("A student is still taking the exam. Wait for all attempts to finish before closing the room.");
       const result = await closeExamSchedule(scheduleId);
       if (result.status !== "Closed") throw new Error("The server has not confirmed that the room is closed. Refresh and check its status.");
@@ -175,7 +176,8 @@ export function AttendanceRoute() {
   const time = (value: string) => new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   const hasActiveAttempt = everyone.some((student) => student.attemptProgress === "InProgress");
   const shiftEnded = now.getTime() >= new Date(endsAt).getTime();
-  const canCloseRoom = status === "Open" && shiftEnded && !hasActiveAttempt;
+  const everyoneFinished = everyone.length > 0 && everyone.every((student) => student.attendanceStatus === "CheckedOut" || student.attendanceStatus === "Absent");
+  const canCloseRoom = status === "Open" && (shiftEnded || everyoneFinished) && !hasActiveAttempt;
   return (
     <div className="space-y-6">
       <Breadcrumb parent="Exam Schedule" path="/lecturer/exams" current={`${seatMap.data.roomName ?? "Exam room"} · ${time(seatMap.data.startsAt)}–${time(endsAt)}`} currentClassName="font-semibold text-primary" />
@@ -221,7 +223,7 @@ export function AttendanceRoute() {
                           </div>
                           <div className="mt-3 min-w-0"><AttendanceStatus stage={stage} /></div>
                           <CandidateAlertLabel alert={alert} />
-                          {seat.student.attemptId ? <div className="mt-3"><ReportIncidentButton attemptId={seat.student.attemptId} studentName={seat.student.studentName ?? "This candidate"} /></div> : null}
+                          {seat.student.attemptId ? <div className="mt-2 flex justify-end"><ReportIncidentButton iconOnly framed attemptId={seat.student.attemptId} studentName={seat.student.studentName ?? "This candidate"} /></div> : null}
                         </div>
                       ) : (
                         <div className="mt-3">
@@ -273,7 +275,7 @@ export function AttendanceRoute() {
                       </div>
                     </div>
                     <div className="mt-3 flex flex-wrap justify-end gap-2">
-                      {student.attemptId ? <ReportIncidentButton attemptId={student.attemptId} studentName={student.studentName ?? "This candidate"} /> : null}
+                      {student.attemptId ? <ReportIncidentButton iconOnly framed attemptId={student.attemptId} studentName={student.studentName ?? "This candidate"} /> : null}
                       {can.checkIn ? <Button size="exam" variant="success" disabled={attendance.isPending} onClick={() => run("checkIn")}>Check in</Button> : null}
                       {can.undoCheckIn ? <Button size="exam" variant="outline" disabled={attendance.isPending} onClick={() => run("undoCheckIn")}>Undo check-in</Button> : null}
                       {can.markAbsent ? <Button size="exam" variant="destructive" disabled={attendance.isPending} onClick={() => run("markAbsent")}>Mark absent</Button> : null}
@@ -294,8 +296,8 @@ export function AttendanceRoute() {
           <p role="status" className="text-sm text-muted-foreground">
             {status === "Published"
               ? "Continue attendance until the examiner opens the exam."
-              : status === "Open" && !shiftEnded
-                ? `The room can be ended after ${time(endsAt)}.`
+              : status === "Open" && !shiftEnded && !everyoneFinished
+                ? "To close early, every student must be checked out or absent."
                 : status === "Open" && hasActiveAttempt
                   ? "Wait until every student has submitted before ending the room."
                   : status === "Open"

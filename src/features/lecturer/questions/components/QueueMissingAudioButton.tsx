@@ -110,9 +110,9 @@ export function QueueMissingAudioButton({ loadQuestions, disabled = false, statu
     </div> : null;
   return (
     <>
-      <Button size="xl" variant="outline" disabled={disabled || busy} onClick={() => setConfirm(true)}>
+      <Button size="exam" className="w-40 sm:w-44" aria-label={busy ? "Requesting audio" : "Create missing audio"} variant="outline" disabled={disabled || busy} onClick={() => setConfirm(true)}>
         <AudioLines aria-hidden />
-        {busy ? "Requesting audio…" : "Create missing audio"}
+        {busy ? "Creating audio…" : "Create audio"}
       </Button>
       {statusTarget ? createPortal(feedback, statusTarget) : feedback}
       <AlertDialog open={confirm} onOpenChange={setConfirm}>

@@ -51,7 +51,6 @@ const defaults = {
   status: "all",
 };
 const view = {
-  title: "Question Bank",
   usedColumn: "Used in papers",
   empty: "No questions match your filters.",
 };
@@ -61,7 +60,8 @@ export function QuestionBankRoute({
 }: {
   purpose?: QuestionPurpose;
 }) {
-  useRouteAnnouncer(view.title, view.title);
+  const title = purpose === "practice" ? "Practice Questions" : "Exam Questions";
+  useRouteAnnouncer(title, title);
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState(defaults);
@@ -213,14 +213,14 @@ export function QuestionBankRoute({
   };
   return (
     <div className="space-y-6">
-      <PageHeading title={view.title}>
-        <Button size="xl" variant="outline" asChild>
-          <Link to={`/lecturer/questions/import${chosenSubject ? `?subjectId=${encodeURIComponent(chosenSubject.subjectId)}` : ""}`}>
+      <PageHeading title={title}>
+        <Button size="exam" className="w-40 sm:w-44" variant="outline" asChild>
+          <Link to={`/lecturer/questions/import?purpose=${purpose}${chosenSubject ? `&subjectId=${encodeURIComponent(chosenSubject.subjectId)}` : ""}`}>
             <Upload aria-hidden />
             Import
           </Link>
         </Button>
-        <QuestionTemplateButton subjects={subjects} subjectId={filters.subject} label="Excel template" />
+        <QuestionTemplateButton triggerClassName="w-40 min-w-40 sm:w-44 sm:min-w-44" purpose={purpose === "practice" ? "Practice" : "Official"} subjects={subjects} subjectId={filters.subject} label="Excel template" />
         <QueueMissingAudioButton
           statusTarget={audioProgressTarget}
           disabled={!filters.examType || bank.list.isPending}
@@ -230,8 +230,8 @@ export function QuestionBankRoute({
             return questions.filter((question) => filters.subject === "all" || (question.topicId !== null && subjectTopics.has(question.topicId)));
           }}
         />
-        <Button size="xl" asChild>
-          <Link to="/lecturer/questions/new">
+        <Button size="exam" className="w-40 sm:w-44" asChild>
+          <Link to={`/lecturer/questions/new?purpose=${purpose}`}>
             <Plus aria-hidden />
             Create question
           </Link>
@@ -278,13 +278,15 @@ export function QuestionBankRoute({
                 onChange={(event) => setQuery(event.target.value)}
               />
             </div>
-            <Button type="submit">
+            <Button type="submit" size="exam" className="w-40">
               <Search aria-hidden />
               Search
             </Button>
             <Button
               type="button"
               variant="outline"
+              size="exam"
+              className="w-40"
               aria-expanded={!filtersHidden}
               aria-controls="question-filter-panel"
               onClick={toggleFilters}
@@ -297,7 +299,7 @@ export function QuestionBankRoute({
                 </span>
               ) : null}
             </Button>
-            <Button type="button" variant="outline" onClick={reset}>
+            <Button type="button" size="exam" className="w-40" variant="outline" onClick={reset}>
               Reset filters
             </Button>
           </form>
@@ -387,14 +389,14 @@ export function QuestionBankRoute({
       </section>
       <section className={refreshingList ? "min-w-0 overflow-hidden rounded-2xl border border-border opacity-60 transition-opacity" : "min-w-0 overflow-hidden rounded-2xl border border-border transition-opacity"}>
         <div className="border-b border-border p-5">
-          <h2 className="text-lg font-bold text-primary">{view.title}</h2>
+          <h2 className="text-lg font-bold text-primary">{title}</h2>
           {checkingAudio ? (
             <p role="status" className="mt-1 text-sm text-muted-foreground">
               Checking the audio of all {data.length} matching questions…
             </p>
           ) : null}
         </div>
-        <Table aria-label={`${view.title} table`} aria-busy={loadingList || refreshingList} className="min-w-[1280px]">
+        <Table aria-label={`${title} table`} aria-busy={loadingList || refreshingList} className="min-w-[1280px]">
           <TableHeader>
             <TableRow>
               <TableHead>
@@ -484,7 +486,7 @@ export function QuestionBankRoute({
                 <TableCell>
                   <div className="flex gap-2">
                     <Button variant="outline" onClick={() => setPreviewId(q.id)}>Preview</Button>
-                    {q.status !== "Archived" ? <Button variant="outline" asChild><Link to={`/lecturer/questions/new?edit=${encodeURIComponent(q.id)}`}>Edit</Link></Button> : null}
+                    {q.status !== "Archived" ? <Button variant="outline" asChild><Link to={`/lecturer/questions/new?purpose=${purpose}&edit=${encodeURIComponent(q.id)}`}>Edit</Link></Button> : null}
                     {q.status === "Active" ? <Button variant="outline" disabled={statusMutation.isPending} onClick={() => statusMutation.mutate({ id: q.id, status: "Archived" })}>Archive</Button> : null}
                     {q.status === "Draft" ? <Button variant="success" disabled={statusMutation.isPending} onClick={() => statusMutation.mutate({ id: q.id, status: "Active" })}>Activate</Button> : null}
                   </div>

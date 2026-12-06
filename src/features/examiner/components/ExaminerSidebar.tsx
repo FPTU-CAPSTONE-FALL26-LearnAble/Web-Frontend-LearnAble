@@ -60,14 +60,14 @@ const groups: NavigationGroup[] = [
     icon: FileStack,
     items: [
       {
-        label: "Sealed packages",
-        path: "/examiner/sealed-papers",
-        icon: PackageCheck,
-      },
-      {
         label: "Exam schedule",
         path: "/examiner/schedule",
         icon: CalendarDays,
+      },
+      {
+        label: "Sealed packages",
+        path: "/examiner/sealed-papers",
+        icon: PackageCheck,
       },
     ],
   },

@@ -45,6 +45,8 @@ function savedPendingPaper(): PendingPaper | null {
 
 export function ImportQuestionsRoute() {
   const [params] = useSearchParams();
+  const purpose = params.get("purpose") === "practice" ? "Practice" : "Official";
+  const bankPath = purpose === "Practice" ? "/lecturer/questions/practice" : "/lecturer/questions/exam";
   const [subjectId, setSubjectId] = useState(params.get("subjectId") ?? "");
   const [examPaperId, setExamPaperId] = useState("");
   const [importedSubjectId, setImportedSubjectId] = useState("");
@@ -63,7 +65,7 @@ export function ImportQuestionsRoute() {
   const subjects = academic.subjects.data?.items ?? [];
   const hasSubject = subjects.some((subject) => subject.subjectId === subjectId);
   const papersQuery = useQuery({ queryKey: ["lecturer", "import", "draft-papers"], queryFn: getExamPaperBank, enabled: hasSubject, staleTime: 60_000 });
-  const draftPapers = (papersQuery.data ?? []).filter((paper) => paper.status === "Draft" && paper.examSubject.subjectId === subjectId && (!userId || paper.examSubject.createdBy === userId));
+  const draftPapers = (papersQuery.data ?? []).filter((paper) => paper.status === "Draft" && (paper.examSubject.purpose === "Practice" ? "Practice" : "Official") === purpose && paper.examSubject.subjectId === subjectId && (!userId || paper.examSubject.createdBy === userId));
   const queryClient = useQueryClient();
   const validFile = useMemo(() => Boolean(file && /\.xlsx$/i.test(file.name)), [file]);
   const addToPaper = useMutation({
@@ -88,7 +90,7 @@ export function ImportQuestionsRoute() {
     if (!hasSubject || !file) throw new Error("Choose a subject and an XLSX file before validating.");
     assertExcelImportFile(file);
     return validateQuestionImport(subjectId, file, examPaperId || undefined);
-  }, onSuccess: (result) => { setValidation(result); setAcknowledgeWarnings(false); setError(""); }, onError: (reason) => setError(failureMessage(reason, "The workbook could not be validated. Check its format and try again.")) });
+  }, onSuccess: (result) => { if ((result.purpose ?? "Official") !== purpose) { setValidation(null); setError(`Workbook purpose must be ${purpose}. Download the template for this bank.`); return; } setValidation(result); setAcknowledgeWarnings(false); setError(""); }, onError: (reason) => setError(failureMessage(reason, "The workbook could not be validated. Check its format and try again.")) });
   const submit = useMutation({
     mutationFn: () => importQuestions(subjectId, file!, validation!, acknowledgeWarnings, examPaperId || undefined),
     onSuccess: async (result) => {
@@ -123,8 +125,8 @@ export function ImportQuestionsRoute() {
   const busy = review.isPending || submit.isPending;
   const issues = validation ? [...validation.errors, ...validation.warnings] : [];
   return <div className="space-y-6">
-    <Breadcrumb parent="Question Bank" path="/lecturer/questions" current="Import questions" currentClassName="text-primary" />
-    <PageHeading title="Import questions"><Button size="xl" variant="outline" asChild><Link to="/lecturer/questions">Back to question bank</Link></Button><QuestionTemplateButton subjects={subjects} subjectId={subjectId} examPaperId={examPaperId || undefined} onSubjectChange={changeSubject} disabled={busy} /></PageHeading>
+    <Breadcrumb parent="Question Bank" path={bankPath} current="Import questions" currentClassName="text-primary" />
+    <PageHeading title="Import questions"><Button size="xl" variant="outline" asChild><Link to={bankPath}>Back to question bank</Link></Button><QuestionTemplateButton purpose={purpose} subjects={subjects} subjectId={subjectId} examPaperId={examPaperId || undefined} onSubjectChange={changeSubject} disabled={busy} /></PageHeading>
     {error ? <div role="alert" className="flex gap-3 rounded-xl border border-destructive p-4 text-destructive"><AlertCircle className="size-5 shrink-0" aria-hidden /><p className="font-semibold">{error}</p></div> : null}
     {paperMessage ? <div role="status" className="space-y-3 rounded-xl border border-border bg-card p-4"><p className="font-semibold">{paperMessage}</p>{pendingPaper ? <Button disabled={addToPaper.isPending} onClick={() => addToPaper.mutate(pendingPaper)}>{addToPaper.isPending ? "Checking questions…" : "Try adding to paper"}</Button> : null}</div> : null}
     {importedSubjectId ? <AudioGenerationPanel compact filters={{ subjectId: importedSubjectId }} /> : null}

@@ -19,6 +19,7 @@ import {
   getMaterialTtsAgents,
   getMaterialTtsSlides,
   getSlideAudioPlayback,
+  getSlideAudioVersions,
   regenerateSlideAudio,
   updateSlideTtsText,
   type MaterialTtsAudio,
@@ -148,6 +149,14 @@ export function MaterialAudioStudioRoute() {
   const unitLabel = unit === "slide" ? "Slide" : "Page";
   const supportedFormat = format === "pdf";
   const selected = slides.find((slide) => slide.slideId === selectedId) ?? slides[0];
+  const slideHistory = useQuery({
+    queryKey: ["material-tts", "versions", selected?.slideId],
+    queryFn: () => getSlideAudioVersions(selected!.slideId), enabled: Boolean(selected),
+    refetchInterval: (query) => query.state.data?.some((audio) => activeAudioStatuses.has(audio.status ?? "")) ? 5000 : false,
+    meta: { silent: true },
+  });
+  const selectedAudioVersions = slideHistory.data ?? selected?.audioVersions ?? [];
+
   const pageSize = 24;
   const pageCount = Math.ceil(slides.length / pageSize);
   const visibleSlides = slides.slice(listPage * pageSize, (listPage + 1) * pageSize);
@@ -190,7 +199,7 @@ export function MaterialAudioStudioRoute() {
   const defaultSpeed = optionsQuery.data?.synthesisSpeed ?? 1;
 
   const refreshSlides = async () => {
-    await queryClient.invalidateQueries({ queryKey: ["material-tts", "slides", materialId] });
+    await Promise.all([queryClient.invalidateQueries({ queryKey: ["material-tts", "slides", materialId] }), queryClient.invalidateQueries({ queryKey: ["material-tts", "versions"] })]);
   };
   useEffect(() => {
     if (jobQuery.data && !isRunning(jobQuery.data.status)) void refreshSlides();
@@ -584,7 +593,9 @@ export function MaterialAudioStudioRoute() {
             <Card>
               <CardHeader><CardTitle className="text-xl font-bold text-primary">Audio versions</CardTitle></CardHeader>
               <CardContent className="space-y-3">
-                {(selected.audioVersions ?? []).map((audio) => {
+                {slideHistory.isError ? <p role="alert">Audio history could not be refreshed. {describeError(slideHistory.error)}</p> : null}
+                <Button size="exam" variant="outline" disabled={slideHistory.isFetching} onClick={() => void slideHistory.refetch()}>Refresh audio versions</Button>
+                {selectedAudioVersions.map((audio) => {
                   const trackedJob = jobs.find((job) => job.audioId === audio.audioId) ?? (jobQuery.data?.audioId === audio.audioId ? jobQuery.data : undefined);
                   const jobStatus = trackedJob?.status?.toUpperCase();
                   const displayStatus = jobStatus && ["CLAIMED", "PROCESSING", "RUNNING"].includes(jobStatus) ? "GENERATING" : jobStatus === "UPLOADING" ? "UPLOADING" : audio.status;
@@ -622,7 +633,7 @@ export function MaterialAudioStudioRoute() {
                     </div>
                   );
                 })}
-                {!selected.audioVersions?.length && <p className="text-sm text-muted-foreground">No audio version has been generated for this {unit}.</p>}
+                {!selectedAudioVersions.length && <p className="text-sm text-muted-foreground">No audio version has been generated for this {unit}.</p>}
                 <Button variant="outline" size="sm" disabled={slidesQuery.isFetching} onClick={() => void slidesQuery.refetch()}><RefreshCw aria-hidden className={slidesQuery.isFetching ? "animate-spin" : undefined} />Refresh audio status</Button>
               </CardContent>
             </Card>

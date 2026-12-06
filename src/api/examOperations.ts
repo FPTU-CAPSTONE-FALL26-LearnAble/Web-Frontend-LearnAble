@@ -174,7 +174,7 @@ export const resolveAttemptIntegrity = (
   input: { decision: string; reason: string },
 ) => unwrap(`/exam-attempts/${attemptId}/integrity/resolve`, integrityReviewSchema, {
   method: "POST",
-  headers: { "If-Match": revision },
+  headers: { "If-Match": revision.startsWith('"') || revision.startsWith('W/"') ? revision : `"${attemptId.replaceAll("-", "")}-${revision.replaceAll("-", "")}"` },
   json: { operationId: crypto.randomUUID(), ...input },
 });
 

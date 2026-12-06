@@ -891,6 +891,8 @@ export const getSealedPaperPreview = (paperId: string, versionId: string) =>
     durationMinutes: z.number(),
     passScore: z.number(),
     questions: z.array(sealedQuestionSchema).nullable().transform((value) => value ?? []),
+    instructions: nullableString.optional(),
+    scenario: z.object({ content: nullableString, instructions: nullableString }).nullish(),
   }));
 
 /** A ten-minute link to the locked audio of a question, or of one of its options. */
@@ -1024,3 +1026,6 @@ export function validateInvigilatorImport(shiftId: string, file: File) {
   body.set("File", file);
   return unwrap(`/exam-shifts/${shiftId}/invigilator-import/validate`, invigilatorImportValidationSchema, { method: "POST", body });
 }
+
+export const getSealedScenarioAudio = (paperId: string, versionId: string) =>
+  unwrap(`/lecturer/exam-papers/${paperId}/versions/${versionId}/scenario-audio`, z.object({ url: nullableString, expiresAt: z.string() }));

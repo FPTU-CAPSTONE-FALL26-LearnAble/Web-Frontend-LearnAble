@@ -1,3 +1,4 @@
+import { ShiftImagePanel } from "../components/ShiftImagePanel";
 import { useEffect, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, CalendarDays, Clock3, CheckCircle2, CircleDashed } from "lucide-react";
@@ -176,6 +177,7 @@ export function SharedShiftRoute() {
           {canEndEarly ? <Button size="exam" variant="destructive" onClick={() => setEndingEarly(true)}>End entire shift now</Button> : null}
         </header>
       } />
+      <ShiftImagePanel shift={data} />
       <ShiftRoomsPanel rooms={roomRows} selectedId={selectedId} onSelect={selectRoom} onRetry={retryRoom} canAdd={hasPackage && isDraft && rooms.length === data.scheduleIds.length && rooms.length > 0} onAdd={addPeople} isDraft={isDraft} />
       {selectedId ? <ExamScheduleRoomDetail key={`${shiftId}:${selectedId}`} roomScheduleId={selectedId} embedded /> : null}
       {isDraft && hasPackage ? <section aria-label="Publish shift" className="flex flex-col gap-4 rounded-xl border border-primary/30 bg-primary/5 p-6"><div><h2 className="text-xl font-bold text-primary">Publish this shift</h2><p className="mt-1 text-sm text-muted-foreground">Review the package, rooms, students and invigilators above before publishing.</p></div><div ref={setPublishTarget} /></section> : null}

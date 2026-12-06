@@ -59,7 +59,7 @@ describe("LecturerSidebar question audio activity", () => {
 describe("LecturerSidebar collapsed", () => {
   afterEach(() => vi.mocked(getUnreadNotificationCount).mockResolvedValue({ unreadCount: 0 }));
 
-  const destinations = ["Dashboard", "Question Bank", "Learning Materials", "Exam Papers", "Sealed Packages", "Exam Schedule", "Exam Grading", "Notifications"];
+  const destinations = ["Dashboard", "Exam Questions", "Practice Questions", "Learning Materials", "Exam Papers", "Sealed Packages", "Exam Schedule", "Exam Grading", "Notifications"];
 
   it("keeps every destination one click away as an icon with a name", () => {
     renderSidebar("/lecturer/dashboard", { collapsed: true, onToggleCollapsed: vi.fn() });
@@ -72,7 +72,7 @@ describe("LecturerSidebar collapsed", () => {
 
   it("marks the current page", () => {
     renderSidebar("/lecturer/questions/practice", { collapsed: true, onToggleCollapsed: vi.fn() });
-    expect(screen.getByRole("link", { name: "Question Bank" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Practice Questions" })).toHaveAttribute("aria-current", "page");
   });
 
   it("opens again from the toggle and can be folded from the full sidebar", async () => {
@@ -104,19 +104,39 @@ describe("LecturerSidebar collapsed", () => {
 });
 
 describe("LecturerSidebar question bank", () => {
-  it.each(["/lecturer/questions", "/lecturer/questions/new", "/lecturer/questions/import", "/lecturer/questions/practice", "/lecturer/questions/exam"])("marks the unified bank active at %s", (path) => {
+  it.each(["/lecturer/questions", "/lecturer/questions/new", "/lecturer/questions/import", "/lecturer/questions/exam"])("marks the exam bank active at %s", (path) => {
     renderSidebar(path);
-    expect(screen.getByRole("link", { name: "Question Bank" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "Question Bank" })).toHaveAttribute("href", "/lecturer/questions");
-    expect(screen.queryByRole("link", { name: "Practice Questions" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Exam Questions" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Exam Questions" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Exam Questions" })).toHaveAttribute("href", "/lecturer/questions/exam");
+    expect(screen.getByRole("link", { name: "Practice Questions" })).not.toHaveAttribute("aria-current");
   });
 
-  it("opens the bank directly from the dashboard", () => {
-    renderSidebar("/lecturer/dashboard");
-    expect(screen.getByRole("link", { name: "Question Bank" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Question Management" })).not.toBeInTheDocument();
+  it.each(["/lecturer/questions/practice", "/lecturer/questions/new?purpose=practice", "/lecturer/questions/import?purpose=practice"])("marks only the practice bank active at %s", (path) => {
+    renderSidebar(path);
+    expect(screen.getByRole("link", { name: "Practice Questions" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Exam Questions" })).not.toHaveAttribute("aria-current");
   });
+
+  it("groups both banks under Question Manager and can collapse them", async () => {
+    renderSidebar("/lecturer/dashboard");
+    const user = userEvent.setup();
+    const group = screen.getByRole("button", { name: "Question Manager" });
+    expect(group).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("link", { name: "Exam Questions" })).not.toBeInTheDocument();
+    await user.click(group);
+    expect(group).toHaveAttribute("aria-expanded", "true");
+    const children = document.getElementById(group.getAttribute("aria-controls")!)!;
+    expect(within(children).getByRole("link", { name: "Exam Questions" })).toBeVisible();
+    expect(within(children).getByRole("link", { name: "Practice Questions" })).toBeVisible();
+    await user.click(group);
+    expect(screen.queryByRole("link", { name: "Practice Questions" })).not.toBeInTheDocument();
+  });
+
+  it.each(["/lecturer/questions/exam", "/lecturer/questions/practice"])("opens Question Manager automatically at %s", (path) => {
+    renderSidebar(path);
+    expect(screen.getByRole("button", { name: "Question Manager" })).toHaveAttribute("aria-expanded", "true");
+  });
+
 });
 
 describe("LecturerSidebar exam operations", () => {

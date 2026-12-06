@@ -45,6 +45,17 @@ describe("Lecturer read API", () => {
     vi.restoreAllMocks();
     tokenStore.clear();
   });
+  it.each(["Official", "Practice"] as const)("sends and preserves %s question purpose", async (purpose) => {
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(response([{ ...question, purpose }]));
+    const result = await getQuestions({ Purpose: purpose });
+    expect(String(spy.mock.calls[0][0])).toContain(`Purpose=${purpose}`);
+    expect(result.items[0].purpose).toBe(purpose);
+  });
+  it("creates a Practice question without changing its exam type", async () => {
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ success: true, data: { ...question, purpose: "Practice" } })));
+    await createQuestion({ examTypeId: "exam-type-final", topicId: "t1", purpose: "Practice", content: "Queue", questionType: "Essay", difficulty: "Easy", defaultScore: 1 });
+    expect(JSON.parse(String(spy.mock.calls[0][1]?.body))).toMatchObject({ purpose: "Practice", examTypeId: "exam-type-final" });
+  });
   it("encodes only documented non-empty filters", () => {
     expect(
       queryString({

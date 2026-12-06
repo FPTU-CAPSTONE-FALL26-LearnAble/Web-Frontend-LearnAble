@@ -60,7 +60,7 @@ vi.mock("@/api/lecturer", () => ({
       ),
   }),
   getQuestions: async (filters: Record<string, string | number>) => {
-    const practice = filters.ExamTypeId === "exam-type-practice";
+    const practice = filters.Purpose === "Practice";
     const source = practice ? bankQuestions.slice(0, 4) : bankQuestions;
     const normalizedQuestions = source.map((question, index) => ({
       ...question,
@@ -188,7 +188,7 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     view(<CreateQuestionRoute />, "/lecturer/questions/new");
     const language = await screen.findByLabelText("Programming language");
     await waitFor(() => expect(language).toHaveTextContent("Python 3"));
-    expect(screen.getByRole("link", { name: "Question Bank" })).toHaveAttribute("href", "/lecturer/questions");
+    expect(screen.getByRole("link", { name: "Question Bank" })).toHaveAttribute("href", "/lecturer/questions/exam");
     await userEvent.click(language);
     expect(screen.getByRole("option", { name: "Python 3 · python3" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: /C#/ })).toBeInTheDocument();
@@ -216,7 +216,7 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const result = view(<CreateQuestionRoute />, "/?purpose=exam");
     expect(screen.getByRole("link", { name: "Import question file" })).toHaveAttribute(
-      "href", "/lecturer/questions/import",
+      "href", "/lecturer/questions/import?purpose=exam",
     );
     for (const label of [questionTypes.single, questionTypes.multiple, questionTypes.essay, questionTypes.code]) {
       await user.click(screen.getByRole("button", { name: label }));
@@ -442,7 +442,7 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
   });
   it("offers import and an official template instead of page export", async () => {
     view(<QuestionBankRoute purpose="exam" />);
-    expect(screen.getByRole("link", { name: "Import" })).toHaveAttribute("href", "/lecturer/questions/import");
+    expect(screen.getByRole("link", { name: "Import" })).toHaveAttribute("href", "/lecturer/questions/import?purpose=exam");
     expect(screen.getByRole("combobox", { name: "Download Excel template" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Export current page (.xlsx)" })).not.toBeInTheDocument();
   });
@@ -469,7 +469,7 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     expect(within(summary).getAllByRole("listitem")).toHaveLength(7);
     expect(screen.getByRole("button", { name: /Show filters/ })).toHaveTextContent("1");
     expect(screen.getByLabelText("Search questions")).toBeInTheDocument();
-    await waitFor(() => expect(within(screen.getByRole("table", { name: "Question Bank table" })).getAllByRole("row")).toHaveLength(3));
+    await waitFor(() => expect(within(screen.getByRole("table", { name: "Exam Questions table" })).getAllByRole("row")).toHaveLength(3));
   });
 
   it("opens the filters again with their choices intact, and remembers the fold", async () => {
@@ -555,20 +555,22 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
       inputDescription: "Read n integers.", outputDescription: "Print the largest integer.", constraints: "1 to 100 integers.",
     }));
   });
-  it("opens the shared bank for a legacy Practice entry with a normal exam type", async () => {
+  it("opens a separate practice bank using Purpose rather than exam type", async () => {
     vi.mocked(getExamTypes).mockResolvedValueOnce([{ examTypeId: "exam-type-final", code: "FE", name: "Final Exam", isActive: true }]);
     view(<QuestionBankRoute purpose="practice" />);
     expect(
-      screen.getByRole("heading", { level: 1, name: "Question Bank" }),
+      screen.getByRole("heading", { level: 1, name: "Practice Questions" }),
     ).toBeInTheDocument();
-    expect(await screen.findByText("EXQ-0001")).toBeInTheDocument();
+    expect(await screen.findByText("PRQ-0001")).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Practice Questions table" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Question banks" })).not.toBeInTheDocument();
     expect(screen.queryByText(/No active practice category/)).not.toBeInTheDocument();
     expect(screen.getByText("Exam type")).toBeInTheDocument();
     expect(screen.getByLabelText("Exam type")).toHaveTextContent("Final Exam");
     expect(screen.getByLabelText("Exam type")).not.toHaveTextContent("PRACTICE ·");
     expect(
       screen.getByRole("link", { name: "Create question" }),
-    ).toHaveAttribute("href", "/lecturer/questions/new");
+    ).toHaveAttribute("href", "/lecturer/questions/new?purpose=practice");
   });
   it("creates a question from the Practice route using the selected active exam type", async () => {
     lecturerApi.createQuestionWithOptions.mockClear();
@@ -582,7 +584,7 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     view(<CreateQuestionRoute />, "/?purpose=practice");
     expect(screen.getByRole("heading", { level: 1, name: "Create question" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Save to Question Bank" }));
-    await waitFor(() => expect(lecturerApi.createQuestionWithOptions).toHaveBeenCalledWith(expect.objectContaining({ examTypeId: "exam-type-final" }), []));
+    await waitFor(() => expect(lecturerApi.createQuestionWithOptions).toHaveBeenCalledWith(expect.objectContaining({ examTypeId: "exam-type-final", purpose: "Practice" }), []));
   });
   it("keeps local drafts separate by question purpose", () => {
     const exam = createDraft("essay");

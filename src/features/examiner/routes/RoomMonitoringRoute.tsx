@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
+import { Tooltip } from "radix-ui";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -8,6 +9,7 @@ import {
   Camera,
   CircleCheck,
   Clock3,
+  Eye,
   LayoutGrid,
   List,
   Wifi,
@@ -377,20 +379,7 @@ function ScheduleTelemetry({
                           <td className="p-3">
                             {student.attemptId ? (
                               <div className="flex flex-wrap gap-2">
-                                <ReportIncidentButton attemptId={student.attemptId} studentName={student.studentName ?? "This candidate"} />
-                                <ExtendTimeDialog
-                                  attemptId={student.attemptId}
-                                  studentName={
-                                    student.studentName ?? "This candidate"
-                                  }
-                                />
-                                <Button size="sm" variant="outline" asChild>
-                                  <Link
-                                    to={`/examiner/monitoring/${roomId}/candidates/${student.attemptId}`}
-                                  >
-                                    View attempt
-                                  </Link>
-                                </Button>
+                                <MonitoringActions roomId={roomId} attemptId={student.attemptId} studentName={student.studentName ?? "This candidate"} />
                               </div>
                             ) : (
                               <span className="text-sm text-muted-foreground">
@@ -593,17 +582,7 @@ function CandidateSeat({
           </p>
           {student.attemptId ? (
             <div className="mt-auto flex flex-wrap gap-2 pt-3">
-              <ReportIncidentButton attemptId={student.attemptId} studentName={student.studentName ?? "This candidate"} />
-              <ExtendTimeDialog
-                attemptId={student.attemptId}
-                studentName={student.studentName ?? "This candidate"}
-              />
-              <Link
-                to={`/examiner/monitoring/${roomId}/candidates/${student.attemptId}`}
-                className="inline-flex min-h-9 items-center px-1 text-sm font-semibold underline underline-offset-4 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring"
-              >
-                View
-              </Link>
+              <MonitoringActions roomId={roomId} attemptId={student.attemptId} studentName={student.studentName ?? "This candidate"} />
             </div>
           ) : (
             <span className="mt-auto pt-2 text-xs">Attempt not started</span>
@@ -613,5 +592,30 @@ function CandidateSeat({
         <p className="mt-auto text-sm text-muted-foreground">Free</p>
       )}
     </article>
+  );
+}
+
+function MonitoringActions({ roomId, attemptId, studentName }: { roomId: string; attemptId: string; studentName: string }) {
+  return (
+    <>
+      <ReportIncidentButton iconOnly framed attemptId={attemptId} studentName={studentName} />
+      <ExtendTimeDialog iconOnly attemptId={attemptId} studentName={studentName} />
+      <Tooltip.Provider delayDuration={150}>
+        <Tooltip.Root>
+          <Tooltip.Trigger asChild>
+            <Button size="icon-exam" variant="outline" asChild>
+              <Link to={`/examiner/monitoring/${roomId}/candidates/${attemptId}`} aria-label={`View attempt for ${studentName}`}>
+                <Eye aria-hidden />
+              </Link>
+            </Button>
+          </Tooltip.Trigger>
+          <Tooltip.Portal>
+            <Tooltip.Content side="top" sideOffset={6} className="z-50 max-w-64 rounded-md bg-foreground px-3 py-2 text-sm text-background shadow-md">
+              View attempt and activity logs for {studentName}.
+            </Tooltip.Content>
+          </Tooltip.Portal>
+        </Tooltip.Root>
+      </Tooltip.Provider>
+    </>
   );
 }
