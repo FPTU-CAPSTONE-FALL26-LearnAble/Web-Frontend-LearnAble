@@ -143,8 +143,8 @@ function ListPagination({ label, page, totalPages, totalCount, onPageChange }: {
   return <nav aria-label={label} className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3">
     <span className="text-sm text-muted-foreground">Page {page} of {totalPages} · {totalCount} results</span>
     <div className="flex items-center gap-2">
-      <Button size="exam" variant="outline" disabled={page === 1} onClick={() => onPageChange(page - 1)}>Previous</Button>
-      <Button size="exam" variant="outline" disabled={page === totalPages} onClick={() => onPageChange(page + 1)}>Next</Button>
+      <Button size="exam-compact" variant="outline" disabled={page === 1} onClick={() => onPageChange(page - 1)}>Previous</Button>
+      <Button size="exam-compact" variant="outline" disabled={page === totalPages} onClick={() => onPageChange(page + 1)}>Next</Button>
     </div>
   </nav>;
 }

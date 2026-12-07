@@ -147,8 +147,8 @@ export function AudioGenerationPanel({ filters, subjectIds = [], questionProgres
         {questionProgress?.loading || (!data && !byQuestion && loading) ? <span role="status" className="mr-auto text-sm text-muted-foreground">Checking audio…</span> : null}
         {byQuestion && byQuestion.checking > (byQuestion.unavailable ?? 0) ? <span className="mr-auto text-sm text-muted-foreground">Checking {byQuestion.checking - (byQuestion.unavailable ?? 0)}…</span> : null}
         {(byQuestion?.unavailable ?? 0) > 0 ? <span className="mr-auto text-sm text-muted-foreground">Unavailable: {byQuestion?.unavailable}</span> : null}
-        {data && unfinished > 0 ? <Button type="button" variant="outline" size="xl" disabled={!data.workerEnabled || retry.isPending} onClick={() => retry.mutate()}><RotateCcw aria-hidden />{retry.isPending ? "Queueing…" : `Retry audio (${unfinished})`}</Button> : null}
-        {failedToLoad ? <Button type="button" variant="outline" size="xl" onClick={() => { void Promise.all(results.filter((result) => result.isError).map((result) => result.refetch())); }}>Refresh audio</Button> : null}
+        {data && unfinished > 0 ? <Button type="button" variant="outline" size="exam-compact" disabled={!data.workerEnabled || retry.isPending} onClick={() => retry.mutate()}><RotateCcw aria-hidden />{retry.isPending ? "Queueing…" : `Retry audio (${unfinished})`}</Button> : null}
+        {failedToLoad ? <Button type="button" variant="outline" size="exam-compact" onClick={() => { void Promise.all(results.filter((result) => result.isError).map((result) => result.refetch())); }}>Refresh audio</Button> : null}
       </div> : null}
     </section>;
   }
@@ -309,11 +309,11 @@ export function QuestionAudioActions({ questionId }: { questionId: string }) {
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-muted/30 p-3">
 
-      <Button type="button" size="exam" disabled={local.isPending || hasActiveJobs || !status.data} onClick={() => { if (hasReadyAudio) setConfirmRegenerate(true); else local.mutate(false); }}>
+      <Button type="button" size="exam-compact" disabled={local.isPending || hasActiveJobs || !status.data} onClick={() => { if (hasReadyAudio) setConfirmRegenerate(true); else local.mutate(false); }}>
         <AudioLines aria-hidden />
         {local.isPending ? "Queueing Local TTS…" : hasReadyAudio ? "Regenerate with Local TTS" : "Create with Local TTS"}
       </Button>
-      <Button type="button" variant="outline" size="exam" disabled={!status.data?.workerEnabled || allReady || hasActiveJobs || local.isPending || retry.isPending} onClick={() => retry.mutate()}>
+      <Button type="button" variant="outline" size="exam-compact" disabled={!status.data?.workerEnabled || allReady || hasActiveJobs || local.isPending || retry.isPending} onClick={() => retry.mutate()}>
         <RotateCcw aria-hidden />
         {retry.isPending ? "Queueing audio…" : "Retry on server"}
       </Button>

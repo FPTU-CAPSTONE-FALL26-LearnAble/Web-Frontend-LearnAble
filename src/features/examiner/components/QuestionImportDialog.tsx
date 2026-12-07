@@ -143,7 +143,7 @@ export function QuestionImportDialog({
             </Select>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Button type="button" variant="outline" size="exam" className="w-full" disabled={!templateKind || template.isPending} onClick={() => templateKind && template.mutate(templateKind)}>
+            <Button type="button" variant="outline" size="exam-compact" className="w-full" disabled={!templateKind || template.isPending} onClick={() => templateKind && template.mutate(templateKind)}>
               <Download className="size-4" aria-hidden />{template.isPending ? "Downloading…" : "Download selected template"}
             </Button>
             <label htmlFor="paper-question-workbook" className="flex min-h-[calc(2.75rem*var(--text-scale))] w-full cursor-pointer items-center justify-center gap-2 rounded-md border border-input bg-card px-4 text-base font-semibold shadow-xs transition-colors hover:bg-accent focus-within:ring-2 focus-within:ring-ring">

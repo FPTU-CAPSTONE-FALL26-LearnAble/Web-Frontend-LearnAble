@@ -5,6 +5,8 @@ import {
   CalendarDays,
   ClipboardCheck,
   DoorOpen,
+  MapPin,
+  ArrowUpRight,
   PackageCheck,
   ShieldAlert,
 } from "lucide-react";
@@ -26,7 +28,6 @@ import {
   EntityRow,
   FlowList,
   PanelState,
-  ShiftRow,
   StatBand,
 } from "@/components/workbench/DashboardParts";
 import {
@@ -54,12 +55,12 @@ import {
   summarizeToday,
 } from "../dashboard/examinerDashboard";
 
-const SCHEDULE_TONE = {
-  Open: "success",
-  Published: "info",
-  Draft: "warning",
-  Closed: "neutral",
-  Cancelled: "danger",
+const SHIFT_STYLES = {
+  Open: { frame: "border-success-border bg-success/30", badge: "border-success-border bg-success text-success-foreground", time: "text-success-foreground" },
+  Published: { frame: "border-success-border bg-success/30", badge: "border-success-border bg-success text-success-foreground", time: "text-success-foreground" },
+  Draft: { frame: "border-warning-foreground/30 bg-warning/30", badge: "border-warning-foreground/30 bg-warning text-warning-foreground", time: "text-warning-foreground" },
+  Closed: { frame: "border-border bg-secondary/50", badge: "border-border bg-secondary text-secondary-foreground", time: "text-muted-foreground" },
+  Cancelled: { frame: "border-destructive/30 bg-destructive/5", badge: "border-destructive/30 bg-destructive/10 text-destructive", time: "text-destructive" },
 } as const;
 const LATER_LIMIT = 6;
 const ROOMS_PER_PAGE = 5;
@@ -89,30 +90,24 @@ function ExamShiftRow({
     ? describeStart(schedule.startsAt, schedule.endsAt, now)
     : null;
   const hint = schedule.status === "Closed" ? "Room closed"
+    : schedule.status === "Published" && timing?.state === "live" ? "Waiting for examiner to open"
     : timing?.state === "ended" ? schedule.status === "Open"
       ? "Scheduled time ended · Room still open"
       : "Scheduled time ended"
     : timing?.text;
+  const look = SHIFT_STYLES[schedule.status];
   return (
-    <ShiftRow
-      start={formatClock(schedule.startsAt)}
-      end={formatClock(schedule.endsAt)}
-      title={shiftTitle(schedule)}
-      meta={schedule.roomName ?? "Room pending"}
-      status={
-        <StatusBadge
-          value={schedule.status}
-          tone={SCHEDULE_TONE[schedule.status]}
-        />
-      }
-      hint={hint}
-      live={schedule.status === "Open" && timing?.state === "live"}
-      action={{
-        label: "Details",
-        to: `/examiner/schedule/shared/${schedule.examShiftId}?room=${schedule.examScheduleId}`,
-        description: shiftTitle(schedule),
-      }}
-    />
+    <li className={`rounded-xl border p-4 sm:p-5 ${look.frame}`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <h4 className="min-w-0 break-words text-lg font-bold leading-snug text-foreground">{shiftTitle(schedule)}</h4>
+        <span className={`inline-flex shrink-0 items-center gap-2 rounded-md border px-2.5 py-1 text-xs font-bold ${look.badge}`}><span aria-hidden className="size-1.5 rounded-full bg-current" />{schedule.status}</span>
+      </div>
+      <div className="mt-4 grid gap-4 sm:grid-cols-[auto_1fr_auto] sm:items-end">
+        <div className="sm:border-r sm:border-border sm:pr-5"><p className="text-xs font-medium text-muted-foreground">Exam time</p><div className="mt-1 flex flex-wrap items-baseline gap-x-2"><span className={`text-3xl font-bold tabular-nums ${look.time}`}>{formatClock(schedule.startsAt)}</span><span className="text-sm font-medium tabular-nums text-muted-foreground">to {formatClock(schedule.endsAt)}</span></div></div>
+        <div className="min-w-0 space-y-2"><p className="flex items-center gap-2 text-sm font-semibold"><MapPin aria-hidden className="size-4 shrink-0 text-primary" />{schedule.roomName ?? "Room pending"}</p>{hint ? <p className="text-sm text-muted-foreground">{hint}</p> : null}</div>
+        <Button size="exam-compact" variant="outline" asChild><Link to={`/examiner/schedule/shared/${schedule.examShiftId}?room=${schedule.examScheduleId}`} aria-label={`Details: ${shiftTitle(schedule)}`}>Details<ArrowUpRight aria-hidden /></Link></Button>
+      </div>
+    </li>
   );
 }
 
@@ -289,7 +284,7 @@ export function ExaminerDashboardRoute() {
                   <div className="space-y-4">
                     <h3 className="text-base font-semibold text-foreground">Today</h3>
                     {todayShifts.length ? (
-                      <ul className="divide-y divide-border">
+                      <ul className="space-y-3">
                         {todayShifts.map((schedule) => (
                           <ExamShiftRow
                             key={schedule.examScheduleId}
@@ -317,7 +312,7 @@ export function ExaminerDashboardRoute() {
                             <h4 className="text-sm font-semibold text-muted-foreground">
                               {formatDayLabel(group.key, now)}
                             </h4>
-                            <ul className="divide-y divide-border">
+                            <ul className="space-y-3">
                               {group.items.map((schedule) => (
                                 <ExamShiftRow
                                   key={schedule.examScheduleId}
@@ -388,7 +383,7 @@ export function ExaminerDashboardRoute() {
               </p>
               {availablePackages.length ? (
                 <div>
-                  <ul className="divide-y divide-border">
+                  <ul className="space-y-3">
                     {availablePackages.slice(0, 4).map((paper) => (
                       <EntityRow
                         key={paper.versionId}
@@ -453,7 +448,7 @@ export function ExaminerDashboardRoute() {
                   </div>
                   <p className="text-xs text-muted-foreground">{roomMatches.length} of {roomItems?.length ?? 0} rooms · Time conflicts are checked when creating a shift.</p>
                   {visibleRooms.length ? (
-                    <ul className="divide-y divide-border">
+                    <ul className="space-y-3">
                       {visibleRooms.map((room) => {
                         const availability = roomAvailability(room, inUseIds, schedules.isSuccess);
                         return (

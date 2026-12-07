@@ -36,7 +36,7 @@ export function ShiftRoomsPanel({ rooms, selectedId, onSelect, onRetry, canAdd, 
   return <section aria-label="Rooms and people" className={embedded ? "min-w-0 p-5 sm:p-6" : "rounded-xl border border-border bg-card p-5 sm:p-6"}>
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
       <div className="flex items-center gap-3"><DoorOpen className="size-5 shrink-0 text-primary" aria-hidden /><h2 className="text-lg font-bold text-primary">Rooms and people</h2><span className="rounded-md bg-secondary px-2 py-1 text-xs font-semibold text-muted-foreground">{rooms.length} room{rooms.length === 1 ? "" : "s"}</span></div>
-      {isDraft ? <Button size="exam" disabled={!canAdd} onClick={onAdd}>Add students and invigilators</Button> : null}
+      {isDraft ? <Button size="exam-compact" disabled={!canAdd} onClick={onAdd}>Add students and invigilators</Button> : null}
     </header>
     {!rooms.length ? <p className="mt-3 text-sm text-muted-foreground">No rooms assigned to this shift.</p> : <>
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
@@ -44,7 +44,7 @@ export function ShiftRoomsPanel({ rooms, selectedId, onSelect, onRetry, canAdd, 
         <div className="flex flex-wrap items-center gap-2">
           {rooms.length > 1 ? <><Button size="icon-exam" variant="outline" aria-label="Previous room" disabled={index <= 0} onClick={() => choose(rooms[index - 1].scheduleId)}><ChevronLeft aria-hidden /></Button><span className="min-w-12 text-center text-sm tabular-nums">{index < 0 ? "–" : index + 1} / {rooms.length}</span><Button size="icon-exam" variant="outline" aria-label="Next room" disabled={index < 0 || index >= rooms.length - 1} onClick={() => choose(rooms[index + 1].scheduleId)}><ChevronRight aria-hidden /></Button></> : null}
           {rooms.length > 1 || !current ? <Dialog open={open} onOpenChange={changeOpen}>
-            <DialogTrigger asChild><Button size="exam" variant="outline">Change room<ChevronDown aria-hidden /></Button></DialogTrigger>
+            <DialogTrigger asChild><Button size="exam-compact" variant="outline">Change room<ChevronDown aria-hidden /></Button></DialogTrigger>
             <DialogContent closeButtonSize="icon-exam" className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
               <DialogHeader><DialogTitle variant="accent">Choose an exam room</DialogTitle><DialogDescription>Search by room name or chief invigilator, then select a room.</DialogDescription></DialogHeader>
               <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
@@ -58,9 +58,9 @@ export function ShiftRoomsPanel({ rooms, selectedId, onSelect, onRetry, canAdd, 
                       <span className="min-w-0 space-y-1"><span className="flex items-center gap-2 font-bold">{room.name}{room.scheduleId === selectedId ? <Check className="size-4 text-primary" aria-hidden /> : null}</span><span className="block text-xs text-muted-foreground">{count(room.students, room)} students · {count(room.invigilators, room)} invigilators</span>{room.chief ? <span className="flex items-center gap-2 text-xs"><PersonAvatar name={room.chief} />{room.chief}</span> : null}{room.failed ? <span className="block text-xs text-destructive">Some details unavailable</span> : null}</span>
                       <ExamStatusLabel status={room.status ?? (room.loading ? "Loading…" : "Not available")} />
                     </button>
-                    {room.failed ? <div className="px-3 pb-3"><Button size="exam" variant="outline" aria-label={`Retry room ${room.name}`} onClick={() => onRetry(room.scheduleId)}>Retry room details</Button></div> : null}
+                    {room.failed ? <div className="px-3 pb-3"><Button size="exam-compact" variant="outline" aria-label={`Retry room ${room.name}`} onClick={() => onRetry(room.scheduleId)}>Retry room details</Button></div> : null}
                   </li>)}
-                  {!matching.length ? <li className="space-y-3 p-4 text-sm text-muted-foreground"><p>No rooms match your search.</p><Button size="exam" variant="outline" onClick={() => { setSearch(""); setStatus(""); }}>Clear filters</Button></li> : null}
+                  {!matching.length ? <li className="space-y-3 p-4 text-sm text-muted-foreground"><p>No rooms match your search.</p><Button size="exam-compact" variant="outline" onClick={() => { setSearch(""); setStatus(""); }}>Clear filters</Button></li> : null}
                 </ul>
               </div>
             </DialogContent>
@@ -75,7 +75,7 @@ export function ShiftRoomsPanel({ rooms, selectedId, onSelect, onRetry, canAdd, 
         </dl>
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
           <div className="flex min-w-0 items-center gap-3">{current.chief ? <PersonAvatar name={current.chief} /> : null}<div className="min-w-0"><p className="text-xs font-medium text-muted-foreground">Chief invigilator</p><p className="mt-1 break-words text-sm font-semibold">{current.chief ?? (current.loading ? "Loading…" : current.failed ? "Not available" : "Not assigned")}</p></div></div>
-          {current.failed ? <Button size="exam" variant="outline" aria-label={`Retry room ${current.name}`} onClick={() => onRetry(current.scheduleId)}>Retry room details</Button> : null}
+          {current.failed ? <Button size="exam-compact" variant="outline" aria-label={`Retry room ${current.name}`} onClick={() => onRetry(current.scheduleId)}>Retry room details</Button> : null}
         </div>
       </> : null}
       {failures ? <p role="status" className="mt-2 text-xs text-destructive">{failures} room{failures === 1 ? " needs" : "s need"} a retry. Review unavailable details using Retry room details or Change room.</p> : null}

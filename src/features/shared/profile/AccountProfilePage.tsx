@@ -146,7 +146,7 @@ export function AccountProfilePage({
         </div>
         <Button
           variant="outline"
-          size="exam"
+          size="exam-compact"
           onClick={refresh}
           disabled={refreshing}
         >

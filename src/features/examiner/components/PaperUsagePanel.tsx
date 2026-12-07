@@ -24,7 +24,7 @@ export function PaperUsagePanel({ paperId, versionId }: { paperId: string; versi
       <ChevronDown className={`ml-auto size-4 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
     </button>
     {open ? <div className="space-y-2 pb-2 text-sm">
-      {usage.isPending ? <p role="status" className="text-muted-foreground">Checking exam shifts…</p> : usage.isError ? <div role="alert" className="space-y-2"><p className="text-muted-foreground">Exam usage could not be verified. This account may not have permission to view all schedules.</p><Button size="exam" variant="outline" onClick={() => void usage.refetch()}>Retry exam usage</Button></div> : <>
+      {usage.isPending ? <p role="status" className="text-muted-foreground">Checking exam shifts…</p> : usage.isError ? <div role="alert" className="space-y-2"><p className="text-muted-foreground">Exam usage could not be verified. This account may not have permission to view all schedules.</p><Button size="exam-compact" variant="outline" onClick={() => void usage.refetch()}>Retry exam usage</Button></div> : <>
         <p className="text-xs text-muted-foreground">{rows.length ? `${rows.length} linked exam shift${rows.length === 1 ? "" : "s"}` : "No assignment to this package version was returned by the available exam schedules."}</p>
         {!rows.length ? <p className="text-xs text-muted-foreground">Handed over means available to examiners; it does not mean assigned to an exam. Older usage cannot be confirmed if the server no longer returns its package selection.</p> : null}
         {rows.map(row => <div key={row.shiftId || row.name} className="space-y-1 rounded-lg bg-secondary/50 p-3">
@@ -33,7 +33,7 @@ export function PaperUsagePanel({ paperId, versionId }: { paperId: string; versi
           <p className="text-xs text-muted-foreground">{row.rooms.join(", ") || "Room not reported"}</p>
           <p className="text-xs font-semibold">{row.consumed ? "Package consumed by this shift" : row.released ? "Previous assignment · released" : row.status === "Cancelled" ? "Cancelled assignment" : "Assigned to this shift"}</p>
         </div>)}
-        <Button size="exam" variant="outline" disabled={usage.isFetching} onClick={() => void usage.refetch()}>{usage.isFetching ? "Refreshing…" : "Refresh exam usage"}</Button>
+        <Button size="exam-compact" variant="outline" disabled={usage.isFetching} onClick={() => void usage.refetch()}>{usage.isFetching ? "Refreshing…" : "Refresh exam usage"}</Button>
       </>}
     </div> : null}
   </div>;

@@ -8,6 +8,6 @@ export function ExamScheduleDetailRoute() {
   const { scheduleId = "" } = useParams();
   const room = useQuery({ queryKey: ["examiner", "shared-room", scheduleId, "schedule"], queryFn: () => getExamSchedule(scheduleId), enabled: Boolean(scheduleId) });
   if (room.isPending) return <p role="status">Loading exam room…</p>;
-  if (room.isError || !room.data) return <div role="alert"><p>This exam room could not be loaded.</p><Button size="exam" variant="outline" onClick={() => void room.refetch()}>Retry</Button></div>;
+  if (room.isError || !room.data) return <div role="alert"><p>This exam room could not be loaded.</p><Button size="exam-compact" variant="outline" onClick={() => void room.refetch()}>Retry</Button></div>;
   return <Navigate replace to={`/examiner/schedule/shared/${encodeURIComponent(room.data.examShiftId)}?room=${encodeURIComponent(scheduleId)}`} />;
 }

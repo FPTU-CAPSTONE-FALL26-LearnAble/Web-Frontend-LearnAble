@@ -238,7 +238,7 @@ function IntegrityWorkspace() {
               {scheduleId ? "Selected exam schedule" : "All exam schedules"}
             </span>
             {scheduleId ? (
-              <Button variant="outline" size="exam" asChild>
+              <Button variant="outline" size="exam-compact" asChild>
                 <Link
                   to={
                     incidentsOnly
@@ -300,7 +300,7 @@ function IntegrityWorkspace() {
             aria-label="Incident filter"
           >
             <Button
-              size="exam"
+              size="exam-compact"
               variant={incidentsOnly ? "outline" : "default"}
               aria-pressed={!incidentsOnly}
               onClick={() => {
@@ -314,7 +314,7 @@ function IntegrityWorkspace() {
               All reviews
             </Button>
             <Button
-              size="exam"
+              size="exam-compact"
               variant={incidentsOnly ? "default" : "outline"}
               aria-pressed={incidentsOnly}
               onClick={() => {
@@ -360,7 +360,7 @@ function IntegrityWorkspace() {
               <p>Reviews could not be loaded.</p>
               <Button
                 variant="outline"
-                size="exam"
+                size="exam-compact"
                 onClick={() => reviews.refetch()}
               >
                 Retry
@@ -422,7 +422,7 @@ function IntegrityWorkspace() {
           {reviews.data && reviews.data.totalPages > 1 ? (
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border p-3">
               <Button
-                size="exam"
+                size="exam-compact"
                 variant="outline"
                 disabled={!reviews.data.hasPreviousPage}
                 onClick={() => {
@@ -436,7 +436,7 @@ function IntegrityWorkspace() {
                 Page {reviews.data.pageNumber} of {reviews.data.totalPages}
               </span>
               <Button
-                size="exam"
+                size="exam-compact"
                 variant="outline"
                 disabled={!reviews.data.hasNextPage}
                 onClick={() => {
@@ -478,7 +478,7 @@ function IntegrityWorkspace() {
             >
               <p>The attempt review could not be loaded.</p>
               <Button
-                size="exam"
+                size="exam-compact"
                 variant="outline"
                 onClick={() => detail.refetch()}
               >
@@ -542,7 +542,7 @@ function IntegrityWorkspace() {
                 {resolve.error && resolve.variables?.attemptId === selectedAttempt ? <div role="alert" className="space-y-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
                   <p className="font-semibold text-destructive">Could not confirm decision</p>
                   <p>{decisionError(resolve.error)}</p>
-                  <Button size="exam" variant="outline" disabled={detail.isFetching} onClick={async () => { const result = await detail.refetch(); if (result.isSuccess) { resolve.reset(); await reviews.refetch(); } }}>{detail.isFetching ? "Refreshing…" : "Refresh review"}</Button>
+                  <Button size="exam-compact" variant="outline" disabled={detail.isFetching} onClick={async () => { const result = await detail.refetch(); if (result.isSuccess) { resolve.reset(); await reviews.refetch(); } }}>{detail.isFetching ? "Refreshing…" : "Refresh review"}</Button>
                 </div> : null}
                 {detail.data.signalIncidents.length ? (
                   <section aria-label="Signal incidents">
@@ -605,7 +605,7 @@ function IntegrityWorkspace() {
                     >
                       Candidate activity could not be loaded.
                       <Button
-                        size="exam"
+                        size="exam-compact"
                         variant="outline"
                         onClick={() => activities.refetch()}
                       >
@@ -707,7 +707,7 @@ function IntegrityWorkspace() {
                         audit history.
                       </p>
                       <Button
-                        size="exam"
+                        size="exam-compact"
                         disabled={!reason.trim() || !detail.data.revision || detail.isFetching || resolve.isPending}
                         onClick={() => resolve.mutate({ attemptId: selectedAttempt, revision: detail.data!.revision, decision, reason: reason.trim() })}
                       >
@@ -821,7 +821,7 @@ export function ExamReportsRoute() {
     <main className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
         <div><h1 className="flex items-center gap-3 text-3xl font-extrabold tracking-tight text-primary"><BarChart3 aria-hidden className="size-7" />Exam reports</h1><p className="mt-1 text-sm text-muted-foreground">Results, attendance and integrity across the entire shift.</p></div>
-        <Button variant="outline" size="exam" disabled={reportShifts.isFetching || overview.isFetching || scoreStudents.isFetching || students.isFetching || incidents.isFetching} onClick={() => { void reportShifts.refetch(); if (selectedShift) { void overview.refetch(); void scoreStudents.refetch(); void students.refetch(); void incidents.refetch(); } }}><RefreshCw aria-hidden />Refresh report</Button>
+        <Button variant="outline" size="exam-compact" disabled={reportShifts.isFetching || overview.isFetching || scoreStudents.isFetching || students.isFetching || incidents.isFetching} onClick={() => { void reportShifts.refetch(); if (selectedShift) { void overview.refetch(); void scoreStudents.refetch(); void students.refetch(); void incidents.refetch(); } }}><RefreshCw aria-hidden />Refresh report</Button>
       </header>
       <section className="grid gap-4 rounded-xl border border-border bg-card p-5 lg:grid-cols-[minmax(280px,1fr)_minmax(220px,1fr)_auto] lg:items-end">
         <div className="min-w-0 space-y-2 font-semibold">
@@ -841,7 +841,7 @@ export function ExamReportsRoute() {
             placeholder="Name or student code"
           />
         </label>
-        <Button size="exam" disabled={!selectedShift || overview.isPending || overview.isError || isExporting} onClick={() => void exportReport()}>
+        <Button size="exam-compact" disabled={!selectedShift || overview.isPending || overview.isError || isExporting} onClick={() => void exportReport()}>
           <Download aria-hidden />
           {isExporting ? "Preparing Excel…" : "Export XLSX"}
         </Button>
@@ -857,7 +857,7 @@ export function ExamReportsRoute() {
           <CardContent>
             <div role="alert" className="flex flex-col items-center gap-4 py-12 text-center">
               <p>Graded shifts could not be loaded.</p>
-              <Button variant="outline" size="exam" onClick={() => void reportShifts.refetch()}>Try again</Button>
+              <Button variant="outline" size="exam-compact" onClick={() => void reportShifts.refetch()}>Try again</Button>
             </div>
           </CardContent>
         </Card>
@@ -885,7 +885,7 @@ export function ExamReportsRoute() {
           role="alert"
           className="rounded-xl border border-destructive p-6 text-destructive"
         >
-          <p>The report could not be generated.</p><Button variant="outline" size="exam" onClick={() => void overview.refetch()}>Retry report</Button>
+          <p>The report could not be generated.</p><Button variant="outline" size="exam-compact" onClick={() => void overview.refetch()}>Retry report</Button>
         </div>
       ) : (
         <>
@@ -893,7 +893,7 @@ export function ExamReportsRoute() {
           {overview.data && <ReportCharts report={overview.data} students={scoreStudents.data?.items} scoresLoading={scoreStudents.isPending} scoresError={scoreStudents.isError} onRetryScores={() => void scoreStudents.refetch()} />}
           <section className="overflow-x-auto rounded-xl border border-border">
             <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-5"><h2 className="flex items-center gap-2 font-bold text-primary"><UsersRound aria-hidden className="size-5" />Student results</h2><span className="text-sm text-muted-foreground">{students.data?.students.totalCount ?? 0} students{search ? " matching search" : ""}</span></header>
-            {students.isPending ? <p role="status" className="p-5 text-sm text-muted-foreground">Loading student results…</p> : students.isError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 p-5"><p>Student results could not be loaded.</p><Button variant="outline" size="exam" onClick={() => void students.refetch()}>Retry students</Button></div> : <>
+            {students.isPending ? <p role="status" className="p-5 text-sm text-muted-foreground">Loading student results…</p> : students.isError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 p-5"><p>Student results could not be loaded.</p><Button variant="outline" size="exam-compact" onClick={() => void students.refetch()}>Retry students</Button></div> : <>
             <table className="w-full min-w-[900px] text-left text-sm">
               <thead className="bg-secondary">
                 <tr>
@@ -945,8 +945,8 @@ export function ExamReportsRoute() {
               <div className="flex items-center justify-between gap-3 border-t border-border p-4 text-sm">
                 <span>Page {studentPage} of {students.data?.students.totalPages}</span>
                 <div className="flex gap-2">
-                  <Button variant="outline" size="exam" disabled={studentPage === 1} onClick={() => setStudentPage((page) => page - 1)}>Previous</Button>
-                  <Button variant="outline" size="exam" disabled={studentPage >= (students.data?.students.totalPages ?? 1)} onClick={() => setStudentPage((page) => page + 1)}>Next</Button>
+                  <Button variant="outline" size="exam-compact" disabled={studentPage === 1} onClick={() => setStudentPage((page) => page - 1)}>Previous</Button>
+                  <Button variant="outline" size="exam-compact" disabled={studentPage >= (students.data?.students.totalPages ?? 1)} onClick={() => setStudentPage((page) => page + 1)}>Next</Button>
                 </div>
               </div>
             )}
@@ -959,7 +959,7 @@ export function ExamReportsRoute() {
                 {incidents.data?.incidents.totalCount ?? 0} recorded events
               </p>
             </header>
-            {incidents.isPending ? <p role="status" className="p-5 text-sm text-muted-foreground">Loading incidents…</p> : incidents.isError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 p-5"><p>Incidents could not be loaded.</p><Button variant="outline" size="exam" onClick={() => void incidents.refetch()}>Retry incidents</Button></div> : <>
+            {incidents.isPending ? <p role="status" className="p-5 text-sm text-muted-foreground">Loading incidents…</p> : incidents.isError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 p-5"><p>Incidents could not be loaded.</p><Button variant="outline" size="exam-compact" onClick={() => void incidents.refetch()}>Retry incidents</Button></div> : <>
             <div className="divide-y divide-border">
               {incidents.data?.incidents.items.map((incident) => (
                 <article
@@ -995,8 +995,8 @@ export function ExamReportsRoute() {
               <div className="flex items-center justify-between gap-3 border-t border-border p-4 text-sm">
                 <span>Page {incidentPage} of {incidents.data?.incidents.totalPages}</span>
                 <div className="flex gap-2">
-                  <Button variant="outline" size="exam" disabled={incidentPage === 1} onClick={() => setIncidentPage((page) => page - 1)}>Previous</Button>
-                  <Button variant="outline" size="exam" disabled={incidentPage >= (incidents.data?.incidents.totalPages ?? 1)} onClick={() => setIncidentPage((page) => page + 1)}>Next</Button>
+                  <Button variant="outline" size="exam-compact" disabled={incidentPage === 1} onClick={() => setIncidentPage((page) => page - 1)}>Previous</Button>
+                  <Button variant="outline" size="exam-compact" disabled={incidentPage >= (incidents.data?.incidents.totalPages ?? 1)} onClick={() => setIncidentPage((page) => page + 1)}>Next</Button>
                 </div>
               </div>
             )}

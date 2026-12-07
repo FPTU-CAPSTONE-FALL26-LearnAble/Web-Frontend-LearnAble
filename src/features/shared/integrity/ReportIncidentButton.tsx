@@ -21,11 +21,13 @@ export function ReportIncidentButton({
   studentName,
   iconOnly = false,
   framed = false,
+  compact = false,
 }: {
   attemptId: string;
   studentName: string;
   iconOnly?: boolean;
   framed?: boolean;
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<"Suspected" | "Observed">("Suspected");
@@ -81,7 +83,7 @@ export function ReportIncidentButton({
       <Tooltip.Trigger asChild>
       <DialogTrigger asChild>
         <Button
-          size={iconOnly && framed ? "icon-exam" : "exam"}
+          size={iconOnly && compact ? "exam-compact" : iconOnly && framed ? "icon-exam" : "exam-compact"}
           variant={iconOnly && !framed ? "ghost" : "outline"}
           className={iconOnly && !framed ? "min-w-11" : undefined}
           aria-label={`Report incident for ${studentName}`}
@@ -159,7 +161,7 @@ export function ReportIncidentButton({
           <div className="flex justify-end gap-2">
             <Button
               type="button"
-              size="exam"
+              size="exam-compact"
               variant="outline"
               disabled={report.isPending}
               onClick={() => setOpen(false)}
@@ -168,7 +170,7 @@ export function ReportIncidentButton({
             </Button>
             <Button
               type="submit"
-              size="exam"
+              size="exam-compact"
               disabled={!reason.trim() || report.isPending}
             >
               {report.isPending ? "Submitting…" : "Submit report"}

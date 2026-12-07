@@ -1,3 +1,4 @@
+import { subjectSnapshot, paperSnapshot } from "@/features/examiner/workflow/draftConcurrency";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ApiFailure } from "@/api/client";
@@ -517,9 +518,10 @@ describe("Examiner routes", () => {
     renderRoute(<QuestionSelectionRoute />);
     expect(await screen.findByText(/Agent is generating audio/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Regenerate scenario audio" })).toBeDisabled();
-    examApi.getExamPaperScenarioAudio.mockResolvedValue({ status: "Ready", audio: {} });
+    examApi.getExamPaperScenarioAudio.mockResolvedValue({ status: "Ready", audio: { url: "https://audio.example/scenario.wav" } });
     fireEvent.click(screen.getByRole("button", { name: "Refresh scenario audio status" }));
     expect(await screen.findByText("Audio is ready.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Shared scenario audio")).toHaveAttribute("src", "https://audio.example/scenario.wav");
     expect(screen.getByRole("button", { name: "Regenerate scenario audio" })).toBeEnabled();
   });
 
@@ -780,12 +782,46 @@ describe("Examiner routes", () => {
     expect(screen.queryByDisplayValue("OLD-CODE")).not.toBeInTheDocument();
   });
 
+  it("refreshes revision-only changes safely and stores the paper and parent versions separately", async () => {
+    const subject = { examSubjectId: "exam-subject-1", subjectId: "subject-1", semesterId: "semester-1", examTypeId: "type-1", name: "Exam", durationMinutes: 90, passScore: 5, eTag: "subject-new" };
+    const paper = { examPaperId: "paper-1", examSubjectId: "exam-subject-1", paperCode: "CODE", name: "Paper", eTag: "paper-new" };
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ editingPaper: true, examSubjectId: subject.examSubjectId, examPaperId: paper.examPaperId, subjectId: subject.subjectId, semesterId: subject.semesterId, examTypeId: subject.examTypeId, name: "My edited exam", durationMinutes: 120, passScore: 5, paperCode: "CODE", paperName: "Paper", examSubjectETag: "subject-old", paperETag: "paper-old", savedSubject: subjectSnapshot(subject), savedPaper: paperSnapshot(paper) }));
+    examApi.getExamSubject.mockResolvedValue(subject);
+    examApi.getExamPaper.mockResolvedValue(paper);
+    examApi.updateExamSubject.mockResolvedValue({ ...subject, name: "My edited exam", durationMinutes: 120, eTag: "subject-saved" });
+    examApi.updateExamPaper.mockResolvedValue({ ...paper, eTag: "paper-saved" });
+    renderRoute(<ExamSetupRoute />, ["/?edit=1"]);
+    fireEvent.click(await screen.findByRole("button", { name: "Save changes and review questions" }));
+    await waitFor(() => expect(examApi.updateExamSubject).toHaveBeenCalledWith(subject.examSubjectId, expect.objectContaining({ name: "My edited exam", durationMinutes: 120 }), "subject-new"));
+    await waitFor(() => expect(examApi.updateExamPaper).toHaveBeenCalledWith(paper.examPaperId, expect.anything(), "paper-new"));
+    await waitFor(() => expect(JSON.parse(sessionStorage.getItem("learnable:examiner:exam-preparation-v2") ?? "{}").paperETag).toBe("paper-saved"));
+  });
+
+  it("keeps edits on a real conflict and loads server data only on explicit request", async () => {
+    const subject = { examSubjectId: "exam-subject-1", subjectId: "subject-1", semesterId: "semester-1", examTypeId: "type-1", name: "Changed elsewhere", durationMinutes: 60, passScore: 5, eTag: "subject-new" };
+    const paper = { examPaperId: "paper-1", paperCode: "CODE", name: "Paper", questions: [], eTag: "paper-new" };
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ editingPaper: true, examSubjectId: subject.examSubjectId, examPaperId: paper.examPaperId, subjectId: subject.subjectId, semesterId: subject.semesterId, examTypeId: subject.examTypeId, name: "My unsaved exam", durationMinutes: 120, passScore: 5, paperCode: "CODE", paperName: "Paper", examSubjectETag: "subject-old", paperETag: "paper-old", savedSubject: subjectSnapshot({ ...subject, name: "Original", durationMinutes: 90 }), savedPaper: paperSnapshot(paper) }));
+    examApi.getExamSubject.mockResolvedValue(subject); examApi.getExamPaper.mockResolvedValue(paper);
+    examApi.updateExamSubject.mockClear(); examApi.updateExamPaper.mockClear();
+    renderRoute(<ExamSetupRoute />, ["/?edit=1"]);
+    fireEvent.click(await screen.findByRole("button", { name: "Save changes and review questions" }));
+    await screen.findByRole("button", { name: "Load latest saved data" });
+    expect(screen.getByLabelText("Duration (minutes)")).toHaveValue(120);
+    expect(screen.getByText("Draft update failed")).toBeInTheDocument();
+    expect(examApi.updateExamSubject).not.toHaveBeenCalled(); expect(examApi.updateExamPaper).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Load latest saved data" }));
+    await waitFor(() => expect(screen.getByLabelText("Duration (minutes)")).toHaveValue(60));
+    expect(examApi.updateExamSubject).not.toHaveBeenCalled();
+  });
+
   it("saves changes to an existing Draft with the stored versions instead of creating a new one", async () => {
     sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({
       editingPaper: true, examSubjectId: "exam-subject-1", examSubjectETag: "subject-etag", examPaperId: "paper-1", paperETag: "paper-etag",
       subjectId: "subject-1", semesterId: "semester-1", examTypeId: "type-1", name: "CSD201 FINAL EXAM", durationMinutes: 90, passScore: 5,
       paperCode: "CSD201-FINAL-FA26-01", paperName: "CSD201 Final FA26 Paper 1",
     }));
+    examApi.getExamSubject.mockResolvedValueOnce({ examSubjectId: "exam-subject-1", eTag: "subject-etag" }).mockResolvedValue({ examSubjectId: "exam-subject-1", eTag: "subject-etag-3" });
+    examApi.getExamPaper.mockResolvedValue({ examPaperId: "paper-1", eTag: "paper-etag" });
     examApi.updateExamSubject.mockResolvedValue({ examSubjectId: "exam-subject-1", eTag: "subject-etag-2" });
     examApi.updateExamPaper.mockResolvedValue({ examPaperId: "paper-1", eTag: "paper-etag-2" });
     renderRoute(<ExamSetupRoute />, ["/?edit=1"]);
@@ -797,6 +833,7 @@ describe("Examiner routes", () => {
     await waitFor(() => expect(examApi.updateExamSubject).toHaveBeenCalledWith("exam-subject-1", expect.objectContaining({ durationMinutes: 120, subjectId: "subject-1" }), "subject-etag"));
     await waitFor(() => expect(examApi.updateExamPaper).toHaveBeenCalledWith("paper-1", { paperCode: "CSD201-FINAL-FA26-01", name: "CSD201 Final FA26 Paper 1", scenario: "Library scenario", instructions: "Draw the diagram", preserveQuestionOrder: false }, "paper-etag"));
     expect(examApi.updateExamSubject).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(JSON.parse(sessionStorage.getItem("learnable:examiner:exam-preparation-v2") ?? "{}").examSubjectETag).toBe("subject-etag-3"));
     // The save is reported in the progress tracker too.
     await waitFor(() => expect(useOperationProgress.getState()).toMatchObject({ phase: "done", title: "Saving the draft exam" }));
     expect(useOperationProgress.getState().steps.map((step) => step.status)).toEqual(["done", "done"]);

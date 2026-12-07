@@ -215,13 +215,13 @@ export function QuestionBankRoute({
   return (
     <div className="space-y-6">
       <PageHeading title={title}>
-        <Button size="exam" className="w-40 sm:w-44" variant="outline" asChild>
+        <Button size="exam-compact" variant="outline" asChild>
           <Link to={`/lecturer/questions/import?purpose=${purpose}${chosenSubject ? `&subjectId=${encodeURIComponent(chosenSubject.subjectId)}` : ""}`}>
             <Upload aria-hidden />
             Import
           </Link>
         </Button>
-        <QuestionTemplateButton triggerClassName="w-40 min-w-40 sm:w-44 sm:min-w-44" purpose={purpose === "practice" ? "Practice" : "Official"} subjects={subjects} subjectId={filters.subject} label="Excel template" />
+        <QuestionTemplateButton triggerClassName="w-auto min-w-0" purpose={purpose === "practice" ? "Practice" : "Official"} subjects={subjects} subjectId={filters.subject} label="Excel template" />
         <QueueMissingAudioButton
           statusTarget={audioProgressTarget}
           disabled={!filters.examType || bank.list.isPending}
@@ -231,7 +231,7 @@ export function QuestionBankRoute({
             return questions.filter((question) => filters.subject === "all" || (question.topicId !== null && subjectTopics.has(question.topicId)));
           }}
         />
-        <Button size="exam" className="w-40 sm:w-44" asChild>
+        <Button size="exam-compact" asChild>
           <Link to={`/lecturer/questions/new?purpose=${purpose}`}>
             <Plus aria-hidden />
             Create question
@@ -280,15 +280,15 @@ export function QuestionBankRoute({
                 onChange={(event) => setQuery(event.target.value)}
               />
             </div>
-            <Button type="submit" size="exam" className="w-40">
+            <Button type="submit" size="exam-compact">
               <Search aria-hidden />
               Search
             </Button>
             <Button
               type="button"
               variant="outline"
-              size="exam"
-              className="w-40"
+              size="exam-compact"
+              className="w-auto"
               aria-expanded={!filtersHidden}
               aria-controls="question-filter-panel"
               onClick={toggleFilters}
@@ -301,7 +301,7 @@ export function QuestionBankRoute({
                 </span>
               ) : null}
             </Button>
-            <Button type="button" size="exam" className="w-40" variant="outline" onClick={reset}>
+            <Button type="button" size="exam-compact" variant="outline" onClick={reset}>
               Reset filters
             </Button>
           </form>

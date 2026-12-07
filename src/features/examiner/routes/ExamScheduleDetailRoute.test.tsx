@@ -62,6 +62,20 @@ beforeEach(() => {
 });
 
 describe("exam schedule page", () => {
+  it("shows only the selected active invigilator after publication, excluding cancelled history", async () => {
+    exams.getExamSchedule.mockResolvedValue(schedule("Published"));
+    exams.getExamInvigilators.mockResolvedValue([
+      { assignmentId: "a1", lecturerId: "l1", lecturerName: "Lecturer One", assignmentRole: "Chief", status: "Assigned" },
+      ...[2, 3, 4, 5].map(number => ({ assignmentId: `a${number}`, lecturerId: `l${number}`, lecturerName: `Excluded Lecturer ${number}`, assignmentRole: "Assistant", status: "Cancelled" })),
+    ]);
+    show();
+    await screen.findByText("Lecturer One", { selector: "span" });
+    expect(screen.queryByText(/Excluded Lecturer/)).not.toBeInTheDocument();
+    const heading = screen.getByRole("heading", { name: "Invigilators" });
+    expect(heading.closest("header")).toHaveTextContent("1 in total");
+    expect(screen.queryByRole("checkbox", { name: "Include Lecturer One" })).not.toBeInTheDocument();
+  });
+
   it("keeps a renewed assignment local until Publish is clicked", async () => {
     exams.getExamSchedule.mockResolvedValue(schedule("Draft"));
     exams.getScheduleValidation.mockResolvedValue({ isValid: false, errors: ["Assign a Chief"] });
