@@ -621,10 +621,12 @@ export function CodingWorkspace({
               </TabsTrigger>
             </TabsList>
           </div>
-          {/* Panels stay mounted so the editor keeps its undo history across tabs. */}
+          {/* Panels stay mounted so the editor keeps its undo history across tabs.
+              tabIndex={-1} avoids a double Tab stop before the inner scrollable pane / editor. */}
           <TabsContent
             value="problem"
             forceMount
+            tabIndex={-1}
             className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden"
           >
             {problem}
@@ -632,6 +634,7 @@ export function CodingWorkspace({
           <TabsContent
             value="code"
             forceMount
+            tabIndex={-1}
             className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden"
           >
             {codeSection}
@@ -639,6 +642,7 @@ export function CodingWorkspace({
           <TabsContent
             value="results"
             forceMount
+            tabIndex={-1}
             className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden"
           >
             {results}
