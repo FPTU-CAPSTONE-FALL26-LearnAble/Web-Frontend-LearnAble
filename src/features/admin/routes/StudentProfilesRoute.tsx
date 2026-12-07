@@ -10,6 +10,7 @@ import {
   getStudentProfiles,
   type EnrollmentStatus,
   type StudentProfile,
+  type AdminUser,
 } from "@/api/admin";
 import { Button } from "@/shared/ui/primitives/button";
 import {
@@ -28,6 +29,7 @@ import {
 import { ChoiceField, TextField } from "@/components/workbench/Fields";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { describeError } from "@/app/providers";
+import { foldText } from "@/lib/foldText";
 import { useAuthStore } from "@/features/auth/store/authStore";
 import {
   adminKeys,
@@ -56,6 +58,21 @@ type Draft = {
   curriculumId: string;
   intakeYear: string;
 };
+/** How many matching student accounts a search reads the profile of. */
+const SEARCH_ACCOUNT_LIMIT = 50;
+/** Student accounts are read 100 at a time, up to this many pages, to match a student ID. */
+const ACCOUNT_PAGES = 20;
+
+async function allStudentAccounts(): Promise<AdminUser[]> {
+  const all: AdminUser[] = [];
+  for (let pageNumber = 1; pageNumber <= ACCOUNT_PAGES; pageNumber += 1) {
+    const result = await getAdminUsers({ Role: "Student", PageNumber: pageNumber, PageSize: 100 });
+    all.push(...result.items);
+    if (!result.hasNextPage) break;
+  }
+  return all;
+}
+
 const emptyDraft: Draft = {
   userId: "",
   majorId: "",
@@ -84,6 +101,8 @@ export function StudentProfilesRoute() {
   const [enrollment, setEnrollment] = useState("all");
   const [intake, setIntake] = useState("");
   const [appliedIntake, setAppliedIntake] = useState("");
+  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [size, setSize] = useState("10");
   const [creating, setCreating] = useState(false);
@@ -124,26 +143,65 @@ export function StudentProfilesRoute() {
   const majorRows = majors.data?.items ?? [];
   const curriculumRows = allCurriculums.data?.items ?? [];
 
+  // Letters in the year box would reach the Backend as NaN and fail the whole list.
+  const intakeYear = /^\d{4}$/.test(appliedIntake) ? Number(appliedIntake) : undefined;
+  const filters = {
+    MajorId: major === "all" ? undefined : major,
+    CurriculumId: curriculum === "all" ? undefined : curriculum,
+    EnrollmentStatus: enrollment === "all" ? undefined : enrollment,
+    IntakeYear: intakeYear,
+  };
   const list = useQuery({
     queryKey: adminKeys.list("studentProfiles", [
       major,
       curriculum,
       enrollment,
-      appliedIntake,
+      intakeYear,
+      search,
       page,
       size,
       isStaff,
     ]),
-    queryFn: () =>
-      getStudentProfiles({
-        MajorId: major === "all" ? undefined : major,
-        CurriculumId: curriculum === "all" ? undefined : curriculum,
-        EnrollmentStatus: enrollment === "all" ? undefined : enrollment,
-        IntakeYear: appliedIntake ? Number(appliedIntake) : undefined,
-        PageNumber: page,
-        PageSize: Number(size),
-        ...(isStaff ? { SortBy: "-createdAt" } : {}),
-      }),
+    queryFn: async () => {
+      if (!search) {
+        return getStudentProfiles({
+          ...filters,
+          PageNumber: page,
+          PageSize: Number(size),
+          ...(isStaff ? { SortBy: "-createdAt" } : {}),
+        });
+      }
+      // Neither endpoint can find a student by ID: StudentProfiles filters by account
+      // only, and the Users search matches names and emails but not the student code.
+      // So the Student accounts are read here and matched on their code (and name),
+      // together with what the Backend's own search finds, and the profile of each
+      // account found is read with the other filters applied.
+      const words = foldText(search);
+      const [byText, everyone] = await Promise.all([
+        getAdminUsers({ Role: "Student", SearchTerm: search, PageNumber: 1, PageSize: SEARCH_ACCOUNT_LIMIT }),
+        allStudentAccounts(),
+      ]);
+      const matched = new Map<string, AdminUser>();
+      for (const account of everyone) {
+        if (foldText(`${account.userCode ?? ""} ${account.fullName ?? ""}`).includes(words)) {
+          matched.set(account.userId, account);
+        }
+      }
+      for (const account of byText.items) matched.set(account.userId, account);
+      const accounts = { items: [...matched.values()].slice(0, SEARCH_ACCOUNT_LIMIT) };
+      const found = await Promise.all(
+        accounts.items.map((account) =>
+          getStudentProfiles({ ...filters, UserId: account.userId, PageNumber: 1, PageSize: 1 }),
+        ),
+      );
+      const items = found.flatMap((result) => result.items);
+      const pageSize = Number(size);
+      return {
+        items: items.slice((page - 1) * pageSize, page * pageSize),
+        totalCount: items.length,
+        totalPages: Math.max(1, Math.ceil(items.length / pageSize)),
+      };
+    },
   });
   useExpiredAdminSession(list.error);
   const rows = list.data?.items ?? [];
@@ -206,6 +264,8 @@ export function StudentProfilesRoute() {
     setEnrollment("all");
     setIntake("");
     setAppliedIntake("");
+    setQuery("");
+    setSearch("");
     setPage(1);
   };
   const count = (value: string) =>
@@ -268,15 +328,16 @@ export function StudentProfilesRoute() {
 
       <FilterPanel
         searchLabel="Search student profiles"
-        searchPlaceholder="This endpoint filters by major, curriculum and intake"
-        query={intake}
-        onQueryChange={setIntake}
+        searchPlaceholder="Search by student ID or full name"
+        query={query}
+        onQueryChange={setQuery}
         onSearch={() => {
+          setSearch(query.trim());
           setAppliedIntake(intake.trim());
           setPage(1);
         }}
         onReset={reset}
-        hint="The StudentProfiles endpoint has no free-text search. The box above filters by intake year; use the selects for the rest."
+        hint={`Intake year is applied together with the search button. A search shows up to ${SEARCH_ACCOUNT_LIMIT} matching students.`}
       >
         <ChoiceField
           label="Major"
@@ -323,6 +384,7 @@ export function StudentProfilesRoute() {
             setPage(1);
           }}
         />
+        <TextField label="Intake year" type="number" min="1900" value={intake} onChange={setIntake} />
       </FilterPanel>
       <ReadState
         pending={referencePending}
