@@ -96,7 +96,7 @@ function ReviewItem({ grade, number, programs }: { grade: QuestionGrade; number:
     <article aria-labelledby={headingId} className="flex flex-col gap-4 rounded-lg border-4 border-foreground bg-card p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h2 id={headingId} className="text-2xl font-extrabold">
-          {t.questionHeading(number)} · {t.questionTypes[grade.questionType]}
+          {t.questionHeading(number)} · {grade.questionType === "Essay" && grade.answerFormat === "PlantUml" ? t.questionTypes.Diagram : t.questionTypes[grade.questionType]}
         </h2>
         <p className="text-xl font-bold">{t.points(grade.score, grade.maxScore)}</p>
       </div>

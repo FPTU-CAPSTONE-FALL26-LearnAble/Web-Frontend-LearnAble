@@ -5,7 +5,7 @@ import { questionCategory, questionCategoryLabel, questionCategoryOptions, match
 it("preserves answerFormat from BE rather than stripping Diagram metadata", () => {
   const question = availableExamQuestionSchema.parse({ questionId: "q", questionType: "Essay", answerFormat: "PlantUml", difficulty: "Medium", defaultScore: 1, eligible: true, reasons: [], examTypeId: "exam" });
   expect(questionCategory(question)).toBe("Diagram");
-  expect(questionCategoryLabel(question)).toBe("PlantUML");
+  expect(questionCategoryLabel(question)).toBe("Diagram (PlantUML)");
   expect(question.questionType).toBe("Essay");
 });
 it("keeps Multiple and text essays distinct from diagrams", () => {
@@ -19,9 +19,9 @@ it("groups both choice modes in one filter without changing their types", () => 
   expect(questionCategoryOptions.map(item=>item.value)).toEqual(["Multiple", "Essay", "Diagram", "Coding"]);
   for (const questionType of ["Single", "Multiple"]) {
     expect(matchesQuestionCategory({questionType}, "Multiple")).toBe(true);
-    expect(questionCategory({questionType})).toBe(questionType);
+    expect(questionCategory({questionType})).toBe("Multiple");
   }
-  expect(questionCategoryLabel({questionType:"Single"})).toBe("Single choice");
+  expect(questionCategoryLabel({questionType:"Single"})).toBe("Multiple choice");
   expect(matchesQuestionCategory({questionType:"Essay"}, "Multiple")).toBe(false);
   expect(matchesQuestionCategory({questionType:"Essay",answerFormat:"PlantUml"}, "Essay")).toBe(false);
 });

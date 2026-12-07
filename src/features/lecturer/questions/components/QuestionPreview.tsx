@@ -85,10 +85,8 @@ export function QuestionPreview({
           kind: draft.type === "multiple" ? "multi" : draft.type,
           title:
             draft.type === "essay"
-              ? "Essay"
-              : draft.type === "multiple"
-                ? "Multiple choice"
-                : "Single choice",
+              ? draft.answerFormat === "PlantUml" ? "Diagram (PlantUML)" : "Essay"
+              : "Multiple choice",
           prompt: draft.content || "Your question content will appear here.",
           options:
             draft.type === "single" || draft.type === "multiple"

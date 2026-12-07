@@ -32,14 +32,14 @@ describe("AssessmentPlayerDemoRoute", () => {
     await user.click(screen.getByRole("tab", { name: /Flagged \(1\)/i }));
 
     expect(screen.getByRole("button", { name: "1 Unattempted Multiple choice Flagged" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "2 Unattempted Multiple response" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "2 Unattempted Multiple choice" })).not.toBeInTheDocument();
   });
 
   it("shows the supporting image for the multiple-response question", async () => {
     const user = userEvent.setup();
     renderPlayer();
 
-    await user.click(screen.getByRole("button", { name: "2 Unattempted Multiple response" }));
+    await user.click(screen.getByRole("button", { name: "2 Unattempted Multiple choice" }));
     expect(screen.getByRole("img", { name: "An 18th-century economist portrait" })).toBeInTheDocument();
   });
 

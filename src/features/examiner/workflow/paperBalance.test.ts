@@ -63,13 +63,19 @@ describe("balanceHints", () => {
 
   it("notes a paper made of one question type", () => {
     const balance = computePaperBalance([{ questionId: "a", maxScore: 1 }, { questionId: "b", maxScore: 1 }], bank, bank);
-    expect(balanceHints(balance, DEFAULT_DIFFICULTY_TARGET)).toContain("Every question is single choice.");
+    expect(balanceHints(balance, DEFAULT_DIFFICULTY_TARGET)).toContain("Every question is multiple choice.");
   });
 });
 
 it("counts PlantUML separately from written essays", () => {
   const questions = [{ questionId: "diagram", questionType: "Essay", answerFormat: "PlantUml", defaultScore: 3 }, { questionId: "essay", questionType: "Essay", answerFormat: "Text", defaultScore: 2 }];
   const result = computePaperBalance(questions.map((question) => ({ questionId: question.questionId, maxScore: question.defaultScore })), questions, questions);
-  expect(result.type.find((slice) => slice.key === "Diagram")).toMatchObject({ label: "PlantUML", count: 1, score: 3, countPercent: 50, available: 1 });
+  expect(result.type.find((slice) => slice.key === "Diagram")).toMatchObject({ label: "Diagram (PlantUML)", count: 1, score: 3, countPercent: 50, available: 1 });
   expect(result.type.find((slice) => slice.key === "Essay")).toMatchObject({ count: 1, score: 2 });
+});
+
+it("combines Single and Multiple into one multiple-choice balance slice", () => {
+ const result = computePaperBalance([{ questionId: "a", maxScore: 1 }, { questionId: "c", maxScore: 2 }], bank, bank);
+ expect(result.type.map((slice) => slice.key)).toEqual(["Multiple", "Essay", "Diagram", "Coding"]);
+ expect(result.type[0]).toMatchObject({ count: 2, countPercent: 100, score: 3 });
 });

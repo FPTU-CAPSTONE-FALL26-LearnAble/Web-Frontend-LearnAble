@@ -19,8 +19,10 @@ export type HistoryItem = {
   passed: boolean | null;
 };
 
+type QuestionCategory = Exclude<QuestionType, "Single"> | "Diagram";
+
 export type TypeAccuracy = {
-  questionType: QuestionType;
+  questionType: QuestionCategory;
   score: number;
   maxScore: number;
   percent: number;
@@ -42,7 +44,7 @@ export type ProgressSummary = {
   awaitingResults: number;
 };
 
-const TYPE_ORDER: QuestionType[] = ["Single", "Multiple", "Essay", "Coding"];
+const TYPE_ORDER: QuestionCategory[] = ["Multiple", "Essay", "Diagram", "Coding"];
 const percentOf = (score: number, max: number) => Math.round((score / max) * 100);
 const mean = (values: number[]) =>
   values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
@@ -59,7 +61,7 @@ export function summariseProgress(
   now = Date.now(),
 ): ProgressSummary {
   const history: HistoryItem[] = [];
-  const types = new Map<QuestionType, { score: number; maxScore: number; questions: number }>();
+  const types = new Map<QuestionCategory, { score: number; maxScore: number; questions: number }>();
 
   for (const session of sessions) {
     const result = results.get(session.sessionId);
@@ -79,11 +81,12 @@ export function summariseProgress(
     for (const grade of result.review) {
       // Only graded questions count; an essay still waiting for its lecturer does not.
       if (grade.score == null || grade.maxScore <= 0) continue;
-      const total = types.get(grade.questionType) ?? { score: 0, maxScore: 0, questions: 0 };
+      const category = grade.questionType === "Essay" && grade.answerFormat === "PlantUml" ? "Diagram" : grade.questionType === "Single" ? "Multiple" : grade.questionType;
+      const total = types.get(category) ?? { score: 0, maxScore: 0, questions: 0 };
       total.score += grade.score;
       total.maxScore += grade.maxScore;
       total.questions += 1;
-      types.set(grade.questionType, total);
+      types.set(category, total);
     }
   }
 

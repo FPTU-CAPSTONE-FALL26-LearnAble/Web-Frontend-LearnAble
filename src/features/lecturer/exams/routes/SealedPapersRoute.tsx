@@ -1,3 +1,4 @@
+import { PaperUsagePanel } from "@/features/examiner/components/PaperUsagePanel";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -94,7 +95,7 @@ export function SealedPapersRoute() {
     queryKey: key,
     queryFn: lecturer ? getMySealedPapers : getSealedExamPapers,
   });
-  const refresh = () => queryClient.invalidateQueries({ queryKey: key });
+  const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: key }), queryClient.invalidateQueries({ queryKey: ["examiner", "exam-paper-bank"] })]);
   const handover = useMutation({
     mutationFn: (paper: SealedPaper) =>
       handoverSealedPaper(paper.paperId, paper.versionId, paper.eTag),
@@ -142,6 +143,7 @@ export function SealedPapersRoute() {
           "The sealed package stays locked. You can now edit the new paper draft.",
       });
       await queryClient.invalidateQueries({ queryKey: ["exam-papers"] });
+      await queryClient.invalidateQueries({ queryKey: ["examiner", "exam-paper-bank"] });
       void navigate("/lecturer/exam-papers");
     },
     onError: (error) =>
@@ -442,6 +444,7 @@ export function SealedPapersRoute() {
                           </Badge>
                         </div>
                       </div>
+                      {!lecturer ? <PaperUsagePanel paperId={paper.paperId} versionId={paper.versionId} /> : null}
                     </div>
                     <dl className="grid grid-cols-2 gap-x-5 gap-y-2 text-sm">
                       {[

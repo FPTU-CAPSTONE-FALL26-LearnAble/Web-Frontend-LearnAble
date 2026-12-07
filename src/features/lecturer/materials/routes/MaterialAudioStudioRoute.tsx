@@ -60,6 +60,7 @@ export function MaterialAudioStudioRoute() {
   const { materialId = "" } = useParams();
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState("");
+  const [viewedVersion, setViewedVersion] = useState<{ slideId: string; audio: MaterialTtsAudio } | null>(null);
   const [narrationDrafts, setNarrationDrafts] = useState<Record<string, string>>({});
   const [batchId, setBatchId] = useState(() => typeof window === "undefined" ? "" : window.sessionStorage.getItem(`material-tts-batch:${materialId}`) ?? "");
   const [jobId, setJobId] = useState("");
@@ -149,6 +150,7 @@ export function MaterialAudioStudioRoute() {
   const unit = slides[0]?.unitKind?.toLowerCase() === "slide" ? "slide" : format === "ppt" || format === "pptx" ? "slide" : "page";
   const unitLabel = unit === "slide" ? "Slide" : "Page";
   const supportedFormat = format === "pdf";
+  const documentType = format ? format.toUpperCase() : "document";
   const selected = slides.find((slide) => slide.slideId === selectedId) ?? slides[0];
   const ttsText = selected ? narrationDrafts[selected.slideId] ?? selected.ttsText ?? formatNarrationText(selected.originalText ?? "") : "";
 
@@ -160,6 +162,23 @@ export function MaterialAudioStudioRoute() {
   });
   const selectedAudioVersions = slideHistory.data ?? selected?.audioVersions ?? [];
 
+  const historicalAudio = viewedVersion && viewedVersion.slideId === selected?.slideId ? viewedVersion.audio : null;
+  const playingDocumentPage = wholePlayback?.pages[wholePlayback.index];
+  const historicalText = historicalAudio ? historicalAudio.textSnapshot ?? "" : playingDocumentPage?.text;
+  const viewingHistory = historicalAudio != null || playingDocumentPage != null;
+  const viewVersionText = (audio: MaterialTtsAudio) => {
+    pageAudioRef.current?.pause();
+    stopWholePlayback();
+    setPagePlayback(null);
+    setViewedVersion({ slideId: selected.slideId, audio });
+  };
+  const editCurrentNarration = () => {
+    pageAudioRef.current?.pause();
+    stopWholePlayback();
+    setPagePlayback(null);
+    setViewedVersion(null);
+  };
+
   const pageSize = 24;
   const pageCount = Math.ceil(slides.length / pageSize);
   const visibleSlides = slides.slice(listPage * pageSize, (listPage + 1) * pageSize);
@@ -168,6 +187,7 @@ export function MaterialAudioStudioRoute() {
     stopWholePlayback();
     setPagePlaybackTime({ current: 0, duration: 0 });
     setSelectedId(slideId);
+    setViewedVersion(null);
     setPagePlayback(null);
   };
   const jumpToPage = (event: React.FormEvent<HTMLFormElement>) => {
@@ -348,6 +368,7 @@ export function MaterialAudioStudioRoute() {
       wholeAudioRef.current?.pause();
       setWholePlayback(null);
       setPagePlaybackTime({ current: 0, duration: 0 });
+      setViewedVersion({ slideId, audio });
       setPagePlayback({ url: link.url, slideId, audio });
     },
     onError: (error) => toast({ title: "Audio could not be opened", description: describeError(error), variant: "error" }),
@@ -368,6 +389,7 @@ export function MaterialAudioStudioRoute() {
       if (run === playbackRun.current) {
         setPagePlayback(null);
         setWholePlaybackTime({ current: 0, duration: 0 });
+        setViewedVersion(null);
         setWholePlayback({ pages: playablePages, index: 0, url: link.url });
       }
     } catch (error) {
@@ -527,10 +549,10 @@ export function MaterialAudioStudioRoute() {
       {loadError && (
         <Alert>
           <AlertCircle aria-hidden />
-          <AlertTitle>{noPdfPages ? "Pages aren't available yet" : "We couldn't open this material"}</AlertTitle>
+          <AlertTitle>{noPdfPages ? `${unitLabel}s aren't available yet` : "We couldn't open this material"}</AlertTitle>
           <AlertDescription>
             {noPdfPages
-              ? "This PDF has no pages ready to review. Replace the file from Learning Materials, then return here."
+              ? `The server has not provided any ${unit}s for this ${documentType} file. Audio generation requires extracted text first. Try again; if it persists, ask your support team to check ${documentType} extraction for this material.`
               : "Please try again. If this keeps happening, contact your support team."}
             <div className="mt-3 flex flex-wrap gap-2">
               <Button variant="outline" onClick={retryLoad}>Try again</Button>
@@ -540,7 +562,7 @@ export function MaterialAudioStudioRoute() {
         </Alert>
       )}
       {!materialQuery.isPending && !materialQuery.error && !slidesQuery.isPending && !slidesQuery.error && !slides.length && (
-        <Card><CardContent className="py-12 text-center"><Headphones aria-hidden className="mx-auto size-10 text-muted-foreground" /><p className="mt-4 font-bold">{unitLabel}s are not available yet</p><p className="mt-2 text-sm text-muted-foreground">{supportedFormat ? "This PDF may have been uploaded before page audio was available. Re-upload the same PDF from Edit learning material to extract its pages, then check again." : format ? `${format.toUpperCase()} does not currently support per-${unit} audio. PDF is the supported format.` : "The material format could not be checked. Please try again."}</p><Button className="mt-5" variant="outline" onClick={() => { void slidesQuery.refetch(); void materialQuery.refetch(); }}><RefreshCw aria-hidden />Check again</Button></CardContent></Card>
+        <Card><CardContent className="py-12 text-center"><Headphones aria-hidden className="mx-auto size-10 text-muted-foreground" /><p className="mt-4 font-bold">{unitLabel}s are not available yet</p><p className="mt-2 text-sm text-muted-foreground">{`No extracted ${unit}s were returned for this ${documentType} file. Check again; if none appear, ask your support team to verify document extraction before generating audio.`}</p><Button className="mt-5" variant="outline" onClick={() => { void slidesQuery.refetch(); void materialQuery.refetch(); }}><RefreshCw aria-hidden />Check again</Button></CardContent></Card>
       )}
 
       {slides.length > 0 && selected && (
@@ -599,7 +621,8 @@ export function MaterialAudioStudioRoute() {
                 {!wholePlayback && pagePlayback?.slideId !== selected.slideId && <p className="text-sm text-muted-foreground">Select an audio version below to listen while reviewing the text.</p>}
                 <div className="space-y-4">
                   <NarrationFollowAlong
-                    value={ttsText}
+                    value={historicalText ?? ttsText}
+                    version={viewingHistory ? historicalAudio?.version ?? selectedAudioVersions.find((audio) => audio.audioId === playingDocumentPage?.audioId)?.version ?? selectedVersionNumber : undefined}
                     audioText={wholePlayback?.pages[wholePlayback.index].text ?? (pagePlayback?.slideId === selected.slideId ? pagePlayback.audio.textSnapshot ?? undefined : undefined)}
                     currentTime={wholePlayback ? wholePlaybackTime.current : pagePlaybackTime.current}
                     duration={wholePlayback ? wholePlaybackTime.duration : pagePlaybackTime.duration}
@@ -607,11 +630,16 @@ export function MaterialAudioStudioRoute() {
                     onChange={changeNarrationText}
                     onPause={pauseNarration}
                   />
+                  {viewingHistory ? <div className="space-y-3">
+                    <p role="status" className="text-xs text-muted-foreground">{historicalAudio && historicalAudio.textSnapshot == null ? "No text snapshot is available for this version. The current narration is not shown as historical text." : "Saved text used to create this audio version. Your current narration edits are kept separately."}</p>
+                    <Button size="exam" variant="outline" onClick={editCurrentNarration}>Edit current narration</Button>
+                  </div> : <>
                   <p role="status" className="text-xs text-muted-foreground">{Object.hasOwn(narrationDrafts, selected.slideId) ? "Unsaved changes · generating audio saves this page first." : "Narration text is up to date."}</p>
                   <div className="flex flex-wrap gap-2">
                     <Button variant="outline" disabled={!ttsText.trim() || saveText.isPending || generateOne.isPending || generateAll.isPending} onClick={() => saveText.mutate({ slideId: selected.slideId, text: ttsText })}><Save aria-hidden />{saveText.isPending ? "Saving…" : "Save text"}</Button>
                     <Button disabled={!ttsText.trim() || !defaultVoice || generateOne.isPending || saveText.isPending || generateAll.isPending} onClick={() => generateOne.mutate({ slideId: selected.slideId, text: ttsText, regenerate: selectedAudioVersions.length > 0 })}><Sparkles aria-hidden />{generateOne.isPending ? "Queuing…" : selectedAudioVersions.length ? "Regenerate audio" : "Generate audio"}</Button>
                   </div>
+                  </>}
                   <p className="text-xs text-muted-foreground">Voice: {defaultVoice || "Not configured by the server"} · Speed: {defaultSpeed}× · Model: {optionsQuery.data?.modelId || "Not reported"}</p>
                 </div>
               </CardContent>
@@ -633,7 +661,7 @@ export function MaterialAudioStudioRoute() {
                     <div key={audio.audioId} className="rounded-xl border border-border p-4">
                       <div className="flex flex-wrap items-center gap-3">
                       <div className="mr-auto min-w-0 flex-1">
-                        <p className="font-bold">Version {audio.version}</p>
+                        <Button type="button" size="exam" variant="ghost" className="font-bold" aria-pressed={historicalAudio?.audioId === audio.audioId} onClick={() => viewVersionText(audio)}>Version {audio.version}</Button>
                         <p role="status" className={`mt-1 text-sm font-semibold ${displayStatus === "FAILED" ? "text-destructive" : displayStatus === "READY_FOR_REVIEW" || displayStatus === "APPROVED" ? "text-success-foreground" : "text-foreground"}`}>{audioStatusLabel(displayStatus)}{audio.durationSeconds ? ` · ${audio.durationSeconds.toFixed(1)} seconds` : ""}</p>
                       </div>
                       <Button variant="outline" disabled={!(["READY_FOR_REVIEW", "APPROVED"].includes(audio.status ?? "")) || play.isPending} onClick={() => play.mutate({ audio, slideId: selected.slideId })}><Play aria-hidden />Preview</Button>

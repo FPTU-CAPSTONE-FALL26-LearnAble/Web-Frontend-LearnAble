@@ -48,7 +48,7 @@ vi.mock("@/api/exams", () => ({
 function view(element: React.ReactNode, path = "/") {
   useAuthStore.setState({ user: { id: "lecturer-test", fullName: "Lecturer One", email: "test@fpt.edu.vn", role: "Lecturer" } });
   const router = createMemoryRouter([{ path: path.includes("attendance") ? "/lecturer/exams/:examId/attendance" : path, element }, { path: "/lecturer/materials", element: <p>Material list destination</p> }, { path: "/lecturer/materials/:materialId/audio", element: <p>Audio studio destination</p> }], { initialEntries: [path] });
-  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>);
+  return { ...render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>), router };
 }
 beforeEach(() => { vi.clearAllMocks(); });
 beforeAll(() => {
@@ -146,7 +146,7 @@ describe("Lecturer workspaces", { timeout: 30000 }, () => {
     });
     vi.mocked(createLearningMaterial).mockResolvedValueOnce({ materialId: "material-1" } as Awaited<ReturnType<typeof createLearningMaterial>>);
     const user = userEvent.setup();
-    view(<UploadMaterialRoute />, "/lecturer/materials/new");
+    const { router } = view(<UploadMaterialRoute />, "/lecturer/materials/new");
     await user.upload(screen.getByLabelText("Material file"), new File(["sample"], "lecture.pdf", { type: "application/pdf" }));
     await user.click(screen.getByRole("combobox", { name: "Course (required)" }));
     await user.click(screen.getByRole("option", { name: /SWE201/ }));
@@ -154,6 +154,8 @@ describe("Lecturer workspaces", { timeout: 30000 }, () => {
     await user.click(screen.getByRole("option", { name: "Architecture" }));
     await user.click(screen.getByRole("button", { name: "Upload material" }));
     expect(await screen.findByText("Audio studio destination")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/lecturer/materials/material-1/audio");
+    expect(router.state.historyAction).toBe("REPLACE");
     expect(screen.queryByText("Leave without saving?")).not.toBeInTheDocument();
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Material uploaded successfully", variant: "success" }));
     vi.unstubAllGlobals();

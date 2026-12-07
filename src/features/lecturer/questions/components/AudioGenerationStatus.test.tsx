@@ -111,7 +111,7 @@ describe("QuestionAudioStatus", () => {
     expect(api.generateLocalQuestionAudio).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Regenerate with Local TTS" }));
     await userEvent.click(screen.getByRole("button", { name: "Regenerate audio" }));
-    await waitFor(() => expect(api.generateLocalQuestionAudio).toHaveBeenCalledWith("question-1", { includeOptions: true, force: true }));
+    await waitFor(() => expect(api.generateLocalQuestionAudio).toHaveBeenCalledWith("question-1", { includeOptions: true, force: true, language: "en" }));
   });
 
   it("lists each segment with its status and retries this question", async () => {
@@ -126,7 +126,7 @@ describe("QuestionAudioStatus", () => {
     await userEvent.click(screen.getByRole("button", { name: "Regenerate with Local TTS" }));
     expect(api.generateLocalQuestionAudio).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Regenerate audio" }));
-    await waitFor(() => expect(api.generateLocalQuestionAudio).toHaveBeenCalledWith("question-1", { includeOptions: true, force: true }));
+    await waitFor(() => expect(api.generateLocalQuestionAudio).toHaveBeenCalledWith("question-1", { includeOptions: true, force: true, language: "en" }));
     await userEvent.click(screen.getByRole("button", { name: "Retry on server" }));
     await waitFor(() => expect(api.queueQuestionAudioGeneration).toHaveBeenCalledWith("question-1"));
   });
