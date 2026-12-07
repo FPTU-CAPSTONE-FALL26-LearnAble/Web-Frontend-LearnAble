@@ -45,7 +45,7 @@ export function ResultDetailRoute() {
   if (resultQuery.isPending) return <p role="status">{vi.common.loading}</p>;
   if (resultQuery.isError) {
     return (
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 text-lg">
+      <div className="flex flex-col gap-6 text-lg">
         {heading}
         <div className="flex flex-col items-start gap-4 rounded-lg border-4 border-destructive p-5">
           <p role="alert" className="font-bold text-destructive">
@@ -62,7 +62,7 @@ export function ResultDetailRoute() {
 
   const result = resultQuery.data;
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 text-lg">
+    <div className="flex flex-col gap-8 text-lg">
       {heading}
 
       <section aria-label={t.title} className="flex flex-col gap-4 rounded-lg border-4 border-foreground bg-card p-6">

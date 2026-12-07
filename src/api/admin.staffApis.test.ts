@@ -42,9 +42,9 @@ describe("Staff account and academic writes", () => {
     expect(calls()[1].init).toEqual({ method: "PATCH" });
   });
 
-  it("resets a password with the temporary password and the reason", async () => {
-    await resetUserPassword(userId, { temporaryPassword: "Temp#1234", reason: "Locked out" }, revision);
-    expect(calls()[0]).toEqual({ path: `/Users/${userId}/reset-password`, init: { method: "POST", headers: { "If-Match": tag }, json: { temporaryPassword: "Temp#1234", reason: "Locked out" } } });
+  it("resets a password with only the reason: the Backend emails the new password", async () => {
+    await resetUserPassword(userId, { reason: "Locked out" }, revision);
+    expect(calls()[0]).toEqual({ path: `/Users/${userId}/reset-password`, init: { method: "POST", headers: { "If-Match": tag }, json: { reason: "Locked out" } } });
   });
 
   it("changes a role with the reason", async () => {

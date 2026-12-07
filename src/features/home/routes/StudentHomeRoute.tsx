@@ -13,13 +13,14 @@ const t = vi.home;
 type ItemId = keyof typeof t.items;
 /** The number is the item's single-key shortcut. Sign out sits apart, on 9, so it is not pressed by mistake. */
 const ITEMS: { id: ItemId; key: string; to: string | null }[] = [
-  { id: "practice", key: "1", to: "/practice" },
-  { id: "assistant", key: "2", to: "/assistant" },
-  { id: "progress", key: "3", to: "/progress" },
-  { id: "schedule", key: "4", to: "/schedule" },
-  { id: "results", key: "5", to: "/results" },
-  { id: "notifications", key: "6", to: "/notifications" },
-  { id: "settings", key: "7", to: "/settings/accessibility" },
+  { id: "learn", key: "1", to: "/learn" },
+  { id: "practice", key: "2", to: "/practice" },
+  { id: "assistant", key: "3", to: "/assistant" },
+  { id: "progress", key: "4", to: "/progress" },
+  { id: "schedule", key: "5", to: "/schedule" },
+  { id: "results", key: "6", to: "/results" },
+  { id: "notifications", key: "7", to: "/notifications" },
+  { id: "settings", key: "8", to: "/settings/accessibility" },
   { id: "signOut", key: "9", to: null },
 ];
 

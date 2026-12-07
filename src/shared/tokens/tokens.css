@@ -51,6 +51,9 @@
   --info-foreground: var(--color-blue-900);
   --destructive: var(--color-red-600);
   --destructive-foreground: var(--color-white);
+  /* A soft "not passed / cancelled" tag: dark red words on a pale red fill. */
+  --danger: var(--color-red-100);
+  --danger-foreground: var(--color-red-900);
   --border: var(--color-slate-300);
   --input: var(--color-slate-200);
   --checkbox: color-mix(in srgb, var(--foreground) 40%, transparent);
@@ -144,6 +147,8 @@
   --info-foreground: var(--color-blue-100);
   --destructive: var(--color-red-400);
   --destructive-foreground: var(--color-white);
+  --danger: var(--color-red-950);
+  --danger-foreground: var(--color-red-200);
   --border: var(--color-neutral-800);
   --input: var(--color-neutral-800);
   /* Empty radio and checkbox outlines: 3:1 or more against the page (WCAG 1.4.11). */
@@ -217,6 +222,9 @@
   --info-foreground: var(--color-cyan-300);
   --destructive: var(--color-white);
   --destructive-foreground: var(--color-black);
+  /* This theme keeps to its own colours: white stands for "wrong", as for --destructive. */
+  --danger: var(--color-black);
+  --danger-foreground: var(--color-white);
   --border: var(--color-yellow-300);
   --input: var(--color-yellow-300);
   --checkbox: var(--color-yellow-300);
@@ -274,6 +282,8 @@
   --info-foreground: var(--color-blue-950);
   --destructive: var(--color-red-800);
   --destructive-foreground: var(--color-white);
+  --danger: var(--color-red-100);
+  --danger-foreground: var(--color-red-950);
   --border: var(--color-black);
   --input: var(--color-black);
   --checkbox: var(--color-black);

@@ -41,8 +41,8 @@ export function ConversationHistory({
   onDelete,
 }: Props) {
   return (
-    <nav aria-label={t.historyLabel} className="flex flex-col gap-3 border-t-2 border-border pt-4">
-      <h3 className="text-xl font-bold">{t.pastConversations}</h3>
+    <nav aria-label={t.historyLabel} className="flex flex-col gap-3">
+      <h2 className="text-xl font-bold">{t.pastConversations}</h2>
 
       {courseId && isPending ? <p role="status" className="text-lg">{t.historyLoading}</p> : null}
 

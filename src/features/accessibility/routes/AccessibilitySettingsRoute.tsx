@@ -110,7 +110,7 @@ export function AccessibilitySettingsRoute() {
 
   return (
     // One centred reading column: heading, intro and both cards share the same width.
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-8">
+    <div className="flex flex-col gap-8">
       <header className="flex flex-col gap-3 border-b-4 border-foreground pb-6">
         <h1 tabIndex={-1} className="text-5xl font-extrabold tracking-tight">
           {vi.a11ySettings.title}

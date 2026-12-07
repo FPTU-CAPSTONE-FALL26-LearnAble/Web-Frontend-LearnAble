@@ -38,7 +38,43 @@ function iceGathered(connection: RTCPeerConnection): Promise<void> {
   });
 }
 
-type Live = { connection: RTCPeerConnection; stream: MediaStream; player: HTMLAudioElement };
+type Meter = () => number;
+type Live = {
+  connection: RTCPeerConnection;
+  stream: MediaStream;
+  player: HTMLAudioElement;
+  /** Loudness meters for the orb; absent where Web Audio is not available. */
+  audio: AudioContext | null;
+  input: Meter | null;
+  output: Meter | null;
+};
+
+function audioContext(): AudioContext | null {
+  try {
+    return typeof AudioContext === "function" ? new AudioContext() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A 0–1 loudness reading of a stream (RMS, scaled so ordinary speech fills the range). */
+function meter(context: AudioContext | null, stream: MediaStream): Meter | null {
+  if (!context) return null;
+  try {
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 256;
+    context.createMediaStreamSource(stream).connect(analyser);
+    const samples = new Uint8Array(analyser.fftSize);
+    return () => {
+      analyser.getByteTimeDomainData(samples);
+      let sum = 0;
+      for (const sample of samples) sum += ((sample - 128) / 128) ** 2;
+      return Math.min(1, Math.sqrt(sum / samples.length) * 4);
+    };
+  } catch {
+    return null;
+  }
+}
 
 type StartOptions = {
   /** Resolves the conversation to talk in, creating it when there is none yet. */
@@ -62,6 +98,7 @@ export function useRealtimeVoice() {
     target.connection.close();
     target.player.pause();
     target.player.srcObject = null;
+    void target.audio?.close().catch(() => undefined);
   }, []);
 
   const stop = useCallback(() => {
@@ -98,14 +135,17 @@ export function useRealtimeVoice() {
       const connection = new RTCPeerConnection();
       const player = new Audio();
       player.autoplay = true;
-      const current: Live = { connection, stream, player };
+      const audio = audioContext();
+      const current: Live = { connection, stream, player, audio, input: meter(audio, stream), output: null };
       if (mine !== run.current) return release(current);
       live.current = current;
 
       try {
         stream.getTracks().forEach((track) => connection.addTrack(track, stream));
         connection.ontrack = (event) => {
-          player.srcObject = event.streams[0] ?? new MediaStream([event.track]);
+          const remote = event.streams[0] ?? new MediaStream([event.track]);
+          player.srcObject = remote;
+          current.output = meter(audio, remote);
           void player.play().catch(() => undefined);
         };
         connection.onconnectionstatechange = () => {
@@ -134,5 +174,17 @@ export function useRealtimeVoice() {
 
   useEffect(() => stop, [stop]);
 
-  return { supported: isRealtimeVoiceSupported(), state, failure, start, stop };
+  /** Microphone and assistant loudness, 0–1; both read 0 when nothing is live. */
+  const getInputVolume = useCallback(() => live.current?.input?.() ?? 0, []);
+  const getOutputVolume = useCallback(() => live.current?.output?.() ?? 0, []);
+
+  return {
+    supported: isRealtimeVoiceSupported(),
+    state,
+    failure,
+    start,
+    stop,
+    getInputVolume,
+    getOutputVolume,
+  };
 }

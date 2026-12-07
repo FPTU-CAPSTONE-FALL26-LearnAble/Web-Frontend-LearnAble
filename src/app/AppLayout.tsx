@@ -16,12 +16,14 @@ import { useAuthStore } from "@/features/auth/store/authStore";
 /** Built on each render, so the names follow the chosen language. */
 const navItems = () => [
   { to: "/home", label: vi.app.nav.home },
+  { to: "/learn", label: vi.app.nav.learn },
   { to: "/practice", label: vi.app.nav.practice },
   { to: "/assistant", label: vi.app.nav.assistant },
   { to: "/progress", label: vi.app.nav.progress },
   { to: "/schedule", label: vi.app.nav.schedule },
   { to: "/results", label: vi.app.nav.results },
   { to: "/notifications", label: vi.app.nav.notifications },
+  { to: "/profile", label: vi.app.nav.profile },
   { to: "/settings/accessibility", label: vi.app.nav.settings },
 ];
 
@@ -64,12 +66,21 @@ export function AppLayout() {
     <div className="flex min-h-dvh flex-col">
       <SkipLink />
       <header role="banner" className="border-b-4 border-foreground bg-background">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 sm:px-6 md:px-8">
+        <div className="mx-auto flex max-w-[88rem] flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 sm:px-6 md:px-8">
           <Link to="/home" className="text-3xl font-extrabold tracking-tight">
             {vi.app.name}
           </Link>
           <div className="ms-auto flex flex-wrap items-center gap-3">
-            {user ? <p className="text-lg font-bold">{user.fullName}</p> : null}
+            {/* The name opens the student's own profile. */}
+            {user ? (
+              <Link
+                to="/profile"
+                aria-label={`${user.fullName}, ${vi.profile.title}`}
+                className="inline-flex min-h-12 items-center text-lg font-bold underline-offset-4 hover:underline"
+              >
+                {user.fullName}
+              </Link>
+            ) : null}
             <button
               type="button"
               onClick={signOut}
@@ -84,7 +95,7 @@ export function AppLayout() {
         </div>
         {/* The page that is open is marked by a thick bar under its name, not by colour alone. */}
         <nav aria-label={vi.app.name} className="border-t-2 border-border">
-          <div className="mx-auto flex max-w-7xl flex-wrap gap-x-1 px-2 sm:px-4 md:px-6">
+          <div className="mx-auto flex max-w-[88rem] flex-wrap gap-x-1 px-1 sm:px-3 md:px-5">
             {navItems().map((item) => (
               <NavLink
                 key={item.to}
@@ -108,7 +119,10 @@ export function AppLayout() {
           </div>
         </nav>
       </header>
-      <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 md:px-8">
+      <main
+        id="main"
+        className="mx-auto w-full max-w-[88rem] flex-1 px-4 py-8 sm:px-6 md:px-8"
+      >
         <Outlet context={{ signOut }} />
       </main>
       <AudioGuide area="student" />

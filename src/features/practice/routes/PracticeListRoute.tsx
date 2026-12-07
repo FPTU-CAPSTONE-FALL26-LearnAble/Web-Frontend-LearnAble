@@ -6,6 +6,7 @@ import type { PracticeSession } from "@/api/studentPractice";
 import { useMyPracticeSessions } from "@/features/practice/api/usePracticeSessions";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { vi } from "@/shared/strings/vi";
+import { StatusTag } from "@/features/shared/StatusTag";
 import { cn } from "@/shared/ui/cn";
 
 const t = vi.practice;
@@ -85,8 +86,10 @@ function SessionCard({ session }: { session: PracticeSession }) {
       )}
     >
       <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <p className="w-fit rounded-md border-2 border-foreground px-3 py-1 text-base font-extrabold tracking-wide uppercase">
-          {t.status[state]}
+        <p>
+          <StatusTag tone={state === "open" ? "attention" : state === "upcoming" ? "info" : "neutral"}>
+            {t.status[state]}
+          </StatusTag>
         </p>
         <h2 id={headingId} className="text-3xl font-extrabold tracking-tight">
           {name}

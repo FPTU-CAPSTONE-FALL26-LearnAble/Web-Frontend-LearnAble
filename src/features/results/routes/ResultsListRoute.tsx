@@ -1,10 +1,10 @@
-import { CalendarClock, Check, X } from "lucide-react";
+import { CalendarClock } from "lucide-react";
 import { Link } from "react-router";
 import type { ExamResult } from "@/api/results";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { vi } from "@/shared/strings/vi";
 import { useExamResults } from "@/features/results/api/useExamResults";
-import { ResultStatus } from "@/features/results/components/ResultStatus";
+import { PassTag, ResultStatus } from "@/features/results/components/ResultStatus";
 import { formatExamDate } from "@/features/schedule/scheduleView";
 
 const t = vi.results;
@@ -25,10 +25,7 @@ export function ScoreLine({ result, large = false }: { result: ExamResult; large
         <p className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xl font-bold">
           {result.scoreOnTen !== null ? <span>{t.scoreOnTen(result.scoreOnTen)}</span> : null}
           {result.passed !== null ? (
-            <span className="flex items-center gap-2 font-extrabold uppercase">
-              {result.passed ? <Check aria-hidden className="size-6" strokeWidth={3} /> : <X aria-hidden className="size-6" strokeWidth={3} />}
-              {result.passed ? t.status.passed : t.status.failed}
-            </span>
+            <PassTag passed={result.passed}>{result.passed ? t.status.passed : t.status.failed}</PassTag>
           ) : null}
         </p>
       ) : null}
