@@ -203,6 +203,25 @@ function LiveAttempt({
     <p className="mx-2 mb-2 rounded border-2 border-foreground px-4 py-3 font-semibold">{t.codingUnsupported}</p>
   ) : null;
 
+  const scenario = useMemo(() => {
+    const raw = attempt.scenario;
+    if (!raw?.content?.trim() && !raw?.instructions?.trim()) return null;
+    const audioUrl = raw.audio?.url?.trim();
+    return {
+      content: raw.content,
+      instructions: raw.instructions,
+      audio: audioUrl ? (
+        <audio
+          controls
+          preload="none"
+          src={audioUrl}
+          aria-label={vi.exam.player.scenarioAudioLabel}
+          className="w-full"
+        />
+      ) : undefined,
+    };
+  }, [attempt.scenario]);
+
   return (
     <>
       <AssessmentPlayer
@@ -211,6 +230,7 @@ function LiveAttempt({
         questions={questions}
         answers={answers}
         flagged={flagged}
+        scenario={scenario}
         onAnswerChange={change}
         onToggleFlag={(questionId) =>
           setFlagged((items) =>

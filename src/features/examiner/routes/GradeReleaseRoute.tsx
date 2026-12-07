@@ -142,6 +142,15 @@ export function ResultReview({
       <div id={`review-log-${attemptId}`} hidden={!showLog} className={showLog ? "border-b border-border p-4" : undefined}>
         {showLog ? <AttemptActivityPanel key={attemptId} attemptId={attemptId} /> : null}
       </div>
+      {detail.data.scenario?.content?.trim() || detail.data.scenario?.instructions?.trim() ? (
+        <details className="border-b border-border bg-card px-4 py-2">
+          <summary className="min-h-11 cursor-pointer py-2 text-sm font-bold text-primary">Shared scenario</summary>
+          <div className="space-y-2 border-t border-border pt-3 pb-3 text-sm">
+            {detail.data.scenario.instructions?.trim() ? <p className="whitespace-pre-wrap rounded-lg bg-muted/50 p-3"><strong>Instructions:</strong> {detail.data.scenario.instructions}</p> : null}
+            {detail.data.scenario.content?.trim() ? <p className="whitespace-pre-wrap leading-relaxed">{detail.data.scenario.content}</p> : null}
+          </div>
+        </details>
+      ) : null}
       <div className="divide-y divide-border">
         {shown.map((question) => (
           <ReviewQuestion
