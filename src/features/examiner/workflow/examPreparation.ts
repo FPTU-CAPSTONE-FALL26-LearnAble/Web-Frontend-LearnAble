@@ -8,6 +8,8 @@ export type ExamPreparationDraft = {
   /** Set when an existing Draft paper is being edited rather than a new one created. */
   editingPaper: boolean;
   examSubjectETag: string;
+  savedSubject?: Record<string, unknown>;
+  savedPaper?: Record<string, unknown>;
   subjectId: string;
   semesterId: string;
   examTypeId: string;

@@ -58,9 +58,9 @@ export function ShiftImagePanel({ shift, embedded = false }: { shift: SharedExam
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-lg font-bold text-primary"><ImageIcon aria-hidden className="size-5 shrink-0" />Shift image</h2>
         <div className="flex flex-wrap items-center gap-2">
-          {editable ? <Button size="exam" variant={shift.imageUrl ? "outline" : "default"} disabled={save.isPending} onClick={() => input.current?.click()}><Upload aria-hidden />{shift.imageUrl ? "Replace image" : "Upload image"}</Button> : null}
-          {visible ? <Button size="exam" variant="outline" onClick={() => setExpanded(true)}><Maximize2 aria-hidden />View full image</Button> : null}
-          {previewError ? <Button size="exam" variant="outline" disabled={image.isFetching || save.isPending} onClick={retry}><RefreshCw aria-hidden />Retry preview</Button> : null}
+          {editable ? <Button size="exam-compact" variant={shift.imageUrl ? "outline" : "default"} disabled={save.isPending} onClick={() => input.current?.click()}><Upload aria-hidden />{shift.imageUrl ? "Replace image" : "Upload image"}</Button> : null}
+          {visible ? <Button size="exam-compact" variant="outline" onClick={() => setExpanded(true)}><Maximize2 aria-hidden />View full image</Button> : null}
+          {previewError ? <Button size="exam-compact" variant="outline" disabled={image.isFetching || save.isPending} onClick={retry}><RefreshCw aria-hidden />Retry preview</Button> : null}
           {editable && shift.imageUrl ? <Button size="icon-exam" variant="outline" aria-label="Delete image" disabled={save.isPending} onClick={() => setConfirmDelete(true)}><Trash2 aria-hidden className="text-destructive" /></Button> : null}
         </div>
       </header>

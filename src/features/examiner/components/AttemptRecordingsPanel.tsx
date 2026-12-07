@@ -54,7 +54,7 @@ export function AttemptRecordingsPanel({ attemptId, embedded = false }: { attemp
           <Camera className={embedded ? "size-4 text-primary" : "size-5 text-primary"} aria-hidden />
           <Heading className={embedded ? "text-sm font-bold text-primary" : "text-lg font-semibold"}>Proctoring recordings</Heading>
         </div>
-        <Button size="exam" variant="outline" disabled={recordings.isFetching} onClick={() => void recordings.refetch()}>
+        <Button size="exam-compact" variant="outline" disabled={recordings.isFetching} onClick={() => void recordings.refetch()}>
           {recordings.isFetching ? "Refreshing…" : "Refresh recordings"}
         </Button>
       </div>
@@ -96,7 +96,7 @@ export function AttemptRecordingsPanel({ attemptId, embedded = false }: { attemp
               {(recording.segments?.items ?? []).map((segment) => (
                 <Button
                   key={segment.sequenceNumber}
-                  size="exam"
+                  size="exam-compact"
                   variant="outline"
                   disabled={
                     segment.status !== "Ready" && !segment.canDeleteLocalFile

@@ -57,7 +57,7 @@ export function QuestionTemplateButton({ subjects, subjectId = "", examPaperId, 
       <DialogContent>
         <DialogHeader><DialogTitle variant="accent">Download {templateNames[kind]} template</DialogTitle><DialogDescription>Select a subject to get its current topics and exam types.</DialogDescription></DialogHeader>
         <ChoiceField label="Template subject" value={selected} placeholder="Select a subject" disabled={download.isPending} options={subjects.map((subject) => ({ value: subject.subjectId, label: `${subject.subjectCode} · ${subject.subjectNameEn ?? "Unnamed subject"}` }))} onChange={setSelected} />
-        <DialogFooter><Button type="button" size="xl" disabled={!selected || download.isPending} onClick={() => download.mutate({ id: selected, templateKind: kind })}>{download.isPending ? "Downloading…" : "Download template"}</Button></DialogFooter>
+        <DialogFooter><Button type="button" size="exam-compact" disabled={!selected || download.isPending} onClick={() => download.mutate({ id: selected, templateKind: kind })}>{download.isPending ? "Downloading…" : "Download template"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   </>;

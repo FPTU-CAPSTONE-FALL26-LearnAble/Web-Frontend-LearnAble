@@ -1,3 +1,4 @@
+import { subjectSnapshot, paperSnapshot } from "@/features/examiner/workflow/draftConcurrency";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -242,6 +243,8 @@ export function ExamBankRoute() {
       ...emptyExamPreparation,
       purpose: subject.purpose === "Practice" ? "Practice" : "Official",
       editingPaper: true,
+      savedSubject: subjectSnapshot(subject),
+      savedPaper: paperSnapshot(paper),
       examSubjectId: subject.examSubjectId,
       examSubjectETag: subject.eTag ?? "",
       examPaperId: paper.examPaperId,
@@ -309,7 +312,7 @@ export function ExamBankRoute() {
           </>
         }
       />
-      {packages.isError ? <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 p-4 text-sm"><p>Sealed package status could not be verified. Draft editing is paused until it can be checked.</p><Button variant="outline" size="exam" onClick={() => void packages.refetch()}>Retry package status</Button></div> : null}
+      {packages.isError ? <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 p-4 text-sm"><p>Sealed package status could not be verified. Draft editing is paused until it can be checked.</p><Button variant="outline" size="exam-compact" onClick={() => void packages.refetch()}>Retry package status</Button></div> : null}
       <section aria-label="Exam paper overview" className="grid gap-4 rounded-2xl border border-border bg-card p-4 sm:grid-cols-2 xl:grid-cols-4">
         <Metric
           label={paths.readOnly ? "Available to schedule" : "Valid exam packages"}
@@ -337,9 +340,9 @@ export function ExamBankRoute() {
       <section aria-label="Exam paper search and filters" className="examiner-panel mt-5 space-y-4 p-4">
         <form className="flex flex-wrap items-center gap-2" onSubmit={event => { event.preventDefault(); setSearch(query.trim()); }}>
           <div className="min-w-0 flex-1 basis-60"><Input aria-label="Search exam papers" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search by code, subject, or title" /></div>
-          <Button type="submit" size="exam"><Search aria-hidden />Search</Button>
-          <Button type="button" size="exam" variant="outline" aria-expanded={!filtersHidden} aria-controls="paper-filter-panel" onClick={toggleFilters}><SlidersHorizontal aria-hidden />{filtersHidden ? "Show filters" : "Hide filters"}{activeFilterCount ? <span aria-label={`${activeFilterCount} active`} className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-bold leading-5 text-primary-foreground">{activeFilterCount}</span> : null}</Button>
-          <Button type="button" size="exam" variant="outline" onClick={resetFilters}>Reset filters</Button>
+          <Button type="submit" size="exam-compact"><Search aria-hidden />Search</Button>
+          <Button type="button" size="exam-compact" variant="outline" aria-expanded={!filtersHidden} aria-controls="paper-filter-panel" onClick={toggleFilters}><SlidersHorizontal aria-hidden />{filtersHidden ? "Show filters" : "Hide filters"}{activeFilterCount ? <span aria-label={`${activeFilterCount} active`} className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-bold leading-5 text-primary-foreground">{activeFilterCount}</span> : null}</Button>
+          <Button type="button" size="exam-compact" variant="outline" onClick={resetFilters}>Reset filters</Button>
         </form>
         {filtersHidden ? <ul aria-label="Active filters" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">{filterSummary.map(item => <li key={item.name}><span className="text-muted-foreground">{item.name}: </span><strong className={item.active ? "font-semibold text-primary" : "font-medium"}>{item.value}</strong></li>)}</ul> : null}
         <div id="paper-filter-panel" hidden={filtersHidden} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

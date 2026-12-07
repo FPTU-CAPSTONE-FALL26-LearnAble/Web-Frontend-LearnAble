@@ -175,7 +175,7 @@ export function ReportCharts({
           ) : scoresError ? (
             <div role="alert" className="space-y-3 py-8 text-center text-sm">
               <p>Detailed scores could not be loaded.</p>
-              <Button size="exam" variant="outline" onClick={onRetryScores}>
+              <Button size="exam-compact" variant="outline" onClick={onRetryScores}>
                 Retry score distribution
               </Button>
             </div>

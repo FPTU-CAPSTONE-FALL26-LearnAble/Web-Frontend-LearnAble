@@ -143,7 +143,7 @@ export function ShiftPackagePanel({
             : "Waiting for package";
   const publishAction = attached && shiftStatus === "Draft" ? (<div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            {readyToPublish ? <Button size={publishTarget !== undefined ? "xl" : "exam"} disabled={publishShift.isPending || !packageVerified || openShift.isPending} onClick={() => publishShift.mutate()}>{publishShift.isPending ? "Publishing…" : "Publish shift"}</Button> : <Button size={publishTarget !== undefined ? "xl" : "exam"} disabled>{checkingReadiness ? "Checking people setup…" : "Complete people setup first"}</Button>}
+            {readyToPublish ? <Button size="exam-compact" disabled={publishShift.isPending || !packageVerified || openShift.isPending} onClick={() => publishShift.mutate()}>{publishShift.isPending ? "Publishing…" : "Publish shift"}</Button> : <Button size="exam-compact" disabled>{checkingReadiness ? "Checking people setup…" : "Complete people setup first"}</Button>}
             <span className="text-sm text-muted-foreground">{readyToPublish ? "Publishing locks the package for this shift." : "Import students and invigilators for every room before publishing."}</span>
           </div>
           {!checkingReadiness && readinessProblems.length ? <ul role="status" className="list-disc space-y-1 pl-5 text-sm text-warning-foreground">{readinessProblems.slice(0, 4).map((problem) => <li key={problem}>{problem}</li>)}</ul> : null}
@@ -165,12 +165,12 @@ export function ShiftPackagePanel({
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {selection.isError ? <Badge variant="outline">Status unknown</Badge> : attached ? !compactLayout ? <Badge>Package attached</Badge> : null : <Badge variant="outline">No package</Badge>}
-          {shift.data && location.pathname !== `/examiner/schedule/shared/${shiftId}` ? <Button size="exam" variant="outline" asChild><Link to={`/examiner/schedule/shared/${shiftId}`}>Manage whole shift</Link></Button> : null}
+          {shift.data && location.pathname !== `/examiner/schedule/shared/${shiftId}` ? <Button size="exam-compact" variant="outline" asChild><Link to={`/examiner/schedule/shared/${shiftId}`}>Manage whole shift</Link></Button> : null}
         </div>
       </div>
       {packageChecking ? <p role="status" className="p-4 text-sm text-muted-foreground">Checking the selected package…</p> : null}
       {(publishShift.error || openShift.error || attach.error) && !packageFailure ? <p role="alert" className="p-4 text-sm text-destructive">{packageErrorMessage(publishShift.error || openShift.error || attach.error)}</p> : null}
-      {packageFailure ? <div role="alert" className="m-4 space-y-2 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive"><p>{packageFailure}</p><Button size="exam" variant="outline" onClick={() => void refresh()}>Reload package check</Button></div> : null}
+      {packageFailure ? <div role="alert" className="m-4 space-y-2 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive"><p>{packageFailure}</p><Button size="exam-compact" variant="outline" onClick={() => void refresh()}>Reload package check</Button></div> : null}
       {loading ? <div role="status" aria-label="Loading the package" className="m-5 h-24 animate-pulse rounded-xl bg-muted" /> : null}
       {selection.isError || shift.isError ? (
         <p role="alert" className="p-5 text-sm text-destructive">The package of this shift could not be loaded. {selection.isError ? describeError(selection.error) : describeError(shift.error)}</p>
@@ -230,7 +230,7 @@ export function ShiftPackagePanel({
       ) : null}
       {!attached && !locked && shiftStatus !== "Published" ? (
         <div className={overview ? "mt-3 flex flex-wrap gap-2 border-t border-border pt-3" : "flex flex-wrap gap-2 border-t border-border p-5"}>
-          {!attached ? <Button size="exam" disabled={attach.isPending || loading || selection.isError || !shift.data} onClick={() => attach.mutate()}>{attach.isPending ? "Drawing a compatible paper…" : "Draw compatible paper"}</Button> : null}
+          {!attached ? <Button size="exam-compact" disabled={attach.isPending || loading || selection.isError || !shift.data} onClick={() => attach.mutate()}>{attach.isPending ? "Drawing a compatible paper…" : "Draw compatible paper"}</Button> : null}
         </div>
       ) : null}
       {overview && scheduleStatus !== "Draft" && scheduleLabel ? <details className="border-t border-border px-4">

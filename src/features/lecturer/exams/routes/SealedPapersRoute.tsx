@@ -204,7 +204,7 @@ export function SealedPapersRoute() {
           </div>
         </div>
         <Button
-          size="exam"
+          size="exam-compact"
           variant="outline"
           disabled={papers.isFetching}
           onClick={() => void papers.refetch()}
@@ -248,7 +248,7 @@ export function SealedPapersRoute() {
             </select>
           </label>
           <Button
-            size="exam"
+            size="exam-compact"
             variant={filtersOpen ? "secondary" : "outline"}
             aria-expanded={filtersOpen}
             aria-controls="sealed-package-filters"
@@ -366,7 +366,7 @@ export function SealedPapersRoute() {
           <p className="font-bold">The packages could not be loaded.</p>
           <p className="mt-1 text-sm">{describeError(papers.error)}</p>
           <Button
-            size="exam"
+            size="exam-compact"
             variant="outline"
             onClick={() => void papers.refetch()}
           >
@@ -391,7 +391,7 @@ export function SealedPapersRoute() {
           <p className="mb-4 mt-1 text-sm text-muted-foreground">
             Try another name or widen your filters.
           </p>
-          <Button size="exam" variant="outline" onClick={reset}>
+          <Button size="exam-compact" variant="outline" onClick={reset}>
             Clear filters
           </Button>
         </section>

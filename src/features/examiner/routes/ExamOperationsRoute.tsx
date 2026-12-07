@@ -124,7 +124,7 @@ export function ExamOperationsRoute() {
     <PreparationSteps steps={isPractice ? practicePreparationSteps : PREPARATION_STEPS} current={2} />
     {preview.error ? <ApiNotice tone="error">{failureText(preview.error, "previewed")}</ApiNotice> : null}
     {questionDetails.some((item) => item.isError) ? <ApiNotice tone="error">Some question details could not be loaded. Refresh before publishing so the paper can be reviewed completely.</ApiNotice> : null}
-    {codingDetails.some((item) => item.isError) ? <ApiNotice tone="error">Coding preview details could not be loaded. Starter code, input/output and sample tests must be available before continuing. <Button variant="outline" size="exam" onClick={() => { codingDetails.filter((item) => item.isError).forEach((item) => void item.refetch()); }}>Retry Coding details</Button></ApiNotice> : null}
+    {codingDetails.some((item) => item.isError) ? <ApiNotice tone="error">Coding preview details could not be loaded. Starter code, input/output and sample tests must be available before continuing. <Button variant="outline" size="exam-compact" onClick={() => { codingDetails.filter((item) => item.isError).forEach((item) => void item.refetch()); }}>Retry Coding details</Button></ApiNotice> : null}
     {publish.error ? <ApiNotice tone="error">{failureText(publish.error, "published")} It may be incomplete, invalid, or changed by another user.</ApiNotice> : null}
     <div className="grid gap-6">
       {preview.isPending || detailsPending ? <div role="status" aria-label="Generating the preview" className="examiner-major animate-pulse space-y-4 p-6"><div className="h-8 w-1/2 rounded-lg bg-muted" /><div className="h-24 rounded-xl bg-muted" /><div className="h-40 rounded-xl bg-muted" /></div> : null}

@@ -564,7 +564,7 @@ export function CreateQuestionRoute() {
                   { value: "code", label: "Coding", icon: Terminal },
                 ].map(({ value, label, icon: Icon }) => {
                   const current = draft.type === "single" || draft.type === "multiple" ? "choice" : draft.type === "essay" && draft.answerFormat === "PlantUml" ? "diagram" : draft.type;
-                  return <Button key={value} type="button" variant={current === value ? "default" : "outline"} size="exam" className="justify-start whitespace-normal text-left" aria-pressed={current === value} onClick={() => {
+                  return <Button key={value} type="button" variant={current === value ? "default" : "outline"} size="exam-compact" className="justify-start whitespace-normal text-left" aria-pressed={current === value} onClick={() => {
                     if (current === value) return;
                     const next = draft.type === "essay" && (value === "essay" || value === "diagram") ? draft : createDraft(value === "choice" ? "single" : value === "diagram" ? "essay" : value as QuestionType, draft);
                     update(next.type === "essay" ? { ...next, answerFormat: value === "diagram" ? "PlantUml" : "Text" } : next);

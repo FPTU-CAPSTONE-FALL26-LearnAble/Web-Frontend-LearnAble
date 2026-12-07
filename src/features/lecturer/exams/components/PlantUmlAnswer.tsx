@@ -13,7 +13,7 @@ function DiagramImage({ blob, label }: { blob: Blob; label: string }) {
   if (image?.blob !== blob) return <p role="status" className="text-sm text-muted-foreground">Loading diagram…</p>;
   return <div className="space-y-3">
     <div className="max-h-[36rem] overflow-auto rounded-lg border border-border bg-white p-4"><img src={image.url} alt={label} className="mx-auto h-auto max-w-full" /></div>
-    <Button size="exam" variant="outline" asChild><a href={image.url} target="_blank" rel="noopener noreferrer">Open full-size diagram</a></Button>
+    <Button size="exam-compact" variant="outline" asChild><a href={image.url} target="_blank" rel="noopener noreferrer">Open full-size diagram</a></Button>
   </div>;
 }
 
@@ -32,7 +32,7 @@ export function PlantUmlAnswer({ source, label = "Submitted PlantUML diagram" }:
   return <div className="mt-3 space-y-3">
     {result?.status === "ok" ? <DiagramImage blob={result.svg} label={label} /> : failed ? <div role="status" className="rounded-lg border border-border p-4 text-sm">
       <p>{result?.status === "error" ? `Diagram could not be drawn${result.line ? ` (line ${result.line})` : ""}. Review the submitted code below.` : "Diagram preview unavailable. You can still review the code and enter a score."}</p>
-      {plantUmlRenderer ? <Button size="exam" variant="outline" className="mt-3" onClick={() => void diagram.refetch()}>Retry preview</Button> : null}
+      {plantUmlRenderer ? <Button size="exam-compact" variant="outline" className="mt-3" onClick={() => void diagram.refetch()}>Retry preview</Button> : null}
     </div> : <p role="status" className="text-sm text-muted-foreground">Drawing diagram…</p>}
     <details key={`${source}:${failed}`} open={failed}>
       <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring">View PlantUML code</summary>

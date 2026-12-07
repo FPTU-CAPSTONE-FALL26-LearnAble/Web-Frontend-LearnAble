@@ -148,7 +148,7 @@ export function AttemptActivityPanel({ attemptId }: { attemptId: string }) {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button
-            size="exam"
+            size="exam-compact"
             variant="outline"
             disabled={summary.isFetching || events.isFetching}
             onClick={() => void refresh()}
@@ -159,7 +159,7 @@ export function AttemptActivityPanel({ attemptId }: { attemptId: string }) {
           {(["csv", "json"] as const).map((format) => (
             <Button
               key={format}
-              size="exam"
+              size="exam-compact"
               variant="outline"
               disabled={exporting || invalid || !events.data}
               onClick={() => void download(format)}
@@ -263,7 +263,7 @@ export function AttemptActivityPanel({ attemptId }: { attemptId: string }) {
         <div role="alert" className="px-5 pb-5 text-sm text-destructive">
           Activity logs could not be loaded.{" "}
           {describeError(summary.error ?? events.error)}{" "}
-          <Button size="exam" variant="outline" onClick={() => void refresh()}>
+          <Button size="exam-compact" variant="outline" onClick={() => void refresh()}>
             Try again
           </Button>
         </div>
