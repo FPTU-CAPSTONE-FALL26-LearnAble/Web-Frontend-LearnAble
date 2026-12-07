@@ -8,6 +8,10 @@
  * never be saved as different shortcuts.
  */
 
+import { vi } from "@/shared/strings/vi";
+
+type ReservedReason = keyof typeof vi.shortcuts.reserved;
+
 export type ShortcutRules = {
   /** Bindable key names as the backend spells them; empty means unrestricted. */
   keyCodes: string[];
@@ -105,28 +109,28 @@ const NON_BINDABLE_CODES = new Set([
  * Combinations the exam app must never take over: they belong to the
  * operating system, the browser shell, or NVDA / JAWS, which blind and
  * low-vision students rely on during the exam. The backend catalog adds its
- * own list on top of this one.
+ * own list on top of this one. Each reason is worded in the string catalog.
  */
-export const RESERVED_COMBINATIONS: Record<string, string> = {
-  "Alt+F4": "closes the window",
-  "Alt+Tab": "switches applications",
-  "Ctrl+Alt+Delete": "is reserved by Windows",
-  "Ctrl+Alt+N": "starts NVDA",
-  "Ctrl+W": "closes the window",
-  "Ctrl+Q": "quits the application",
-  "Ctrl+R": "reloads the page",
-  "F5": "reloads the page",
-  "Ctrl+Tab": "switches tabs",
-  "Ctrl+Shift+Tab": "switches tabs",
-  "Ctrl+L": "focuses the address bar",
-  "Ctrl+P": "opens printing",
-  "Ctrl+Shift+I": "opens developer tools",
-  "F12": "opens developer tools",
-  "Ctrl+C": "copies text",
-  "Ctrl+V": "pastes text",
-  "Ctrl+X": "cuts text",
-  "Ctrl+Z": "undoes typing in answers",
-  "Ctrl+A": "selects text in answers",
+export const RESERVED_COMBINATIONS: Record<string, ReservedReason> = {
+  "Alt+F4": "closesWindow",
+  "Alt+Tab": "switchesApps",
+  "Ctrl+Alt+Delete": "windows",
+  "Ctrl+Alt+N": "nvda",
+  "Ctrl+W": "closesWindow",
+  "Ctrl+Q": "quits",
+  "Ctrl+R": "reloads",
+  "F5": "reloads",
+  "Ctrl+Tab": "switchesTabs",
+  "Ctrl+Shift+Tab": "switchesTabs",
+  "Ctrl+L": "addressBar",
+  "Ctrl+P": "prints",
+  "Ctrl+Shift+I": "devTools",
+  "F12": "devTools",
+  "Ctrl+C": "copies",
+  "Ctrl+V": "pastes",
+  "Ctrl+X": "cuts",
+  "Ctrl+Z": "undoes",
+  "Ctrl+A": "selectsAll",
 };
 
 type KeyLike = Pick<
@@ -281,26 +285,24 @@ export function validateCombo(
   taken: Map<string, string>,
   rules: ShortcutRules = DEFAULT_RULES,
 ): string | null {
-  if (!combo) return "Press a key combination to record it.";
+  const t = vi.shortcuts.errors;
+  if (!combo) return t.record;
   const parsed = parseCombo(combo);
   const normalized = normalizeCombo(combo, rules);
-  if (!parsed || !normalized) return "This is not a valid key combination.";
-  if (parsed.modifiers.has("meta"))
-    return "The Windows or Command key cannot be part of an exam shortcut.";
+  if (!parsed || !normalized) return t.invalid;
+  if (parsed.modifiers.has("meta")) return t.noMeta;
   // Rule agreed on 01/11/2026: every exam shortcut holds Ctrl.
-  if (!parsed.modifiers.has("ctrl"))
-    return "Hold Ctrl together with the key. Every exam shortcut uses Ctrl so typing an answer or a screen-reader command never triggers it.";
+  if (!parsed.modifiers.has("ctrl")) return t.needCtrl;
   if (rules.keyCodes.length > 0 && !catalogKey(parsed.key, rules))
-    return `${shortKey(parsed.key)} is not a key the exam app can use in a shortcut.`;
+    return t.keyNotAllowed(shortKey(parsed.key));
   for (const [reserved, reason] of Object.entries(RESERVED_COMBINATIONS)) {
     if (sameCombo(reserved, combo))
-      return `${normalized} cannot be used because it ${reason}.`;
+      return t.reservedBecause(normalized, vi.shortcuts.reserved[reason]);
   }
   if (rules.reservedCombinations.some((reserved) => sameCombo(reserved, combo)))
-    return `${normalized} is reserved by the system and cannot be used.`;
+    return t.reservedBySystem(normalized);
   for (const [other, owner] of taken) {
-    if (sameCombo(other, combo))
-      return `${normalized} is already used by “${owner}”.`;
+    if (sameCombo(other, combo)) return t.taken(normalized, owner);
   }
   return null;
 }

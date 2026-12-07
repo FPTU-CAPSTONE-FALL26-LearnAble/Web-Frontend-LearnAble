@@ -12,7 +12,7 @@ import { Button } from "@/shared/ui/primitives/button";
 import { Input } from "@/shared/ui/primitives/input";
 import { Label } from "@/shared/ui/primitives/label";
 import { cn } from "@/lib/utils";
-import { comboFromEvent, sameCombo, type ShortcutRules } from "./shortcutKeys";
+import { comboFromEvent, sameCombo, type ShortcutRules } from "@/features/shortcuts/shortcutKeys";
 import {
   OPTION_LETTERS,
   SAMPLE_QUESTIONS,

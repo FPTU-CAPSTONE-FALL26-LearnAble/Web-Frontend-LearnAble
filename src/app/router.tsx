@@ -424,6 +424,7 @@ const routes: RouteObject[] = [
                 path: "/settings/accessibility",
                 element: <AccessibilitySettingsRoute />,
               },
+              { path: "/settings/shortcuts", element: <PersonalShortcutsRoute /> },
               { path: "/home", element: <StudentHomeRoute /> },
               { path: "/exam-schedules/:scheduleId/recording-consent", element: <RecordingConsentRoute /> },
               { path: "/learn", element: <LearnRoute /> },

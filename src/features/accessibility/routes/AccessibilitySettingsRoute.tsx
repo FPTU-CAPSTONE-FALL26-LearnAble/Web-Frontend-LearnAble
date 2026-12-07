@@ -1,4 +1,6 @@
 import { useEffect } from "react";
+import { Link } from "react-router";
+import { Keyboard } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/shared/ui/primitives/card";
 import { Button } from "@/shared/ui/primitives/button";
 import {
@@ -243,6 +245,23 @@ export function AccessibilitySettingsRoute() {
                 {vi.common.save}
               </Button>
             </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <h2 className="text-2xl font-extrabold tracking-tight">{vi.shortcuts.settingsSection}</h2>
+        </CardHeader>
+        <CardContent>
+          <div className="flex flex-col items-start gap-4">
+            <p className="text-lg">{vi.shortcuts.settingsHint}</p>
+            <Button asChild variant="secondary">
+              <Link to="/settings/shortcuts">
+                <Keyboard aria-hidden />
+                {vi.shortcuts.settingsLink}
+              </Link>
+            </Button>
           </div>
         </CardContent>
       </Card>

@@ -24,6 +24,7 @@ const studentRoutes = [
   "/notifications",
   "/profile",
   "/settings/accessibility",
+  "/settings/shortcuts",
 ];
 
 export function isStudentPath(path: string) {

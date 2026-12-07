@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Keyboard } from "lucide-react";
+import { Info } from "lucide-react";
 import {
   createShortcut,
   deleteShortcut,
@@ -8,97 +8,208 @@ import {
   getShortcutCatalog,
   updateShortcut,
   type Shortcut,
+  type ShortcutAction,
+  type ShortcutCatalog,
 } from "@/api/shortcuts";
 import { describeError } from "@/app/providers";
+import { KeyCombo } from "@/features/shortcuts/KeyCombo";
+import { ShortcutCaptureField } from "@/features/shortcuts/ShortcutCaptureField";
+import { normalizeCombo, sameCombo, validateCombo } from "@/features/shortcuts/shortcutKeys";
+import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
+import { vi } from "@/shared/strings/vi";
 import { Button } from "@/shared/ui/primitives/button";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
-import { Input } from "@/shared/ui/primitives/input";
 import { Label } from "@/shared/ui/primitives/label";
 import { toast } from "@/shared/ui/primitives/toast";
 
-type ShortcutDraft = { keyCombination: string; isEnabled: boolean };
+const QUERY_KEY = ["my-shortcuts"];
 
 function ShortcutRow({
-  code,
-  name,
-  description,
+  action,
   shortcut,
-  reserved,
+  catalog,
+  taken,
 }: {
-  code: string;
-  name: string;
-  description?: string | null;
+  action: ShortcutAction;
   shortcut?: Shortcut;
-  reserved: Set<string>;
+  catalog: ShortcutCatalog;
+  /** Every other action's combination, mapped to that action's name. */
+  taken: Map<string, string>;
 }) {
+  const t = vi.shortcuts;
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState<ShortcutDraft>({ keyCombination: shortcut?.keyCombination ?? "", isEnabled: shortcut?.isEnabled ?? true });
-  useEffect(() => setDraft({ keyCombination: shortcut?.keyCombination ?? "", isEnabled: shortcut?.isEnabled ?? true }), [shortcut]);
+  const [combo, setCombo] = useState<string | null>(shortcut?.keyCombination || null);
+  const [isEnabled, setIsEnabled] = useState(shortcut?.isEnabled ?? true);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setCombo(shortcut?.keyCombination || null);
+    setIsEnabled(shortcut?.isEnabled ?? true);
+    setError(null);
+  }, [shortcut]);
+
+  const keysChanged = combo !== null && !(shortcut?.keyCombination && sameCombo(shortcut.keyCombination, combo));
+  const changed = shortcut ? keysChanged || isEnabled !== shortcut.isEnabled : combo !== null;
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: QUERY_KEY });
   const save = useMutation({
-    mutationFn: () => shortcut
-      ? updateShortcut(shortcut.shortcutId, { actionCode: code, ...draft }, shortcut.eTag)
-      : createShortcut({ actionCode: code, ...draft }),
-    onSuccess: async () => {
-      toast({ title: "Shortcut saved", description: `${name} now uses ${draft.keyCombination}.` });
-      await queryClient.invalidateQueries({ queryKey: ["my-shortcuts"] });
+    mutationFn: (keyCombination: string) => {
+      const body = { actionCode: action.code, keyCombination, isEnabled };
+      return shortcut ? updateShortcut(shortcut.shortcutId, body, shortcut.eTag) : createShortcut(body);
     },
-    onError: (error) => toast({ title: "The shortcut could not be saved", description: describeError(error), variant: "error" }),
+    onSuccess: async (saved) => {
+      toast({ title: t.savedTitle, description: t.saved(action.name, saved.keyCombination) });
+      await refresh();
+    },
+    // A refused save is usually a stale ETag or a running exam: reload the list
+    // and say why next to the field the student is working in.
+    onError: (failure) => {
+      setError(`${t.saveFailed}. ${describeError(failure)}`);
+      void refresh();
+    },
   });
   const remove = useMutation({
     mutationFn: () => deleteShortcut(shortcut!.shortcutId, shortcut!.eTag),
     onSuccess: async () => {
-      toast({ title: "Shortcut removed", description: `${name} uses the application default again.` });
-      await queryClient.invalidateQueries({ queryKey: ["my-shortcuts"] });
+      toast({ title: t.removedTitle, description: t.removed(action.name) });
+      await refresh();
     },
-    onError: (error) => toast({ title: "The shortcut could not be removed", description: describeError(error), variant: "error" }),
+    onError: (failure) => {
+      setError(`${t.removeFailed}. ${describeError(failure)}`);
+      void refresh();
+    },
   });
-  const normalized = draft.keyCombination.trim().toLowerCase();
-  const isReserved = [...reserved].some((value) => value.toLowerCase() === normalized);
+
+  const submit = () => {
+    const keys = keysChanged ? combo : shortcut?.keyCombination || combo;
+    const problem = keysChanged ? validateCombo(keys, taken, catalog) : keys ? null : t.errors.record;
+    setError(problem);
+    if (problem || !keys) return;
+    // Also respells a combination saved before key capture (Ctrl+Alt+N → Ctrl+Alt+KeyN).
+    save.mutate(normalizeCombo(keys, catalog) ?? keys);
+  };
+
+  const enabledId = `shortcut-enabled-${action.code}`;
+  const busy = save.isPending || remove.isPending;
   return (
-    <li className="grid gap-4 rounded-xl border border-border p-4 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)_auto] lg:items-end">
-      <div>
-        <p className="font-semibold">{name}</p>
-        <p className="mt-1 text-sm text-muted-foreground">{description || code}</p>
-      </div>
+    <li className="grid gap-4 rounded-xl border border-border p-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,26rem)]">
       <div className="space-y-2">
-        <Label htmlFor={`shortcut-${code}`}>Key combination</Label>
-        <Input id={`shortcut-${code}`} value={draft.keyCombination} placeholder="Ctrl+Alt+N" onChange={(event) => setDraft((value) => ({ ...value, keyCombination: event.target.value }))} />
-        {isReserved ? <p role="alert" className="text-sm text-destructive">This combination is reserved by the application.</p> : null}
-        <div className="flex min-h-11 items-center gap-3 text-sm font-medium">
-          <Checkbox id={`shortcut-enabled-${code}`} checked={draft.isEnabled} onCheckedChange={(checked) => setDraft((value) => ({ ...value, isEnabled: checked === true }))} />
-          <Label className="cursor-pointer" htmlFor={`shortcut-enabled-${code}`}>Enabled</Label>
-        </div>
+        <h2 className="text-lg font-bold">{action.name}</h2>
+        {action.description ? <p className="text-sm text-muted-foreground">{action.description}</p> : null}
+        <p className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="font-medium">{t.current}:</span>
+          {shortcut?.keyCombination ? <KeyCombo combo={shortcut.keyCombination} /> : <span className="text-muted-foreground">{t.notSet}</span>}
+        </p>
       </div>
-      <div className="flex flex-wrap gap-2">
-        {shortcut ? <Button variant="outline" disabled={remove.isPending} onClick={() => remove.mutate()}>{remove.isPending ? "Removing…" : "Reset"}</Button> : null}
-        <Button disabled={!draft.keyCombination.trim() || isReserved || save.isPending} onClick={() => save.mutate()}>{save.isPending ? "Saving…" : "Save"}</Button>
+      <div className="space-y-3">
+        <ShortcutCaptureField
+          label={t.fieldLabel(action.name)}
+          value={combo}
+          onChange={(value) => {
+            setCombo(value);
+            // Checked on every key press, so a clash shows up before saving.
+            setError(value && !(shortcut?.keyCombination && sameCombo(shortcut.keyCombination, value)) ? validateCombo(value, taken, catalog) : null);
+          }}
+          error={error}
+          preview={
+            combo
+              ? shortcut?.keyCombination && sameCombo(shortcut.keyCombination, combo)
+                ? t.previewCurrent(combo, action.name)
+                : t.previewFree(combo, action.name)
+              : null
+          }
+          rules={catalog}
+        />
+        <div className="flex min-h-11 items-center gap-3 text-sm font-medium">
+          <Checkbox id={enabledId} checked={isEnabled} onCheckedChange={(checked) => setIsEnabled(checked === true)} />
+          <Label className="cursor-pointer" htmlFor={enabledId}>{t.enabled}</Label>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={!changed || busy} onClick={submit}>
+            {save.isPending ? t.saving : t.save}
+          </Button>
+          {shortcut ? (
+            <Button variant="outline" disabled={busy} onClick={() => remove.mutate()}>
+              {remove.isPending ? t.resetting : t.reset}
+            </Button>
+          ) : null}
+        </div>
       </div>
     </li>
   );
 }
 
-/** Personal exam shortcuts backed by /me/shortcuts. */
+/** Personal exam shortcuts (FR-52) for students and lecturers, backed by /me/shortcuts. */
 export function PersonalShortcutsRoute() {
-  const catalog = useQuery({ queryKey: ["my-shortcuts", "catalog"], queryFn: getShortcutCatalog });
-  const shortcuts = useQuery({ queryKey: ["my-shortcuts"], queryFn: getShortcuts });
-  const byAction = useMemo(() => new Map((shortcuts.data ?? []).map((shortcut) => [shortcut.actionCode, shortcut])), [shortcuts.data]);
-  const reserved = useMemo(() => new Set(catalog.data?.reservedCombinations ?? []), [catalog.data]);
+  const t = vi.shortcuts;
+  useRouteAnnouncer(t.pageTitle, t.title);
+  const catalog = useQuery({ queryKey: [...QUERY_KEY, "catalog"], queryFn: getShortcutCatalog });
+  const shortcuts = useQuery({ queryKey: QUERY_KEY, queryFn: getShortcuts });
+  const byAction = useMemo(
+    () => new Map((shortcuts.data ?? []).map((shortcut) => [shortcut.actionCode, shortcut])),
+    [shortcuts.data],
+  );
+  const names = useMemo(
+    () => new Map((catalog.data?.actions ?? []).map((action) => [action.code, action.name])),
+    [catalog.data],
+  );
+  const takenBy = (code: string) =>
+    new Map(
+      (shortcuts.data ?? [])
+        .filter((shortcut) => shortcut.actionCode !== code && shortcut.keyCombination)
+        .map((shortcut) => [shortcut.keyCombination, names.get(shortcut.actionCode) ?? shortcut.actionCode]),
+    );
+  const pending = catalog.isPending || shortcuts.isPending;
+  const failure = catalog.error ?? shortcuts.error;
+
   return (
-    <main className="space-y-6">
-      <header className="flex items-start gap-3 border-b border-border pb-5">
-        <Keyboard className="mt-1 size-7 text-primary" aria-hidden />
-        <div>
-          <h1 className="text-3xl font-semibold tracking-tight text-primary">Personal keyboard shortcuts</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Choose your own exam controls. Changes apply only to your account.</p>
-        </div>
+    <div className="flex flex-col gap-6">
+      <header className="flex flex-col gap-3 border-b-4 border-foreground pb-6">
+        <h1 tabIndex={-1} className="text-4xl font-extrabold tracking-tight">{t.title}</h1>
+        <p className="text-lg">{t.intro}</p>
       </header>
-      {catalog.data?.requiresControlAltOrMeta ? <p className="rounded-xl border border-warning-foreground/50 bg-warning/40 p-4 text-sm text-warning-foreground">Each custom shortcut must include Ctrl, Alt or Meta. Browser and operating-system shortcuts may still take priority.</p> : null}
-      {catalog.isPending || shortcuts.isPending ? <div role="status" aria-label="Loading shortcuts" className="h-40 animate-pulse rounded-xl bg-muted" /> : null}
-      {catalog.isError || shortcuts.isError ? <div role="alert" className="rounded-xl border border-destructive p-5 text-destructive">The shortcuts could not be loaded. {describeError(catalog.error ?? shortcuts.error)}</div> : null}
-      <ul className="space-y-3">
-        {(catalog.data?.actions ?? []).flatMap((action) => action.code ? [<ShortcutRow key={action.code} code={action.code} name={action.name ?? action.code} description={action.description} shortcut={byAction.get(action.code)} reserved={reserved} />] : [])}
-      </ul>
-      {catalog.isSuccess && !catalog.data.actions.length ? <p className="rounded-xl border border-border p-8 text-center text-muted-foreground">The Backend has not published any customizable shortcut actions.</p> : null}
-    </main>
+      <div className="flex items-start gap-3 rounded-xl border border-border p-4">
+        <Info aria-hidden className="mt-0.5 size-5 shrink-0" />
+        <div className="text-sm">
+          <p className="font-bold">{t.rulesTitle}</p>
+          <ul className="mt-1 list-inside list-disc">
+            <li>{t.ruleCtrl}</li>
+            <li>{t.ruleUnique}</li>
+            <li>{t.ruleDuringExam}</li>
+          </ul>
+        </div>
+      </div>
+      {pending ? <div role="status" aria-label={t.loading} className="h-40 animate-pulse rounded-xl bg-muted" /> : null}
+      {failure ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-destructive p-5 text-destructive">
+          <span>{t.loadFailed} {describeError(failure)}</span>
+          <Button
+            variant="outline"
+            onClick={() => {
+              void catalog.refetch();
+              void shortcuts.refetch();
+            }}
+          >
+            {t.retry}
+          </Button>
+        </div>
+      ) : null}
+      {catalog.data && shortcuts.data ? (
+        catalog.data.actions.length ? (
+          <ul className="space-y-3">
+            {catalog.data.actions.map((action) => (
+              <ShortcutRow
+                key={action.code}
+                action={action}
+                shortcut={byAction.get(action.code)}
+                catalog={catalog.data}
+                taken={takenBy(action.code)}
+              />
+            ))}
+          </ul>
+        ) : (
+          <p className="rounded-xl border border-border p-8 text-center text-muted-foreground">{t.empty}</p>
+        )
+      ) : null}
+    </div>
   );
 }

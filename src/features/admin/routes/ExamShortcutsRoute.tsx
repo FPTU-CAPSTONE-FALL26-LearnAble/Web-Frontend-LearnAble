@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type KeyboardEvent } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CircleCheck,
@@ -19,8 +19,6 @@ import {
   type ShortcutAction,
 } from "@/api/shortcuts";
 import { Button } from "@/shared/ui/primitives/button";
-import { Input } from "@/shared/ui/primitives/input";
-import { Label } from "@/shared/ui/primitives/label";
 import {
   Table,
   TableBody,
@@ -35,96 +33,16 @@ import { adminKeys, useAdminWrite, useExpiredAdminSession } from "../api/useAdmi
 import { ConfirmAction, FormDialog } from "../components/AdminSurfaces";
 import { formatDateTime } from "../components/SystemSurfaces";
 import {
-  comboFromEvent,
-  comboParts,
   normalizeCombo,
   sameCombo,
   validateCombo,
   type ShortcutRules,
-} from "../shortcuts/shortcutKeys";
+} from "@/features/shortcuts/shortcutKeys";
+import { KeyCombo } from "@/features/shortcuts/KeyCombo";
+import { ShortcutCaptureField } from "@/features/shortcuts/ShortcutCaptureField";
 import { ShortcutTester } from "../shortcuts/ShortcutTester";
 
 const RESOURCE = "exam-shortcuts";
-
-export function KeyCombo({ combo }: { combo: string }) {
-  const parts = comboParts(combo);
-  return (
-    <span className="inline-flex flex-wrap items-center gap-1">
-      {/* Read as one phrase ("Ctrl+N"), not key by key. */}
-      <span className="sr-only">{combo}</span>
-      {parts.map((part, index) => (
-        <span key={`${part}-${index}`} className="inline-flex items-center gap-1" aria-hidden>
-          <kbd className="rounded-md border border-border bg-muted px-2 py-0.5 font-mono text-sm font-bold">
-            {part}
-          </kbd>
-          {index < parts.length - 1 && <span className="text-muted-foreground">+</span>}
-        </span>
-      ))}
-    </span>
-  );
-}
-
-/**
- * Records a combination from a real key press. Tab and Shift+Tab are never
- * captured, so keyboard and screen-reader users can always leave the field;
- * Escape is left to the dialog. Backspace or Delete on its own clears it.
- */
-function ShortcutCaptureField({
-  value,
-  onChange,
-  error,
-  preview,
-  rules,
-}: {
-  value: string | null;
-  onChange: (value: string | null) => void;
-  error: string | null;
-  /** What saving the recorded combination will do, once it is valid. */
-  preview: string | null;
-  rules: ShortcutRules;
-}) {
-  const id = useId();
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    const plain = !event.ctrlKey && !event.altKey && !event.metaKey;
-    if (event.key === "Tab" && plain) return;
-    if (event.key === "Escape") return;
-    event.preventDefault();
-    if (plain && !event.shiftKey && (event.key === "Backspace" || event.key === "Delete")) {
-      onChange(null);
-      return;
-    }
-    const combo = comboFromEvent(event.nativeEvent, rules);
-    if (combo) onChange(combo);
-  };
-  return (
-    <div className="space-y-2">
-      <Label htmlFor={id}>New shortcut</Label>
-      <Input
-        id={id}
-        readOnly
-        value={value ?? ""}
-        placeholder="Focus here and press the keys"
-        onKeyDown={onKeyDown}
-        aria-invalid={!!error}
-        aria-describedby={`${id}-help${error ? ` ${id}-error` : ""}`}
-      />
-      <p id={`${id}-help`} className="text-sm text-muted-foreground">
-        Focus the field, hold Ctrl and press the key, for example Ctrl and N
-        together. Press Backspace to clear it. Tab still moves to the next
-        control. If nothing appears, the browser or operating system has taken
-        that combination; choose another.
-      </p>
-      <p role="status" className="min-h-6 text-sm font-bold">
-        {!error && preview ? preview : ""}
-      </p>
-      {error && (
-        <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
 
 /** One catalog action and the shortcut configured for it, if any. */
 type Row = { action: ShortcutAction; shortcut: Shortcut | null };
@@ -445,6 +363,7 @@ export function ExamShortcutsRoute() {
           onSubmit={submitEdit}
         >
           <ShortcutCaptureField
+            label="New shortcut"
             value={captured}
             onChange={(value) => {
               setCaptured(value);

@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router";
 import { AccessibilitySettingsRoute } from "./AccessibilitySettingsRoute";
 import { listenForAnnouncements, useFeedbackStore } from "@/lib/a11y/feedback";
 import { onAnnounce } from "@/shared/a11y/announcer";
@@ -18,7 +19,7 @@ it("makes saved Vietnamese voices unavailable while previewing and saving an Eng
   const fetch = vi.fn(async () => new Response(JSON.stringify({ success: true, data: { voiceCode: "vi-voice", speechRate: 1 } })));
   vi.stubGlobal("fetch", fetch);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={client}><main><AccessibilitySettingsRoute /></main></QueryClientProvider>);
+  render(<QueryClientProvider client={client}><MemoryRouter><main><AccessibilitySettingsRoute /></main></MemoryRouter></QueryClientProvider>);
   await waitFor(() => expect(fetch).toHaveBeenCalled());
   await waitFor(() => expect(JSON.parse(localStorage.getItem("learnable.tts")!).state.voiceUri).toBe("en-voice"));
   expect(screen.getByText(/To use a Vietnamese voice, switch the language/i)).toBeVisible();
@@ -38,7 +39,7 @@ it("turns spoken confirmations on and off, confirming each change aloud, with so
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ success: true, data: {} }))));
   const stopListening = listenForAnnouncements();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={client}><main><AccessibilitySettingsRoute /></main></QueryClientProvider>);
+  render(<QueryClientProvider client={client}><MemoryRouter><main><AccessibilitySettingsRoute /></main></MemoryRouter></QueryClientProvider>);
   expect(screen.getByRole("checkbox", { name: "Play a short sound after each action" })).toBeChecked();
   const aloud = screen.getByRole("checkbox", { name: "Read confirmations aloud" });
   expect(aloud).not.toBeChecked();
@@ -61,7 +62,7 @@ it("chooses how much of the typing is read back, and confirms the choice", async
   const heard: string[] = [];
   const stopHearing = onAnnounce((message) => heard.push(message));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={client}><main><AccessibilitySettingsRoute /></main></QueryClientProvider>);
+  render(<QueryClientProvider client={client}><MemoryRouter><main><AccessibilitySettingsRoute /></main></MemoryRouter></QueryClientProvider>);
   const group = screen.getByRole("group", { name: "Read back what I type" });
   expect(group).toHaveAccessibleDescription(/Alt and R/);
   expect(screen.getByRole("radio", { name: /whole entry when I pause/ })).toBeChecked();
