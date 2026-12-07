@@ -4,7 +4,7 @@ import { cn } from "@/shared/ui/cn";
 import { Slot } from "radix-ui";
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-sm border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-40 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-[calc(1rem*var(--text-scale))]",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-sm border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-40 aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-[calc(1rem*var(--text-scale))]",
   {
     variants: {
       variant: {
@@ -51,7 +51,7 @@ const buttonVariants = cva(
         // em: lớn theo cỡ chữ (desktop phóng thang chữ bằng --text-scale); 100% = 8px/16px/12px như cũ.
         xl: "gap-[0.5em] p-[0.75em] text-base has-data-[icon=inline-end]:pr-[0.75em] has-data-[icon=inline-start]:pl-[0.75em]",
         // exam: đúng mức tối thiểu 44×44 CSS px ở 100%, lớn theo --text-scale.
-        exam: "min-h-[calc(2.75rem*var(--text-scale))] gap-[0.5em] px-[0.75em] py-0 text-base has-data-[icon=inline-end]:pr-[0.75em] has-data-[icon=inline-start]:pl-[0.75em]",
+        exam: "min-h-[calc(2.75rem*var(--text-scale))] gap-[0.5em] border-2 p-[0.75em] text-base has-data-[icon=inline-end]:pr-[0.75em] has-data-[icon=inline-start]:pl-[0.75em]",
         "exam-compact": "min-h-[calc(2.75rem*var(--text-scale))] min-w-[calc(2.75rem*var(--text-scale))] gap-1.5 px-2 py-0 text-sm",
         "icon-exam":
           "size-[calc(2.75rem*var(--text-scale))] [&_svg]:!size-[calc(1.5rem*var(--text-scale))] [&_svg]:stroke-[2]",
@@ -68,6 +68,13 @@ const buttonVariants = cva(
         row: "min-h-[54px] gap-[0.5em] px-5 py-[0.75em] text-base",
       },
     },
+    compoundVariants: [
+      {
+        variant: ["outline", "outline-strong"],
+        size: ["exam", "icon-exam"],
+        class: "border-2 border-input-border dark:border-input-border",
+      },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",

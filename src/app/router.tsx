@@ -125,7 +125,7 @@ function PracticeAttemptPage() {
   const user = useAuthStore((state) => state.user);
   return (
     <PracticeAttemptRoute
-      candidate={{ id: user?.email?.split("@")[0] ?? "", name: user?.fullName ?? "" }}
+      candidate={{ id: user?.userCode ?? "", name: user?.fullName ?? "" }}
     />
   );
 }

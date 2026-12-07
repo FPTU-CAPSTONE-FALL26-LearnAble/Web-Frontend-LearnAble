@@ -12,6 +12,7 @@ import {
   firstPlantUmlQuestionId,
   plantUmlStarterAnswers,
   plantUmlWorkspaceQuestions,
+  plantUmlWorkspaceScenario,
   plantUmlWorkspaceTitle,
   renderDemoPlantUml,
 } from "@/features/demo/data/plantUmlWorkspace";
@@ -69,6 +70,7 @@ export function PlantUmlWorkspaceDemoRoute() {
       exam={{ name: "SWR302 - Practice", id: "07342" }}
       timeLimit={{ remainingMs, totalMs: DEMO_TOTAL_MS }}
       questions={plantUmlWorkspaceQuestions}
+      scenario={plantUmlWorkspaceScenario}
       answers={answers}
       flagged={flagged}
       navigation={navigation}

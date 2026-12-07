@@ -357,6 +357,10 @@ export const viVN: Catalog<EnStrings> = {
     },
     timeBar: {
       spoken: (minutes: number, total: string) => `Thời gian còn lại: khoảng ${minutes} phút trên tổng ${total}`,
+      duration: (hours: number, minutes: number) => {
+        if (hours === 0) return `${minutes} phút`;
+        return minutes === 0 ? `${hours} giờ` : `${hours} giờ ${minutes} phút`;
+      },
       runningLow: "Sắp hết giờ",
       left: (clock: string) => `còn ${clock}`,
       of: (clock: string) => `trên ${clock}`,
@@ -426,10 +430,12 @@ export const viVN: Catalog<EnStrings> = {
       resetDone: "Đã đặt lại về mã khởi đầu. Bấm Ctrl+Z để hoàn tác.",
       emptyResults: "Chạy mã để kiểm tra với các bài kiểm thử mẫu.",
       runningResults: (n: number) => `Đang chạy mã với ${n} bài kiểm thử mẫu…`,
+      stillRunning: "Vẫn đang chạy bài kiểm thử mẫu…",
       allPassed: (n: number) => `Đạt cả ${n} bài kiểm thử mẫu`,
       somePassed: (passed: number, n: number) => `Đạt ${passed} trên ${n} bài kiểm thử mẫu`,
       firstFailed: (index: number) => `Bài kiểm thử ${index} không đạt.`,
       resultsTab: (summary: string) => `Kết quả kiểm thử · ${summary}`,
+      passedTabCount: (passed: number, total: number) => `Đạt ${passed}/${total}`,
       compileErrorTab: "Kết quả kiểm thử · lỗi biên dịch",
       testName: (n: number) => `Bài kiểm thử ${n}`,
       outcome: {
@@ -517,7 +523,8 @@ export const viVN: Catalog<EnStrings> = {
       declined: "Bạn phải đồng ý giám sát để vào bài thi này. Hãy liên hệ giám thị nếu cần hỗ trợ.",
     },
     player: {
-      candidate: (id: string, name: string) => `${id} - ${name}`,
+      /** Student code, then name; either is left out when missing. */
+      candidate: (code: string, name: string) => [code, name].filter(Boolean).join(" - "),
       connected: "Đã kết nối",
       openOptions: "Mở tuỳ chọn",
       options: "Tuỳ chọn",
@@ -572,6 +579,13 @@ export const viVN: Catalog<EnStrings> = {
       questionOf: (index: number, total: number) => `CÂU ${index} TRÊN ${total}`,
       essayLabel: "Viết bài luận của bạn",
       responseLabel: "Viết câu trả lời của bạn",
+      wordCount: (count: number) => `${count} từ`,
+      scenario: "Bối cảnh",
+      scenarioHeading: "Bối cảnh chung",
+      scenarioInstructions: "Hướng dẫn",
+      openScenario: "Hiện bối cảnh chung",
+      closeScenario: "Ẩn bối cảnh chung",
+      scenarioAudioLabel: "Âm thanh bối cảnh chung",
     },
   },
   practice: {

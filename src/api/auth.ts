@@ -10,6 +10,8 @@ import type { AuthTokens } from "@/lib/auth/tokenStore";
  */
 export const userSchema = z.object({
   id: z.string(),
+  /** The student's code (e.g. SE1234). Optional: older backends and persisted users do not carry it. */
+  userCode: z.string().optional(),
   fullName: z.string(),
   email: z.string(),
   role: z.string(),
@@ -41,6 +43,7 @@ const currentUserResponseSchema = z.object({
       universityId: z.string().optional(),
       isSuperAdmin: z.boolean().optional(),
       userId: z.string(),
+      userCode: z.string().nullish(),
       fullName: z.string().nullable(),
       email: z.string().nullable(),
       role: z.string().nullable(),
@@ -78,6 +81,7 @@ export async function getCurrentUser(): Promise<User> {
   }
   return {
     id: response.data.userId,
+    userCode: response.data.userCode?.trim() || undefined,
     fullName: response.data.fullName ?? "LearnAble user",
     email: response.data.email ?? "",
     role: response.data.role ?? "User",

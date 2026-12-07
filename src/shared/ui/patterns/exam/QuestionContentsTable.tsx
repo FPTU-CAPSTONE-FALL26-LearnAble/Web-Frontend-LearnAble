@@ -1,3 +1,4 @@
+import { Button } from "@/shared/ui/primitives/button";
 import {
   Table,
   TableBody,
@@ -35,10 +36,7 @@ export function QuestionContentsTable({
 }: QuestionContentsTableProps) {
   const strings = vi.exam.player;
   return (
-    <section
-      aria-labelledby="section-one-heading"
-      className="overflow-hidden rounded border border-border bg-background"
-    >
+    <div className="overflow-hidden rounded border border-border bg-background">
       <Table>
         {/* A data table names itself with a caption (WCAG 1.3.1). */}
         <TableCaption id="section-one-heading" className="sr-only">
@@ -46,16 +44,28 @@ export function QuestionContentsTable({
         </TableCaption>
         <TableHeader>
           <TableRow className="h-10 border-b border-border bg-player-table-header hover:bg-player-table-header">
-            <TableHead className="w-16 pl-5 font-semibold text-muted-foreground">
+            <TableHead
+              scope="col"
+              className="w-16 pl-5 font-semibold text-muted-foreground"
+            >
               {strings.columnNumber}
             </TableHead>
-            <TableHead className="w-44 font-semibold text-muted-foreground">
+            <TableHead
+              scope="col"
+              className="w-44 font-semibold text-muted-foreground"
+            >
               {strings.columnStatus}
             </TableHead>
-            <TableHead className="font-semibold text-muted-foreground">
+            <TableHead
+              scope="col"
+              className="font-semibold text-muted-foreground"
+            >
               {strings.columnType}
             </TableHead>
-            <TableHead className="w-24 pr-5 text-right font-semibold text-muted-foreground">
+            <TableHead
+              scope="col"
+              className="w-24 pr-5 text-right font-semibold text-muted-foreground"
+            >
               {strings.columnAction}
             </TableHead>
           </TableRow>
@@ -79,22 +89,7 @@ export function QuestionContentsTable({
             return (
               <TableRow
                 key={question.id}
-                role="button"
-                tabIndex={0}
-                className="h-[46px] cursor-pointer border-b border-border/60 transition-colors hover:bg-muted/30"
-                aria-label={strings.contentsRowLabel(
-                  number + 1,
-                  answered,
-                  question.title,
-                  isFlagged,
-                )}
-                onClick={() => onOpenQuestion(number)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    onOpenQuestion(number);
-                  }
-                }}
+                className="h-[46px] border-b border-border/60 transition-colors hover:bg-muted/30"
               >
                 <TableCell className="pl-5 text-base font-semibold text-foreground">
                   {number + 1}
@@ -112,8 +107,22 @@ export function QuestionContentsTable({
                 <TableCell className="text-base text-foreground">
                   {question.title}
                 </TableCell>
-                <TableCell className="pr-5 text-right text-base text-muted-foreground">
-                  {strings.viewAction}
+                <TableCell className="pr-5 text-right">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-base font-normal text-muted-foreground hover:text-foreground"
+                    aria-label={strings.contentsRowLabel(
+                      number + 1,
+                      answered,
+                      question.title,
+                      isFlagged,
+                    )}
+                    onClick={() => onOpenQuestion(number)}
+                  >
+                    {strings.viewAction}
+                  </Button>
                 </TableCell>
               </TableRow>
             );
@@ -130,6 +139,6 @@ export function QuestionContentsTable({
           ) : null}
         </TableBody>
       </Table>
-    </section>
+    </div>
   );
 }

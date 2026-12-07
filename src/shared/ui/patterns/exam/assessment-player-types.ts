@@ -1,9 +1,19 @@
+import type { ReactNode } from "react";
+
 /**
  * The kinds the Backend can send: Single, Multiple, Essay and Coding.
  * "textarea" is the plain answer box hosts use for a coding question in a
  * language the player cannot run.
  */
 export type QuestionKind = "single" | "multi" | "essay" | "textarea" | "coding";
+
+/** Shared exam context (e.g. an SWR case study) that applies across questions. */
+export interface PlayerScenario {
+  content?: string | null;
+  instructions?: string | null;
+  /** Optional audio controls supplied by the host for the shared scenario. */
+  audio?: ReactNode;
+}
 
 /** A C coding question: samples shown in the problem and run by the sandbox. */
 export interface CodingConfig {

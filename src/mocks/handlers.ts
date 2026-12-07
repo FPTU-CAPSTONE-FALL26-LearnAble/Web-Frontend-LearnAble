@@ -84,7 +84,7 @@ export const handlers = [
     const role = roleFromToken(request.headers.get("Authorization"));
     const data =
       role === "student"
-        ? { userId: mockUser.id, fullName: mockUser.fullName, email: mockUser.email, role: mockUser.role }
+        ? { userId: mockUser.id, userCode: "SE1234", fullName: mockUser.fullName, email: mockUser.email, role: mockUser.role }
         : { ...mockAccounts[role], email: `${role}@learnable.local` };
     return HttpResponse.json({ success: true, message: null, data, errors: null });
   }),

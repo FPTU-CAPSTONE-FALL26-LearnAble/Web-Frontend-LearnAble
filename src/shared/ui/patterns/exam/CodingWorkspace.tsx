@@ -72,6 +72,8 @@ export interface CodingWorkspaceProps {
 
 export const SAVE_DELAY_MS = 1000;
 export const RUN_TIMEOUT_MS = 30_000;
+/** Announce a polite fallback message if a sample-test run takes longer than 10 seconds. */
+export const LONG_RUN_NOTICE_MS = 10_000;
 
 type Tab = "problem" | "code" | "results";
 
@@ -216,6 +218,14 @@ export function CodingWorkspace({
           ? { kind: "done", result: lastRun }
           : localRun;
   const running = run.kind === "running";
+  useEffect(() => {
+    if (!running) return;
+    const noticeTimer = window.setTimeout(
+      () => announce(strings.stillRunning),
+      LONG_RUN_NOTICE_MS,
+    );
+    return () => window.clearTimeout(noticeTimer);
+  }, [running, strings.stillRunning]);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -503,7 +513,15 @@ export function CodingWorkspace({
       >
         {strings.results}
       </SectionHeader>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-4">
+      {/* Focusable so keyboard users can scroll long test results (WCAG 2.1.1). */}
+      <div
+        role="group"
+        aria-labelledby={ids.results}
+        // A scrollable area must be focusable to be scrolled by keyboard.
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        tabIndex={0}
+        className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-4 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring focus-visible:outline-solid"
+      >
         <CodingResults
           state={run}
           sampleCount={coding.samples.length}
@@ -603,10 +621,12 @@ export function CodingWorkspace({
               </TabsTrigger>
             </TabsList>
           </div>
-          {/* Panels stay mounted so the editor keeps its undo history across tabs. */}
+          {/* Panels stay mounted so the editor keeps its undo history across tabs.
+              tabIndex={-1} avoids a double Tab stop before the inner scrollable pane / editor. */}
           <TabsContent
             value="problem"
             forceMount
+            tabIndex={-1}
             className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden"
           >
             {problem}
@@ -614,6 +634,7 @@ export function CodingWorkspace({
           <TabsContent
             value="code"
             forceMount
+            tabIndex={-1}
             className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden"
           >
             {codeSection}
@@ -621,6 +642,7 @@ export function CodingWorkspace({
           <TabsContent
             value="results"
             forceMount
+            tabIndex={-1}
             className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden"
           >
             {results}
