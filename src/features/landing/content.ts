@@ -13,6 +13,7 @@ const enPublicPages = [
   { to: "/solution", label: "Our solution" },
   { to: "/how-it-works", label: "How it works" },
   { to: "/accessibility", label: "Accessibility" },
+  { to: "/register-university", label: "For universities" },
 ] as const;
 
 
@@ -24,6 +25,8 @@ const enSite = {
   navLabel: "Site pages",
   next: "Next",
   titleSuffix: " — LearnAble",
+  /** Said on arriving at a page, so the number names the key that opens it. */
+  pageArrival: "Page {key}: {label}",
 };
 
 const enHome = {
@@ -258,6 +261,7 @@ export const publicPages = localized(enPublicPages, [
   { to: "/solution", label: "Giải pháp" },
   { to: "/how-it-works", label: "Cách hoạt động" },
   { to: "/accessibility", label: "Trợ năng" },
+  { to: "/register-university", label: "Dành cho trường" },
 ]);
 
 export const site = localized(enSite, {
@@ -268,6 +272,7 @@ export const site = localized(enSite, {
   navLabel: "Các trang",
   next: "Tiếp theo",
   titleSuffix: " — LearnAble",
+  pageArrival: "Trang {key}: {label}",
 });
 
 /** The bottom key bar: one number per page, in menu order, and 0 to sign in. */

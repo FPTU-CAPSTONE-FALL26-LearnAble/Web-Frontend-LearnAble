@@ -16,6 +16,9 @@ import { PracticeListRoute } from "@/features/practice/routes/PracticeListRoute"
 import { PracticeAttemptRoute } from "@/features/practice/routes/PracticeAttemptRoute";
 import { PracticeResultRoute } from "@/features/practice/routes/PracticeResultRoute";
 import { AssistantRoute } from "@/features/assistant/routes/AssistantRoute";
+import { LearnRoute } from "@/features/learn/routes/LearnRoute";
+import { StudentProfileRoute } from "@/features/profile/routes/StudentProfileRoute";
+import { LearnReaderRoute } from "@/features/learn/routes/LearnReaderRoute";
 import { ProgressRoute } from "@/features/progress/routes/ProgressRoute";
 import { ResultsListRoute } from "@/features/results/routes/ResultsListRoute";
 import { ResultDetailRoute } from "@/features/results/routes/ResultDetailRoute";
@@ -53,6 +56,7 @@ import { UniversityRequestsRoute } from "@/features/admin/routes/UniversityReque
 import { UniversityRequestDetailRoute } from "@/features/admin/routes/UniversityRequestDetailRoute";
 import { UniversitySetupRoute } from "@/features/admin/routes/UniversitySetupRoute";
 import { SystemMonitoringRoute } from "@/features/admin/routes/SystemMonitoringRoute";
+import { SystemAnnouncementsRoute } from "@/features/admin/routes/SystemAnnouncementsRoute";
 import { VoiceSettingsRoute } from "@/features/admin/routes/VoiceSettingsRoute";
 import { ExamShortcutsRoute } from "@/features/admin/routes/ExamShortcutsRoute";
 import { GestureConfigRoute } from "@/features/admin/routes/GestureConfigRoute";
@@ -61,7 +65,9 @@ import { MajorsRoute } from "@/features/admin/routes/MajorsRoute";
 import { SubjectsRoute } from "@/features/admin/routes/SubjectsRoute";
 import { TopicsRoute } from "@/features/admin/routes/TopicsRoute";
 import { CurriculumsRoute } from "@/features/admin/routes/CurriculumsRoute";
+import { SemestersRoute } from "@/features/admin/routes/SemestersRoute";
 import {
+  AdminStaffImportRoute,
   ExaminerRecordsRoute,
   UsersRoute,
 } from "@/features/admin/routes/UsersRoute";
@@ -72,6 +78,7 @@ import { RequireStaff } from "@/features/staff/components/RequireStaff";
 import { StaffDashboardRoute } from "@/features/staff/routes/StaffDashboardRoute";
 import { ExamRoomsRoute } from "@/features/staff/routes/ExamRoomsRoute";
 import { StaffPolicyRoute } from "@/features/staff/routes/StaffPolicyRoute";
+import { ExamTypesRoute } from "@/features/staff/routes/ExamTypesRoute";
 import { ExaminerLayout } from "@/features/examiner/components/ExaminerLayout";
 import { RequireExaminer } from "@/features/examiner/components/RequireExaminer";
 import {
@@ -104,6 +111,7 @@ import { PublicLayout } from "@/features/landing/components/PublicLayout";
 import { ChallengesRoute } from "@/features/landing/routes/ChallengesRoute";
 import { HowItWorksRoute } from "@/features/landing/routes/HowItWorksRoute";
 import { LandingRoute } from "@/features/landing/routes/LandingRoute";
+import { UniversityRegistrationRoute } from "@/features/landing/routes/UniversityRegistrationRoute";
 import { PublicAccessibilityRoute } from "@/features/landing/routes/PublicAccessibilityRoute";
 import { SolutionRoute } from "@/features/landing/routes/SolutionRoute";
 import { NotificationsRoute } from "@/features/notifications/routes/NotificationsRoute";
@@ -117,7 +125,7 @@ function PracticeAttemptPage() {
   const user = useAuthStore((state) => state.user);
   return (
     <PracticeAttemptRoute
-      candidate={{ id: user?.email?.split("@")[0] ?? "", name: user?.fullName ?? "" }}
+      candidate={{ id: user?.userCode ?? "", name: user?.fullName ?? "" }}
     />
   );
 }
@@ -154,6 +162,7 @@ const routes: RouteObject[] = [
       { path: "/solution", element: <SolutionRoute /> },
       { path: "/how-it-works", element: <HowItWorksRoute /> },
       { path: "/accessibility", element: <PublicAccessibilityRoute /> },
+      { path: "/register-university", element: <UniversityRegistrationRoute /> },
     ],
   },
   { path: "/demo/components", element: <ComponentDemoRoute /> },
@@ -191,15 +200,15 @@ const routes: RouteObject[] = [
               },
               {
                 path: "/lecturer/questions",
-                element: <QuestionBankRoute />,
+                element: <Navigate to="/lecturer/questions/exam" replace />,
               },
               {
                 path: "/lecturer/questions/exam",
-                element: <Navigate to="/lecturer/questions" replace />,
+                element: <QuestionBankRoute key="exam" purpose="exam" />,
               },
               {
                 path: "/lecturer/questions/practice",
-                element: <Navigate to="/lecturer/questions" replace />,
+                element: <QuestionBankRoute key="practice" purpose="practice" />,
               },
               {
                 path: "/lecturer/questions/new",
@@ -266,11 +275,10 @@ const routes: RouteObject[] = [
               { path: "/admin/university-requests/:requestId", element: <UniversityRequestDetailRoute /> },
               { path: "/admin/university-requests/:requestId/setup", element: <UniversitySetupRoute /> },
               { path: "/admin/users", element: <UsersRoute /> },
+              { path: "/admin/users/import", element: <AdminStaffImportRoute /> },
               { path: "/admin/monitoring", element: <SystemMonitoringRoute /> },
-              {
-                path: "/admin/voice-settings",
-                element: <VoiceSettingsRoute />,
-              },
+              { path: "/admin/announcements", element: <SystemAnnouncementsRoute /> },
+              { path: "/admin/voice-settings", element: <VoiceSettingsRoute /> },
               {
                 path: "/admin/exam-shortcuts",
                 element: <ExamShortcutsRoute />,
@@ -322,6 +330,8 @@ const routes: RouteObject[] = [
               { path: "/staff/subjects", element: <SubjectsRoute /> },
               { path: "/staff/topics", element: <TopicsRoute /> },
               { path: "/staff/curriculums", element: <CurriculumsRoute /> },
+              { path: "/staff/semesters", element: <SemestersRoute /> },
+              { path: "/staff/exam-types", element: <ExamTypesRoute /> },
               { path: "/staff/exam-rooms", element: <ExamRoomsRoute /> },
               { path: "/staff/default-policy", element: <StaffPolicyRoute /> },
             ],
@@ -416,10 +426,13 @@ const routes: RouteObject[] = [
               },
               { path: "/home", element: <StudentHomeRoute /> },
               { path: "/exam-schedules/:scheduleId/recording-consent", element: <RecordingConsentRoute /> },
+              { path: "/learn", element: <LearnRoute /> },
+              { path: "/learn/:materialId", element: <LearnReaderRoute /> },
               { path: "/practice", element: <PracticeListRoute /> },
               { path: "/practice/:sessionId/result", element: <PracticeResultRoute /> },
               { path: "/assistant", element: <AssistantRoute /> },
               { path: "/progress", element: <ProgressRoute /> },
+              { path: "/profile", element: <StudentProfileRoute /> },
               { path: "/schedule", element: <ScheduleRoute /> },
               { path: "/notifications", element: <StudentNotificationsRoute /> },
               { path: "/results", element: <ResultsListRoute /> },
@@ -428,6 +441,8 @@ const routes: RouteObject[] = [
                 path: "/cai-dat/tro-nang",
                 element: <Navigate to="/settings/accessibility" replace />,
               },
+              { path: "/hoc", element: <Navigate to="/learn" replace /> },
+              { path: "/ho-so", element: <Navigate to="/profile" replace /> },
               {
                 path: "/luyen-tap",
                 element: <Navigate to="/practice" replace />,

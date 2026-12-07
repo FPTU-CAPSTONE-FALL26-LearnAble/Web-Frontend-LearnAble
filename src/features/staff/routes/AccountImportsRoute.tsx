@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { Link } from "react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Download, FileSpreadsheet, Upload } from "lucide-react";
 import { describeError } from "@/app/providers";
@@ -21,8 +22,20 @@ function saveFile(file: { blob: Blob; fileName: string | null }, fallback: strin
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function AccountImportsRoute() {
-  const [role, setRole] = useState("Student");
+const staffImportRoles = ["Student", "Lecturer", "Examiner"];
+
+type AccountImportsRouteProps = {
+  /** Roles this actor may import. Admins import only Staff. */
+  roles?: readonly string[];
+  title?: string;
+  /** Admins choose which university the imported accounts belong to. */
+  universitySlot?: (props: { value: string; onChange: (value: string) => void }) => ReactNode;
+  backTo?: { label: string; to: string };
+};
+
+export function AccountImportsRoute({ roles = staffImportRoles, title = "Import accounts", universitySlot, backTo }: AccountImportsRouteProps = {}) {
+  const [role, setRole] = useState(roles[0]);
+  const [universityId, setUniversityId] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [batchId, setBatchId] = useState("");
   const [operationId, setOperationId] = useState("");
@@ -30,13 +43,13 @@ export function AccountImportsRoute() {
   const batchQuery = useQuery({ queryKey: ["staff-account-import", batchId], queryFn: () => getAccountImport(batchId), enabled: Boolean(batchId),
     refetchInterval: (query) => ["Queued", "Processing"].includes(query.state.data?.status ?? "") ? 3000 : false });
   const batch = batchQuery.data;
-  const preview = useMutation({ mutationFn: () => previewAccountImport(role, file!), onSuccess: (result) => { setBatchId(result.batchId); setOperationId(""); setMessage(""); }, onError: (error) => setMessage(describeError(error)) });
+  const preview = useMutation({ mutationFn: () => previewAccountImport(role, file!, universitySlot ? universityId : undefined), onSuccess: (result) => { setBatchId(result.batchId); setOperationId(""); setMessage(""); }, onError: (error) => setMessage(describeError(error)) });
   const commit = useMutation({ mutationFn: ({ current, key }: { current: AccountImportBatch; key: string }) => commitAccountImport(current, key),
     onSuccess: () => { setMessage("Import started. The result will update automatically."); void batchQuery.refetch(); },
     onError: (error) => setMessage(describeError(error)) });
   const download = async (kind: "template" | "result" | "credentials") => {
     try {
-      const result = kind === "template" ? await getAccountImportTemplate(role)
+      const result = kind === "template" ? await getAccountImportTemplate(role, universitySlot ? universityId : undefined)
         : kind === "result" ? await getAccountImportResult(batchId) : await downloadAccountImportCredentials(batchId);
       saveFile(result, `learnable-${kind}.xlsx`);
       if (kind === "credentials") void batchQuery.refetch();
@@ -45,14 +58,15 @@ export function AccountImportsRoute() {
   };
 
   return <div className="space-y-6">
-    <PageHeading title="Import accounts" />
+    <PageHeading title={title}>{backTo ? <Button asChild variant="outline"><Link to={backTo.to}>{backTo.label}</Link></Button> : null}</PageHeading>
     <Card><CardHeader><CardTitle>Prepare an Excel file</CardTitle></CardHeader><CardContent className="space-y-4">
-      <p className="text-sm text-muted-foreground">Download the template for one role, complete the rows, then upload the .xlsx file to check every account before creating it.</p>
+      <p className="text-sm text-muted-foreground">{roles.length > 1 ? "Download the template for one role, complete the rows, then upload the .xlsx file to check every account before creating it." : `Download the ${roles[0]} template, complete the rows, then upload the .xlsx file to check every account before creating it.`}</p>
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-2"><Label htmlFor="import-role">Account role</Label><select id="import-role" className="flex min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm" value={role} onChange={(event) => { setRole(event.target.value); setFile(null); setBatchId(""); }}>{["Student", "Lecturer", "Examiner"].map((value) => <option key={value} value={value}>{value}</option>)}</select></div>
+        {roles.length > 1 ? <div className="space-y-2"><Label htmlFor="import-role">Account role</Label><select id="import-role" className="flex min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm" value={role} onChange={(event) => { setRole(event.target.value); setFile(null); setBatchId(""); }}>{roles.map((value) => <option key={value} value={value}>{value}</option>)}</select></div> : null}
+        {universitySlot ? <div>{universitySlot({ value: universityId, onChange: (value) => { setUniversityId(value); setBatchId(""); } })}</div> : null}
         <div className="space-y-2"><Label htmlFor="import-file">Completed Excel file</Label><Input id="import-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => { setFile(event.target.files?.[0] ?? null); setBatchId(""); }} /></div>
       </div>
-      <div className="flex flex-wrap gap-3"><Button variant="outline" onClick={() => void download("template")}><Download aria-hidden />Download template</Button><Button disabled={!file || preview.isPending} onClick={() => preview.mutate()}><Upload aria-hidden />{preview.isPending ? "Checking…" : "Preview import"}</Button></div>
+      <div className="flex flex-wrap gap-3"><Button variant="outline" disabled={Boolean(universitySlot && !universityId)} onClick={() => void download("template")}><Download aria-hidden />Download template</Button><Button disabled={!file || preview.isPending || Boolean(universitySlot && !universityId)} onClick={() => preview.mutate()}><Upload aria-hidden />{preview.isPending ? "Checking…" : "Preview import"}</Button></div>
     </CardContent></Card>
     {message ? <p role="status" className="rounded-lg border border-border p-3 text-sm">{message}</p> : null}
     {batchQuery.isPending && batchId ? <p role="status">Loading the import…</p> : null}

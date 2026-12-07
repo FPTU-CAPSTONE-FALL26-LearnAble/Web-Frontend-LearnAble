@@ -660,6 +660,51 @@ export const startSemester = (id: string) =>
 export const closeSemester = (id: string) =>
   write(`Semesters/${id}/close`, "PATCH");
 
+/* --------------------------------------------------------------- Exam types */
+
+/**
+ * `ExamTypeResponseModel`. The backend exposes only code, name, description
+ * and the active flag; there is no duration or weight on an exam type.
+ */
+export const adminExamTypeSchema = z
+  .object({
+    examTypeId: z.string(),
+    code: z.string().nullable().optional(),
+    name: z.string().nullable().optional(),
+    description: z.string().nullable().optional(),
+    isActive: z.boolean(),
+  })
+  .transform((row) => ({
+    ...row,
+    code: text(row.code),
+    name: text(row.name),
+    description: row.description ?? "",
+  }));
+export type AdminExamType = z.output<typeof adminExamTypeSchema>;
+
+/** `ExamTypeRequestModel`. PUT replaces every field, so edits send all four. */
+export type ExamTypeBody = {
+  code: string;
+  name: string;
+  description: string | null;
+  isActive: boolean;
+};
+
+/** The list is not paged; inactive types are included so they can be re-enabled. */
+export const getAdminExamTypes = async (): Promise<AdminExamType[]> => {
+  const response = await request(
+    "/examtypes?includeInactive=true",
+    envelope(z.array(adminExamTypeSchema)),
+  );
+  return unwrap(response) as AdminExamType[];
+};
+export const createExamType = (body: ExamTypeBody) =>
+  write("examtypes", "POST", body);
+export const updateExamType = (id: string, body: ExamTypeBody) =>
+  write(`examtypes/${id}`, "PUT", body);
+export const deleteExamType = (id: string) =>
+  write(`examtypes/${id}`, "DELETE");
+
 /* -------------------------------------------------------------- Curriculums */
 
 export const getCurriculums = (filters: ReadFilters = {}) =>
@@ -797,10 +842,10 @@ export const deactivateUser = (id: string) =>
   write(`Users/${id}/deactivate`, "PATCH");
 export const activateUser = (id: string, revision?: string | null) =>
   write(`Users/${id}/activate`, "PATCH", undefined, ifMatch(id, revision));
-/** The temporary password is only sent; the Backend never echoes it back. */
+/** The Backend creates the new password itself and emails it to the account; only the reason is sent. */
 export const resetUserPassword = (
   id: string,
-  body: { temporaryPassword: string; reason: string },
+  body: { reason: string },
   revision?: string | null,
 ) => write(`Users/${id}/reset-password`, "POST", body, ifMatch(id, revision));
 export const changeUserRole = (

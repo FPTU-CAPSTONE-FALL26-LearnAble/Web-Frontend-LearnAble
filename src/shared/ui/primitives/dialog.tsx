@@ -3,6 +3,7 @@ import { cn } from "@/shared/ui/cn"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { Button } from "@/shared/ui/primitives/button"
+import { vi } from "@/shared/strings/vi"
 import { XIcon } from "lucide-react"
 
 function Dialog({
@@ -76,9 +77,8 @@ function DialogContent({
               className="absolute top-4 right-4"
               size={closeButtonSize}
             >
-              <XIcon
-              />
-              <span className="sr-only">Close</span>
+              <XIcon aria-hidden />
+              <span className="sr-only">{vi.common.close}</span>
             </Button>
           </DialogPrimitive.Close>
         )}
@@ -128,11 +128,11 @@ function DialogTitle({
   className,
   variant = "default",
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Title> & { variant?: "default" | "accent" }) {
+}: React.ComponentProps<typeof DialogPrimitive.Title> & { variant?: "default" | "accent" | "accent-lg" }) {
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("font-heading leading-none font-medium", variant === "accent" && "font-bold text-primary", className)}
+      className={cn("font-heading leading-none font-medium", variant === "accent" && "font-bold text-primary", variant === "accent-lg" && "text-2xl font-bold text-primary", className)}
       {...props}
     />
   )

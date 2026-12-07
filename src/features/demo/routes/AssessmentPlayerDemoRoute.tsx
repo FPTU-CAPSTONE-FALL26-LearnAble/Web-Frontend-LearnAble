@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { AssessmentPlayer } from "@/shared/ui/patterns/exam/AssessmentPlayer";
-import type { ContrastOption } from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
+import { applyContrastTheme } from "@/shared/a11y/contrastTheme";
+import type {
+  ContrastOption,
+  PlayerControls,
+} from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
 import type { TextScaleOption } from "@/shared/ui/patterns/exam/AssessmentPlayerTextSizeOptions";
 import type { Answers } from "@/shared/ui/patterns/exam/assessment-player-types";
 import {
@@ -11,6 +15,21 @@ import {
 
 const DEMO_TOTAL_MS = 60 * 60 * 1000;
 const DEMO_REMAINING_MS = 35 * 60 * 1000;
+
+/** What a desktop host would list for a student with a few shortcuts and the built-in gestures. */
+const DEMO_CONTROLS: PlayerControls = {
+  keyboard: [
+    { action: "Next question", keys: ["Ctrl", "Alt", "→"] },
+    { action: "Previous question", keys: ["Ctrl", "Alt", "←"] },
+    { action: "Choose option A", keys: ["Alt", "1"] },
+    { action: "Read what has focus", keys: ["Alt", "Shift", "R"] },
+  ],
+  gestures: [
+    { action: "Next question", gesture: "Open palm" },
+    { action: "Previous question", gesture: "Closed fist" },
+    { action: "Choose the next option", gesture: "Thumb up" },
+  ],
+};
 
 export function AssessmentPlayerDemoRoute() {
   const [answers, setAnswers] = useState<Answers>({});
@@ -45,12 +64,8 @@ export function AssessmentPlayerDemoRoute() {
   }, [textScale]);
 
   useEffect(() => {
-    const root = document.documentElement;
-    if (contrast === "default") delete root.dataset.contrast;
-    else root.dataset.contrast = contrast;
-    return () => {
-      delete root.dataset.contrast;
-    };
+    applyContrastTheme(contrast);
+    return () => applyContrastTheme("default");
   }, [contrast]);
 
   return (
@@ -66,6 +81,7 @@ export function AssessmentPlayerDemoRoute() {
       onContrastChange={setContrast}
       textScale={textScale}
       onTextScaleChange={setTextScale}
+      controls={DEMO_CONTROLS}
       onAnswerChange={(questionId, value) =>
         setAnswers((previous) => ({ ...previous, [questionId]: value }))
       }

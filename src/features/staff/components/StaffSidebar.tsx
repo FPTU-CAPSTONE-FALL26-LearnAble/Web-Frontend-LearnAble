@@ -1,5 +1,7 @@
 import {
   Building2,
+  CalendarRange,
+  ClipboardList,
   ChevronDown,
   DoorOpen,
   FileSpreadsheet,
@@ -26,6 +28,7 @@ import { Avatar, AvatarFallback } from "@/shared/ui/primitives/avatar";
 import { Button } from "@/shared/ui/primitives/button";
 import { Separator } from "@/shared/ui/primitives/separator";
 import { cn } from "@/lib/utils";
+import { staffNavigationStrings } from "../strings";
 
 type Item = { label: string; path: string; icon: LucideIcon };
 type Group = { label: string; id: string; icon: LucideIcon; items: Item[] };
@@ -77,6 +80,8 @@ const groups: Group[] = [
       { label: "Subjects", path: "/staff/subjects", icon: LibraryBig },
       { label: "Topics", path: "/staff/topics", icon: Tags },
       { label: "Curriculums", path: "/staff/curriculums", icon: ScrollText },
+      { label: staffNavigationStrings.semesters, path: "/staff/semesters", icon: CalendarRange },
+      { label: staffNavigationStrings.examTypes, path: "/staff/exam-types", icon: ClipboardList },
       {
         label: "Default Exam Policy",
         path: "/staff/default-policy",

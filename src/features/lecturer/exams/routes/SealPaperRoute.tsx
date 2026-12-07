@@ -58,7 +58,8 @@ export function SealPaperRoute() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
-  const paper = useQuery({ queryKey: ["exam-paper", paperId], queryFn: () => getExamPaper(paperId), enabled: Boolean(paperId) });
+  const [sealed, setSealed] = useState(false);
+  const paper = useQuery({ queryKey: ["exam-paper", paperId], queryFn: () => getExamPaper(paperId), enabled: Boolean(paperId) && !sealed });
   const questions = paper.data?.questions ?? [];
   const audioById = useQuestionAudio(questions.map((question) => question.questionId));
   const imageQueries = useQueries({ queries: questions.map((question) => ({
@@ -75,6 +76,7 @@ export function SealPaperRoute() {
       return sealExamPaper(paperId, paper.data?.eTag);
     },
     onSuccess: (sealedPaper) => {
+      setSealed(true);
       setConfirming(false);
       operation.step(1);
       operation.finish(`${sealedPaper.name ?? paper.data?.name ?? "The exam paper"} is sealed and locked.`);
@@ -88,7 +90,11 @@ export function SealPaperRoute() {
       });
       // Refresh cached lists in the background. A slow refetch must never hold the lecturer on this page
       // after the Backend has already sealed the package successfully.
-      void queryClient.invalidateQueries({ queryKey: ["exam-paper"] });
+      // The draft endpoint rejects sealed papers. Mark its cache stale without
+      // refetching the still-mounted observer during navigation.
+      void queryClient.invalidateQueries({ queryKey: ["exam-paper", paperId], exact: true, refetchType: "none" });
+      void queryClient.invalidateQueries({ queryKey: ["exam-papers"] });
+      void queryClient.invalidateQueries({ queryKey: ["examiner", "exam-paper-bank"] });
       void queryClient.invalidateQueries({ queryKey: ["lecturer", "sealed-papers"] });
     },
     onError: (error) => {

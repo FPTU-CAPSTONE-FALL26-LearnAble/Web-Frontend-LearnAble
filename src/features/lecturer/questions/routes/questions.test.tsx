@@ -15,6 +15,7 @@ import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { bankQuestions, courses } from "@/features/lecturer/questions/data/fixtures";
 import { getExamTypes } from "@/api/exams";
+import { saveCodingQuestion } from "@/api/coding";
 // Every row asks for its own audio state, so under a busy full run the page needs longer than one second.
 configure({ asyncUtilTimeout: 4000 });
 const lecturerApi = vi.hoisted(() => ({
@@ -59,7 +60,7 @@ vi.mock("@/api/lecturer", () => ({
       ),
   }),
   getQuestions: async (filters: Record<string, string | number>) => {
-    const practice = filters.ExamTypeId === "exam-type-practice";
+    const practice = filters.Purpose === "Practice";
     const source = practice ? bankQuestions.slice(0, 4) : bankQuestions;
     const normalizedQuestions = source.map((question, index) => ({
       ...question,
@@ -109,6 +110,7 @@ vi.mock("@/api/exams", () => ({
       description: null,
       isActive: true,
     },
+    { examTypeId: "exam-type-pe", code: "PE", name: "Practical Exam", isActive: true },
     {
       examTypeId: "exam-type-practice",
       code: "PRACTICE",
@@ -187,11 +189,25 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     view(<CreateQuestionRoute />, "/lecturer/questions/new");
     const language = await screen.findByLabelText("Programming language");
     await waitFor(() => expect(language).toHaveTextContent("Python 3"));
-    expect(screen.getByRole("link", { name: "Question Bank" })).toHaveAttribute("href", "/lecturer/questions");
+    expect(screen.getByRole("link", { name: "Question Bank" })).toHaveAttribute("href", "/lecturer/questions/exam");
     await userEvent.click(language);
     expect(screen.getByRole("option", { name: "Python 3 · python3" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: /C#/ })).toBeInTheDocument();
   });
+  it("offers four categories with Single and Multiple as answer modes", async () => {
+    const user = userEvent.setup(); view(<CreateQuestionRoute />, "/?purpose=exam");
+    for (const name of ["Multiple choice", "Essay", "Diagram (PlantUML)", "Coding"]) expect(screen.getByRole("button", { name })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Single" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Multiple choice" }));
+    await user.click(screen.getByLabelText("Answer selection"));
+    await user.click(screen.getByRole("option", { name: "Multiple answers" }));
+    expect(screen.getByLabelText("Answer selection")).toHaveTextContent("Multiple answers");
+    await user.click(screen.getByRole("button", { name: "Diagram (PlantUML)" }));
+    expect(screen.getByRole("button", { name: "Diagram (PlantUML)" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByLabelText("Essay answer format")).not.toBeInTheDocument();
+    expect(screen.getByText(/Students submit PlantUML source text/)).toBeInTheDocument();
+  });
+
   it("searches and paginates questions through the server query", async () => {
     const user = userEvent.setup();
     const fetchSpy = vi.spyOn(globalThis, "fetch");
@@ -210,12 +226,12 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     fetchSpy.mockRestore();
     await expectNoAxeViolations(result.container);
   });
-  it("offers only the four Backend question types, validates and saves a draft", async () => {
+  it("offers four presentation categories while preserving Backend question types", async () => {
     const user = userEvent.setup();
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const result = view(<CreateQuestionRoute />, "/?purpose=exam");
     expect(screen.getByRole("link", { name: "Import question file" })).toHaveAttribute(
-      "href", "/lecturer/questions/import",
+      "href", "/lecturer/questions/import?purpose=exam",
     );
     for (const label of [questionTypes.single, questionTypes.multiple, questionTypes.essay, questionTypes.code]) {
       await user.click(screen.getByRole("button", { name: label }));
@@ -225,7 +241,7 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
       );
     }
     expect(Object.keys(questionTypes)).toEqual(["single", "multiple", "essay", "code"]);
-    expect(screen.queryByRole("button", { name: /MathML \/ LaTeX|Diagram/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /MathML \/ LaTeX/ })).not.toBeInTheDocument();
     await user.click(
       screen.getByRole("button", { name: "Save to Question Bank" }),
     );
@@ -281,6 +297,7 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     expect(lecturerApi.updateQuestion).toHaveBeenCalledWith("edit-1", expect.objectContaining({
       questionType: "Essay",
       answerFormat: "PlantUml",
+      examTypeId: "exam-type-pe",
       maxWords: null,
       gradingCriteria: "Actors and use cases",
       referenceAnswer: "@startuml actor Student @enduml",
@@ -441,8 +458,8 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
   });
   it("offers import and an official template instead of page export", async () => {
     view(<QuestionBankRoute purpose="exam" />);
-    expect(screen.getByRole("link", { name: "Import" })).toHaveAttribute("href", "/lecturer/questions/import");
-    expect(screen.getByRole("button", { name: "Download Excel template" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Import" })).toHaveAttribute("href", "/lecturer/questions/import?purpose=exam");
+    expect(screen.getByRole("combobox", { name: "Download Excel template" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Export current page (.xlsx)" })).not.toBeInTheDocument();
   });
 
@@ -468,7 +485,7 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     expect(within(summary).getAllByRole("listitem")).toHaveLength(7);
     expect(screen.getByRole("button", { name: /Show filters/ })).toHaveTextContent("1");
     expect(screen.getByLabelText("Search questions")).toBeInTheDocument();
-    await waitFor(() => expect(within(screen.getByRole("table", { name: "Question Bank table" })).getAllByRole("row")).toHaveLength(3));
+    await waitFor(() => expect(within(screen.getByRole("table", { name: "Exam Questions table" })).getAllByRole("row")).toHaveLength(3));
   });
 
   it("opens the filters again with their choices intact, and remembers the fold", async () => {
@@ -514,7 +531,7 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
       expect.objectContaining({ difficulty: "Hard" }),
       [],
     );
-    await waitFor(() => expect(lecturerApi.generateLocalQuestionAudio).toHaveBeenCalledWith("created-question"));
+    await waitFor(() => expect(lecturerApi.generateLocalQuestionAudio).toHaveBeenCalledWith("created-question", { language: "vi" }));
     expect(
       screen.queryByRole("button", { name: "Listen to AI reading" }),
     ).not.toBeInTheDocument();
@@ -524,20 +541,52 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
   });
-  it("opens the shared bank for a legacy Practice entry with a normal exam type", async () => {
+  it("saves Coding content separately from input, output and constraints", async () => {
+    const draft = createDraft("code");
+    if (draft.type !== "code") throw new Error("Expected a Coding draft");
+    Object.assign(draft, {
+      examTypeId: "exam-type-final",
+      course: bankQuestions[0].course,
+      topic: bankQuestions[0].topic,
+      content: "Find the largest value.",
+      language: "python3",
+      inputDescription: "Read n integers.",
+      outputDescription: "Print the largest integer.",
+      constraints: "1 to 100 integers.",
+      starterCode: "",
+      testCases: [
+        { id: "public", input: "3 1 9 2", expectedOutput: "9", weight: 1, isPublic: true },
+        { id: "hidden", input: "2 -2 -1", expectedOutput: "-1", weight: 1, isPublic: false },
+      ],
+    });
+    localStorage.setItem(draftKey("question-test", "exam"), JSON.stringify(draft));
+    const user = userEvent.setup();
+    view(<CreateQuestionRoute />, "/?purpose=exam");
+    await user.click(screen.getByRole("button", { name: "Save to Question Bank" }));
+    await waitFor(() => expect(lecturerApi.createQuestionWithOptions).toHaveBeenCalled());
+    expect(lecturerApi.createQuestionWithOptions).toHaveBeenCalledWith(
+      expect.objectContaining({ content: "Find the largest value.", questionType: "Coding", examTypeId: "exam-type-pe" }), [],
+    );
+    expect(saveCodingQuestion).toHaveBeenCalledWith("created-question", expect.objectContaining({
+      inputDescription: "Read n integers.", outputDescription: "Print the largest integer.", constraints: "1 to 100 integers.",
+    }));
+  });
+  it("opens a separate practice bank using Purpose rather than exam type", async () => {
     vi.mocked(getExamTypes).mockResolvedValueOnce([{ examTypeId: "exam-type-final", code: "FE", name: "Final Exam", isActive: true }]);
     view(<QuestionBankRoute purpose="practice" />);
     expect(
-      screen.getByRole("heading", { level: 1, name: "Question Bank" }),
+      screen.getByRole("heading", { level: 1, name: "Practice Questions" }),
     ).toBeInTheDocument();
-    expect(await screen.findByText("EXQ-0001")).toBeInTheDocument();
+    expect(await screen.findByText("PRQ-0001")).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Practice Questions table" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Question banks" })).not.toBeInTheDocument();
     expect(screen.queryByText(/No active practice category/)).not.toBeInTheDocument();
     expect(screen.getByText("Exam type")).toBeInTheDocument();
     expect(screen.getByLabelText("Exam type")).toHaveTextContent("Final Exam");
     expect(screen.getByLabelText("Exam type")).not.toHaveTextContent("PRACTICE ·");
     expect(
       screen.getByRole("link", { name: "Create question" }),
-    ).toHaveAttribute("href", "/lecturer/questions/new");
+    ).toHaveAttribute("href", "/lecturer/questions/new?purpose=practice");
   });
   it("creates a question from the Practice route using the selected active exam type", async () => {
     lecturerApi.createQuestionWithOptions.mockClear();
@@ -551,7 +600,7 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     view(<CreateQuestionRoute />, "/?purpose=practice");
     expect(screen.getByRole("heading", { level: 1, name: "Create question" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Save to Question Bank" }));
-    await waitFor(() => expect(lecturerApi.createQuestionWithOptions).toHaveBeenCalledWith(expect.objectContaining({ examTypeId: "exam-type-final" }), []));
+    await waitFor(() => expect(lecturerApi.createQuestionWithOptions).toHaveBeenCalledWith(expect.objectContaining({ examTypeId: "exam-type-final", purpose: "Practice" }), []));
   });
   it("keeps local drafts separate by question purpose", () => {
     const exam = createDraft("essay");

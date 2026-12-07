@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { Textarea } from "@/shared/ui/primitives/textarea";
 import { sentenceAtTime, splitNarration } from "./narrationTiming";
 
 type Props = {
   value: string;
   audioText?: string;
+  version?: number;
   currentTime: number;
   duration: number;
   pageLabel: string;
@@ -12,46 +13,31 @@ type Props = {
   onPause: () => void;
 };
 
-export function NarrationFollowAlong({ value, audioText, currentTime, duration, pageLabel, onChange, onPause }: Props) {
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const backdropRef = useRef<HTMLPreElement>(null);
-  const activeRef = useRef<HTMLElement>(null);
+export function NarrationFollowAlong({ value, audioText, currentTime, duration, pageLabel, onChange, onPause, version }: Props) {
   const matchesAudio = Boolean(audioText && value.replace(/\s/gu, "") === audioText.replace(/\s/gu, ""));
   const sentences = useMemo(() => splitNarration(value), [value]);
   const activeIndex = matchesAudio ? sentenceAtTime(sentences, currentTime, duration) : -1;
   const activeSentence = activeIndex >= 0 ? sentences[activeIndex] : undefined;
 
-  useEffect(() => {
-    const textarea = textareaRef.current;
-    const backdrop = backdropRef.current;
-    const active = activeRef.current;
-    if (!textarea || !backdrop || !active) return;
-    const target = Math.max(0, active.offsetTop - backdrop.offsetTop - textarea.clientHeight / 2);
-    textarea.scrollTop = target;
-    backdrop.scrollTop = target;
-  }, [activeIndex, value]);
-
   return <div className="flex flex-col gap-2">
-    <label htmlFor="tts-text" className="text-sm font-bold text-foreground">Narration text · {pageLabel}</label>
-    <div className="relative">
-      <pre ref={backdropRef} aria-hidden="true" className="pointer-events-none absolute inset-0 m-0 overflow-hidden whitespace-pre-wrap break-words rounded-md border border-transparent px-3 py-3 font-sans text-base leading-7 text-foreground [scrollbar-gutter:stable]">
-        {activeSentence ? <>{value.slice(0, activeSentence.start)}<mark ref={activeRef} className="rounded-sm bg-primary/25 font-semibold text-foreground ring-1 ring-primary">{value.slice(activeSentence.start, activeSentence.end)}</mark>{value.slice(activeSentence.end)}{"\n"}</> : <>{value}{"\n"}</>}
-      </pre>
+    <label htmlFor="tts-text" className="text-sm font-bold text-foreground">Narration text · {pageLabel}{version != null ? ` / Version ${version}` : ""}</label>
       <Textarea
-        ref={textareaRef}
         id="tts-text"
-        variant="narration-overlay"
-        aria-label={`Editable narration text for ${pageLabel}`}
+        size="exam"
+        aria-label={version != null ? `Narration text for ${pageLabel}, version ${version}` : `Editable narration text for ${pageLabel}`}
+        readOnly={version != null}
         className="relative h-80 min-h-80 resize-y overflow-auto [field-sizing:fixed] [scrollbar-gutter:stable]"
         value={value}
         maxLength={100000}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => { if (version == null) onChange(event.target.value); }}
         onPointerDown={onPause}
         onFocus={onPause}
-        onScroll={(event) => { if (backdropRef.current) backdropRef.current.scrollTop = event.currentTarget.scrollTop; }}
       />
-    </div>
+    {activeSentence ? <div aria-label="Playback reading guide" className="max-h-40 overflow-y-auto rounded-md border border-border p-3 text-sm leading-relaxed">
+      <p className="mb-2 font-semibold">Playback reading guide</p>
+      <p className="whitespace-pre-wrap break-words">{value.slice(0, activeSentence.start)}<mark className="rounded-sm bg-primary/25 text-foreground">{value.slice(activeSentence.start, activeSentence.end)}</mark>{value.slice(activeSentence.end)}</p>
+    </div> : null}
     {audioText && !matchesAudio && <p role="status" className="text-xs text-muted-foreground">This audio was created from earlier text. The highlight will match again after you regenerate it.</p>}
-    {matchesAudio && <p className="text-xs text-muted-foreground">The highlighted position is an estimate based on playback time. Edit directly in this box.</p>}
+    {matchesAudio && <p className="text-xs text-muted-foreground">The reading guide estimates the playback position.{version == null ? " Edit the narration in the text box above." : ""}</p>}
   </div>;
 }

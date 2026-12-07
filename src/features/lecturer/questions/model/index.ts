@@ -2,8 +2,8 @@ import { codingPointErrors } from "./codingPoints";
 export { activeExamTypes } from "@/lib/examTypeLabel";
 
 export const questionTypes = {
-  single: "Single",
-  multiple: "Multiple",
+  single: "Multiple choice",
+  multiple: "Multiple choice",
   essay: "Essay",
   code: "Coding",
 } as const;
@@ -20,6 +20,7 @@ export type ManagedQuestion = {
   subjectName: string;
   topic: string;
   type: "Single" | "Multiple" | "Essay" | "Coding";
+  answerFormat?: string | null;
   difficulty: "Easy" | "Medium" | "Hard";
   score: number;
   status: "Active" | "Draft" | "Archived";
@@ -169,7 +170,6 @@ export function validateDraft(draft: QuestionDraft): string[] {
     errors.push("Answer instructions are required.");
   if (draft.type === "code") {
     errors.push(...codingPointErrors(draft.testCases, draft.points));
-    if (!draft.starterCode.trim()) errors.push("Starter code is required.");
     if (draft.starterCode.length > 16_384) errors.push("Starter code must be 16,384 characters or fewer.");
     if (draft.constraints.length > 4_000) errors.push("Constraints must be 4,000 characters or fewer.");
     if (draft.testCases.length < 2 || draft.testCases.length > 20) errors.push("Provide between 2 and 20 test cases.");

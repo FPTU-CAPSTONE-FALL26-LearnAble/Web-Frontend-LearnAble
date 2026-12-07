@@ -11,7 +11,8 @@ import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
 import { toast } from "@/shared/ui/primitives/toast";
 
-export function AttemptRecordingsPanel({ attemptId }: { attemptId: string }) {
+export function AttemptRecordingsPanel({ attemptId, embedded = false }: { attemptId: string; embedded?: boolean }) {
+  const Heading = embedded ? "h3" : "h2";
   const recordings = useQuery({
     queryKey: ["attempt-recordings", attemptId],
     queryFn: () => getAttemptRecordings(attemptId),
@@ -47,11 +48,11 @@ export function AttemptRecordingsPanel({ attemptId }: { attemptId: string }) {
     }
   };
   return (
-    <section className="space-y-4 rounded-xl border border-border p-5">
+    <section aria-label="Proctoring recordings" className={embedded ? "space-y-3" : "space-y-4 rounded-xl border border-border p-5"}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Camera className="size-5 text-primary" aria-hidden />
-          <h2 className="text-lg font-semibold">Proctoring recordings</h2>
+          <Camera className={embedded ? "size-4 text-primary" : "size-5 text-primary"} aria-hidden />
+          <Heading className={embedded ? "text-sm font-bold text-primary" : "text-lg font-semibold"}>Proctoring recordings</Heading>
         </div>
         <Button size="exam" variant="outline" disabled={recordings.isFetching} onClick={() => void recordings.refetch()}>
           {recordings.isFetching ? "Refreshing…" : "Refresh recordings"}
@@ -82,7 +83,7 @@ export function AttemptRecordingsPanel({ attemptId }: { attemptId: string }) {
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="font-semibold">
-                Started {new Date(recording.startedAt).toLocaleString()}
+                Started {new Date(recording.startedAt).toLocaleString("en-GB", { hour12: false })}
               </p>
               <Badge variant="outline">{recording.status ?? "Unknown"}</Badge>
             </div>
@@ -95,7 +96,7 @@ export function AttemptRecordingsPanel({ attemptId }: { attemptId: string }) {
               {(recording.segments?.items ?? []).map((segment) => (
                 <Button
                   key={segment.sequenceNumber}
-                  size="sm"
+                  size="exam"
                   variant="outline"
                   disabled={
                     segment.status !== "Ready" && !segment.canDeleteLocalFile

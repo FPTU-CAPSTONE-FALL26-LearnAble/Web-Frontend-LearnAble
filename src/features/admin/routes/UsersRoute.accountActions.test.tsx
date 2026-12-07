@@ -21,6 +21,8 @@ const api = vi.hoisted(() => ({
   resetUserPassword: vi.fn(),
 }));
 vi.mock("@/api/admin", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/api/admin")>()), ...api }));
+const photoApi = vi.hoisted(() => ({ getAccountPhoto: vi.fn(), uploadAccountPhoto: vi.fn(), removeAccountPhoto: vi.fn() }));
+vi.mock("@/api/accountPhotos", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/api/accountPhotos")>()), ...photoApi }));
 
 import { UsersRoute } from "./UsersRoute";
 
@@ -76,6 +78,9 @@ beforeEach(() => {
   api.getDepartments.mockResolvedValue(page([]));
   api.getMajors.mockResolvedValue(page([]));
   api.getCurriculums.mockResolvedValue(page([]));
+  Object.values(photoApi).forEach((mock) => mock.mockReset());
+  photoApi.getAccountPhoto.mockResolvedValue(null);
+  photoApi.uploadAccountPhoto.mockResolvedValue({ url: "https://cdn.example.com/new.jpg", revision: "r2" });
   [api.activateUser, api.changeUserRole, api.deactivateUser, api.resetUserPassword].forEach((mock) => mock.mockResolvedValue(undefined));
 });
 
@@ -126,35 +131,34 @@ describe("Account actions on the Users screen", () => {
   });
 
   it("does not let an account reset its own password or change its own role", async () => {
-    renderAs("Admin", "u3");
-    const own = names(await rowOf("Lecturer Three"));
+    renderAs("Staff", "u1");
+    const own = names(await rowOf("Student One"));
     expect(own).not.toContain("Reset password");
     expect(own).not.toContain("Change role");
-    expect(names(await rowOf("Student One"))).toEqual(expect.arrayContaining(["Reset password", "Change role"]));
+    expect(names(await rowOf("Lecturer Three"))).toEqual(expect.arrayContaining(["Reset password", "Change role"]));
   });
 
-  it("resets a password with a temporary password and a reason", async () => {
+  it("resets a password with only a reason, and says the new one is emailed", async () => {
     const user = userEvent.setup();
     renderAs("Staff");
     await user.click(within(await rowOf("Student One")).getByRole("button", { name: "Reset password" }));
     const dialog = screen.getByRole("dialog");
-    await user.type(within(dialog).getByLabelText("Temporary password"), "Temp#2026");
+    expect(dialog).toHaveTextContent(/creates a new password for Student One and sends it to their email address/);
+    expect(within(dialog).queryByLabelText(/password/i)).not.toBeInTheDocument();
     await user.type(within(dialog).getByLabelText("Reason"), "Locked out before the exam");
     await user.click(within(dialog).getByRole("button", { name: "Reset password" }));
     await waitFor(() => expect(api.resetUserPassword).toHaveBeenCalledTimes(1));
-    expect(api.resetUserPassword).toHaveBeenCalledWith("u1", { temporaryPassword: "Temp#2026", reason: "Locked out before the exam" }, "u1-rev");
+    expect(api.resetUserPassword).toHaveBeenCalledWith("u1", { reason: "Locked out before the exam" }, "u1-rev");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
-  it("checks the temporary password and the reason before calling the API", async () => {
+  it("asks for a reason before calling the API", async () => {
     const user = userEvent.setup();
     renderAs("Staff");
     await user.click(within(await rowOf("Student One")).getByRole("button", { name: "Reset password" }));
     const dialog = screen.getByRole("dialog");
-    await user.type(within(dialog).getByLabelText("Temporary password"), "short");
     await user.click(within(dialog).getByRole("button", { name: "Reset password" }));
-    expect(await within(dialog).findByText("The temporary password must be at least 8 characters.")).toBeInTheDocument();
-    expect(within(dialog).getByText("Give a reason for this change.")).toBeInTheDocument();
+    expect(await within(dialog).findByText("Give a reason for this change.")).toBeInTheDocument();
     expect(api.resetUserPassword).not.toHaveBeenCalled();
   });
 
@@ -163,7 +167,6 @@ describe("Account actions on the Users screen", () => {
     renderAs("Staff");
     await user.click(within(await rowOf("Student One")).getByRole("button", { name: "Reset password" }));
     const dialog = screen.getByRole("dialog");
-    await user.type(within(dialog).getByLabelText("Temporary password"), "Temp#2026");
     await user.click(within(dialog).getByLabelText("Reason"));
     await user.paste("x".repeat(501));
     await user.click(within(dialog).getByRole("button", { name: "Reset password" }));
@@ -172,15 +175,14 @@ describe("Account actions on the Users screen", () => {
   });
 
   it("keeps the dialog open and shows the reason when the Backend rejects the reset", async () => {
-    api.resetUserPassword.mockRejectedValue(new ApiFailure({ kind: "server", status: 400 }, "Password does not meet the policy."));
+    api.resetUserPassword.mockRejectedValue(new ApiFailure({ kind: "server", status: 400 }, "The email could not be sent."));
     const user = userEvent.setup();
     renderAs("Staff");
     await user.click(within(await rowOf("Student One")).getByRole("button", { name: "Reset password" }));
     const dialog = screen.getByRole("dialog");
-    await user.type(within(dialog).getByLabelText("Temporary password"), "password");
     await user.type(within(dialog).getByLabelText("Reason"), "Forgot it");
     await user.click(within(dialog).getByRole("button", { name: "Reset password" }));
-    expect(await within(dialog).findByText(/Password does not meet the policy\./)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/The email could not be sent\./)).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
@@ -209,13 +211,52 @@ describe("Account actions on the Users screen", () => {
     expect(api.changeUserRole).not.toHaveBeenCalled();
   });
 
-  it("lets an Admin choose Staff and Admin roles too", async () => {
-    const user = userEvent.setup();
+  it("lists only Staff accounts for an Admin, with password reset but no role change", async () => {
     renderAs("Admin");
-    await user.click(within(await rowOf("Student One")).getByRole("button", { name: "Change role" }));
-    await user.click(within(screen.getByRole("dialog")).getByRole("combobox", { name: "New role" }));
-    expect(await screen.findByRole("option", { name: "Staff" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "Admin" })).toBeInTheDocument();
+    const labels = names(await rowOf("Staff Five"));
+    expect(labels).toEqual(expect.arrayContaining(["Edit", "Photo", "Deactivate", "Reset password"]));
+    expect(labels).not.toContain("Change role");
+    for (const name of ["Student One", "Lecturer Three", "Admin Four"]) {
+      expect(screen.queryByText(name)).not.toBeInTheDocument();
+    }
+    expect(api.getAdminUsers).toHaveBeenCalledWith(expect.objectContaining({ Role: "Staff" }));
+  });
+
+  it("offers Staff a photo action on students, lecturers, examiners and Staff, but not on an Admin", async () => {
+    renderAs("Staff");
+    expect(within(await rowOf("Student One")).getByRole("button", { name: "Photo for Student One" })).toBeInTheDocument();
+    expect(within(await rowOf("Lecturer Three")).getByRole("button", { name: "Photo for Lecturer Three" })).toBeInTheDocument();
+    // A Staff account cannot be edited by Staff, but its photo can be changed.
+    const staffRow = await rowOf("Staff Five");
+    expect(within(staffRow).getByRole("button", { name: "Edit" })).toBeDisabled();
+    expect(within(staffRow).getByRole("button", { name: "Photo for Staff Five" })).toBeEnabled();
+    expect(names(await rowOf("Admin Four"))).not.toContain("Photo");
+  });
+
+  it("changes the photo inside Edit, saved by its own button and with the account's role", async () => {
+    const user = userEvent.setup();
+    renderAs("Staff");
+    await user.click(within(await rowOf("Lecturer Three")).getByRole("button", { name: "Edit" }));
+    const dialog = screen.getByRole("dialog");
+    const section = within(dialog).getByRole("region", { name: "Photo" });
+    expect(await within(section).findByText("No photo uploaded")).toBeInTheDocument();
+    expect(photoApi.getAccountPhoto).toHaveBeenCalledWith({ userId: "u3", role: "Lecturer" });
+
+    const file = new File(["x"], "face.png", { type: "image/png" });
+    await user.upload(within(section).getByLabelText("Upload photo"), file);
+    await user.click(within(section).getByRole("button", { name: "Save photo" }));
+    await waitFor(() => expect(photoApi.uploadAccountPhoto).toHaveBeenCalledWith({ userId: "u3", role: "Lecturer" }, file, undefined));
+    expect(await within(section).findByText("Photo saved.")).toBeInTheDocument();
+    // Saving the photo does not submit or close the account form.
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("shows no photo section while creating an account: there is no account to attach it to yet", async () => {
+    const user = userEvent.setup();
+    renderAs("Staff");
+    await screen.findByText("Student One");
+    await user.click(screen.getByRole("button", { name: /New (user|account)|Create (user|account)/i }));
+    expect(within(screen.getByRole("dialog")).queryByRole("region", { name: /photo/i })).not.toBeInTheDocument();
   });
 
   it("explains that the Backend decides about linked profiles", async () => {

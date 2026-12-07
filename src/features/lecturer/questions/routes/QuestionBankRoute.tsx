@@ -1,3 +1,4 @@
+import { questionCategoryLabel, questionCategoryOptions } from "@/features/examiner/workflow/questionCategory";
 import { useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "react-router";
@@ -51,7 +52,6 @@ const defaults = {
   status: "all",
 };
 const view = {
-  title: "Question Bank",
   usedColumn: "Used in papers",
   empty: "No questions match your filters.",
 };
@@ -61,7 +61,8 @@ export function QuestionBankRoute({
 }: {
   purpose?: QuestionPurpose;
 }) {
-  useRouteAnnouncer(view.title, view.title);
+  const title = purpose === "practice" ? "Practice Questions" : "Exam Questions";
+  useRouteAnnouncer(title, title);
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState(defaults);
@@ -97,7 +98,7 @@ export function QuestionBankRoute({
   // Every filter is listed, also those left at "All", so a folded panel still shows exactly what is applied.
   const filterSummary: Array<{ name: string; value: string; active: boolean }> = [
     { name: "Exam type", value: examTypeOptions.find((item) => item.value === filters.examType)?.label ?? "Not selected", active: true },
-    { name: "Question type", value: filters.type === "all" ? "All types" : filters.type, active: filters.type !== "all" },
+    { name: "Question type", value: filters.type === "all" ? "All types" : questionCategoryOptions.find((item) => item.value === filters.type)?.label ?? filters.type, active: filters.type !== "all" },
     { name: "Difficulty", value: filters.difficulty === "all" ? "All difficulties" : filters.difficulty, active: filters.difficulty !== "all" },
     { name: "Status", value: filters.status === "all" ? "All statuses" : filters.status, active: filters.status !== "all" },
     { name: "Audio", value: audioFilterLabels[filters.audio as AudioFilter] ?? filters.audio, active: filters.audio !== "all" },
@@ -213,14 +214,14 @@ export function QuestionBankRoute({
   };
   return (
     <div className="space-y-6">
-      <PageHeading title={view.title}>
-        <Button size="xl" variant="outline" asChild>
-          <Link to={`/lecturer/questions/import${chosenSubject ? `?subjectId=${encodeURIComponent(chosenSubject.subjectId)}` : ""}`}>
+      <PageHeading title={title}>
+        <Button size="exam" className="w-40 sm:w-44" variant="outline" asChild>
+          <Link to={`/lecturer/questions/import?purpose=${purpose}${chosenSubject ? `&subjectId=${encodeURIComponent(chosenSubject.subjectId)}` : ""}`}>
             <Upload aria-hidden />
             Import
           </Link>
         </Button>
-        <QuestionTemplateButton subjects={subjects} subjectId={filters.subject} label="Excel template" />
+        <QuestionTemplateButton triggerClassName="w-40 min-w-40 sm:w-44 sm:min-w-44" purpose={purpose === "practice" ? "Practice" : "Official"} subjects={subjects} subjectId={filters.subject} label="Excel template" />
         <QueueMissingAudioButton
           statusTarget={audioProgressTarget}
           disabled={!filters.examType || bank.list.isPending}
@@ -230,13 +231,14 @@ export function QuestionBankRoute({
             return questions.filter((question) => filters.subject === "all" || (question.topicId !== null && subjectTopics.has(question.topicId)));
           }}
         />
-        <Button size="xl" asChild>
-          <Link to="/lecturer/questions/new">
+        <Button size="exam" className="w-40 sm:w-44" asChild>
+          <Link to={`/lecturer/questions/new?purpose=${purpose}`}>
             <Plus aria-hidden />
             Create question
           </Link>
         </Button>
       </PageHeading>
+
       <div ref={setAudioProgressTarget} className="empty:hidden" />
       {examTypes.isSuccess && purposeExamTypes.length === 0 && (
         <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
@@ -278,13 +280,15 @@ export function QuestionBankRoute({
                 onChange={(event) => setQuery(event.target.value)}
               />
             </div>
-            <Button type="submit">
+            <Button type="submit" size="exam" className="w-40">
               <Search aria-hidden />
               Search
             </Button>
             <Button
               type="button"
               variant="outline"
+              size="exam"
+              className="w-40"
               aria-expanded={!filtersHidden}
               aria-controls="question-filter-panel"
               onClick={toggleFilters}
@@ -297,7 +301,7 @@ export function QuestionBankRoute({
                 </span>
               ) : null}
             </Button>
-            <Button type="button" variant="outline" onClick={reset}>
+            <Button type="button" size="exam" className="w-40" variant="outline" onClick={reset}>
               Reset filters
             </Button>
           </form>
@@ -323,10 +327,7 @@ export function QuestionBankRoute({
               value={filters.type}
               options={[
                 { value: "all", label: "All types" },
-                { value: "Single", label: "Single" },
-                { value: "Multiple", label: "Multiple" },
-                { value: "Essay", label: "Essay" },
-                { value: "Coding", label: "Coding" },
+                ...questionCategoryOptions,
               ]}
               onChange={(value) => update("type", value)}
             />
@@ -387,14 +388,14 @@ export function QuestionBankRoute({
       </section>
       <section className={refreshingList ? "min-w-0 overflow-hidden rounded-2xl border border-border opacity-60 transition-opacity" : "min-w-0 overflow-hidden rounded-2xl border border-border transition-opacity"}>
         <div className="border-b border-border p-5">
-          <h2 className="text-lg font-bold text-primary">{view.title}</h2>
+          <h2 className="text-lg font-bold text-primary">{title}</h2>
           {checkingAudio ? (
             <p role="status" className="mt-1 text-sm text-muted-foreground">
               Checking the audio of all {data.length} matching questions…
             </p>
           ) : null}
         </div>
-        <Table aria-label={`${view.title} table`} aria-busy={loadingList || refreshingList} className="min-w-[1280px]">
+        <Table aria-label={`${title} table`} aria-busy={loadingList || refreshingList} className="min-w-[1280px]">
           <TableHeader>
             <TableRow>
               <TableHead>
@@ -457,7 +458,7 @@ export function QuestionBankRoute({
                 <TableCell className="min-w-80 max-w-lg whitespace-normal">
                   <p className={cn("font-medium leading-relaxed", q.type === "Coding" && "line-clamp-3 break-words")}>{questionListPrompt(q.content, q.type)}</p>
                   <p className="mt-2 text-xs text-muted-foreground">
-                    {q.type} · {q.score} points · {q.difficulty}
+                    {questionCategoryLabel({ questionType: q.type, answerFormat: q.answerFormat })}{q.type === "Single" ? " · Single answer" : q.type === "Multiple" ? " · Multiple answers" : ""} · {q.score} points · {q.difficulty}
                   </p>
                 </TableCell>
                 <TableCell className="min-w-48 whitespace-normal">
@@ -484,7 +485,7 @@ export function QuestionBankRoute({
                 <TableCell>
                   <div className="flex gap-2">
                     <Button variant="outline" onClick={() => setPreviewId(q.id)}>Preview</Button>
-                    {q.status !== "Archived" ? <Button variant="outline" asChild><Link to={`/lecturer/questions/new?edit=${encodeURIComponent(q.id)}`}>Edit</Link></Button> : null}
+                    {q.status !== "Archived" ? <Button variant="outline" asChild><Link to={`/lecturer/questions/new?purpose=${purpose}&edit=${encodeURIComponent(q.id)}`}>Edit</Link></Button> : null}
                     {q.status === "Active" ? <Button variant="outline" disabled={statusMutation.isPending} onClick={() => statusMutation.mutate({ id: q.id, status: "Archived" })}>Archive</Button> : null}
                     {q.status === "Draft" ? <Button variant="success" disabled={statusMutation.isPending} onClick={() => statusMutation.mutate({ id: q.id, status: "Active" })}>Activate</Button> : null}
                   </div>

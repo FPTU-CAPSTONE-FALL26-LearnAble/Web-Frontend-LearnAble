@@ -1,11 +1,11 @@
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { CalendarDays, Trash2, XCircle } from "lucide-react";
+import { CalendarDays, Eye, XCircle } from "lucide-react";
 import { Button } from "@/shared/ui/primitives/button";
 import { Input } from "@/shared/ui/primitives/input";
 import { fetchAllPages } from "@/api/pagination";
-import { cancelExamSchedule, deleteExamSchedule, getExamRooms, getExamSchedules, type ExamSchedule } from "@/api/exams";
+import { cancelExamSchedule, getExamRooms, getExamSchedules, type ExamSchedule } from "@/api/exams";
 import { useExpiredSession } from "@/features/auth/hooks/useExpiredSession";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { cn } from "@/lib/utils";
@@ -181,7 +181,7 @@ export function ExamScheduleDashboardRoute() {
   const [roomSearch, setRoomSearch] = useState("");
   const [roomStatus, setRoomStatus] = useState("all");
   const [roomPage, setRoomPage] = useState(1);
-  const [pendingAction, setPendingAction] = useState<{ kind: "cancel" | "delete"; schedule: ExamSchedule } | null>(null);
+  const [pendingAction, setPendingAction] = useState<{ kind: "cancel"; schedule: ExamSchedule } | null>(null);
   const queryClient = useQueryClient();
   useRouteAnnouncer("Exam Schedule", "Exam Schedule and Shift Cockpit");
   const schedules = useQuery({
@@ -223,16 +223,15 @@ export function ExamScheduleDashboardRoute() {
     && `${room.roomCode} ${room.name ?? ""} ${room.building ?? ""}`.toLocaleLowerCase().includes(roomSearch.trim().toLocaleLowerCase()));
   const roomsPage = paginateItems(filteredRooms, roomPage, 5);
   const lifecycle = useMutation({
-    mutationFn: async (action: { kind: "cancel" | "delete"; schedule: ExamSchedule }) => {
-      if (action.kind === "delete") return deleteExamSchedule(action.schedule.examScheduleId);
+    mutationFn: async (action: { kind: "cancel"; schedule: ExamSchedule }) => {
       return cancelExamSchedule(action.schedule.examScheduleId);
     },
-    onSuccess: async (_, action) => {
+    onSuccess: async () => {
       setPendingAction(null);
       await queryClient.invalidateQueries({ queryKey: ["examiner", "exam-schedules"] });
       toast({
-        title: action.kind === "delete" ? "Draft schedule deleted" : "Exam schedule cancelled",
-        description: action.kind === "delete" ? "The unused draft and its assignments were removed." : "Assigned students and lecturers were cancelled with the schedule.",
+        title: "Exam schedule cancelled",
+        description: "Assigned students and lecturers were cancelled with the schedule.",
       });
     },
     onError: (error) => toast({
@@ -264,7 +263,8 @@ export function ExamScheduleDashboardRoute() {
           void roomData.refetch();
         }}
       />
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(20rem,0.9fr)]">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(20rem,0.8fr)]">
+        <div className="min-w-0 space-y-6">
         <section aria-labelledby="active-shifts-heading" className="examiner-major min-w-0 overflow-hidden">
           <header className="border-b border-border p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -299,14 +299,38 @@ export function ExamScheduleDashboardRoute() {
                   <p className="mt-0.5 truncate text-sm text-muted-foreground">{schedule.roomName ?? "Room pending"}</p>
                 </div>
                 <Status tone="success">{schedule.status}</Status>
-                <Button variant="outline" size="sm" className="ml-auto min-h-11" asChild><Link to={`/examiner/schedule/shared/${schedule.examShiftId}?room=${schedule.examScheduleId}`}>View details</Link></Button>
-                {schedule.status === "Published" && new Date(schedule.startsAt) > now ? <Button variant="outline" size="exam" onClick={() => setPendingAction({ kind: "cancel", schedule })}><XCircle aria-hidden />Cancel</Button> : null}
+                <Button variant="outline" size="icon-sm" className="ml-auto min-h-11 min-w-11" asChild><Link aria-label={`View details for ${schedule.examName ?? "Scheduled exam"}`} title="View details" to={`/examiner/schedule/shared/${schedule.examShiftId}?room=${schedule.examScheduleId}`}><Eye aria-hidden /></Link></Button>
+                {schedule.status === "Published" && new Date(schedule.startsAt) > now ? <Button variant="outline" size="icon-exam" aria-label={`Cancel ${schedule.examName ?? "schedule"}`} title="Cancel schedule" onClick={() => setPendingAction({ kind: "cancel", schedule })}><XCircle aria-hidden /></Button> : null}
               </article>
             ))}
             {!filteredSchedules.length ? <p role="status" className="p-6 text-sm text-muted-foreground">No shifts match these filters.</p> : null}
           </div>
           <ListPagination label="Published shift pages" {...activePage} totalCount={filteredSchedules.length} onPageChange={setShiftPage} />
         </section>
+        <section aria-labelledby="rooms-heading" className="examiner-panel overflow-hidden">
+          <header className="border-b border-border p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2"><h2 id="rooms-heading" className="text-lg font-extrabold text-primary">Rooms in active shifts</h2><span className="text-sm text-muted-foreground">{filteredRooms.length} rooms</span></div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
+              <label className="grid gap-1 text-xs font-semibold" htmlFor="room-search">Search rooms
+                <Input id="room-search" size="exam" value={roomSearch} placeholder="Name or building" onChange={(event) => { setRoomSearch(event.target.value); setRoomPage(1); }} />
+              </label>
+              <label className="grid gap-1 text-xs font-semibold" htmlFor="room-status">Status
+                <select id="room-status" className="min-h-11 rounded-md border border-input bg-background px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring" value={roomStatus} onChange={(event) => { setRoomStatus(event.target.value); setRoomPage(1); }}>
+                  <option value="all">All rooms</option><option value="active">Active</option><option value="inactive">Inactive</option>
+                </select>
+              </label>
+            </div>
+          </header>
+          <ul className="divide-y divide-border">
+            {roomsPage.items.map((room) => <li key={room.examRoomId} className="flex items-center justify-between gap-3 px-5 py-2.5">
+              <div className="min-w-0"><p className="truncate text-sm font-bold" title={room.name ?? room.roomCode ?? "Exam room"}>{room.name ?? room.roomCode ?? "Exam room"}</p><p className="truncate text-xs text-muted-foreground">{room.building ?? "Building not specified"}{room.capacity ? ` · ${room.capacity} seats` : ""}</p></div>
+              <Status tone={room.isActive ? "success" : "info"}>{room.isActive ? "Active" : "Inactive"}</Status>
+            </li>)}
+            {!filteredRooms.length ? <li className="p-5 text-sm text-muted-foreground">{roomRows.length ? "No rooms match these filters." : "No rooms are assigned to published or open shifts."}</li> : null}
+          </ul>
+          <ListPagination label="Room pages" {...roomsPage} totalCount={filteredRooms.length} onPageChange={setRoomPage} />
+        </section>
+        </div>
         <aside className="min-w-0 space-y-5">
           <section aria-labelledby="history-heading" className="examiner-panel overflow-hidden">
             <header className="border-b border-border p-5">
@@ -323,52 +347,29 @@ export function ExamScheduleDashboardRoute() {
               </div>
             </header>
             <div className="divide-y divide-border">
-              {historyList.items.map((schedule) => <article key={schedule.examScheduleId} className="space-y-2 px-5 py-3">
-                <div className="flex items-start justify-between gap-2"><h3 className="min-w-0 truncate text-base font-bold" title={schedule.examName ?? "Scheduled exam"}>{schedule.examName ?? "Scheduled exam"}</h3><Status tone={schedule.status === "Cancelled" ? "danger" : schedule.status === "Draft" ? "info" : "success"}>{schedule.status}</Status></div>
-                <p className="truncate text-xs text-muted-foreground">{schedule.roomName ?? "Room pending"} · {new Date(schedule.startsAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</p>
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  <Button variant="outline" size="sm" className="min-h-11" asChild><Link to={`/examiner/schedule/shared/${schedule.examShiftId}?room=${schedule.examScheduleId}`}>View details</Link></Button>
-                  {schedule.status === "Draft" ? <Button variant="outline" size="icon-exam" aria-label={`Delete draft ${schedule.examName ?? "Scheduled exam"}`} title="Delete draft" onClick={() => setPendingAction({ kind: "delete", schedule })}><Trash2 aria-hidden /></Button> : null}
-                  {schedule.status === "Draft" && new Date(schedule.startsAt) > now ? <Button variant="outline" size="sm" className="min-h-11" onClick={() => setPendingAction({ kind: "cancel", schedule })}><XCircle aria-hidden />Cancel</Button> : null}
+              {historyList.items.map((schedule) => <article key={schedule.examScheduleId} className="flex min-w-0 items-center gap-2 px-5 py-3">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <h3 className="truncate text-base font-bold" title={schedule.examName ?? "Scheduled exam"}>{schedule.examName ?? "Scheduled exam"}</h3>
+                  <p className="truncate text-xs text-muted-foreground">{schedule.roomName ?? "Room pending"} · {new Date(schedule.startsAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</p>
                 </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <Button variant="outline" size="icon-sm" className="min-h-11 min-w-11" asChild><Link aria-label={`View details for ${schedule.examName ?? "Scheduled exam"}`} title="View details" to={`/examiner/schedule/shared/${schedule.examShiftId}?room=${schedule.examScheduleId}`}><Eye aria-hidden /></Link></Button>
+                  {schedule.status === "Draft" && new Date(schedule.startsAt) > now ? <Button variant="outline" size="icon-exam" aria-label={`Cancel ${schedule.examName ?? "schedule"}`} title="Cancel schedule" onClick={() => setPendingAction({ kind: "cancel", schedule })}><XCircle aria-hidden /></Button> : null}
+                </div>
+                <div className="flex w-20 shrink-0 justify-end"><Status tone={schedule.status === "Cancelled" ? "danger" : schedule.status === "Draft" ? "info" : "success"}>{schedule.status}</Status></div>
               </article>)}
               {!filteredHistory.length ? <p role="status" className="p-5 text-sm text-muted-foreground">No draft or past shifts match these filters.</p> : null}
             </div>
             <ListPagination label="Draft and history pages" {...historyList} totalCount={filteredHistory.length} onPageChange={setHistoryPage} />
-          </section>
-          <section aria-labelledby="rooms-heading" className="examiner-panel overflow-hidden">
-            <header className="border-b border-border p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2"><h2 id="rooms-heading" className="text-lg font-extrabold text-primary">Rooms in active shifts</h2><span className="text-sm text-muted-foreground">{filteredRooms.length} rooms</span></div>
-              <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem] xl:grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_9rem]">
-                <label className="grid gap-1 text-xs font-semibold" htmlFor="room-search">Search rooms
-                  <Input id="room-search" size="exam" value={roomSearch} placeholder="Name or building" onChange={(event) => { setRoomSearch(event.target.value); setRoomPage(1); }} />
-                </label>
-                <label className="grid gap-1 text-xs font-semibold" htmlFor="room-status">Status
-                  <select id="room-status" className="min-h-11 rounded-md border border-input bg-background px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring" value={roomStatus} onChange={(event) => { setRoomStatus(event.target.value); setRoomPage(1); }}>
-                    <option value="all">All rooms</option><option value="active">Active</option><option value="inactive">Inactive</option>
-                  </select>
-                </label>
-              </div>
-            </header>
-            <ul className="divide-y divide-border">
-              {roomsPage.items.map((room) => <li key={room.examRoomId} className="flex items-center justify-between gap-3 px-5 py-2.5">
-                <div className="min-w-0"><p className="truncate text-sm font-bold" title={room.name ?? room.roomCode ?? "Exam room"}>{room.name ?? room.roomCode ?? "Exam room"}</p><p className="truncate text-xs text-muted-foreground">{room.building ?? "Building not specified"}{room.capacity ? ` · ${room.capacity} seats` : ""}</p></div>
-                <Status tone={room.isActive ? "success" : "info"}>{room.isActive ? "Active" : "Inactive"}</Status>
-              </li>)}
-              {!filteredRooms.length ? <li className="p-5 text-sm text-muted-foreground">{roomRows.length ? "No rooms match these filters." : "No rooms are assigned to published or open shifts."}</li> : null}
-            </ul>
-            <ListPagination label="Room pages" {...roomsPage} totalCount={filteredRooms.length} onPageChange={setRoomPage} />
           </section>
         </aside>
       </div>
       <AlertDialog open={Boolean(pendingAction)} onOpenChange={(open) => { if (!open && !lifecycle.isPending) setPendingAction(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{pendingAction?.kind === "delete" ? "Delete this draft schedule?" : "Cancel this exam schedule?"}</AlertDialogTitle>
+            <AlertDialogTitle>Cancel this exam schedule?</AlertDialogTitle>
             <AlertDialogDescription>
-              {pendingAction?.kind === "delete"
-                ? "This permanently removes the Draft schedule, its enrollments, lecturer assignments, and generated seating."
-                : "The schedule will remain in history, but its student enrollments and lecturer assignments will be cancelled. This is only allowed before the shift starts."}
+              The schedule will remain in history, but its student enrollments and lecturer assignments will be cancelled. This is only allowed before the shift starts.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -378,7 +379,7 @@ export function ExamScheduleDashboardRoute() {
               disabled={!pendingAction || lifecycle.isPending}
               onClick={() => { if (pendingAction) lifecycle.mutate(pendingAction); }}
             >
-              {lifecycle.isPending ? "Updating…" : pendingAction?.kind === "delete" ? "Delete draft" : "Cancel schedule"}
+              {lifecycle.isPending ? "Updating…" : "Cancel schedule"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

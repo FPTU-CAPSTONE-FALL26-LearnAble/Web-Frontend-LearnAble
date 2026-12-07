@@ -22,10 +22,6 @@ type Props = {
   state: VoiceState;
   error: string | null;
   transcript: string | null;
-  handsFree: boolean;
-  onHandsFreeChange: (value: boolean) => void;
-  language: SpeechLanguage;
-  onLanguageChange: (language: SpeechLanguage) => void;
   onToggleListening: () => void;
   onStopAll: () => void;
   /** Live voice holds the microphone; turn-based listening waits until it ends. */
@@ -37,10 +33,6 @@ export function VoicePanel({
   state,
   error,
   transcript,
-  handsFree,
-  onHandsFreeChange,
-  language,
-  onLanguageChange,
   onToggleListening,
   onStopAll,
   liveActive = false,
@@ -50,7 +42,7 @@ export function VoicePanel({
   const busy = liveActive || (state !== "idle" && state !== "error");
   return (
     <section aria-label={t.panelLabel} className="flex flex-col gap-4">
-      <div className={cn("flex items-center gap-3 rounded-xl border-2 p-4", className)}>
+      <div className={cn("flex items-center justify-center gap-3 rounded-xl border-2 p-4", className)}>
         <Icon
           aria-hidden
           className={cn("size-8 shrink-0", state === "waiting" && "motion-safe:animate-spin")}
@@ -65,7 +57,7 @@ export function VoicePanel({
         </p>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center justify-center gap-3">
         <Button
           className={TARGET}
           onClick={onToggleListening}
@@ -89,37 +81,50 @@ export function VoicePanel({
         </Button>
       </div>
 
-      <div className="flex flex-wrap items-end gap-6">
-        <div>
-          <label className="flex min-h-11 items-center gap-3 font-semibold">
-            <input
-              type="checkbox"
-              className="size-6 accent-primary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              checked={handsFree}
-              onChange={(event) => onHandsFreeChange(event.target.checked)}
-              aria-describedby="assistant-hands-free-hint"
-            />
-            {t.handsFree}
-          </label>
-          <p id="assistant-hands-free-hint" className="text-muted-foreground">
-            {t.handsFreeHint}
-          </p>
-        </div>
-        <div className="flex flex-col gap-2">
-          <label htmlFor="assistant-voice-language" className="font-semibold">
-            {t.language}
-          </label>
-          <select
-            id="assistant-voice-language"
-            className={FIELD}
-            value={language}
-            onChange={(event) => onLanguageChange(event.target.value as SpeechLanguage)}
-          >
-            <option value="vi-VN">{t.languageVi}</option>
-            <option value="en-US">{t.languageEn}</option>
-          </select>
-        </div>
-      </div>
     </section>
+  );
+}
+
+type OptionsProps = {
+  handsFree: boolean;
+  onHandsFreeChange: (value: boolean) => void;
+  language: SpeechLanguage;
+  onLanguageChange: (language: SpeechLanguage) => void;
+};
+
+/** How voice mode behaves: listen again by itself, and which language to listen for. */
+export function VoiceOptions({ handsFree, onHandsFreeChange, language, onLanguageChange }: OptionsProps) {
+  return (
+  <div className="flex flex-col gap-5">
+      <div>
+        <label className="flex min-h-11 items-center gap-3 font-semibold">
+          <input
+            type="checkbox"
+            className="size-6 accent-primary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            checked={handsFree}
+            onChange={(event) => onHandsFreeChange(event.target.checked)}
+            aria-describedby="assistant-hands-free-hint"
+          />
+          {t.handsFree}
+        </label>
+        <p id="assistant-hands-free-hint" className="text-muted-foreground">
+          {t.handsFreeHint}
+        </p>
+      </div>
+      <div className="flex flex-col gap-2">
+        <label htmlFor="assistant-voice-language" className="font-semibold">
+          {t.language}
+        </label>
+        <select
+          id="assistant-voice-language"
+          className={FIELD}
+          value={language}
+          onChange={(event) => onLanguageChange(event.target.value as SpeechLanguage)}
+        >
+          <option value="vi-VN">{t.languageVi}</option>
+          <option value="en-US">{t.languageEn}</option>
+        </select>
+      </div>
+    </div>
   );
 }

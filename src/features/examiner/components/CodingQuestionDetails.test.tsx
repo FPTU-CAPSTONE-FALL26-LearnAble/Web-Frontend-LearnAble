@@ -2,6 +2,9 @@ import { render, screen } from "@testing-library/react";
 import { CodingQuestionDetails } from "./CodingQuestionDetails";
 import { parseCodingQuestionDetails } from "./parseCodingQuestionDetails";
 
+Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect ??= () => new DOMRect();
+
 const source = `#include <stdio.h>
 int main(void) {
     int q;
@@ -47,7 +50,9 @@ it("renders labeled blocks and preserves indentation, line breaks and sample spa
   render(<CodingQuestionDetails content={content} />);
   expect(screen.getByRole("heading", { name: "Problem statement" })).toBeInTheDocument();
   expect(screen.getByRole("region", { name: "Input description" })).toHaveTextContent("ENQ x or DEQ");
-  expect(screen.getByLabelText("Question starter code source").querySelector("pre")?.textContent).toBe(source);
+  const editor = screen.getByRole("textbox", { name: "Question starter code source" });
+  expect(editor).toHaveAttribute("aria-readonly", "true");
+  expect([...editor.querySelectorAll(".cm-line")].map((line) => line.textContent).join("\n")).toBe(source);
   expect(screen.getByLabelText("Example 1 expected output").textContent).toBe("4\nEMPTY");
   expect(screen.getByRole("heading", { name: "Example 2" })).toBeInTheDocument();
 });

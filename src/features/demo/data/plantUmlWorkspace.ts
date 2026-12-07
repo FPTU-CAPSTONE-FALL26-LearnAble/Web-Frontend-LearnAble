@@ -1,4 +1,7 @@
-import type { PlayerQuestion } from "@/shared/ui/patterns/exam/assessment-player-types";
+import type {
+  PlayerQuestion,
+  PlayerScenario,
+} from "@/shared/ui/patterns/exam/assessment-player-types";
 import { plantUmlRenderer } from "@/lib/plantUml";
 import {
   cachedPlantUmlRenderer,
@@ -7,6 +10,22 @@ import {
 } from "@/shared/ui/patterns/exam/plantUmlRender";
 
 export const plantUmlWorkspaceTitle = "SWR302 practice: requirements modelling";
+
+export const plantUmlWorkspaceScenario: PlayerScenario = {
+  instructions:
+    "Read the shared case study carefully. All questions in this paper refer to the Campus Library & Booking Portal described below. Answer the questions in order.",
+  content: [
+    "Campus Library & Booking Portal (CLBP)",
+    "",
+    "FPT University is replacing its manual library circulation desk and study-room booking sheet with a single web portal used by Students, Librarians, and Guests.",
+    "",
+    "1. Catalogue & Circulation: Students can search the catalogue by title, author, or ISBN, borrow available copies, and return them at the desk. Every borrow request must verify that the student's membership is active and that they have fewer than 5 overdue items. Librarians record returns and update copy condition.",
+    "",
+    "2. Study-Room Reservations & Payments: Registered guests and students can reserve media rooms in advance. Paid reservations are submitted through the BookingService, which calls the external PaymentGateway to authorize the card before confirming the reservation.",
+    "",
+    "3. Non-Functional Constraints: The portal must be WCAG 2.1 AA accessible for screen-reader users, respond to catalogue searches within 2 seconds, and keep an audit trail of all circulation and payment transactions.",
+  ].join("\n"),
+};
 
 const useCase: PlayerQuestion = {
   id: "uml-use-case",

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -48,7 +48,7 @@ vi.mock("@/api/exams", () => ({
 function view(element: React.ReactNode, path = "/") {
   useAuthStore.setState({ user: { id: "lecturer-test", fullName: "Lecturer One", email: "test@fpt.edu.vn", role: "Lecturer" } });
   const router = createMemoryRouter([{ path: path.includes("attendance") ? "/lecturer/exams/:examId/attendance" : path, element }, { path: "/lecturer/materials", element: <p>Material list destination</p> }, { path: "/lecturer/materials/:materialId/audio", element: <p>Audio studio destination</p> }], { initialEntries: [path] });
-  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>);
+  return { ...render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>), router };
 }
 beforeEach(() => { vi.clearAllMocks(); });
 beforeAll(() => {
@@ -56,6 +56,25 @@ beforeAll(() => {
   HTMLElement.prototype.setPointerCapture = () => {};
   HTMLElement.prototype.releasePointerCapture = () => {};
   HTMLElement.prototype.scrollIntoView = () => {};
+});
+it("selects a course from the filename and clears it for a different unrecognized file", async () => {
+  const user = userEvent.setup();
+  view(<UploadMaterialRoute />, "/lecturer/materials/new");
+  await user.upload(screen.getByLabelText("Material file"), new File(["content"], "SWE201-lecture.pdf", { type: "application/pdf" }));
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "Course (required)" })).toHaveTextContent("SWE201"));
+  await user.upload(screen.getByLabelText("Material file"), new File(["content"], "unrelated-notes.pdf", { type: "application/pdf" }));
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "Course (required)" })).not.toHaveTextContent("SWE201"));
+  expect(screen.getByText("No unique course match in the file name. Choose a course.")).toBeInTheDocument();
+});
+
+it("keeps learning objectives optional and collapsed", async () => {
+  const user = userEvent.setup();
+  view(<UploadMaterialRoute />, "/lecturer/materials/new");
+  const details = screen.getByText("Learning objectives (optional)").closest("details");
+  expect(details).not.toHaveAttribute("open");
+  await user.click(screen.getByText("Learning objectives (optional)"));
+  expect(details).toHaveAttribute("open");
+  expect(screen.getByRole("textbox", { name: "Objective 1" })).toBeVisible();
 });
 describe("Lecturer workspaces", { timeout: 30000 }, () => {
   it("reads user-scoped materials, searches, paginates and selects without writing", async () => {
@@ -104,6 +123,20 @@ describe("Lecturer workspaces", { timeout: 30000 }, () => {
     await user.click(screen.getByRole("link", { name: "Back to list" })); expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Keep editing" })); await expectNoAxeViolations(result.container);
   });
+  it("keeps the selected file inside the upload area and supports replacing and removing it", async () => {
+    const user = userEvent.setup();
+    view(<UploadMaterialRoute />, "/lecturer/materials/new");
+    const area = screen.getByRole("region", { name: "Material upload" });
+    await user.upload(within(area).getByLabelText("Material file"), new File(["sample"], "first.pdf", { type: "application/pdf" }));
+    expect(within(area).getByText("first.pdf")).toBeInTheDocument();
+    expect(within(area).getByRole("button", { name: "Replace file" })).toBeInTheDocument();
+    await user.upload(within(area).getByLabelText("Material file"), new File(["replacement"], "second.pdf", { type: "application/pdf" }));
+    expect(within(area).queryByText("first.pdf")).not.toBeInTheDocument();
+    expect(within(area).getByText("second.pdf")).toBeInTheDocument();
+    await user.click(within(area).getByRole("button", { name: "Remove selected file" }));
+    expect(within(area).queryByRole("region", { name: "Selected file" })).not.toBeInTheDocument();
+    expect(within(area).getByRole("button", { name: "Choose a file from your computer" })).toBeInTheDocument();
+  });
   it("opens Audio Studio after upload without warning about unsaved changes", async () => {
     const NativeRequest = globalThis.Request;
     vi.stubGlobal("Request", class extends NativeRequest {
@@ -113,7 +146,7 @@ describe("Lecturer workspaces", { timeout: 30000 }, () => {
     });
     vi.mocked(createLearningMaterial).mockResolvedValueOnce({ materialId: "material-1" } as Awaited<ReturnType<typeof createLearningMaterial>>);
     const user = userEvent.setup();
-    view(<UploadMaterialRoute />, "/lecturer/materials/new");
+    const { router } = view(<UploadMaterialRoute />, "/lecturer/materials/new");
     await user.upload(screen.getByLabelText("Material file"), new File(["sample"], "lecture.pdf", { type: "application/pdf" }));
     await user.click(screen.getByRole("combobox", { name: "Course (required)" }));
     await user.click(screen.getByRole("option", { name: /SWE201/ }));
@@ -121,6 +154,8 @@ describe("Lecturer workspaces", { timeout: 30000 }, () => {
     await user.click(screen.getByRole("option", { name: "Architecture" }));
     await user.click(screen.getByRole("button", { name: "Upload material" }));
     expect(await screen.findByText("Audio studio destination")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/lecturer/materials/material-1/audio");
+    expect(router.state.historyAction).toBe("REPLACE");
     expect(screen.queryByText("Leave without saving?")).not.toBeInTheDocument();
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Material uploaded successfully", variant: "success" }));
     vi.unstubAllGlobals();

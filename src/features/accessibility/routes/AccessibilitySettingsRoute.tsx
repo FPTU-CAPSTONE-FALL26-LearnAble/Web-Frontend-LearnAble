@@ -21,13 +21,14 @@ import {
   useSaveStatus,
 } from "@/features/accessibility/components/DisplayControls";
 import { useTtsStore } from "@/lib/a11y/ttsStore";
+import { studentVoicesAndThemes } from "@/lib/a11y/voicesAndThemesPolicy";
+import { allowedDeviceVoices, clampSpeed, resolveVoice, speedSteps } from "@/shared/a11y/voicesAndThemes";
 import { useEnglishVoices, useViVoices } from "@/features/accessibility/hooks/useViVoices";
 import {
   useAccessibilityProfile,
   useUpdateAccessibilityProfile,
 } from "@/features/accessibility/api/useAccessibilityProfile";
 
-const RATES = ["0.75", "1", "1.25", "1.5"] as const;
 
 /** SCR-02 — FR-02 */
 export function AccessibilitySettingsRoute() {
@@ -37,8 +38,13 @@ export function AccessibilitySettingsRoute() {
   const englishVoices = useEnglishVoices();
   const vietnameseVoices = useViVoices();
   const inVietnamese = getLocale() === "vi";
-  const voices = inVietnamese ? vietnameseVoices : englishVoices;
-  const otherVoices = inVietnamese ? englishVoices : vietnameseVoices;
+  // Only the voices and speeds LearnAble offers (UC-62).
+  const policy = studentVoicesAndThemes();
+  const language = inVietnamese ? "vi-VN" : "en-US";
+  const deviceVoices = inVietnamese ? vietnameseVoices : englishVoices;
+  const voices = allowedDeviceVoices(policy, deviceVoices, language);
+  const otherVoices = allowedDeviceVoices(policy, inVietnamese ? englishVoices : vietnameseVoices, inVietnamese ? "en-US" : "vi-VN");
+  const rates = speedSteps(policy).map(String);
   const { voiceUri, rate, setVoiceUri, setRate } = useTtsStore();
   const profileQuery = useAccessibilityProfile();
   const updateMutation = useUpdateAccessibilityProfile();
@@ -49,13 +55,12 @@ export function AccessibilitySettingsRoute() {
   useEffect(() => {
     if (profileQuery.data) {
       setVoiceUri(profileQuery.data.ttsVoiceUri);
-      setRate(profileQuery.data.ttsRate);
+      setRate(clampSpeed(studentVoicesAndThemes(), profileQuery.data.ttsRate));
     }
   }, [profileQuery.data, setVoiceUri, setRate]);
 
   // Saved Vietnamese preferences remain supported but cannot activate during the English-only policy.
-  const selectedVoice =
-    voices.find((v) => v.voiceURI === voiceUri) ?? (voices.length > 0 ? voices[0] : null);
+  const selectedVoice = resolveVoice(policy, deviceVoices, language, voiceUri).voice;
 
   useEffect(() => {
     const activeUri = selectedVoice?.voiceURI ?? null;
@@ -105,7 +110,7 @@ export function AccessibilitySettingsRoute() {
 
   return (
     // One centred reading column: heading, intro and both cards share the same width.
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-8">
+    <div className="flex flex-col gap-8">
       <header className="flex flex-col gap-3 border-b-4 border-foreground pb-6">
         <h1 tabIndex={-1} className="text-5xl font-extrabold tracking-tight">
           {vi.a11ySettings.title}
@@ -202,7 +207,8 @@ export function AccessibilitySettingsRoute() {
         <CardContent>
           <div className="flex flex-col gap-6 text-base">
             <p className="text-muted-foreground">{vi.a11ySettings.englishOnly}</p>
-            {voices.length === 0 ? <p className="text-warning-foreground">{vi.a11ySettings.noEnVoice}</p> : null}
+            {deviceVoices.length === 0 ? <p className="text-warning-foreground">{vi.a11ySettings.noEnVoice}</p> : null}
+            {deviceVoices.length > 0 && voices.length === 0 ? <p className="text-warning-foreground">{vi.a11ySettings.noAllowedVoice}</p> : null}
             <div className="flex flex-col gap-2">
               <Label htmlFor="tts-voice-select">{vi.a11ySettings.ttsVoice}</Label>
               <Select value={selectedVoice?.voiceURI} onValueChange={setVoiceUri}>
@@ -218,7 +224,7 @@ export function AccessibilitySettingsRoute() {
             <fieldset className="flex flex-col gap-3">
               <legend className="mb-2 font-medium">{vi.a11ySettings.ttsRate}</legend>
               <RadioGroup value={String(rate)} onValueChange={(v) => setRate(Number(v))}>
-                {RATES.map((r) => (
+                {rates.map((r) => (
                   <div key={r} className="flex min-h-[44px] items-center gap-3">
                     <RadioGroupItem id={`rate-${r}`} value={r} />
                     <Label htmlFor={`rate-${r}`} className="cursor-pointer">

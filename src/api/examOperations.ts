@@ -162,13 +162,19 @@ export const integrityReviewSchema = z.object({
 export const getAttemptIntegrity = (attemptId: string, page = 1, pageSize = 100) =>
   unwrap(`/exam-attempts/${attemptId}/integrity${queryString({ Page: page, PageSize: pageSize })}`, integrityReviewSchema);
 
+export const reportAttemptIntegrity = (attemptId: string, input: {
+  operationId: string; reportKind: "Suspected" | "Observed"; reason: string;
+}) => unwrap(`/exam-attempts/${attemptId}/integrity/reports`, integrityReviewSchema, {
+  method: "POST", json: input,
+});
+
 export const resolveAttemptIntegrity = (
   attemptId: string,
   revision: string,
   input: { decision: string; reason: string },
 ) => unwrap(`/exam-attempts/${attemptId}/integrity/resolve`, integrityReviewSchema, {
   method: "POST",
-  headers: { "If-Match": revision },
+  headers: { "If-Match": revision.startsWith('"') || revision.startsWith('W/"') ? revision : `"${attemptId.replaceAll("-", "")}-${revision.replaceAll("-", "")}"` },
   json: { operationId: crypto.randomUUID(), ...input },
 });
 
@@ -198,6 +204,28 @@ const activityPageSchema = z.object({
 export const getAttemptActivities = (attemptId: string, page = 1, pageSize = 100) =>
   unwrap(`/exam-attempts/${attemptId}/activities${queryString({ Page: page, PageSize: pageSize })}`, activityPageSchema);
 
+export type AttemptActivityFilters = { EventType?: string; SessionId?: string; FromOffsetMs?: number; ToOffsetMs?: number; AsOfReceivedAt?: string; Page?: number; PageSize?: number };
+export type AttemptActivity = z.infer<typeof activityEventSchema>;
+export const getFilteredAttemptActivities = (attemptId: string, filters: AttemptActivityFilters) =>
+  unwrap(`/exam-attempts/${attemptId}/activities${queryString(filters)}`, activityPageSchema);
+export const getAttemptActivitySummary = (attemptId: string, asOfReceivedAt?: string) =>
+  unwrap(`/exam-attempts/${attemptId}/activities/summary${queryString({ asOfReceivedAt })}`, z.object({
+    attemptId: z.string(), enabled: z.boolean(), totalCount: z.number(), asOfReceivedAt: z.string(),
+    countsByEventType: z.record(z.number()).nullish(), missingTailDetectable: z.boolean(),
+    sessions: z.array(z.object({ sessionId: z.string(), clientSessionId: z.string(), timeBasis: nullableString, eventCount: z.number(), highestSequenceNumber: z.number(), missingRanges: z.array(z.unknown()).nullish() })).nullish(),
+  }));
+
+/** Pin all export pages to one server snapshot so new arrivals cannot shift the rows. */
+export async function getAllAttemptActivities(attemptId: string, filters: AttemptActivityFilters) {
+  const first = await getFilteredAttemptActivities(attemptId, { ...filters, Page: 1, PageSize: 100 });
+  const events = [...first.events.items];
+  for (let page = 2; page <= first.events.totalPages; page += 1) {
+    const next = await getFilteredAttemptActivities(attemptId, { ...filters, AsOfReceivedAt: first.asOfReceivedAt, Page: page, PageSize: 100 });
+    events.push(...next.events.items);
+  }
+  return { attemptId, asOfReceivedAt: first.asOfReceivedAt, filters, events };
+}
+
 const reportMetadataSchema = z.object({
   reportId: z.string(),
   examSubjectId: z.string(),
@@ -224,12 +252,17 @@ const reportSummarySchema = z.object({
   dismissedReviews: z.number(), invalidatedAttempts: z.number(), manualReports: z.number(), systemReports: z.number(),
 });
 
+const reportGroupSchema = z.object({
+  id: z.string(), name: nullableString, registered: z.number(), present: z.number(),
+  eligibleScores: z.number(), averageScore: z.number().nullable(), flaggedAttempts: z.number(),
+});
+
 export const examReportOverviewSchema = z.object({
   metadata: reportMetadataSchema,
   summary: reportSummarySchema,
   histogram: z.array(z.object({ label: nullableString, lowerBound: z.number(), upperBound: z.number(), includesUpperBound: z.boolean(), count: z.number() })).nullable().transform((value) => value ?? []),
-  rooms: z.array(z.unknown()).nullable().transform((value) => value ?? []),
-  shifts: z.array(z.unknown()).nullable().transform((value) => value ?? []),
+  rooms: z.array(reportGroupSchema).nullable().transform((value) => value ?? []),
+  shifts: z.array(reportGroupSchema).nullable().transform((value) => value ?? []),
 });
 
 const reportStudentSchema = z.object({
@@ -260,7 +293,7 @@ const reportIncidentsSchema = z.object({
   incidents: z.object({ items: z.array(reportIncidentSchema).nullable().transform((value) => value ?? []), ...pageFields }),
 });
 
-export type ExamReportFilters = { StudentKeyword?: string; Page?: number; PageSize?: number };
+export type ExamReportFilters = { ShiftId?: string; StudentKeyword?: string; Page?: number; PageSize?: number };
 
 export const getExamReportOverview = (examSubjectId: string, filters: ExamReportFilters = {}) =>
   unwrap(`/exam-subjects/${examSubjectId}/report${queryString(filters)}`, examReportOverviewSchema);
@@ -271,6 +304,6 @@ export const getExamReportStudents = (examSubjectId: string, filters: ExamReport
 export const getExamReportIncidents = (examSubjectId: string, filters: ExamReportFilters = {}) =>
   unwrap(`/exam-subjects/${examSubjectId}/report/incidents${queryString(filters)}`, reportIncidentsSchema);
 
-export const downloadExamReport = (examSubjectId: string, section: "students" | "incidents" = "students") =>
-  requestBlob(`/exam-subjects/${examSubjectId}/report/export${queryString({ format: "xlsx", section })}`);
+export const downloadExamReport = (examSubjectId: string, shiftId: string) =>
+  requestBlob(`/exam-subjects/${examSubjectId}/report/export${queryString({ format: "xlsx", section: "students", ShiftId: shiftId })}`);
 

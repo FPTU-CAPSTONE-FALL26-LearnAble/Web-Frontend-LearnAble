@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { NarrationFollowAlong } from "./NarrationFollowAlong";
 
 describe("narration follow along", () => {
-  it("highlights the estimated sentence in the same editable text area", () => {
+  it("keeps the native editor separate from the estimated reading guide", () => {
     const onChange = vi.fn();
     const value = "First. A longer second sentence.";
     const onPause = vi.fn();
@@ -11,6 +11,9 @@ describe("narration follow along", () => {
 
     expect(container.querySelector("mark")).toHaveTextContent("A longer second sentence.");
     const editor = screen.getByRole("textbox", { name: /editable narration text for page 2/i });
+    expect(editor).toHaveValue(value);
+    expect(container.querySelector("pre")).toBeNull();
+    expect(editor).toHaveAttribute("data-size", "exam");
     fireEvent.pointerDown(editor);
     expect(onPause).toHaveBeenCalled();
     fireEvent.change(editor, { target: { value: "First. Corrected second sentence." } });

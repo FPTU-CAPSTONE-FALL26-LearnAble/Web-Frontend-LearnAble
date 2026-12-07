@@ -2,6 +2,21 @@ import { getExamGradebook, getAttemptGrading, reviewAttemptResult, releaseExamRe
 
 export const approvalBlockers = (book: ExamGradebook) => book.blockingReasons.filter((reason) => reason !== "REVIEW_INCOMPLETE");
 
+export function approvalBlockerMessages(book: ExamGradebook): string[] {
+  if (book.releasedAt) return [];
+  const messages: Record<string, string> = {
+    SHIFT_NOT_ENDED: "The exam shift has not ended. Results can be released after the shift ends.",
+    UNGRADED_ATTEMPTS: "Some submitted papers still need grading. Run automatic grading and complete any remaining marks.",
+    MANUAL_GRADING_INCOMPLETE: "Some answers still need manual marks from the assigned lecturer.",
+    MARKING_CONFIRMATION_INCOMPLETE: "The assigned lecturer must confirm that marking is complete.",
+    INTEGRITY_REVIEW_PENDING: "Resolve the outstanding incident reviews before releasing results.",
+  };
+  const blockers = approvalBlockers(book);
+  if (blockers.length) return [...new Set(blockers.map((reason) => messages[reason] ?? "Results are not yet eligible for release. Refresh the gradebook; if this continues, contact support."))];
+  if (!book.canRelease && !book.blockingReasons.includes("REVIEW_INCOMPLETE")) return ["Results are not yet eligible for release. Refresh the gradebook; if this continues, contact support."];
+  return [];
+}
+
 /** Reviews and release are separate revision-checked BE writes. Retry skips persisted reviews. */
 export async function approveAndReleaseResults(scheduleId: string, progress: (done: number, total: number) => void) {
   const first = await getExamGradebook(scheduleId);

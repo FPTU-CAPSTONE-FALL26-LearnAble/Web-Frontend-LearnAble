@@ -7,6 +7,7 @@ import {
   Keyboard,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   Network,
   Settings2,
   University,
@@ -67,6 +68,7 @@ export const adminNavigation: { dashboard: Item; groups: Group[] } = {
       icon: Activity,
       items: [
         { label: "System monitoring", path: "/admin/monitoring", icon: Activity },
+        { label: "System announcements", path: "/admin/announcements", icon: Megaphone },
       ],
     },
     {
@@ -75,7 +77,7 @@ export const adminNavigation: { dashboard: Item; groups: Group[] } = {
       icon: Settings2,
       items: [
         {
-          label: "Voices and speeds",
+          label: "Voices and themes",
           path: "/admin/voice-settings",
           icon: AudioLines,
         },

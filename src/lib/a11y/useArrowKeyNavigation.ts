@@ -4,8 +4,8 @@ import { useEffect } from "react";
  * ↑ and ↓ move between the controls of a page, like Shift+Tab and Tab, so a
  * student can travel a whole page with one hand on the arrow keys.
  *
- * It never takes the arrows away from something that already uses them: text
- * fields, selects, radio groups, sliders, menus, tabs, an open dialog, or any
+ * It never takes the arrows away from something that already uses them:
+ * multi-line text, selects, number and date fields, suggestion lists, radio groups, sliders, menus, tabs, an open dialog, or any
  * component that handled the key itself. At the first or last control the key
  * is left alone, so the page still scrolls.
  */
@@ -26,9 +26,13 @@ const ARROW_ROLES = new Set([
   "listbox", "option", "combobox", "radio", "radiogroup", "slider", "spinbutton",
   "tab", "tablist", "tree", "treeitem", "grid", "gridcell", "textbox", "searchbox",
 ]);
+/**
+ * Inputs whose value the arrows change. A single-line text field is not one:
+ * there ↑ and ↓ only open the browser's list of past entries, so they move on
+ * instead (Alt+↓ still opens that list, and Home and End still move the caret).
+ */
 const ARROW_INPUTS = new Set([
-  "text", "search", "email", "password", "tel", "url", "number", "date", "time",
-  "datetime-local", "month", "week", "range", "radio", "color",
+  "number", "date", "time", "datetime-local", "month", "week", "range", "radio", "color",
 ]);
 
 function usesArrows(element: Element | null): boolean {
@@ -36,7 +40,11 @@ function usesArrows(element: Element | null): boolean {
   if (element.isContentEditable) return true;
   const tag = element.tagName;
   if (tag === "TEXTAREA" || tag === "SELECT") return true;
-  if (tag === "INPUT") return ARROW_INPUTS.has((element as HTMLInputElement).type);
+  if (tag === "INPUT") {
+    // A field with its own suggestion list uses ↓ to open it.
+    if (element.hasAttribute("list") || element.hasAttribute("aria-autocomplete")) return true;
+    return ARROW_INPUTS.has((element as HTMLInputElement).type);
+  }
   const role = element.getAttribute("role");
   return role !== null && ARROW_ROLES.has(role);
 }

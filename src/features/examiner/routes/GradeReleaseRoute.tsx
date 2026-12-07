@@ -1,4 +1,4 @@
-import { approvalBlockers, approveAndReleaseResults } from "@/features/examiner/workflow/approveResults";
+import { approvalBlockers, approvalBlockerMessages, approveAndReleaseResults } from "@/features/examiner/workflow/approveResults";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router";
@@ -12,12 +12,14 @@ import {
   Send,
   ShieldAlert,
   Users,
+  Activity,
 } from "lucide-react";
 import { getExamSchedule, getSharedExamShift } from "@/api/exams";
 import { ApiFailure } from "@/api/client";
 import { getAttemptCodingReview, isCodingReviewPending } from "@/api/codingReview";
 import { ReviewQuestion } from "@/features/examiner/components/ReviewQuestion";
 import { AttemptRecordingsPanel } from "@/features/examiner/components/AttemptRecordingsPanel";
+import { AttemptActivityPanel } from "@/features/examiner/components/AttemptActivityPanel";
 import { reviewPoints } from "@/features/examiner/components/CodingReviewResults";
 import { ShiftGraderAssignmentPanel } from "@/features/examiner/components/ShiftGraderAssignmentPanel";
 import { GradingScheduleQueue } from "@/features/examiner/components/GradingScheduleQueue";
@@ -87,6 +89,7 @@ export function ResultReview({
     wasGrading.current = pending;
   }, [attemptId, client, coding.data]);
   const [questionFilter, setQuestionFilter] = useState("all");
+  const [showLog, setShowLog] = useState(false);
   if (detail.isPending)
     return (
       <p role="status" className="rounded-xl border border-border p-5">
@@ -112,26 +115,42 @@ export function ResultReview({
   const shown = questions.filter((question) => questionFilter === "all" || questionFilter === "pending" && question.score == null || questionFilter === "graded" && question.score != null);
   return (
     <section aria-label="Attempt review" className="min-w-0 overflow-hidden rounded-xl border border-border bg-card">
-      <div className="space-y-4 border-b border-border p-4 sm:p-6">
+      <div className="space-y-3 border-b border-border p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold text-primary">
             {detail.data.studentName} · Answer review
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {questions.length} {questions.length === 1 ? "question" : "questions"} · {questions.length - pending} scored · {pending} awaiting a score
-          </p>
         </div>
+        <div className="flex flex-wrap gap-2">
+        <Button size="exam" variant="outline" aria-expanded={showLog} aria-controls={`review-log-${attemptId}`} onClick={() => setShowLog((value) => !value)}>
+          <Activity aria-hidden />{showLog ? "Hide log" : "View log"}
+        </Button>
         <Button size="exam" variant="outline" onClick={onClose}>
           Close review
         </Button>
+        </div>
       </div>
-      <dl className="flex flex-wrap gap-x-8 gap-y-3 text-sm">
-        {scores.map(({ label, value, maximum }) => <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="mt-1 text-lg font-semibold tabular-nums">{reviewPoints(value)}{maximum != null ? ` / ${reviewPoints(maximum)}` : ""}</dd></div>)}
+<div className="flex flex-wrap items-center justify-between gap-3">
+      <dl className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+        {scores.map(({ label, value, maximum }) => <div key={label} className="flex items-baseline gap-2"><dt className="text-muted-foreground">{label}</dt><dd className="font-semibold tabular-nums">{reviewPoints(value)}{maximum != null ? ` / ${reviewPoints(maximum)}` : ""}</dd></div>)}
       </dl>
+      <div className="flex max-w-sm items-center gap-3"><label htmlFor="review-question-filter" className="shrink-0 text-sm font-semibold">Show questions</label><Select value={questionFilter} onValueChange={setQuestionFilter}><SelectTrigger size="exam" id="review-question-filter"><SelectValue /></SelectTrigger><SelectContent size="exam"><SelectItem value="all">All questions ({questions.length})</SelectItem><SelectItem value="pending">Awaiting score ({pending})</SelectItem><SelectItem value="graded">Scored ({questions.length - pending})</SelectItem></SelectContent></Select></div>
+</div>
       {pending > 0 ? <p role="status" className="rounded-lg border border-warning-border bg-warning p-4 text-sm text-warning-foreground">{pending} question(s) still need a score. For Essay questions, assign a Lecturer to mark them and confirm completion before reviewing the final result.</p> : null}
-      <div className="max-w-xs"><label htmlFor="review-question-filter" className="mb-2 block text-sm font-semibold">Show questions</label><Select value={questionFilter} onValueChange={setQuestionFilter}><SelectTrigger size="exam" id="review-question-filter"><SelectValue /></SelectTrigger><SelectContent size="exam"><SelectItem value="all">All questions ({questions.length})</SelectItem><SelectItem value="pending">Awaiting score ({pending})</SelectItem><SelectItem value="graded">Scored ({questions.length - pending})</SelectItem></SelectContent></Select></div>
       </div>
+      <div id={`review-log-${attemptId}`} hidden={!showLog} className={showLog ? "border-b border-border p-4" : undefined}>
+        {showLog ? <AttemptActivityPanel key={attemptId} attemptId={attemptId} /> : null}
+      </div>
+      {detail.data.scenario?.content?.trim() || detail.data.scenario?.instructions?.trim() ? (
+        <details className="border-b border-border bg-card px-4 py-2">
+          <summary className="min-h-11 cursor-pointer py-2 text-sm font-bold text-primary">Shared scenario</summary>
+          <div className="space-y-2 border-t border-border pt-3 pb-3 text-sm">
+            {detail.data.scenario.instructions?.trim() ? <p className="whitespace-pre-wrap rounded-lg bg-muted/50 p-3"><strong>Instructions:</strong> {detail.data.scenario.instructions}</p> : null}
+            {detail.data.scenario.content?.trim() ? <p className="whitespace-pre-wrap leading-relaxed">{detail.data.scenario.content}</p> : null}
+          </div>
+        </details>
+      ) : null}
       <div className="divide-y divide-border">
         {shown.map((question) => (
           <ReviewQuestion
@@ -178,11 +197,16 @@ export function GradeReleaseRoute() {
   const { scheduleId = "" } = useParams();
   const navigate = useNavigate();
   const [reviewAttemptId, setReviewAttemptId] = useState("");
+  const reviewRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (reviewAttemptId) reviewRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }, [reviewAttemptId]);
   const client = useQueryClient();
   const gradebook = useQuery({
     queryKey: ["examiner", "gradebook", scheduleId],
     queryFn: () => getExamGradebook(scheduleId),
     enabled: Boolean(scheduleId),
+    refetchInterval: (query) => query.state.data?.releasedAt ? false : 15_000,
   });
   const sampleAttemptId = gradebook.data?.results.items.find((row) => row.attemptId && row.attemptStatus === "Submitted")?.attemptId ?? "";
   const questionTypes = useQuery({ queryKey: ["examiner", "grading-detail", sampleAttemptId], queryFn: () => getAttemptGrading(sampleAttemptId), enabled: Boolean(sampleAttemptId), retry: false, meta: { silent: true } });
@@ -240,6 +264,14 @@ export function GradeReleaseRoute() {
       }),
   });
   const data = gradebook.data;
+  const releaseBlockers = data ? approvalBlockerMessages(data) : [];
+  const notifiedReady = useRef(new Set<string>());
+  const readyToApprove = Boolean(data && !gradebook.isError && data.submitted > 0 && !data.releasedAt && approvalBlockers(data).length === 0 && (data.canRelease || data.blockingReasons.includes("REVIEW_INCOMPLETE")));
+  useEffect(() => {
+    if (!scheduleId || !readyToApprove || notifiedReady.current.has(scheduleId)) return;
+    notifiedReady.current.add(scheduleId);
+    toast({ title: "Results ready", description: "All submitted results are ready to approve and release.", variant: "success" });
+  }, [scheduleId, readyToApprove]);
   const metrics = data
     ? ([
         ["Registered", data.registered],
@@ -312,15 +344,6 @@ export function GradeReleaseRoute() {
             </div>
           ) : null}
           <ShiftGraderAssignmentPanel key={scheduleId} scheduleId={scheduleId} onChanged={refresh} />
-          {approvalBlockers(data).length === 0 ? (
-            <p className="flex items-center gap-2 rounded-xl border border-success-border p-4 font-semibold">
-              <CheckCircle2
-                className="size-5 text-success-foreground"
-                aria-hidden
-              />
-              All submitted results are ready to approve and release.
-            </p>
-          ) : null}
           <section className="overflow-hidden rounded-xl border-2 border-border">
             <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3"><h2 className="flex items-center gap-2 font-semibold text-primary"><Users className="size-5" aria-hidden />Student results</h2><Button variant="outline" onClick={() => void refresh()}>Refresh gradebook</Button></header>
             <div className="overflow-x-auto">
@@ -366,9 +389,7 @@ export function GradeReleaseRoute() {
                         {row.maxScore != null ? ` / ${row.maxScore}` : ""}
                       </td>
                       <td className="p-3">
-                        <Badge variant="outline">
-                          {row.gradingStatus ?? "Pending"}
-                        </Badge>
+                        {row.gradingStatus === "Complete" ? <span className="inline-flex items-center gap-1 rounded-full border border-success-border bg-success px-2 py-0.5 text-xs font-medium text-success-foreground"><CheckCircle2 aria-hidden className="size-3" />Complete</span> : <Badge variant="outline">{row.gradingStatus ?? "Pending"}</Badge>}
                       </td>
                       <td className="p-3">
                         <Button
@@ -394,16 +415,23 @@ export function GradeReleaseRoute() {
             ) : null}
           </section>
           {reviewAttemptId ? (
-            <ResultReview
-              key={reviewAttemptId}
-              attemptId={reviewAttemptId}
-              onClose={() => setReviewAttemptId("")}
-            />
+            <div ref={reviewRef} className="scroll-mt-6">
+              <ResultReview
+                key={reviewAttemptId}
+                attemptId={reviewAttemptId}
+                onClose={() => setReviewAttemptId("")}
+              />
+            </div>
           ) : null}
           <div className="flex flex-wrap items-center justify-between gap-3">
+            {releaseBlockers.length ? <div role="status" id="result-release-blockers" className="w-full rounded-xl border border-warning-border bg-warning p-4 text-warning-foreground">
+              <p className="font-semibold">Before you can approve and release results</p>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{releaseBlockers.map((reason) => <li key={reason}>{reason}</li>)}</ul>
+            </div> : null}
             <p className="text-sm text-muted-foreground">Review confirmation and publication are completed together.</p>
             <Button
               size="exam"
+              aria-describedby={releaseBlockers.length ? "result-release-blockers" : undefined}
               disabled={
                 approvalBlockers(data).length > 0 || (!data.canRelease && !data.blockingReasons.includes("REVIEW_INCOMPLETE")) || autoGrade.isPending ||
                 release.isPending ||

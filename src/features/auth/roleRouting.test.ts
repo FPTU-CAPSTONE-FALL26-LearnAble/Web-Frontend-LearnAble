@@ -17,3 +17,12 @@ describe("staff role routing", () => {
     expect(getRoleDestination("Staff", "/staff/users")).toBe("/staff/users");
   });
 });
+
+describe("student role routing", () => {
+  it("lets a student open Learn and a material inside it", () => {
+    expect(isPathAllowedForRole("student", "/learn")).toBe(true);
+    expect(isPathAllowedForRole("student", "/learn/7b000000-0000-4000-8000-000000000001")).toBe(true);
+    expect(isPathAllowedForRole("lecturer", "/learn")).toBe(false);
+    expect(isPathAllowedForRole("student", "/profile")).toBe(true);
+  });
+});

@@ -30,13 +30,18 @@ it("lets a lecturer preview the Desktop contrast and text-size modes without cha
   const preview = screen.getByRole("region", { name: "Student exam preview" });
   expect(preview).toHaveAttribute("data-contrast", "default");
   await user.click(within(preview).getByRole("button", { name: "Options" }));
+  const options = screen.getByRole("dialog", { name: "Display options" });
+  expect(within(preview).getByText("Find the first element.")).toBeInTheDocument();
   await user.click(
-    within(preview).getByRole("button", { name: "Yellow on black" }),
+    within(options).getByRole("button", { name: "Yellow on black" }),
   );
-  await user.click(within(preview).getByRole("button", { name: "150%" }));
+  await user.click(within(options).getByRole("button", { name: "150%" }));
   expect(preview).toHaveAttribute("data-contrast", "yellow");
   expect(preview).toHaveStyle({ "--text-scale": "1.5" });
   expect(document.documentElement).not.toHaveAttribute("data-contrast");
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog", { name: "Display options" })).not.toBeInTheDocument();
+  expect(within(preview).getByRole("button", { name: "Options" })).toHaveFocus();
   await user.click(screen.getByRole("button", { name: "Expand preview" }));
   expect(
     screen.getByRole("button", { name: "Exit full screen preview" }),

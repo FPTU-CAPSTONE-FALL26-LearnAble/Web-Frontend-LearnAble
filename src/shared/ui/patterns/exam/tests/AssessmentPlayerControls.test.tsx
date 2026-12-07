@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AssessmentPlayerContrastOptions, type ContrastOption } from "../AssessmentPlayerContrastOptions";
 import { AssessmentPlayerTextSizeOptions, type TextScaleOption } from "../AssessmentPlayerTextSizeOptions";
@@ -24,23 +24,24 @@ describe("player option radio groups", () => {
     render(<Contrast />);
     const group = screen.getByRole("radiogroup", { name: "Contrast" });
     expect(group).toBeInTheDocument();
-    const [first, second, third] = screen.getAllByRole("radio");
-    expect([first, second, third].map((radio) => radio.tabIndex)).toEqual([0, -1, -1]);
+    const radios = screen.getAllByRole("radio");
+    const [first, second, , last] = radios;
+    expect(radios.map((radio) => radio.tabIndex)).toEqual([0, -1, -1, -1]);
 
     await user.tab();
     expect(first).toHaveFocus();
     await user.keyboard("{ArrowDown}");
     expect(second).toHaveFocus();
     expect(second).toBeChecked();
-    expect([first, second, third].map((radio) => radio.tabIndex)).toEqual([-1, 0, -1]);
-    await user.keyboard("{ArrowRight}{ArrowRight}");
+    expect(radios.map((radio) => radio.tabIndex)).toEqual([-1, 0, -1, -1]);
+    await user.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}");
     expect(first).toHaveFocus();
     expect(first).toBeChecked();
     await user.keyboard("{ArrowUp}");
-    expect(third).toHaveFocus();
-    expect(third).toBeChecked();
+    expect(last).toHaveFocus();
+    expect(last).toBeChecked();
     await user.keyboard("{ArrowLeft}");
-    expect(second).toBeChecked();
+    expect(radios[2]).toBeChecked();
   });
 
   it("go to the first and last text size with Home and End", async () => {
@@ -110,6 +111,81 @@ describe("question contents table", () => {
     );
     for (const header of screen.getAllByRole("columnheader")) {
       expect(header.className).not.toMatch(/text-\[\d+px\]/);
+      expect(header).toHaveAttribute("scope", "col");
     }
+  });
+
+  it("keeps native row semantics and exposes a real button control per row", async () => {
+    const user = userEvent.setup();
+    const onOpenQuestion = vi.fn();
+    const questions = [{ id: "q1", kind: "single" as const, title: "Multiple choice", prompt: "Q1" }];
+    render(
+      <QuestionContentsTable
+        questions={questions}
+        visibleQuestions={questions}
+        answers={{}}
+        flagged={[]}
+        onOpenQuestion={onOpenQuestion}
+      />,
+    );
+
+    const rows = screen.getAllByRole("row");
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).not.toHaveAttribute("role", "button");
+    expect(rows[1]).not.toHaveAttribute("tabindex");
+
+    const openBtn = screen.getByRole("button", { name: "1 Unattempted Multiple choice" });
+    expect(openBtn.tagName).toBe("BUTTON");
+    await user.click(openBtn);
+    expect(onOpenQuestion).toHaveBeenCalledWith(0);
+  });
+});
+
+describe("keyboard and gestures view", () => {
+  const controls = {
+    keyboard: [{ action: "Next question", keys: ["Ctrl", "Shift", "N"] }],
+    gestures: [{ action: "Next question", gesture: "Open palm" }],
+    notes: ["The camera is off, so gestures cannot be used right now."],
+  };
+
+  it("is offered in the menu with its key, and lists each shortcut and gesture as a table row", async () => {
+    const user = userEvent.setup();
+    render(<AssessmentPlayerOptions open onOpenChange={() => {}} controls={controls} controlsShortcut="F1" />);
+    const row = screen.getByRole("button", { name: "Keyboard and gestures" });
+    expect(row).toHaveAttribute("aria-keyshortcuts", "F1");
+    await user.click(row);
+
+    expect(screen.getByRole("dialog", { name: "Keyboard and gestures" })).toBeInTheDocument();
+    const helpScroll = screen.getByRole("region", { name: "Keyboard and gestures" });
+    expect(helpScroll).toHaveAttribute("tabindex", "0");
+    const keyboard = screen.getByRole("table", { name: "Keyboard shortcuts" });
+    expect(within(keyboard).getByRole("row", { name: "Next question Ctrl + Shift + N" })).toBeInTheDocument();
+    const gestures = screen.getByRole("table", { name: "Hand gestures" });
+    expect(within(gestures).getByRole("row", { name: "Next question Open palm" })).toBeInTheDocument();
+    expect(screen.getByText("The camera is off, so gestures cannot be used right now.")).toBeInTheDocument();
+    expect(screen.getByText("Submitting always asks you to confirm first.")).toBeInTheDocument();
+  });
+
+  it("says so when the student has no shortcuts and gestures are off", () => {
+    render(<AssessmentPlayerOptions open onOpenChange={() => {}} view="controls" controls={{ keyboard: [], gestures: null }} />);
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.getByText(/You have no keyboard shortcuts of your own/)).toBeInTheDocument();
+    expect(screen.getByText("Hand gestures are off for this exam.")).toBeInTheDocument();
+  });
+
+  it("opens on the view the host asks for, and goes back to the menu when closed", async () => {
+    const user = userEvent.setup();
+    const onViewChange = vi.fn();
+    const onOpenChange = vi.fn();
+    render(<AssessmentPlayerOptions open onOpenChange={onOpenChange} view="controls" onViewChange={onViewChange} controls={controls} />);
+    expect(screen.getByRole("heading", { name: "Keyboard and gestures" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(onViewChange).toHaveBeenCalledWith("menu");
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("is not offered without controls", () => {
+    render(<AssessmentPlayerOptions open onOpenChange={() => {}} />);
+    expect(screen.queryByRole("button", { name: "Keyboard and gestures" })).not.toBeInTheDocument();
   });
 });

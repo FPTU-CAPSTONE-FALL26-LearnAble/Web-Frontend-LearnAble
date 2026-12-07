@@ -1,8 +1,10 @@
+import { questionCategoryLabel } from "@/features/examiner/workflow/questionCategory";
 import type { ExamGradingDetail } from "@/api/grading";
 import type { CodingQuestionReview } from "@/api/codingReview";
 import { Badge } from "@/shared/ui/primitives/badge";
 import { CodingReviewResults, reviewPoints } from "./CodingReviewResults";
 import { CodingQuestionDetails } from "./CodingQuestionDetails";
+import { CodingGradingWorkspace } from "@/features/shared/CodingGradingWorkspace";
 
 export function ReviewQuestion({ attemptId, attemptSubmitted, question, codingResult, codingLoading, codingError, codingFailure, onRetryCoding }: {
   attemptId: string;
@@ -19,19 +21,16 @@ export function ReviewQuestion({ attemptId, attemptSubmitted, question, codingRe
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-semibold">Question {question.position}</h3>
-        <Badge variant="outline">{question.questionType}</Badge>
+        <Badge variant="outline">{questionCategoryLabel(question)}</Badge>
         <span className="text-sm text-muted-foreground">{question.score == null ? "Awaiting score" : "Scored"}</span>
       </div>
       <p aria-label={`Question ${question.position} score`} className="text-lg font-semibold tabular-nums">{reviewPoints(question.score)} <span className="text-sm font-normal text-muted-foreground">/ {reviewPoints(question.maxScore)}</span></p>
     </header>
-    {coding ? <>
-      {attemptSubmitted ? <CodingReviewResults attemptId={attemptId} result={codingResult} loading={codingLoading} error={codingError} failure={codingFailure} onRetry={onRetryCoding} />
+    {coding ? <CodingGradingWorkspace
+      problem={<CodingQuestionDetails content={question.content} />}
+      answer={attemptSubmitted ? <CodingReviewResults attemptId={attemptId} result={codingResult} loading={codingLoading} error={codingError} failure={codingFailure} onRetry={onRetryCoding} />
         : <p role="status" className="rounded-lg bg-muted/30 p-4 text-sm text-muted-foreground">Code and submission history will be available after the student submits this attempt.</p>}
-      <details className="border-t border-border pt-1">
-        <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring">Question details</summary>
-        <CodingQuestionDetails content={question.content} />
-      </details>
-    </> : <>
+    /> : <>
       <p className="whitespace-pre-wrap break-words text-base leading-relaxed">{question.content}</p>
       {question.options.length ? <ul aria-label={`Answer options for question ${question.position}`} className="grid gap-2 sm:grid-cols-2">
         {question.options.map((option) => <li key={option.optionId} className={`rounded-lg border p-3 text-sm ${option.isCorrect ? "border-success-border bg-success text-success-foreground" : "border-border"}`}>

@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  Bookmark,
   Code2,
   FileText,
   LoaderCircle,
@@ -64,6 +65,8 @@ export interface CodingWorkspaceProps {
   lastRun?: CodeRunResult;
   /** A run started earlier (before the candidate left and came back) is still going. */
   runPending?: boolean;
+  flagged?: boolean;
+  onToggleFlag?: () => void;
   disabled?: boolean;
   /** "auto" picks split view or tabs from the available width. */
   layout?: SplitLayoutMode;
@@ -72,6 +75,8 @@ export interface CodingWorkspaceProps {
 
 export const SAVE_DELAY_MS = 1000;
 export const RUN_TIMEOUT_MS = 30_000;
+/** Announce a polite fallback message if a sample-test run takes longer than 10 seconds. */
+export const LONG_RUN_NOTICE_MS = 10_000;
 
 type Tab = "problem" | "code" | "results";
 
@@ -157,6 +162,8 @@ export function CodingWorkspace({
   onRun,
   lastRun,
   runPending = false,
+  flagged = false,
+  onToggleFlag,
   disabled = false,
   layout = "auto",
   className,
@@ -216,6 +223,14 @@ export function CodingWorkspace({
           ? { kind: "done", result: lastRun }
           : localRun;
   const running = run.kind === "running";
+  useEffect(() => {
+    if (!running) return;
+    const noticeTimer = window.setTimeout(
+      () => announce(strings.stillRunning),
+      LONG_RUN_NOTICE_MS,
+    );
+    return () => window.clearTimeout(noticeTimer);
+  }, [running, strings.stillRunning]);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -329,7 +344,7 @@ export function CodingWorkspace({
           <Play aria-hidden />
         )}
         {running ? strings.running : strings.run}
-        <span aria-hidden className="text-sm opacity-90">
+        <span aria-hidden className="text-sm">
           {strings.runShortcut}
         </span>
       </Button>
@@ -343,6 +358,26 @@ export function CodingWorkspace({
     </span>
   );
 
+  const flagButton = onToggleFlag ? (
+    <Button
+      type="button"
+      variant="question-action"
+      size="exam"
+      aria-pressed={flagged}
+      disabled={disabled}
+      onClick={onToggleFlag}
+    >
+      <Bookmark
+        aria-hidden
+        className={cn(
+          "size-[calc(1rem*var(--text-scale))]",
+          flagged && "fill-current",
+        )}
+      />
+      <span>{vi.exam.flagQuestion}</span>
+    </Button>
+  ) : null;
+
   const problem = (
     <section
       aria-labelledby={ids.problem}
@@ -354,12 +389,25 @@ export function CodingWorkspace({
         headingLabelledBy={`${ids.position} ${ids.problem}`}
         hiddenHeading={!split}
         trailing={
-          split ? <div className="ml-auto">{positionLabel}</div> : undefined
+          split ? (
+            <div className="ml-auto flex flex-wrap items-center gap-2 py-1">
+              {positionLabel}
+              {flagButton}
+            </div>
+          ) : undefined
         }
       >
         {strings.problem}
       </SectionHeader>
-      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pt-4 pb-6">
+      {/* Focusable so keyboard users can scroll a long statement (WCAG 2.1.1). */}
+      <div
+        role="group"
+        aria-labelledby={ids.problem}
+        // A scrollable area must be focusable to be scrolled by keyboard.
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        tabIndex={0}
+        className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pt-4 pb-6 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring focus-visible:outline-solid"
+      >
         {coding.title ? (
           <h3 lang={stemLang} className="text-2xl leading-tight font-semibold">
             {coding.title}
@@ -372,6 +420,7 @@ export function CodingWorkspace({
         />
         {coding.samples.map((sample, index) => {
           const sampleId = `${id}-sample-${index}`;
+          const SampleHeading = coding.title ? "h4" : "h3";
           return (
             <div
               key={index}
@@ -379,9 +428,9 @@ export function CodingWorkspace({
               aria-labelledby={sampleId}
               className="flex flex-col gap-1.5"
             >
-              <h4 id={sampleId} className="text-base font-semibold">
+              <SampleHeading id={sampleId} className="text-base font-semibold">
                 {strings.sample(index + 1)}
-              </h4>
+              </SampleHeading>
               <div className="grid gap-2 sm:grid-cols-2">
                 {[
                   { label: strings.input, text: sample.input },
@@ -494,7 +543,15 @@ export function CodingWorkspace({
       >
         {strings.results}
       </SectionHeader>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-4">
+      {/* Focusable so keyboard users can scroll long test results (WCAG 2.1.1). */}
+      <div
+        role="group"
+        aria-labelledby={ids.results}
+        // A scrollable area must be focusable to be scrolled by keyboard.
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        tabIndex={0}
+        className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-4 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring focus-visible:outline-solid"
+      >
         <CodingResults
           state={run}
           sampleCount={coding.samples.length}
@@ -577,7 +634,10 @@ export function CodingWorkspace({
               expanded && "hidden",
             )}
           >
-            {positionLabel}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {positionLabel}
+              {flagButton}
+            </div>
             <TabsList
               variant="line"
               aria-label={strings.workspaceLabel}
@@ -594,10 +654,12 @@ export function CodingWorkspace({
               </TabsTrigger>
             </TabsList>
           </div>
-          {/* Panels stay mounted so the editor keeps its undo history across tabs. */}
+          {/* Panels stay mounted so the editor keeps its undo history across tabs.
+              tabIndex={-1} avoids a double Tab stop before the inner scrollable pane / editor. */}
           <TabsContent
             value="problem"
             forceMount
+            tabIndex={-1}
             className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden"
           >
             {problem}
@@ -605,6 +667,7 @@ export function CodingWorkspace({
           <TabsContent
             value="code"
             forceMount
+            tabIndex={-1}
             className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden"
           >
             {codeSection}
@@ -612,6 +675,7 @@ export function CodingWorkspace({
           <TabsContent
             value="results"
             forceMount
+            tabIndex={-1}
             className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden"
           >
             {results}

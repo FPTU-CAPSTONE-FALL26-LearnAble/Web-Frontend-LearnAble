@@ -1,10 +1,10 @@
 /* eslint-disable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex -- The resizable ARIA separator is keyboard and pointer operated. */
+import { questionTtsInput } from "@/features/lecturer/questions/model/questionTtsPreferences";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Link, useBlocker, useNavigate, useSearchParams } from "react-router";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Save,
-  CircleDot,
   ListChecks,
   FileText,
   Terminal,
@@ -47,7 +47,6 @@ import {
   essayLoadFields,
   essaySaveFields,
   activeExamTypes,
-  questionTypes,
   readDraft,
   validateDraft,
   type QuestionDraft,
@@ -67,9 +66,10 @@ import { QuestionAudioActions, QuestionAudioStatus } from "@/features/lecturer/q
 import { QuestionImagesManager } from "@/features/lecturer/questions/components/QuestionImagesManager";
 import { getCodingLanguages, getCodingQuestion, saveCodingQuestion, validateCodingQuestion } from "@/api/coding";
 import { codingConfiguration, loadCodingConfiguration } from "../model/codingConfiguration";
-import { codingSpokenContent, questionPromptWithoutGeneratedDetails } from "@/features/lecturer/questions/model/codingSpokenContent";
+import { questionPromptWithoutGeneratedDetails } from "@/features/lecturer/questions/model/codingSpokenContent";
 
 export function CreateQuestionRoute() {
+  const queryClient = useQueryClient();
   const studioBodyRef = useRef<HTMLDivElement>(null);
   const [editorWidth, setEditorWidth] = useState(52);
   const [resizing, setResizing] = useState(false);
@@ -80,7 +80,7 @@ export function CreateQuestionRoute() {
   const editingId = searchParams.get("edit") ?? "";
   const desktopExamOnly = searchParams.get("purpose") === "exam";
   const purposeLabel = "Question";
-  const bankPath = "/lecturer/questions";
+  const bankPath = purpose === "practice" ? "/lecturer/questions/practice" : "/lecturer/questions/exam";
   const navigate = useNavigate();
   useRouteAnnouncer(`${editingId ? "Edit" : "Create"} question`, `${editingId ? "Edit" : "Create"} question`);
   const userId = useAuthStore((state) => state.user?.id) ?? "anonymous";
@@ -122,20 +122,22 @@ export function CreateQuestionRoute() {
         .map((topic) => topic.topicName),
     ),
   ];
-  const examTypeOptions = buildExamTypeOptions(purposeExamTypes);
+  const requiresPE = purpose === "exam" && (draft.type === "code" || draft.type === "essay" && draft.answerFormat === "PlantUml");
+  const allowedExamTypes = useMemo(() => requiresPE ? purposeExamTypes.filter((type) => type.code?.trim().toUpperCase() === "PE") : purposeExamTypes, [requiresPE, purposeExamTypes]);
+  const examTypeOptions = buildExamTypeOptions(allowedExamTypes);
   useEffect(() => {
     if (!examTypes.isSuccess) return;
     setDraft((current) => {
       if (
-        purposeExamTypes.some(
+        (requiresPE ? allowedExamTypes : purposeExamTypes).some(
           (examType) => examType.examTypeId === current.examTypeId,
         )
       ) {
         return current;
       }
-      return { ...current, examTypeId: purposeExamTypes[0]?.examTypeId ?? "" };
+      return { ...current, examTypeId: allowedExamTypes[0]?.examTypeId ?? "" };
     });
-  }, [examTypes.isSuccess, purposeExamTypes]);
+  }, [examTypes.isSuccess, purposeExamTypes, requiresPE, allowedExamTypes]);
   const selectedTopicId = (academic.topics.data?.items ?? []).find(
     (topic) => topic.subjectId === subjectId && topic.topicName === draft.topic,
   )?.topicId;
@@ -277,13 +279,15 @@ export function CreateQuestionRoute() {
   const saveQuestion = useMutation({
     mutationFn: async () => {
       if (!selectedTopicId) throw new Error("Topic not found");
+      if (requiresPE && !allowedExamTypes.some((type) => type.examTypeId === draft.examTypeId)) throw new Error("Coding and PlantUML questions require an active PE exam type. Choose PE before saving.");
       if (!["single", "multiple", "essay", "code"].includes(draft.type)) {
         throw new Error("Unsupported question type");
       }
       const questionType = draft.type === "single" ? "Single" : draft.type === "multiple" ? "Multiple" : draft.type === "essay" ? "Essay" : "Coding";
       const input: Omit<CreateQuestionInput, "topicId" | "sourceType"> = {
+          ...(!editingId ? { purpose: purpose === "practice" ? "Practice" as const : "Official" as const } : {}),
           examTypeId: draft.examTypeId,
-          content: draft.type === "code" ? codingSpokenContent(draft) : draft.content.trim(),
+          content: draft.type === "code" ? questionPromptWithoutGeneratedDetails(draft.content) : draft.content.trim(),
           questionType,
           difficulty: draft.difficulty,
           defaultScore: Number(draft.points),
@@ -338,7 +342,7 @@ export function CreateQuestionRoute() {
       // Audio generation is asynchronous. Older environments still use the server worker.
       // A queue failure must never turn a successfully saved question into a failed save.
       try {
-        const jobs = await generateLocalQuestionAudio(question.questionId);
+        const jobs = await generateLocalQuestionAudio(question.questionId, questionTtsInput());
         return { ...question, audioGenerationQueued: jobs.filter((job) => job.status === "Pending").length };
       } catch (error) {
         if (!(error instanceof ApiFailure) || error.detail.kind !== "not_found") {
@@ -353,6 +357,8 @@ export function CreateQuestionRoute() {
       }
     },
     onSuccess: (question) => {
+      void queryClient.invalidateQueries({ queryKey: ["exam-paper"] });
+      void queryClient.invalidateQueries({ queryKey: ["question", question.questionId] });
       localStorage.removeItem(draftKey(userId, purpose));
       savedNavigation.current = true;
       setSaved(JSON.stringify(draft));
@@ -423,7 +429,7 @@ export function CreateQuestionRoute() {
         </nav>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" asChild>
-            <Link to="/lecturer/questions/import">
+            <Link to={`/lecturer/questions/import?purpose=${purpose}`}>
               <FileUp aria-hidden />
               Import question file
             </Link>
@@ -493,6 +499,7 @@ export function CreateQuestionRoute() {
           <CardContent className="space-y-6 px-0">
             <div className="grid gap-3 rounded-xl border border-border p-4 sm:grid-cols-2 xl:grid-cols-3">
               <ChoiceField
+                size="exam"
                 label="Course"
                 value={draft.course}
                 options={courseOptions}
@@ -501,6 +508,7 @@ export function CreateQuestionRoute() {
                 onChange={(course) => update({ ...draft, course, topic: "" })}
               />
               <ChoiceField
+                size="exam"
                 label="Topic"
                 value={draft.topic}
                 options={topicOptions}
@@ -509,19 +517,23 @@ export function CreateQuestionRoute() {
                 onChange={(topic) => update({ ...draft, topic })}
               />
               <ChoiceField
+                size="exam"
                 label="Exam type"
                 value={draft.examTypeId}
                 options={examTypeOptions}
                 placeholder="Select exam type"
                 onChange={(examTypeId) => update({ ...draft, examTypeId })}
               />
+              {requiresPE ? <p className="text-sm text-muted-foreground">Coding and PlantUML questions belong to PE (Practical Exam).{!allowedExamTypes.length ? " No active PE exam type is available. Ask the academic coordinator to enable it before saving." : ""}</p> : null}
               <ChoiceField
+                size="exam"
                 label="Difficulty"
                 value={draft.difficulty}
                 options={["Easy", "Medium", "Hard"]}
                 onChange={(difficulty) => update({ ...draft, difficulty: difficulty as "Easy" | "Medium" | "Hard" })}
               />
               <TextField
+                size="exam"
                 label="Points"
                 error={errors.find((error) => error.startsWith("Points"))}
                 type="number"
@@ -545,30 +557,29 @@ export function CreateQuestionRoute() {
                 Question type
               </legend>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {Object.entries(questionTypes).map(([type, label]) => (
-                  <Button
-                    key={type}
-                    variant="outline"
-                    aria-pressed={draft.type === type}
-                    className={`h-auto min-h-14 justify-start gap-2 whitespace-normal px-3 text-left text-xs ${draft.type === type ? "border-primary bg-accent text-primary ring-1 ring-primary" : ""}`}
-                    onClick={() => {
-                      if (draft.type !== type)
-                        update(createDraft(type as QuestionType, draft));
-                    }}
-                  >
-                    {(() => {
-                      const Icon = {
-                        single: CircleDot,
-                        multiple: ListChecks,
-                        essay: FileText,
-                        code: Terminal,
-                      }[type as QuestionType];
-                      return <Icon aria-hidden className="size-5 shrink-0" />;
-                    })()}
-                    <span>{label}</span>
-                  </Button>
-                ))}
+                {[
+                  { value: "choice", label: "Multiple choice", icon: ListChecks },
+                  { value: "essay", label: "Essay", icon: FileText },
+                  { value: "diagram", label: "Diagram (PlantUML)", icon: PencilLine },
+                  { value: "code", label: "Coding", icon: Terminal },
+                ].map(({ value, label, icon: Icon }) => {
+                  const current = draft.type === "single" || draft.type === "multiple" ? "choice" : draft.type === "essay" && draft.answerFormat === "PlantUml" ? "diagram" : draft.type;
+                  return <Button key={value} type="button" variant={current === value ? "default" : "outline"} size="exam" className="justify-start whitespace-normal text-left" aria-pressed={current === value} onClick={() => {
+                    if (current === value) return;
+                    const next = draft.type === "essay" && (value === "essay" || value === "diagram") ? draft : createDraft(value === "choice" ? "single" : value === "diagram" ? "essay" : value as QuestionType, draft);
+                    update(next.type === "essay" ? { ...next, answerFormat: value === "diagram" ? "PlantUml" : "Text" } : next);
+                  }}><Icon aria-hidden /><span>{label}</span></Button>;
+                })}
               </div>
+              {draft.type === "single" || draft.type === "multiple" ? <div className="mt-3"><ChoiceField label="Answer selection" value={draft.type} options={[{ value: "single", label: "Single answer" }, { value: "multiple", label: "Multiple answers" }]} onChange={(value) => {
+                if (value === draft.type) return;
+                let keptCorrect = false;
+                update({ ...draft, type: value as "single" | "multiple", options: draft.options.map((option) => {
+                  const correct = value === "multiple" ? option.correct : option.correct && !keptCorrect;
+                  if (correct) keptCorrect = true;
+                  return { ...option, correct };
+                }) });
+              }} /></div> : null}
             </fieldset>
             <div className="space-y-3 rounded-xl border border-border p-4">
               <div className="flex flex-wrap justify-between gap-2">
@@ -717,6 +728,7 @@ export function CreateQuestionRoute() {
           </section>
         </ScrollRegion>
       </div>
+
       <footer className="z-20 flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-border bg-background px-6 py-3">
         {editingId ? <QuestionAudioActions questionId={editingId} /> : null}
         <div className="flex flex-wrap gap-2">

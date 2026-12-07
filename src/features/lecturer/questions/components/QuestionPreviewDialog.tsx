@@ -14,12 +14,14 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from "@/shared/ui/primitives/button";
 
 /** Shows a saved question exactly as the live review shows it while writing, with its audio playable. */
-export function QuestionPreviewDialog({ questionId, course, topic, purpose = "exam", onClose }: {
+export function QuestionPreviewDialog({ questionId, course, topic, purpose = "exam", onClose, onActivate, activating = false }: {
   questionId: string | null;
   course: string;
   topic: string;
   purpose?: "exam" | "practice";
   onClose: () => void;
+  onActivate?: () => void;
+  activating?: boolean;
 }) {
   const question = useQuery({
     queryKey: ["question", questionId],
@@ -39,7 +41,13 @@ export function QuestionPreviewDialog({ questionId, course, topic, purpose = "ex
     const base = createDraft(type, common);
     if (base.type === "essay") return { ...base, instructions: source.referenceAnswer ?? "", ...essayLoadFields(source) };
     if (base.type === "code") {
-      return loadCodingConfiguration({ ...base, content: questionPromptWithoutGeneratedDetails(source.content) }, coding.data);
+      // The Desktop player selects C; keep preview selection consistent when several runtimes exist.
+      const starters = coding.data?.starterCodes;
+      const cRuntime = Object.keys(starters ?? {}).find((runtime) => runtime.startsWith("c-"));
+      const definition = coding.data && starters && cRuntime
+        ? { ...coding.data, starterCodes: { [cRuntime]: starters[cRuntime], ...starters } }
+        : coding.data;
+      return loadCodingConfiguration({ ...base, content: questionPromptWithoutGeneratedDetails(source.content) }, definition);
     }
     if (base.type === "single" || base.type === "multiple") {
       return { ...base, options: options.map((option) => ({ text: option.content, description: "", correct: option.isCorrect })) };
@@ -85,6 +93,10 @@ export function QuestionPreviewDialog({ questionId, course, topic, purpose = "ex
               </ol>
             </section>
             <QuestionAudioStatus questionId={questionId} />
+            {onActivate ? <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+              <p className="text-sm text-muted-foreground">After listening, activate this question to make it available for the paper. The server checks its audio and other requirements.</p>
+              <Button type="button" size="exam" disabled={activating} onClick={onActivate}>{activating ? "Activating…" : "Activate question"}</Button>
+            </div> : null}
           </div>
         ) : null}
       </DialogContent>

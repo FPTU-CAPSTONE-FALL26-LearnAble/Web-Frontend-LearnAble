@@ -7,6 +7,7 @@ import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { CodeEditor } from "@/shared/ui/patterns/exam/CodeEditor";
 import { LimitedMarkdown } from "@/shared/ui/patterns/exam/LimitedMarkdown";
 import { vi } from "@/shared/strings/vi";
+import { PassTag } from "@/features/shared/StatusTag";
 import { cn } from "@/shared/ui/cn";
 
 const t = vi.practice;
@@ -31,7 +32,7 @@ export function PracticeResultRoute() {
   const status = result.data?.result.gradingStatus;
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-8 text-lg">
+    <div className="flex flex-col gap-8 text-lg">
       <header className="flex flex-col gap-3 border-b-4 border-foreground pb-6">
         <h1 tabIndex={-1} className="text-5xl font-extrabold tracking-tight">
           {t.resultHeading}
@@ -58,12 +59,39 @@ export function PracticeResultRoute() {
               <p className="text-2xl font-bold">{t.scoreOnTen(result.data.result.scoreOnTen)}</p>
             ) : null}
             {result.data.result.passed != null ? (
-              <p className="w-fit rounded-md border-2 border-foreground px-3 py-1 text-xl font-extrabold uppercase">
-                {result.data.result.passed ? t.passed : t.notPassed}
+              <p>
+                <PassTag passed={result.data.result.passed}>{result.data.result.passed ? t.passed : t.notPassed}</PassTag>
               </p>
             ) : null}
             {status ? <p>{t.grading(t.gradingStatuses[status] ?? status)}</p> : null}
           </section>
+
+          {result.data.scenario?.content?.trim() || result.data.scenario?.instructions?.trim() ? (
+            <section
+              aria-label={vi.exam.player.scenarioHeading}
+              className="flex flex-col gap-3 rounded-lg border-4 border-foreground bg-card p-6"
+            >
+              <h2 className="text-2xl font-extrabold">{vi.exam.player.scenarioHeading}</h2>
+              {result.data.scenario.audio?.url ? (
+                <audio
+                  controls
+                  preload="none"
+                  src={result.data.scenario.audio.url}
+                  aria-label={vi.exam.player.scenarioAudioLabel}
+                  className="w-full"
+                />
+              ) : null}
+              {result.data.scenario.instructions?.trim() ? (
+                <div className="flex flex-col gap-1 rounded-md border-2 border-border p-3">
+                  <p className="font-extrabold">{vi.exam.player.scenarioInstructions}</p>
+                  <p className="whitespace-pre-wrap">{result.data.scenario.instructions}</p>
+                </div>
+              ) : null}
+              {result.data.scenario.content?.trim() ? (
+                <p className="whitespace-pre-wrap">{result.data.scenario.content}</p>
+              ) : null}
+            </section>
+          ) : null}
 
           {result.data.review.length ? (
             <ol aria-label={t.reviewLabel} className="flex flex-col gap-5">
@@ -95,7 +123,7 @@ function ReviewItem({ grade, number, programs }: { grade: QuestionGrade; number:
     <article aria-labelledby={headingId} className="flex flex-col gap-4 rounded-lg border-4 border-foreground bg-card p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h2 id={headingId} className="text-2xl font-extrabold">
-          {t.questionHeading(number)} · {t.questionTypes[grade.questionType]}
+          {t.questionHeading(number)} · {grade.questionType === "Essay" && grade.answerFormat === "PlantUml" ? t.questionTypes.Diagram : t.questionTypes[grade.questionType]}
         </h2>
         <p className="text-xl font-bold">{t.points(grade.score, grade.maxScore)}</p>
       </div>

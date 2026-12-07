@@ -3,8 +3,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { LecturerGradingRoute } from "./LecturerGradingRoute";
 import { gradeEssayQuestion, type ExamGradingDetail } from "@/api/grading";
+import { getAttemptCodingReview, getCodingSubmission } from "@/api/codingReview";
+import { ApiFailure } from "@/api/client";
 const api = vi.hoisted(() => ({ getLecturerAttemptGrading: vi.fn(async () => ({ studentName: "Demo student", attemptId: "pending", maxScore: 10, autoScore: 3, manualScore: null, totalScore: null, revision: "r1", questions: [] })), getLecturerGradingAssignments: vi.fn(async () => ({ items: [{ attemptId: "done", markingCompletedAt: "2026-11-20" }, { attemptId: "pending", markingCompletedAt: null }] })) }));
 vi.mock("@/api/grading", async (original) => ({ ...await original<typeof import("@/api/grading")>(), ...api, gradeEssayQuestion: vi.fn() }));
+vi.mock("@/api/codingReview", async (original) => ({ ...await original<typeof import("@/api/codingReview")>(), getAttemptCodingReview: vi.fn(), getCodingSubmission: vi.fn() }));
+Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect ??= () => new DOMRect();
 
 describe("Lecturer marking workspace", () => {
   it("saves all edited essays sequentially using the latest revision for each question", async () => {
@@ -46,7 +51,7 @@ describe("Lecturer marking workspace", () => {
   it("shows pending assignments immediately and opens the first pending attempt automatically", async () => {
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><LecturerGradingRoute /></QueryClientProvider>);
     expect(await screen.findByRole("heading", { name: "Paper 2" })).toBeInTheDocument();
-    expect(screen.getByText("1 pending · 1 completed")).toBeInTheDocument();
+    expect(screen.getByText((_, element) => element?.tagName === "P" && element.textContent === "1 pending · 1 completed")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Paper 2 · PENDING/ })).toHaveAttribute("aria-pressed", "true");
     await waitFor(() => expect(api.getLecturerAttemptGrading).toHaveBeenCalledWith("pending"));
   });
@@ -100,4 +105,25 @@ it("keeps a completed single paper to one overview without redundant notices or 
   expect(screen.queryByText(/Marking is complete/)).not.toBeInTheDocument();
   expect(screen.queryByText("Hidden Student")).not.toBeInTheDocument();
   expect(screen.queryByText(/SE123/)).not.toBeInTheDocument();
+});
+
+it("lets a Lecturer read an automatically graded Coding submission without score controls", async () => {
+  vi.mocked(gradeEssayQuestion).mockClear();
+  const submission = { submissionId: "s1", sequence: 1, isRun: false, languageCode: "c", status: "Completed", score: 4, errorCode: null, createdAt: "2026-12-02", answerRevision: 1 };
+  api.getLecturerAttemptGrading.mockResolvedValue({ attemptId: "pending", studentName: "Student", attemptStatus: "Submitted", revision: "r1", maxScore: 5, autoScore: 4, manualScore: 0, totalScore: 4, questions: [{ attemptQuestionId: "q1", position: 1, questionType: "Coding", content: "Print the sum.", score: 4, maxScore: 5 }] } as never);
+  vi.mocked(getAttemptCodingReview).mockResolvedValue({ attemptId: "pending", questions: [{ questionId: "q1", position: 1, content: "Print the sum.", maxScore: 5, recordedScore: 4, gradedSubmission: submission }] });
+  vi.mocked(getCodingSubmission).mockResolvedValue({ submission, sourceCode: "int main(void) { return 0; }", usedForGrading: true });
+  renderWorkspace();
+  expect(await screen.findByRole("region", { name: "Question 1 coding review" })).toBeInTheDocument();
+  expect(await screen.findByRole("textbox", { name: "Submitted source code" })).toHaveAttribute("aria-readonly", "true");
+  expect(screen.queryByLabelText("Score")).not.toBeInTheDocument();
+  expect(gradeEssayQuestion).not.toHaveBeenCalled();
+});
+
+it("explains when the Backend denies Lecturer access to Coding evidence", async () => {
+  api.getLecturerAttemptGrading.mockResolvedValue({ attemptId: "pending", studentName: "Student", attemptStatus: "Submitted", revision: "r1", maxScore: 5, questions: [{ attemptQuestionId: "q1", position: 1, questionType: "Coding", content: "Print the sum.", score: 4, maxScore: 5 }] } as never);
+  vi.mocked(getAttemptCodingReview).mockRejectedValue(new ApiFailure({ kind: "server", status: 403 }));
+  renderWorkspace();
+  expect(await screen.findByRole("alert")).toHaveTextContent("permission");
+  expect(screen.queryByRole("textbox", { name: "Submitted source code" })).not.toBeInTheDocument();
 });

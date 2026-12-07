@@ -188,15 +188,6 @@ export function QuestionTypeForm({
   if (draft.type === "essay")
     return (
       <div className="space-y-4">
-        <ChoiceField
-          label="Essay answer format"
-          value={draft.answerFormat ?? "Text"}
-          options={[
-            { value: "Text", label: "Text" },
-            { value: "PlantUml", label: "PlantUML diagram" },
-          ]}
-          onChange={(answerFormat) => onChange({ ...draft, answerFormat: answerFormat as "Text" | "PlantUml" })}
-        />
         {draft.answerFormat === "PlantUml" ? (
           <p className="text-sm text-muted-foreground">Students submit PlantUML source text for the diagram. It is saved as text and reviewed by a lecturer.</p>
         ) : null}
@@ -253,7 +244,7 @@ export function QuestionTypeForm({
               <Button type="button" variant="outline" onClick={onRetryCodingLanguages}>Check again</Button>
             </div>
           ) : null}
-          <TextField label="Starter code (required)" multiline placeholder={desktopExamOnly ? "#include <stdio.h>\n\nint main(void) {\n    return 0;\n}" : "numbers = list(map(int, input().split()))\n# Write your solution below"} value={draft.starterCode} onChange={(starterCode) => onChange({ ...draft, starterCode })} />
+          <TextField label="Starter code (optional)" multiline placeholder={desktopExamOnly ? "#include <stdio.h>\n\nint main(void) {\n    return 0;\n}" : "numbers = list(map(int, input().split()))\n# Write your solution below"} value={draft.starterCode} onChange={(starterCode) => onChange({ ...draft, starterCode })} />
           <TextField label="Constraints" multiline placeholder="Example: 1 to 100 integers; each value is between -1000 and 1000." value={draft.constraints} onChange={(constraints) => onChange({ ...draft, constraints })} />
         </section>
         <CodingTestCases cases={draft.testCases} maximum={draft.points} onChange={(testCases) => onChange({ ...draft, testCases })} />

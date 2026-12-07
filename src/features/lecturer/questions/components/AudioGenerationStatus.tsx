@@ -1,3 +1,5 @@
+import { questionTtsInput } from "@/features/lecturer/questions/model/questionTtsPreferences";
+import { useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AudioLines, RotateCcw } from "lucide-react";
 import {
@@ -10,24 +12,33 @@ import {
   type AudioSegment,
 } from "@/api/lecturer";
 import { ApiFailure } from "@/api/client";
+import { describeError } from "@/app/providers";
 import { formatQuestionId } from "@/shared/strings/questionId";
 import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
 import { toast } from "@/shared/ui/primitives/toast";
 
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/shared/ui/primitives/alert-dialog";
+
 const POLL_MS = 3000;
 const MAX_FAILED_SHOWN = 5;
 export const audioGenerationKey = ["question-audio-generation"] as const;
 
-const statusNames: Record<AudioSegment["generationStatus"], string> = {
+const statusNames: Record<NonNullable<AudioSegment["generationStatus"]>, string> = {
   Pending: "Waiting",
   Processing: "Creating",
   Ready: "Ready",
   Failed: "Failed",
 };
 
-const segmentName = (segment: AudioSegment) =>
-  segment.optionId ? `Answer ${segment.displayOrder ?? ""}`.trim() : "Question text";
+const segmentName = (segment: AudioSegment) => {
+  if (segment.optionId) return `Answer ${segment.displayOrder ?? ""}`.trim();
+  if (segment.segment === "CodingInput") return "Input description";
+  if (segment.segment === "CodingOutput") return "Output description";
+  return "Question text";
+};
+
+const segmentKey = (segment: AudioSegment) => `${segment.questionId}-${segment.optionId ?? segment.segment ?? "Question"}`;
 
 function reportQueued(result: { queued: number; requeued: number }) {
   const count = result.queued + result.requeued;
@@ -189,7 +200,7 @@ export function AudioGenerationPanel({ filters, subjectIds = [], questionProgres
               </div>
             </div>
           ) : null}
-          {byQuestion ? <p className="text-xs text-muted-foreground">{data.ready} of {data.totalSegments} audio segments are ready. A question counts as ready when its text and every answer have audio.</p> : null}
+          {byQuestion ? <p className="text-xs text-muted-foreground">{data.ready} of {data.totalSegments} audio segments are ready. Coding questions also need Input and Output audio.</p> : null}
           <dl aria-live="polite" className={byQuestion ? "grid grid-cols-2 gap-2 sm:grid-cols-4" : "grid grid-cols-2 gap-2 sm:grid-cols-5"}>
             {counts.map(([label, value]) => (
               <div key={label} className="rounded-lg border border-border p-3">
@@ -201,7 +212,7 @@ export function AudioGenerationPanel({ filters, subjectIds = [], questionProgres
           {data.failedSegments.length ? (
             <ul className="divide-y divide-border rounded-lg border border-border">
               {data.failedSegments.slice(0, MAX_FAILED_SHOWN).map((segment) => (
-                <li key={`${segment.questionId}-${segment.optionId ?? "question"}`} className="p-3 text-sm">
+                <li key={segmentKey(segment)} className="p-3 text-sm">
                   <span className="font-bold">{formatQuestionId(segment.questionId)} · {segmentName(segment)}</span>
                   <span className="ml-2 text-muted-foreground">{segment.lastError ?? "The server did not give a reason."}</span>
                 </li>
@@ -217,7 +228,7 @@ export function AudioGenerationPanel({ filters, subjectIds = [], questionProgres
   );
 }
 
-/** Audio progress of one saved question, listed per question text and answer option. */
+/** Audio progress of one saved question, including coding Input and Output. */
 export function QuestionAudioStatus({ questionId, showActions = true }: { questionId: string; showActions?: boolean }) {
   const status = useQuery({
     queryKey: [...audioGenerationKey, "question", questionId],
@@ -242,12 +253,12 @@ export function QuestionAudioStatus({ questionId, showActions = true }: { questi
       {data.segments.length ? (
         <ul className="divide-y divide-border rounded-lg border border-border">
           {data.segments.map((segment) => (
-            <li key={segment.optionId ?? "question"} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+            <li key={segmentKey(segment)} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
               <span className="min-w-0">
                 <span className="font-semibold">{segmentName(segment)}</span>
                 {segment.generationStatus === "Failed" && segment.lastError ? <span className="mt-1 block text-xs text-muted-foreground">{segment.lastError}</span> : null}
               </span>
-              <Badge variant={segment.generationStatus === "Failed" ? "destructive" : "outline"}>{statusNames[segment.generationStatus]}</Badge>
+              <Badge variant={segment.generationStatus === "Failed" ? "destructive" : "outline"}>{segment.generationStatus ? statusNames[segment.generationStatus] : "Not queued"}</Badge>
             </li>
           ))}
         </ul>
@@ -257,6 +268,7 @@ export function QuestionAudioStatus({ questionId, showActions = true }: { questi
 }
 
 export function QuestionAudioActions({ questionId }: { questionId: string }) {
+  const [confirmRegenerate, setConfirmRegenerate] = useState(false);
   const queryClient = useQueryClient();
   const status = useQuery({
     queryKey: [...audioGenerationKey, "question", questionId],
@@ -274,8 +286,9 @@ export function QuestionAudioActions({ questionId }: { questionId: string }) {
     onError: reportQueueFailure,
   });
   const local = useMutation({
-    mutationFn: () => generateLocalQuestionAudio(questionId),
+    mutationFn: (force: boolean) => generateLocalQuestionAudio(questionId, { includeOptions: true, force, ...questionTtsInput() }),
     onSuccess: async (jobs) => {
+      setConfirmRegenerate(false);
       toast({
         title: "Local TTS requested",
         description: `${jobs.filter((job) => job.status === "Pending" || job.status === "Processing").length} audio segments are waiting for or being handled by your paired device.`,
@@ -286,20 +299,27 @@ export function QuestionAudioActions({ questionId }: { questionId: string }) {
       title: "Local TTS could not start",
       description: error instanceof ApiFailure && error.detail.kind === "not_found"
         ? "This Backend does not have the Local TTS question API yet. Use the updated EC2 Backend."
-        : "Check your paired device and question status, then try again.",
+        : describeError(error),
       variant: "error",
     }),
   });
+  const hasReadyAudio = (status.data?.ready ?? 0) > 0;
+  const hasActiveJobs = status.data?.segments.some((segment) => segment.generationStatus === "Pending" || segment.generationStatus === "Processing") ?? false;
+  const allReady = Boolean(status.data?.totalSegments && status.data.ready === status.data.totalSegments);
   return (
-    <div className="flex flex-wrap gap-2">
-      <Button type="button" disabled={local.isPending || !status.data} onClick={() => local.mutate()}>
+    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-muted/30 p-3">
+
+      <Button type="button" size="exam" disabled={local.isPending || hasActiveJobs || !status.data} onClick={() => { if (hasReadyAudio) setConfirmRegenerate(true); else local.mutate(false); }}>
         <AudioLines aria-hidden />
-        {local.isPending ? "Queueing Local TTS…" : "Create with Local TTS"}
+        {local.isPending ? "Queueing Local TTS…" : hasReadyAudio ? "Regenerate with Local TTS" : "Create with Local TTS"}
       </Button>
-      <Button type="button" variant="outline" disabled={!status.data?.workerEnabled || retry.isPending} onClick={() => retry.mutate()}>
+      <Button type="button" variant="outline" size="exam" disabled={!status.data?.workerEnabled || allReady || hasActiveJobs || local.isPending || retry.isPending} onClick={() => retry.mutate()}>
         <RotateCcw aria-hidden />
         {retry.isPending ? "Queueing audio…" : "Retry on server"}
       </Button>
+      <AlertDialog open={confirmRegenerate} onOpenChange={setConfirmRegenerate}>
+        <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Regenerate question audio?</AlertDialogTitle><AlertDialogDescription>This requests new audio for this question and its answer options, including segments that already have audio. Keep your paired TTS device running.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={local.isPending}>Keep existing audio</AlertDialogCancel><AlertDialogAction disabled={local.isPending} onClick={(event) => { event.preventDefault(); local.mutate(true); }}>{local.isPending ? "Queueing…" : "Regenerate audio"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

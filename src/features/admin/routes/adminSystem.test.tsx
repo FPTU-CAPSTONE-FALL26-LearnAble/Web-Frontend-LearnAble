@@ -5,10 +5,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import {
   getMonitoring,
-  getVoiceSettings,
-  saveVoiceSettings,
-  type VoiceSettings,
+  getVoicesAndThemes,
+  saveVoicesAndThemes,
+  type VoicesAndThemes,
 } from "@/api/adminSystem";
+import { BUILT_IN_VOICES_AND_THEMES } from "@/shared/a11y/voicesAndThemes";
 import { useAuthStore } from "@/features/auth/store/authStore";
 import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations";
 import { AdminSidebar } from "../components/AdminSidebar";
@@ -16,19 +17,12 @@ import { AdminDashboardRoute } from "./AdminDashboardRoute";
 import { SystemMonitoringRoute } from "./SystemMonitoringRoute";
 import { VoiceSettingsRoute, validateVoiceSettings } from "./VoiceSettingsRoute";
 
-const voiceSettings: VoiceSettings = {
-  voices: [
-    { voiceKey: "vi-VN-HoaiMyNeural", displayName: "Hoài My", languageCode: "vi-VN", gender: "Female", isActive: true },
-    { voiceKey: "en-US-JennyNeural", displayName: "Jenny", languageCode: "en-US", gender: "Female", isActive: true },
-  ],
-  speeds: [
-    { value: 1, isActive: true },
-    { value: 1.5, isActive: true },
-  ],
-  defaultVoiceKey: "vi-VN-HoaiMyNeural",
-  defaultSpeed: 1,
+const voiceSettings: VoicesAndThemes = {
+  ...structuredClone(BUILT_IN_VOICES_AND_THEMES),
+  defaultVoiceKey: "vi-hoaimy",
   updatedAt: "2026-11-01T09:30:00Z",
   updatedBy: "System Admin",
+  source: "server",
 };
 
 vi.mock("@/api/admin", async (importOriginal) => {
@@ -50,8 +44,8 @@ vi.mock("@/api/adminSystem", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/api/adminSystem")>();
   return {
     ...actual,
-    getVoiceSettings: vi.fn(),
-    saveVoiceSettings: vi.fn(async (body) => ({ ...body, updatedAt: null, updatedBy: null })),
+    getVoicesAndThemes: vi.fn(),
+    saveVoicesAndThemes: vi.fn(async (body) => ({ ...body, updatedAt: null, updatedBy: null })),
     getMonitoring: vi.fn(),
   };
 });
@@ -69,7 +63,7 @@ function view(element: ReactNode) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(getVoiceSettings).mockResolvedValue(structuredClone(voiceSettings));
+  vi.mocked(getVoicesAndThemes).mockResolvedValue(structuredClone(voiceSettings));
   vi.mocked(getMonitoring).mockResolvedValue({
     timestamp: "2026-12-02T15:37:54Z",
     status: "healthy",
@@ -208,48 +202,65 @@ describe("Dashboard system status", { timeout: 30000 }, () => {
   });
 });
 
-describe("Voices and speeds", { timeout: 30000 }, () => {
-  it("blocks a configuration whose default is hidden from students", () => {
+describe("Voices and themes", { timeout: 30000 }, () => {
+  it("blocks a configuration whose defaults are hidden from students", () => {
     expect(
       validateVoiceSettings({
         ...voiceSettings,
         voices: voiceSettings.voices.map((v) =>
-          v.voiceKey === "vi-VN-HoaiMyNeural" ? { ...v, isActive: false } : v,
+          v.languageCode === "vi-VN" ? { ...v, isActive: false } : v,
         ),
+        themes: voiceSettings.themes.map((t) => ({ ...t, isAvailable: t.theme !== "default" })),
       }),
     ).toEqual([
       "Choose a default voice that is available to students.",
-      "Keep at least one Vietnamese voice available, or questions in that language cannot be read aloud.",
+      "Keep at least one Vietnamese voice available, or content in that language cannot be read aloud.",
+      "Choose a default theme that is available to students, or make the default theme available.",
+    ]);
+  });
+
+  it("blocks speeds outside the allowed limits or out of order", () => {
+    expect(validateVoiceSettings({ ...voiceSettings, speed: { min: 0.25, max: 2, default: 1 } })).toEqual([
+      "Keep every speed between 0.5× and 2×.",
+    ]);
+    expect(validateVoiceSettings({ ...voiceSettings, speed: { min: 1.5, max: 2, default: 1 } })).toEqual([
+      "Set the speeds so that the minimum is no more than the default, and the default no more than the maximum.",
     ]);
   });
 
   it("validates before saving and saves the edited configuration", async () => {
     const user = userEvent.setup();
     const result = view(<VoiceSettingsRoute />);
-    expect(await screen.findByText("Hoài My")).toBeInTheDocument();
+    expect(await screen.findByText("Nam Minh")).toBeInTheDocument();
     await expectNoAxeViolations(result.container);
 
-    await user.click(screen.getByLabelText("Available — Hoài My"));
+    await user.click(screen.getByLabelText("Available — Light"));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Choose a default voice that is available to students.",
+      "Choose a default theme that is available to students",
     );
-    expect(saveVoiceSettings).not.toHaveBeenCalled();
+    expect(saveVoicesAndThemes).not.toHaveBeenCalled();
 
-    await user.click(screen.getByLabelText("Hidden — Hoài My"));
-    await user.type(screen.getByLabelText("New speed"), "3");
-    await user.click(screen.getByRole("button", { name: "Add speed" }));
-    expect(screen.getByText("Speed must be between 0.5 and 2.")).toBeInTheDocument();
-    await user.clear(screen.getByLabelText("New speed"));
-    await user.type(screen.getByLabelText("New speed"), "1.25");
-    await user.click(screen.getByRole("button", { name: "Add speed" }));
-    expect(screen.getByLabelText("1.25×")).toBeInTheDocument();
-
+    await user.click(screen.getByLabelText("Hidden — Light"));
+    await user.click(screen.getByLabelText("Available — Yellow on black"));
+    await user.click(screen.getByLabelText("Available — Nam Minh"));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
-    await waitFor(() => expect(saveVoiceSettings).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(saveVoiceSettings).mock.calls[0][0].speeds.map((s) => s.value)).toEqual([
-      1, 1.25, 1.5,
-    ]);
+    await waitFor(() => expect(saveVoicesAndThemes).toHaveBeenCalledTimes(1));
+    const saved = vi.mocked(saveVoicesAndThemes).mock.calls[0][0];
+    expect(saved.themes.find((t) => t.theme === "yellow")?.isAvailable).toBe(false);
+    expect(saved.voices.find((v) => v.voiceKey === "vi-namminh")?.isActive).toBe(false);
+    expect(saved).not.toHaveProperty("source");
+  });
+
+  it("explains that the built-in configuration cannot be saved before the server stores it", async () => {
+    vi.mocked(getVoicesAndThemes).mockResolvedValue({
+      ...voiceSettings,
+      updatedAt: null,
+      updatedBy: null,
+      source: "built-in",
+    });
+    view(<VoiceSettingsRoute />);
+    expect(await screen.findByText(/built-in configuration/)).toBeInTheDocument();
   });
 });
 

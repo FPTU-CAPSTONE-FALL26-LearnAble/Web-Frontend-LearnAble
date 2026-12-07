@@ -2,6 +2,7 @@ import { useState } from "react";
 import { describeError } from "@/app/providers";
 import { updateStudentAcademic, type Major, type StudentProfile } from "@/api/admin";
 import { ChoiceField, TextField } from "@/components/workbench/Fields";
+import { AccountPhotoSection, type PhotoPerson } from "@/features/staff/components/AccountPhotoDialog";
 import { useAdminWrite, useCurriculumOptions } from "../api/useAdminData";
 import { FormDialog } from "./AdminSurfaces";
 
@@ -17,8 +18,11 @@ export function StudentAcademicDialog({
   studentLabel,
   currentCurriculumLabel,
   majors,
+  photoOf,
   onClose,
 }: {
+  /** The student's account, so their ID photo can be changed here too. */
+  photoOf?: PhotoPerson | null;
   profile: StudentProfile;
   studentLabel: string;
   currentCurriculumLabel: string | null;
@@ -63,15 +67,14 @@ export function StudentAcademicDialog({
     if (!curriculumId) found.push("Curriculum is required.");
     if (!intakeYear.trim() || !Number.isInteger(year) || year < INTAKE_YEAR_MIN || year > INTAKE_YEAR_MAX)
       found.push(`Intake year must be a year from ${INTAKE_YEAR_MIN} to ${INTAKE_YEAR_MAX}.`);
-    if (
-      !found.length &&
-      majorId === profile.majorId &&
-      curriculumId === profile.curriculumId &&
-      year === profile.intakeYear
-    )
-      found.push("Change the major, curriculum or intake year before saving.");
     setErrors(found);
-    if (!found.length) write.mutate();
+    if (found.length) return;
+    // Nothing academic to save: the photo saves itself, so this is simply "done".
+    if (majorId === profile.majorId && curriculumId === profile.curriculumId && year === profile.intakeYear) {
+      onClose();
+      return;
+    }
+    write.mutate();
   };
 
   return (
@@ -81,12 +84,17 @@ export function StudentAcademicDialog({
         if (!open && !write.isPending) onClose();
       }}
       title="Edit academic record"
-      description={`Update the major, curriculum and intake year of ${studentLabel}. Use the enrollment status control in the table for status changes.`}
+      description={
+        photoOf
+          ? `Update the ID photo, major, curriculum or intake year of ${studentLabel}. Any one of them can be changed on its own. Use the enrollment status control in the table for status changes.`
+          : `Update the major, curriculum and intake year of ${studentLabel}. Use the enrollment status control in the table for status changes.`
+      }
       submitLabel="Save changes"
       pending={write.isPending}
       errors={errors}
       onSubmit={submit}
     >
+      {photoOf ? <AccountPhotoSection person={photoOf} /> : null}
       <ChoiceField
         label="Major of student"
         value={majorId}

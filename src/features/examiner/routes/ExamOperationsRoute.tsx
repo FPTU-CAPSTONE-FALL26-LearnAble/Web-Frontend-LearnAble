@@ -5,6 +5,8 @@ import { Link, useNavigate } from "react-router";
 import { ApiFailure } from "@/api/client";
 import { getExamPaperPreview, getExamSubject, publishExamPaper } from "@/api/exams";
 import { getQuestion, type CatalogQuestion } from "@/api/lecturer";
+import { getCodingQuestion } from "@/api/coding";
+import { completeCodingPreview, needsCodingPreviewDetails } from "@/features/examiner/workflow/codingPreview";
 import type { ExamPaperPreview } from "@/api/exams";
 import { describeError } from "@/app/providers";
 import { operation } from "@/features/examiner/workflow/operationProgress";
@@ -49,6 +51,7 @@ export function enrichPaperPreview(preview: ExamPaperPreview, sources: Array<Cat
         difficulty: question.difficulty ?? source.difficulty,
         referenceAnswer: question.referenceAnswer ?? source.referenceAnswer ?? null,
         gradingCriteria: question.gradingCriteria ?? source.gradingCriteria ?? null,
+        answerFormat: question.answerFormat ?? source.answerFormat,
         options,
       };
     }),
@@ -74,6 +77,24 @@ export function ExamOperationsRoute() {
     () => preview.data ? enrichPaperPreview(preview.data, questionDetails.map((item) => item.data)) : undefined,
     [preview.data, questionDetails],
   );
+  const missingCoding = hydratedPreview?.questions.filter(needsCodingPreviewDetails) ?? [];
+  const codingDetails = useQueries({
+    queries: missingCoding.map((question) => ({
+      queryKey: ["coding-question", question.questionId],
+      queryFn: async () => {
+        const definition = await getCodingQuestion(question.questionId);
+        if (!definition) throw new Error("Coding configuration is unavailable for this question.");
+        return definition;
+      },
+      retry: false, meta: { silent: true },
+    })),
+  });
+  const completePreview = hydratedPreview ? completeCodingPreview(hydratedPreview, new Map(missingCoding.flatMap((question, index) => {
+    const data = codingDetails[index]?.data;
+    return data ? [[question.questionId, data] as const] : [];
+  }))) : undefined;
+  const detailsPending = questionDetails.some((item) => item.isPending) || codingDetails.some((item) => item.isPending);
+  const detailsError = questionDetails.some((item) => item.isError) || codingDetails.some((item) => item.isError);
   const exam = useQuery({ queryKey: ["exam-subject", draft.examSubjectId], queryFn: () => getExamSubject(draft.examSubjectId), enabled: Boolean(draft.examSubjectId) });
   // An exam written by a lecturer is sealed straight from the draft; publishing first would make the Backend refuse the seal.
   const sealsDirectly = exam.data?.requiresSealing === true;
@@ -99,17 +120,18 @@ export function ExamOperationsRoute() {
   });
   if (!draft.examPaperId) return <ApiNotice tone="error">No exam paper is selected. <Link className="font-semibold underline" to={paths.setup}>Create a paper first</Link>.</ApiNotice>;
   return <main className="space-y-6">
-    <PreparationHeader title="Preview the paper" description={isPractice ? "Review the practice paper, then publish it for use in a practice session." : "Review the final paper snapshot. After publishing, check the audio and seal the paper into a locked package for the examiners."} />
+    <PreparationHeader title="Preview the paper" />
     <PreparationSteps steps={isPractice ? practicePreparationSteps : PREPARATION_STEPS} current={2} />
     {preview.error ? <ApiNotice tone="error">{failureText(preview.error, "previewed")}</ApiNotice> : null}
     {questionDetails.some((item) => item.isError) ? <ApiNotice tone="error">Some question details could not be loaded. Refresh before publishing so the paper can be reviewed completely.</ApiNotice> : null}
+    {codingDetails.some((item) => item.isError) ? <ApiNotice tone="error">Coding preview details could not be loaded. Starter code, input/output and sample tests must be available before continuing. <Button variant="outline" size="exam" onClick={() => { codingDetails.filter((item) => item.isError).forEach((item) => void item.refetch()); }}>Retry Coding details</Button></ApiNotice> : null}
     {publish.error ? <ApiNotice tone="error">{failureText(publish.error, "published")} It may be incomplete, invalid, or changed by another user.</ApiNotice> : null}
-    <div className="grid gap-6 xl:grid-cols-[1fr_340px]">
-      {preview.isPending || questionDetails.some((item) => item.isPending) ? <div role="status" aria-label="Generating the preview" className="examiner-major animate-pulse space-y-4 p-6"><div className="h-8 w-1/2 rounded-lg bg-muted" /><div className="h-24 rounded-xl bg-muted" /><div className="h-40 rounded-xl bg-muted" /></div> : null}
-      {hydratedPreview && !questionDetails.some((item) => item.isPending) ? <PaperPreview preview={hydratedPreview} paperName={draft.paperName} paperCode={draft.paperCode} /> : null}
+    <div className="grid gap-6">
+      {preview.isPending || detailsPending ? <div role="status" aria-label="Generating the preview" className="examiner-major animate-pulse space-y-4 p-6"><div className="h-8 w-1/2 rounded-lg bg-muted" /><div className="h-24 rounded-xl bg-muted" /><div className="h-40 rounded-xl bg-muted" /></div> : null}
+      {completePreview && !detailsPending && !detailsError ? <PaperPreview preview={completePreview} paperName={draft.paperName} paperCode={draft.paperCode} /> : null}
       <aside className="space-y-4 xl:sticky xl:top-6 xl:self-start"><section className="examiner-panel overflow-hidden"><header className="flex items-center gap-3 border-b border-border p-5"><span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><FileCheck2 className="size-5" aria-hidden /></span><h2 className="text-xl font-semibold">{sealsDirectly ? "Seal the paper" : "Publish the paper"}</h2></header><p className="p-5 text-sm leading-6 text-muted-foreground">{sealsDirectly ? "Review content, scoring and question order, then check the audio and seal the paper. Sealing publishes it as a locked package; do not publish it first." : "Publish only after content, scoring and question order have been reviewed."}</p></section><div className="flex gap-2"><Button variant="outline" className="flex-1" asChild><Link to={paths.questions}><ArrowLeft />Back</Link></Button>{sealsDirectly
-          ? <Button className="flex-1" disabled={!hydratedPreview || questionDetails.some((item) => item.isPending || item.isError)} onClick={() => navigate(paths.sealPaper(draft.examPaperId))}>Continue to seal<ArrowRight /></Button>
-          : <Button className="flex-1" disabled={!exam.data || !hydratedPreview || questionDetails.some((item) => item.isPending || item.isError) || publish.isPending} onClick={() => publish.mutate()}>{publish.isPending ? "Publishing…" : "Publish paper"}<ArrowRight /></Button>}</div></aside>
+          ? <Button className="flex-1" disabled={!completePreview || detailsPending || detailsError} onClick={() => navigate(paths.sealPaper(draft.examPaperId))}>Continue to seal<ArrowRight /></Button>
+          : <Button className="flex-1" disabled={!exam.data || !completePreview || detailsPending || detailsError || publish.isPending} onClick={() => publish.mutate()}>{publish.isPending ? "Publishing…" : "Publish paper"}<ArrowRight /></Button>}</div></aside>
     </div>
   </main>;
 }

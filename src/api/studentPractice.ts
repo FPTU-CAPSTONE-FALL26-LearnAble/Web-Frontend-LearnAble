@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  examScenarioSchema,
   newOperationId,
   questionGradeSchema,
   saveAnswerResultSchema,
@@ -55,6 +56,7 @@ export const practiceAttemptSchema = z.object({
   serverNow: z.string(),
   questions: list(studentQuestionSchema),
   answers: list(storedAnswerSchema),
+  scenario: examScenarioSchema.nullable().optional(),
 });
 export type PracticeAttempt = z.infer<typeof practiceAttemptSchema>;
 
@@ -75,6 +77,7 @@ const resultRowSchema = z.object({
 export const practiceResultSchema = z.object({
   result: resultRowSchema,
   review: list(questionGradeSchema),
+  scenario: examScenarioSchema.nullable().optional(),
 });
 export type PracticeResult = z.infer<typeof practiceResultSchema>;
 

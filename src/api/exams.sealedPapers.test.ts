@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiFailure } from "@/api/client";
 import {
+  getSealedScenarioAudio,
+  retryExamPaperScenarioAudio,
   getShiftPaperSelection,
   getSharedExamShiftImage,
   handoverSealedPaper,
@@ -33,6 +35,24 @@ const selection = { selectionId: "a", shiftId, versionId, operationId: "b", sele
 describe("sealed paper API", () => {
   beforeEach(() => client.request.mockReset());
 
+  it("sends scenario language and voice to the local TTS queue", async () => {
+    client.request.mockResolvedValue(envelope({ status: "Pending", audio: null, errorCode: null }));
+    await retryExamPaperScenarioAudio(paperId, { language: "en", voiceId: "local-voice" });
+    expect(client.request).toHaveBeenCalledWith(`/exampapers/${paperId}/scenario-audio/retry`, expect.anything(), { method: "POST", json: { language: "en", voiceId: "local-voice" } });
+  });
+
+  it("defaults scenario audio generation to Vietnamese", async () => {
+    client.request.mockResolvedValue(envelope({ status: "Pending", audio: null, errorCode: null }));
+    await retryExamPaperScenarioAudio(paperId);
+    expect(client.request).toHaveBeenCalledWith(`/exampapers/${paperId}/scenario-audio/retry`, expect.anything(), { method: "POST", json: { language: "vi" } });
+  });
+
+  it("requests scenario audio from the selected sealed version", async () => {
+    client.request.mockResolvedValue(envelope({ url: "https://audio.example/scenario.wav", expiresAt: "2026-12-06T12:00:00Z" }));
+    await expect(getSealedScenarioAudio(paperId, versionId)).resolves.toMatchObject({ url: "https://audio.example/scenario.wav" });
+    expect(client.request).toHaveBeenCalledWith(`/lecturer/exam-papers/${paperId}/versions/${versionId}/scenario-audio`, expect.anything(), undefined);
+  });
+
   it("seals a paper with its ETag in If-Match", async () => {
     client.request.mockResolvedValue(envelope(sealed));
     await expect(sealExamPaper(paperId, '"p-1"')).resolves.toMatchObject({ versionId });
@@ -58,12 +78,23 @@ describe("sealed paper API", () => {
   });
 
   it("reports no package when none was attached or it was released", async () => {
+    client.request.mockResolvedValueOnce(envelope(null));
+    await expect(getShiftPaperSelection(shiftId)).resolves.toBeNull();
     client.request.mockRejectedValueOnce(new ApiFailure({ kind: "not_found" }));
     await expect(getShiftPaperSelection(shiftId)).resolves.toBeNull();
     client.request.mockResolvedValueOnce(envelope({ ...selection, releasedAt: "2026-11-13T03:00:00Z" }));
     await expect(getShiftPaperSelection(shiftId)).resolves.toBeNull();
     client.request.mockResolvedValueOnce(envelope(selection));
     await expect(getShiftPaperSelection(shiftId)).resolves.toMatchObject({ versionId });
+  });
+  it("returns released selection metadata only when history is requested", async () => {
+    client.request.mockResolvedValueOnce(envelope({ ...selection, releasedAt: "2026-11-13T03:00:00Z" }));
+    await expect(getShiftPaperSelection(shiftId, true)).resolves.toMatchObject({ versionId, releasedAt: "2026-11-13T03:00:00Z" });
+  });
+
+  it("does not treat an unsuccessful response as an unused package", async () => {
+    client.request.mockResolvedValueOnce({ success: false, message: "Cannot read selection", data: null });
+    await expect(getShiftPaperSelection(shiftId)).rejects.toThrow("api:server");
   });
 
   it("releases a package with the shift ETag", async () => {

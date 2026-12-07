@@ -100,9 +100,26 @@ vi.mock("@/api/admin", async (importOriginal) => {
           createdAt: "2026-01-06T00:00:00Z",
           updatedAt: "2026-01-06T00:00:00Z",
         },
+        {
+          userId: "u2",
+          universityId: "uni-fpt",
+          userCode: "FPTU-STAFF1",
+          email: "lan@fpt.edu.vn",
+          fullName: "Tran Thi Lan",
+          phone: null,
+          dateOfBirth: null,
+          gender: null,
+          role: "Staff",
+          status: "Active",
+          createdAt: "2026-01-06T00:00:00Z",
+          updatedAt: "2026-01-06T00:00:00Z",
+        },
       ]),
     ),
     createUser: vi.fn(async () => undefined),
+    // Staff account forms load these; unmocked they would reach the network.
+    getMajors: vi.fn(async () => page([])),
+    getCurriculums: vi.fn(async () => page([])),
   };
 });
 
@@ -255,24 +272,67 @@ describe("Admin workspaces", { timeout: 30000 }, () => {
     await waitFor(() => expect(startSemester).toHaveBeenCalledWith("s1"));
   });
 
-  it("creates a Staff account for another university", async () => {
+  it("shows an Admin only Staff accounts, filterable by university, with no role changes", async () => {
     const user = userEvent.setup();
     view(<UsersRoute />);
-    await screen.findByText("Nguyen Minh Long");
+    await screen.findByText("Tran Thi Lan");
+    expect(screen.queryByText("Nguyen Minh Long")).not.toBeInTheDocument();
+    expect(getAdminUsers).toHaveBeenCalledWith(
+      expect.objectContaining({ Role: "Staff", UniversityId: undefined }),
+    );
+    expect(screen.queryByRole("button", { name: "New examiner" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Change role" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Role")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Download Excel template" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Import from Excel" })).toHaveAttribute(
+      "href",
+      "/admin/users/import",
+    );
+
+    await user.click(screen.getByLabelText("University"));
+    await user.click(
+      await screen.findByRole("option", { name: "HUST · Hanoi University" }),
+    );
+    await waitFor(() =>
+      expect(getAdminUsers).toHaveBeenCalledWith(
+        expect.objectContaining({ Role: "Staff", UniversityId: "uni-hust" }),
+      ),
+    );
+  });
+
+  it("creates a Staff account for another university", async () => {
+    vi.mocked(createUser).mockResolvedValueOnce({
+      userId: "staff-new",
+      universityId: "uni-hust",
+      userCode: "STF001",
+      email: "mai@hust.edu.vn",
+      fullName: "Tran Thi Mai",
+      phone: null,
+      dateOfBirth: null,
+      gender: null,
+      role: "Staff",
+      status: "Active",
+      createdAt: "2026-12-06T00:00:00Z",
+      updatedAt: "2026-12-06T00:00:00Z",
+      revision: "rev-1",
+    });
+    const user = userEvent.setup();
+    view(<UsersRoute />);
+    await screen.findByText("Tran Thi Lan");
     expect(await screen.findByText("FPTU · FPT University")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "New account" }));
+    await user.click(screen.getByRole("button", { name: "New staff account" }));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByLabelText("University"));
     await user.click(
       await screen.findByRole("option", { name: "HUST · Hanoi University" }),
     );
-    await user.click(within(dialog).getByLabelText("Role"));
-    await user.click(await screen.findByRole("option", { name: "Staff" }));
+    expect(within(dialog).getByLabelText("Role")).toBeDisabled();
+    expect(within(dialog).getByLabelText("Role")).toHaveTextContent("Staff");
     await user.type(screen.getByLabelText("Full name"), "Tran Thi Mai");
     await user.type(screen.getByLabelText("User code"), "STF001");
     await user.type(screen.getByLabelText("Email address"), "mai@hust.edu.vn");
-    await user.type(screen.getByLabelText("Initial password"), "Staff1234");
+    expect(within(dialog).queryByLabelText("Initial password")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Create account" }));
 
     await waitFor(() =>
@@ -282,9 +342,15 @@ describe("Admin workspaces", { timeout: 30000 }, () => {
           role: "Staff",
           userCode: "STF001",
           email: "mai@hust.edu.vn",
+          password: expect.stringMatching(/^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[!@#$%*?]).{14}$/),
         }),
       ),
     );
+    // The Admin never sees the generated password.
+    const generated = vi.mocked(createUser).mock.calls.at(-1)![0].password;
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.queryByText(generated)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Temporary password/)).not.toBeInTheDocument();
   });
 
   it("locks Staff account creation to the Staff member's university", async () => {
@@ -336,23 +402,24 @@ describe("Admin workspaces", { timeout: 30000 }, () => {
     );
   });
 
-  it("requires a valid email and an 8-character password for a new account", async () => {
+  it("requires a valid email for a new Staff account and asks for no password", async () => {
     const user = userEvent.setup();
     view(<UsersRoute />);
-    await screen.findByText("Nguyen Minh Long");
+    await screen.findByText("Tran Thi Lan");
     expect(getAdminUsers).toHaveBeenCalledWith(
       expect.objectContaining({ PageNumber: 1 }),
     );
 
-    await user.click(screen.getByRole("button", { name: "New account" }));
+    await user.click(screen.getByRole("button", { name: "New staff account" }));
     await user.type(screen.getByLabelText("Full name"), "Tran Thi Mai");
     await user.type(screen.getByLabelText("User code"), "HE180200");
     await user.type(screen.getByLabelText("Email address"), "not-an-email");
-    await user.type(screen.getByLabelText("Initial password"), "short");
+    expect(screen.queryByLabelText("Initial password")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Create account" }));
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Email must be a valid address.");
-    expect(alert).toHaveTextContent("Password must be at least 8 characters.");
+    expect(alert).not.toHaveTextContent("Password");
+    expect(createUser).not.toHaveBeenCalled();
   });
 });

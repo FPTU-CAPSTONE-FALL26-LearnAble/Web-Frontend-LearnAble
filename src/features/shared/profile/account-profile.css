@@ -1,0 +1,308 @@
+.account-profile {
+  width: 100%;
+  max-width: 76rem;
+  margin-inline: auto;
+  display: grid;
+  gap: 1.75rem;
+}
+.account-profile__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.account-profile__layout {
+  display: grid;
+  gap: 1.75rem;
+  min-width: 0;
+}
+.account-profile__identity {
+  display: flex;
+  align-items: center;
+  gap: 1.75rem;
+  min-width: 0;
+  padding: 2.25rem;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--secondary) 55%, var(--card));
+}
+.account-profile__portrait {
+  width: 6.25rem;
+  height: 6.25rem;
+  flex: 0 0 auto;
+  padding: 0.25rem;
+  border-radius: 50%;
+  background: var(--card);
+  border: 1px solid var(--border);
+}
+.account-profile__portrait > [data-slot="avatar"] {
+  width: 100%;
+  height: 100%;
+}
+.account-profile__portrait [data-slot="avatar-fallback"] {
+  font-size: 1.875rem;
+  font-weight: 700;
+  background: var(--card);
+  color: var(--primary);
+}
+.account-profile__identity-copy {
+  min-width: 0;
+  flex: 1;
+}
+.account-profile__name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.account-profile__name-row h2 {
+  font-size: clamp(1.5rem, 2.3vw, 2rem);
+  font-weight: 750;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+.account-profile__rank {
+  margin-top: 0.5rem;
+  color: var(--muted-foreground);
+  font-size: 0.9375rem;
+}
+.account-profile__affiliation {
+  display: flex;
+  align-items: start;
+  gap: 0.5rem;
+  margin-top: 0.875rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.account-profile__affiliation > svg {
+  margin-top: 0.2rem;
+}
+.account-profile__affiliation p > span {
+  display: inline;
+  margin-left: 0.75rem;
+  padding-left: 0.75rem;
+  border-left: 1px solid var(--border);
+}
+.account-profile__managed {
+  display: flex;
+  align-items: start;
+  gap: 0.625rem;
+  max-width: 12rem;
+  padding-left: 1.5rem;
+  margin-left: auto;
+  border-left: 1px solid var(--border);
+  font-size: 0.75rem;
+  line-height: 1.7;
+  color: var(--muted-foreground);
+}
+.account-profile__managed > svg {
+  margin-top: 0.15rem;
+}
+.account-profile__sections {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(17rem, 1fr);
+  grid-template-areas: "account university" "academic university";
+  gap: 0 1.5rem;
+  align-items: start;
+}
+.account-profile__section {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--card);
+  overflow: hidden;
+}
+.account-profile__section[aria-labelledby="profile-account-title"] {
+  grid-area: account;
+}
+.account-profile__section[aria-labelledby="profile-academic-title"] {
+  grid-area: academic;
+  border-top: 0;
+  border-radius: 0 0 1rem 1rem;
+}
+.account-profile[data-profile-role="Lecturer"]
+  .account-profile__section[aria-labelledby="profile-account-title"] {
+  border-bottom: 0;
+  border-radius: 1rem 1rem 0 0;
+}
+.account-profile__section[aria-labelledby="profile-university-title"] {
+  grid-area: university;
+  background: color-mix(in srgb, var(--secondary) 30%, var(--card));
+}
+.account-profile__section-title {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 1.5rem 1.75rem 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--foreground);
+}
+.account-profile__section-title > svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  color: var(--primary);
+}
+.account-profile__section[aria-labelledby="profile-academic-title"]
+  .account-profile__section-title {
+  margin-inline: 1.75rem;
+  border-top: 1px solid var(--border);
+  padding-inline: 0;
+}
+.account-profile__details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 2rem;
+  row-gap: 1.5rem;
+  padding: 1.5rem 1.75rem 1.75rem;
+}
+.account-profile__detail {
+  min-width: 0;
+}
+.account-profile__detail dt {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.account-profile__detail dd {
+  margin-top: 0.5rem;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.account-profile__link {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block: -0.6rem;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 0.25rem;
+  overflow-wrap: anywhere;
+}
+.account-profile__link:hover {
+  color: var(--primary);
+  text-decoration-color: currentColor;
+}
+.account-profile__link:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 4px;
+  border-radius: 0.25rem;
+}
+.account-profile__address {
+  grid-column: 1 / -1;
+}
+.account-profile__bio {
+  margin-inline: 1.75rem;
+  padding-bottom: 1.5rem;
+}
+.account-profile__updated {
+  padding: 0 1.75rem 1.5rem;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+.account-profile__empty {
+  padding: 1.5rem 1.75rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  line-height: 1.7;
+}
+.account-profile__section[aria-labelledby="profile-university-title"]
+  .account-profile__details {
+  grid-template-columns: minmax(0, 1fr);
+}
+.account-profile__section[aria-labelledby="profile-university-title"]
+  .account-profile__detail:first-child
+  dd {
+  font-size: 1.125rem;
+}
+@media (max-width: 64rem) {
+  .account-profile__identity {
+    padding: 1.75rem;
+  }
+  .account-profile__managed {
+    display: none;
+  }
+  .account-profile__sections {
+    grid-template-columns: minmax(0, 1.4fr) minmax(14rem, 1fr);
+    gap: 0 1rem;
+  }
+  .account-profile__details {
+    column-gap: 1rem;
+  }
+}
+@media (max-width: 48rem) {
+  .account-profile {
+    gap: 1.25rem;
+  }
+  .account-profile__layout {
+    gap: 1.25rem;
+  }
+  .account-profile__identity {
+    padding: 1.5rem;
+    gap: 1rem;
+    align-items: start;
+  }
+  .account-profile__portrait {
+    width: 4.5rem;
+    height: 4.5rem;
+  }
+  .account-profile__portrait [data-slot="avatar-fallback"] {
+    font-size: 1.5rem;
+  }
+  .account-profile__name-row {
+    gap: 0.5rem;
+  }
+  .account-profile__affiliation p > span {
+    display: block;
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+    margin-top: 0.25rem;
+  }
+  .account-profile__sections {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "account" "academic" "university";
+    row-gap: 0;
+  }
+  .account-profile__section[aria-labelledby="profile-university-title"] {
+    margin-top: 1.25rem;
+  }
+  .account-profile__heading {
+    align-items: start;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 28rem) {
+  .account-profile__identity {
+    flex-wrap: wrap;
+  }
+  .account-profile__identity-copy {
+    flex-basis: calc(100% - 5.5rem);
+  }
+  .account-profile__details {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+    padding: 1.25rem;
+  }
+  .account-profile__section-title {
+    padding: 1.25rem 1.25rem 0;
+  }
+  .account-profile__section[aria-labelledby="profile-academic-title"]
+    .account-profile__section-title {
+    margin-inline: 1.25rem;
+  }
+  .account-profile__bio {
+    margin-inline: 1.25rem;
+  }
+  .account-profile__empty,
+  .account-profile__updated {
+    padding-inline: 1.25rem;
+  }
+}

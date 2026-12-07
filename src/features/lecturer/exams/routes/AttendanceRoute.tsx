@@ -43,18 +43,34 @@ import {
 } from "@/features/lecturer/exams/attendanceState";
 import { toast } from "@/shared/ui/primitives/toast";
 import { useNow } from "@/components/workbench/useNow";
+import { useCandidateAlerts } from "@/features/shared/integrity/useCandidateAlerts";
+import { CandidateAlertLabel } from "@/features/shared/integrity/CandidateAlertLabel";
+import { ReportIncidentButton } from "@/features/shared/integrity/ReportIncidentButton";
 
 type Action = "checkIn" | "undoCheckIn" | "markAbsent" | "undoAbsence" | "checkOut";
 
-const toneOf: Record<StudentStage, "success" | "info" | "neutral" | "warning"> = {
+const toneOf: Record<StudentStage, "success" | "info" | "neutral" | "warning" | "danger"> = {
   notCheckedIn: "warning",
   waiting: "success",
   ready: "success",
   inProgress: "info",
   submitted: "success",
   checkedOut: "neutral",
-  absent: "neutral",
+  absent: "danger",
 };
+
+/** Attendance labels wrap inside narrow seat tiles instead of overflowing their borders. */
+function AttendanceStatus({ stage }: { stage: StudentStage | null }) {
+  const tone = stage ? toneOf[stage] : "neutral";
+  const colors = {
+    success: "border-success-border/50 bg-success text-success-foreground",
+    warning: "border-warning-foreground/30 bg-warning text-warning-foreground",
+    danger: "border-destructive/30 bg-destructive/10 text-destructive",
+    info: "border-border bg-secondary text-secondary-foreground",
+    neutral: "border-border bg-muted text-muted-foreground",
+  };
+  return <span className={`inline-flex max-w-full items-start gap-1.5 rounded-lg border px-2 py-1 text-xs font-semibold leading-4 ${colors[tone]}`}><span aria-hidden className="mt-1 size-1.5 shrink-0 rounded-full bg-current" /><span className="min-w-0 break-words">{stage ? stageLabels[stage] : "Available"}</span></span>;
+}
 
 const doneMessages: Record<Action, string> = {
   checkIn: "Student checked in.",
@@ -92,6 +108,7 @@ export function AttendanceRoute() {
   const enabled = Boolean(examId);
   const seatMap = useQuery({ queryKey: ["lecturer", "seat-map", scheduleId], queryFn: () => getExamSeatMap(scheduleId), enabled, refetchInterval: (query) => query.state.data?.scheduleStatus === "Open" ? 15_000 : false });
   const students = useQuery({ queryKey: ["lecturer", "exam-students", scheduleId], queryFn: () => getExamStudents(scheduleId), enabled, refetchInterval: seatMap.data?.scheduleStatus === "Open" ? 15_000 : false });
+  const signals = useCandidateAlerts(scheduleId, enabled && (seatMap.data?.scheduleStatus === "Open" || seatMap.data?.scheduleStatus === "Closed"));
   useExpiredSession(seatMap.error || students.error);
   const refresh = () => Promise.all([
     queryClient.invalidateQueries({ queryKey: ["lecturer", "exam-students", scheduleId] }),
@@ -120,7 +137,8 @@ export function AttendanceRoute() {
       // Recheck every student, including later pages, immediately before closing.
       const [room, people] = await Promise.all([getExamSeatMap(scheduleId), getExamStudents(scheduleId)]);
       if (room.scheduleStatus !== "Open") throw new Error("This exam room is no longer open. Refresh its status before continuing.");
-      if (!(Date.now() >= new Date(room.endsAt).getTime())) throw new Error("The scheduled exam end time has not been reached.");
+      const everyoneFinished = people.items.length > 0 && people.items.every((student) => student.attendanceStatus === "CheckedOut" || student.attendanceStatus === "Absent");
+      if (!(Date.now() >= new Date(room.endsAt).getTime()) && !everyoneFinished) throw new Error("Every student must be checked out or absent before closing this room early.");
       if (people.items.some((student) => student.attemptProgress === "InProgress")) throw new Error("A student is still taking the exam. Wait for all attempts to finish before closing the room.");
       const result = await closeExamSchedule(scheduleId);
       if (result.status !== "Closed") throw new Error("The server has not confirmed that the room is closed. Refresh and check its status.");
@@ -158,11 +176,14 @@ export function AttendanceRoute() {
   const time = (value: string) => new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   const hasActiveAttempt = everyone.some((student) => student.attemptProgress === "InProgress");
   const shiftEnded = now.getTime() >= new Date(endsAt).getTime();
-  const canCloseRoom = status === "Open" && shiftEnded && !hasActiveAttempt;
+  const everyoneFinished = everyone.length > 0 && everyone.every((student) => student.attendanceStatus === "CheckedOut" || student.attendanceStatus === "Absent");
+  const canCloseRoom = status === "Open" && (shiftEnded || everyoneFinished) && !hasActiveAttempt;
   return (
     <div className="space-y-6">
       <Breadcrumb parent="Exam Schedule" path="/lecturer/exams" current={`${seatMap.data.roomName ?? "Exam room"} · ${time(seatMap.data.startsAt)}–${time(endsAt)}`} currentClassName="font-semibold text-primary" />
       <PageHeading title="Student Attendance & Seating Map" />
+      {signals.monitoring.isError || signals.error ? <p role="alert" className="rounded-lg bg-warning p-4 text-sm text-warning-foreground">Live alerts could not be fully loaded. Attendance is available, but incident colours may be incomplete.</p> : null}
+      <p className="text-sm text-muted-foreground">Yellow: signal or camera issue, or suspected incident. Red: observed violation or invalidated attempt.</p>
       <dl aria-label="Attendance summary" className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
         {stageOrder.map((stage) => (
           <div key={stage} className="rounded-xl border border-border p-3">
@@ -187,8 +208,9 @@ export function AttendanceRoute() {
               <ul aria-label="Seats" className="grid min-w-[520px] grid-cols-2 gap-3 sm:grid-cols-4">
                 {seatMap.data.seats.map((seat) => {
                   const stage = seat.student ? studentStage(seat.student, status) : null;
+                  const alert = seat.student ? signals.alerts.get(seat.student.studentId) : undefined;
                   return (
-                    <li key={seat.seatId} className={`min-h-32 rounded-xl border p-3 ${stage === "absent" ? "border-muted-foreground/50 bg-muted/50" : stage && stage !== "notCheckedIn" ? "border-success-border" : "border-border"}`}>
+                    <li key={seat.seatId} className={`min-h-32 min-w-0 rounded-xl border p-3 ${alert?.className || (stage === "absent" ? "border-destructive/40 bg-destructive/5" : stage && stage !== "notCheckedIn" ? "border-success-border" : "border-border")}`}>
                       <p className="flex items-center gap-1 text-xs font-bold"><MapPin className="size-4" aria-hidden />Seat {seat.seatCode ?? `${seat.rowNumber}-${seat.columnNumber}`}</p>
                       {seat.student ? (
                         <div className="mt-3 min-w-0">
@@ -199,13 +221,15 @@ export function AttendanceRoute() {
                               <p className="mt-1 truncate font-mono text-xs text-muted-foreground">{seat.student.studentCode ?? "No student code"}</p>
                             </div>
                           </div>
-                          <div className="mt-3"><StatusBadge value={stage ? stageLabels[stage] : "Available"} tone={stage ? toneOf[stage] : "neutral"} /></div>
+                          <div className="mt-3 min-w-0"><AttendanceStatus stage={stage} /></div>
+                          <CandidateAlertLabel alert={alert} />
+                          {seat.student.attemptId ? <div className="mt-2 flex justify-end"><ReportIncidentButton iconOnly framed attemptId={seat.student.attemptId} studentName={seat.student.studentName ?? "This candidate"} /></div> : null}
                         </div>
                       ) : (
                         <div className="mt-3">
                           <p className="text-sm font-bold">Available</p>
                           <p className="mt-1 text-xs text-muted-foreground">No candidate</p>
-                          <div className="mt-3"><StatusBadge value="Available" tone="neutral" /></div>
+                          <div className="mt-3"><AttendanceStatus stage={null} /></div>
                         </div>
                       )}
                     </li>
@@ -231,8 +255,9 @@ export function AttendanceRoute() {
                 const can = studentActions(student, status, endsAt);
                 const note = absenceNote(student);
                 const run = (action: Action) => attendance.mutate({ action, student });
+                const alert = signals.alerts.get(student.studentId);
                 return (
-                  <article key={student.enrollmentId} className="rounded-xl border border-border p-4">
+                  <article key={student.enrollmentId} className={`rounded-xl border p-4 ${alert?.className || "border-border"}`}>
                     <div className="flex items-start gap-4">
                       <StudentPortrait student={student} size="large" />
                       <div className="min-w-0 flex-1">
@@ -242,18 +267,20 @@ export function AttendanceRoute() {
                             <p className="mt-1 font-mono text-xs text-muted-foreground">{student.studentCode ?? "No student code"}</p>
                             <p className="mt-1 text-xs text-muted-foreground">Seat {student.seatCode ?? "Unassigned"}</p>
                           </div>
-                          <StatusBadge value={stageLabels[stage]} tone={toneOf[stage]} />
+                          <AttendanceStatus stage={stage} />
                         </div>
                         {note ? <p className="mt-2 text-xs text-muted-foreground">{note}</p> : null}
+                        <CandidateAlertLabel alert={alert} />
                         {stage === "notCheckedIn" && checkInLocked(status) && !can.markAbsent ? <p className="mt-2 text-xs text-muted-foreground">Check-in is closed for this student.</p> : null}
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          {can.checkIn ? <Button variant="outline" disabled={attendance.isPending} onClick={() => run("checkIn")}>Check in</Button> : null}
-                          {can.undoCheckIn ? <Button variant="outline" disabled={attendance.isPending} onClick={() => run("undoCheckIn")}>Undo check-in</Button> : null}
-                          {can.markAbsent ? <Button variant="outline" disabled={attendance.isPending} onClick={() => run("markAbsent")}>Mark absent</Button> : null}
-                          {can.undoAbsence ? <Button variant="outline" disabled={attendance.isPending} onClick={() => run("undoAbsence")}>Undo absence</Button> : null}
-                          {can.checkOut ? <Button variant="outline" disabled={attendance.isPending} onClick={() => run("checkOut")}>Check out</Button> : null}
-                        </div>
                       </div>
+                    </div>
+                    <div className="mt-3 flex flex-wrap justify-end gap-2">
+                      {student.attemptId ? <ReportIncidentButton iconOnly framed attemptId={student.attemptId} studentName={student.studentName ?? "This candidate"} /> : null}
+                      {can.checkIn ? <Button size="exam" variant="success" disabled={attendance.isPending} onClick={() => run("checkIn")}>Check in</Button> : null}
+                      {can.undoCheckIn ? <Button size="exam" variant="outline" disabled={attendance.isPending} onClick={() => run("undoCheckIn")}>Undo check-in</Button> : null}
+                      {can.markAbsent ? <Button size="exam" variant="destructive" disabled={attendance.isPending} onClick={() => run("markAbsent")}>Mark absent</Button> : null}
+                      {can.undoAbsence ? <Button size="exam" variant="outline" disabled={attendance.isPending} onClick={() => run("undoAbsence")}>Undo absence</Button> : null}
+                      {can.checkOut ? <Button size="exam" variant="success" disabled={attendance.isPending} onClick={() => run("checkOut")}>Check out</Button> : null}
                     </div>
                   </article>
                 );
@@ -269,8 +296,8 @@ export function AttendanceRoute() {
           <p role="status" className="text-sm text-muted-foreground">
             {status === "Published"
               ? "Continue attendance until the examiner opens the exam."
-              : status === "Open" && !shiftEnded
-                ? `The room can be ended after ${time(endsAt)}.`
+              : status === "Open" && !shiftEnded && !everyoneFinished
+                ? "To close early, every student must be checked out or absent."
                 : status === "Open" && hasActiveAttempt
                   ? "Wait until every student has submitted before ending the room."
                   : status === "Open"

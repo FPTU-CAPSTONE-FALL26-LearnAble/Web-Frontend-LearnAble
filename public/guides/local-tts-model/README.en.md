@@ -2,11 +2,11 @@
 
 [Tiếng Việt](README.md) · [Open the step-by-step web guide](/guides/local-tts-lecturer-guide-en.html)
 
-LearnAble TTS Agent uses the lecturer's NVIDIA GPU to create audio for learning materials and questions. You do not need to install Python or the CUDA Toolkit, run the Backend, or train a model.
+LearnAble TTS Agent creates audio for learning materials and questions on a paired TTS device. A GPU is not required to use the LearnAble website or listen to available audio. You do not need to install Python or the CUDA Toolkit, run the Backend, or train a model.
 
 ## 1. Get the installation package
 
-1. Open the [LearnAble-TTS-Handoff ZIP on Google Drive](https://drive.google.com/file/d/1aeYMl55FAF7NPWPkIkz5XkdX0BImHzIE/view?usp=sharing) and download it. If Drive cannot preview the large file, download it anyway.
+1. Open the [TTS download folder on Google Drive](https://drive.google.com/drive/folders/1gKUDdYHWXYcCk79iIm5g27g9C78pPykW?usp=drive_link) and download it. If Drive cannot preview the large file, download it anyway.
 2. Extract the downloaded ZIP and open the `LearnAble-TTS-Handoff` folder inside it.
 
 The folder should contain:
@@ -16,9 +16,13 @@ The folder should contain:
 - `model-ngoc-huyen-kaggle-20261108.zip.sha256` — the checksum that the deployment team should verify before handing out the model.
 - `README_GPU_SETUP.md` — the Backend team's original setup notes.
 
-Your computer needs Windows 10/11 64-bit, a working NVIDIA GPU and driver, internet access, and about 15 GB of free space. You also need an active Lecturer account and a Lecturer website connected to the **same Backend environment** as the agent. The API URL used in this setup is `https://api.learnable.site/api/v1`.
+The computer running the TTS Agent needs Windows 10/11 64-bit, internet access, and about 15 GB of free space. The current local generation runtime uses NVIDIA CUDA and a compatible driver. This is a requirement of this generation package, not of every lecturer or student computer. If your computer is unsupported, ask your school to arrange a compatible TTS device; pair it with your Lecturer account using the normal pairing flow. CPU-only generation has not been confirmed for this package. No training or fine-tuning is needed to generate audio with the supplied model. You also need an active Lecturer account and a Lecturer website connected to the **same Backend environment** as the agent. The API URL used in this setup is `https://api.learnable.site/api/v1`.
 
 This package is installed from a local folder. `artifacts.invalid` in the manifest is not a download link. The deployment team must confirm the model's redistribution rights before distributing it widely.
+
+## If your computer has no NVIDIA GPU
+
+You can still use the website, upload materials, and listen to available audio. Generate new audio on a compatible TTS device arranged by your school and paired with your Lecturer account. CPU support has not been confirmed for the current package. This runtime uses CUDA for audio generation as well as any separate fine-tuning workflow.
 
 ## 2. Install the app and model
 

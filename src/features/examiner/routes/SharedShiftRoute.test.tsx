@@ -8,6 +8,9 @@ const exams = vi.hoisted(() => ({
   getSharedExamShift: vi.fn(),
   getShiftPaperSelection: vi.fn(),
   getSealedExamPapers: vi.fn(async () => []),
+  getExamSubject: vi.fn(),
+  getSealedExamPaper: vi.fn(),
+  getExamTypes: vi.fn(async () => [{ examTypeId: "fe", code: "FE" }]),
   getExamSchedule: vi.fn(),
   getExamSeating: vi.fn(async () => []),
   getExamShifts: vi.fn(async () => ({ items: [] })),
@@ -54,6 +57,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   sessionStorage.clear();
   exams.getSharedExamShift.mockResolvedValue({ shiftId: "sh", name: "FE morning", startsAt: "2026-11-20T09:00:00Z", endsAt: "2026-11-20T10:30:00Z", status: "Draft", eTag: '"s-1"', scheduleIds: ["s1", "s2"], examSubjectId: "exam-1" });
+  exams.getExamSubject.mockResolvedValue({ examSubjectId: "exam-1", subjectId: "subject", semesterId: "semester", examTypeId: "fe" });
+  exams.getSealedExamPaper.mockResolvedValue({ versionId: "v1", examSubjectId: "exam-1", subjectId: "subject", semesterId: "semester", examTypeId: "fe", versionNumber: 1, name: "Selected FE package", durationMinutes: 90, questionCount: 10, totalScore: 10 });
   exams.getExamSchedule.mockImplementation(async (id: string) => roomSchedule(id));
   exams.getExamEnrollments.mockImplementation(async (id: string) => (id === "s1" ? [{ enrollmentId: "e1", studentId: "st1", studentName: "Student One", status: "Registered", extraTimeMinutes: 0 }, { enrollmentId: "e2", studentId: "st2", status: "Cancelled", extraTimeMinutes: 0 }, { enrollmentId: "e3", studentId: "st3", studentName: "Student Three", status: "Registered", extraTimeMinutes: 0 }] : []));
   exams.getExamInvigilators.mockImplementation(async (id: string) => (id === "s1" ? [{ assignmentId: "i1", lecturerId: "l1", lecturerName: "Lecturer One", status: "Active", assignmentRole: "Chief" }] : []));
@@ -90,7 +95,7 @@ describe("SharedShiftRoute", () => {
     const rooms = await screen.findByRole("region", { name: "Rooms and people" });
     await within(rooms).findByText("Lab 1");
     expect(within(rooms).getByRole("button", { name: "Add students and invigilators" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Attach a package" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Draw compatible paper" })).toBeEnabled();
   });
 
   it("does not offer Publish until every room has students and invigilators", async () => {
@@ -119,7 +124,7 @@ describe("SharedShiftRoute", () => {
     show();
     expect(await screen.findByText("Status unknown")).toBeInTheDocument();
     expect(exams.selectShiftPaper).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Attach a package" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Draw compatible paper" })).toBeDisabled();
   });
 
   it("carries the shift into the people step once a package is attached", async () => {
@@ -205,30 +210,30 @@ describe("multi-room shift details", () => {
   it("selects a room in the URL and only loads seats for that room", async () => {
     exams.getShiftPaperSelection.mockResolvedValue(null);
     show();
-    const detail = await screen.findByRole("region", { name: "Selected room details" });
-    expect(within(detail).getByRole("heading", { name: "Lab 1" })).toBeInTheDocument();
+    await screen.findByRole("region", { name: "Selected room details" });
+    expect(within(screen.getByRole("region", { name: "Rooms and people" })).getByRole("heading", { name: "Lab 1" })).toBeInTheDocument();
     await waitFor(() => expect(exams.getExamSeating).toHaveBeenCalledWith("s1"));
     expect(exams.getExamSeating).not.toHaveBeenCalledWith("s2");
     await waitFor(() => expect(screen.getByLabelText("Current URL")).toHaveTextContent("?room=s1"));
     await userEvent.click(screen.getByRole("button", { name: "Change room" }));
     await userEvent.click(screen.getByRole("button", { name: "View room Lab 2" }));
     const second = await screen.findByRole("region", { name: "Selected room details" });
-    expect(within(second).getByRole("heading", { name: "Lab 2" })).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Rooms and people" })).getByRole("heading", { name: "Lab 2" })).toBeInTheDocument();
     expect(within(second).queryByText("Student One")).not.toBeInTheDocument();
     await waitFor(() => expect(exams.getExamSeating).toHaveBeenCalledWith("s2"));
     await waitFor(() => expect(screen.getByLabelText("Current URL")).toHaveTextContent("?room=s2"));
     await userEvent.click(screen.getByRole("button", { name: "Go back" }));
-    expect(await within(screen.getByRole("region", { name: "Selected room details" })).findByRole("heading", { name: "Lab 1" })).toBeInTheDocument();
+    expect(await within(screen.getByRole("region", { name: "Rooms and people" })).findByRole("heading", { name: "Lab 1" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Go forward" }));
-    expect(await within(screen.getByRole("region", { name: "Selected room details" })).findByRole("heading", { name: "Lab 2" })).toBeInTheDocument();
+    expect(await within(screen.getByRole("region", { name: "Rooms and people" })).findByRole("heading", { name: "Lab 2" })).toBeInTheDocument();
   });
   it("restores a bookmarked room and rejects a room outside the shift", async () => {
     exams.getShiftPaperSelection.mockResolvedValue(null);
     const rendered = show("/examiner/schedule/shared/sh?room=s2");
-    expect(await within(await screen.findByRole("region", { name: "Selected room details" })).findByRole("heading", { name: "Lab 2" })).toBeInTheDocument();
+    expect(await within(await screen.findByRole("region", { name: "Rooms and people" })).findByRole("heading", { name: "Lab 2" })).toBeInTheDocument();
     rendered.unmount();
     show("/examiner/schedule/shared/sh?room=outside");
-    expect(await within(await screen.findByRole("region", { name: "Selected room details" })).findByRole("heading", { name: "Lab 1" })).toBeInTheDocument();
+    expect(await within(await screen.findByRole("region", { name: "Rooms and people" })).findByRole("heading", { name: "Lab 1" })).toBeInTheDocument();
     expect(exams.getExamSchedule).not.toHaveBeenCalledWith("outside");
     expect(exams.getExamSeating).not.toHaveBeenCalledWith("outside");
   });
@@ -248,7 +253,7 @@ describe("multi-room shift details", () => {
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
     const totals = screen.getByLabelText("Shift totals");
     expect(within(totals).getByText("Students").nextElementSibling).toHaveTextContent("Not available");
-    expect(within(await screen.findByRole("region", { name: "Selected room details" })).getByRole("heading", { name: "Lab 1" })).toBeInTheDocument();
+    expect(within(await screen.findByRole("region", { name: "Rooms and people" })).getByRole("heading", { name: "Lab 1" })).toBeInTheDocument();
   });
   it.each([1, 3, 20])("lists every room in a %s-room shift and only renders one room detail", async (count) => {
     exams.getSharedExamShift.mockResolvedValue({ shiftId: "sh", name: "Multi room", startsAt: "2026-11-20T09:00:00Z", endsAt: "2026-11-20T10:30:00Z", status: "Open", eTag: "v1", scheduleIds: Array.from({ length: count }, (_, i) => `s${i + 1}`) });
@@ -296,14 +301,19 @@ it("preserves the saved shift name and groups its totals with the exam package",
   expect(screen.getAllByRole("region", { name: "Exam package" })).toHaveLength(1);
 });
 
-it("shows the selected room's draft editor inside the shift panel above its name", async () => {
+it("uses the edit route and places the primary publishing action after room setup", async () => {
   exams.getShiftPaperSelection.mockResolvedValue(attached);
+  exams.getScheduleValidation.mockResolvedValue({ isValid: true, errors: [] });
   show();
-  const packagePanel = await screen.findByRole("region", { name: "Exam package" });
-  const editor = await within(packagePanel).findByRole("heading", { name: "Edit draft schedule" });
-  const shiftName = within(packagePanel).getByRole("heading", { level: 1, name: "FE morning" });
-  expect(editor.compareDocumentPosition(shiftName) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(screen.getAllByRole("button", { name: "Save draft changes" })).toHaveLength(1);
+  const publish = await screen.findByRole("button", { name: "Publish shift" });
+  const footer = screen.getByRole("region", { name: "Publish shift" });
+  expect(footer).toContainElement(publish);
+  expect(screen.queryByRole("heading", { name: "Edit draft schedule" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Save draft changes" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Release package" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Edit rooms and times" })).toHaveAttribute("href", "/examiner/schedule/new/details?edit=sh");
+  const packagePanel = screen.getByRole("region", { name: "Exam package" });
+  expect(packagePanel.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it("groups shift actions with the overview and removes the redundant attached label", async () => {

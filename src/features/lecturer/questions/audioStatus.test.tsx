@@ -1,11 +1,24 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { useQuestionAudio } from "./audioStatus";
+import { summariseAudio, useQuestionAudio } from "./audioStatus";
 
 const api = vi.hoisted(() => ({ getQuestionAudioGeneration: vi.fn() }));
 vi.mock("@/api/lecturer", () => api);
 vi.mock("./components/AudioGenerationStatus", () => ({ audioGenerationKey: ["question-audio-generation"] }));
+
+it("does not mistake Coding Input audio for question narration", () => {
+  const progress = summariseAudio({
+    questionId: "q1", totalSegments: 3, ready: 1, workerEnabled: true,
+    segments: [
+      { questionId: "q1", optionId: null, segment: "Question", generationStatus: "Pending", hasAudio: false, attemptCount: 0 },
+      { questionId: "q1", optionId: null, segment: "CodingInput", generationStatus: "Ready", hasAudio: true, attemptCount: 1 },
+      { questionId: "q1", optionId: null, segment: "CodingOutput", generationStatus: "Pending", hasAudio: false, attemptCount: 0 },
+    ],
+  });
+  expect(progress.state).toBe("waiting");
+  expect("questionReady" in progress && progress.questionReady).toBe(false);
+});
 
 it("keeps polling Local Agent progress when the server worker is disabled", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

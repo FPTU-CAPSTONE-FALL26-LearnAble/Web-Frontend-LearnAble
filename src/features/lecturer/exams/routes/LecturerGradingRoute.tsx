@@ -3,7 +3,11 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, ClipboardCheck, Save } from "lucide-react";
 import { ApiFailure } from "@/api/client";
+import { getAttemptCodingReview, isCodingReviewPending } from "@/api/codingReview";
 import { getLecturerAttemptGrading, getLecturerGradingAssignments, gradeEssayQuestion, updateMarkingCompletion, type ExamGradingDetail } from "@/api/grading";
+import { CodingQuestionDetails } from "@/features/examiner/components/CodingQuestionDetails";
+import { CodingReviewResults } from "@/features/examiner/components/CodingReviewResults";
+import { CodingGradingWorkspace } from "@/features/shared/CodingGradingWorkspace";
 import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/primitives/card";
@@ -55,6 +59,7 @@ export function LecturerGradingRoute() {
   const pageItems = visible.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const attemptId = items.some((item) => item.attemptId === selectedAttemptId) ? selectedAttemptId : (items.find((item) => !item.markingCompletedAt) ?? items[0])?.attemptId ?? "";
   const detail = useQuery({ queryKey: ["lecturer", "grading", attemptId], queryFn: () => getLecturerAttemptGrading(attemptId), enabled: Boolean(attemptId), staleTime: 60_000 });
+  const coding = useQuery({ queryKey: ["lecturer", "coding-review", attemptId], queryFn: () => getAttemptCodingReview(attemptId), enabled: Boolean(attemptId) && detail.data?.attemptStatus === "Submitted" && detail.data.questions.some((question) => question.questionType === "Coding"), retry: false, refetchInterval: (query) => isCodingReviewPending(query.state.data) ? 10_000 : false, meta: { silent: true } });
   const client = useQueryClient();
   const completion = useMutation({
     mutationFn: (completed: boolean) => updateMarkingCompletion(attemptId, detail.data!.revision, completed, completed ? "All assigned Essay answers have been reviewed." : "Marking reopened for correction."),
@@ -62,6 +67,7 @@ export function LecturerGradingRoute() {
     onError: (error) => toast({ title: "Marking status could not be updated", description: message(error, "Check that every Essay score is valid, then try again.") }),
   });
   const essays = detail.data?.questions.filter((question) => question.questionType === "Essay") ?? [];
+  const codingQuestions = detail.data?.questions.filter((question) => question.questionType === "Coding") ?? [];
   const unscored = essays.filter((question) => question.score == null).length;
   const changed = essays.filter((question) => {
     const draft = drafts[`${attemptId}:${question.attemptQuestionId}`];
@@ -98,16 +104,19 @@ export function LecturerGradingRoute() {
   const pendingDrafts = new Set(Object.keys(drafts).map((key) => key.split(":")[0]));
   return <main className="space-y-5">
     <header className="flex flex-wrap items-start justify-between gap-4 pb-1">
-      <div><h1 className="text-3xl font-extrabold tracking-tight text-primary">Essay grading</h1></div>
+      <div><h1 className="text-3xl font-extrabold tracking-tight text-primary">Exam grading</h1></div>
       <Button size="exam" variant="outline" disabled={busy} onClick={() => void assignments.refetch()}>Refresh</Button>
     </header>
     <div className="grid items-start gap-5 lg:grid-cols-[19rem_minmax(0,1fr)]">
       <aside aria-label="Grading assignments" className="min-w-0 overflow-hidden rounded-xl border border-border bg-card lg:sticky lg:top-4">
         <div className="space-y-3 border-b border-border p-4">
-          <div className="flex items-center justify-between gap-3"><h2 className="font-bold text-primary">Papers</h2><span className="text-sm tabular-nums text-muted-foreground">{items.length}</span></div>
-          <p className="text-xs text-muted-foreground">{pendingCount} pending · {items.length - pendingCount} completed</p>
-          <label className="block space-y-2 text-sm font-semibold">Status<select aria-label="Filter assignments" value={filter} disabled={busy} onChange={(event) => { setFilter(event.target.value); setPage(1); }} className="min-h-11 w-full rounded-md border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring"><option value="pending">Pending</option><option value="completed">Completed</option><option value="all">All</option></select></label>
-          <Input size="exam" aria-label="Search attempt ID" placeholder="Search attempt ID" value={search} disabled={busy} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
+          <div className="flex items-center justify-between gap-3"><h2 className="font-bold text-primary">Papers</h2><span className="text-xs font-semibold tabular-nums text-foreground">{items.length} total</span></div>
+          <p className="text-xs text-muted-foreground"><strong className="font-semibold text-foreground">{pendingCount}</strong> pending · <strong className="font-semibold text-foreground">{items.length - pendingCount}</strong> completed</p>
+          <div className="flex min-w-0 items-center gap-2">
+            <label className="sr-only" htmlFor="grading-status-filter">Status</label>
+            <select id="grading-status-filter" aria-label="Filter assignments" value={filter} disabled={busy} onChange={(event) => { setFilter(event.target.value); setPage(1); }} className="min-h-11 w-24 shrink-0 rounded-md border border-input bg-card px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"><option value="pending">Pending</option><option value="completed">Completed</option><option value="all">All</option></select>
+            <Input size="exam" aria-label="Search attempt ID" placeholder="Attempt ID" value={search} disabled={busy} onChange={(event) => { setSearch(event.target.value); setPage(1); }} className="min-w-0 flex-1" />
+          </div>
         </div>
         {assignments.isPending ? <p role="status" className="p-4 text-sm text-muted-foreground">Loading assignments…</p> : assignments.error ? <p role="alert" className="p-4 text-sm text-destructive">Assignments unavailable. Refresh to try again.</p> : <>
           <ul className="max-h-[55vh] divide-y divide-border overflow-y-auto">{pageItems.map((assignment) => {
@@ -129,7 +138,7 @@ export function LecturerGradingRoute() {
           : detail.error || !detail.data ? <div role="alert" className="space-y-4 rounded-xl border-2 border-destructive p-5"><p className="text-sm text-destructive">{message(detail.error, "The assigned attempt could not be loaded.")}</p><Button variant="outline" onClick={() => void detail.refetch()}>Retry loading answers</Button></div>
           : <><section aria-label="Paper overview" className="overflow-hidden rounded-xl border border-border bg-card">
             <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-              <div className="min-w-0"><div className="flex flex-wrap items-center gap-3"><h2 className="text-xl font-bold">Paper {items.findIndex((item) => item.attemptId === attemptId) + 1}</h2><Badge variant="outline">{detail.data.markingCompletedAt ? "Completed" : "In progress"}</Badge></div><p className="mt-1 text-xs text-muted-foreground">{attemptId.slice(0, 8).toUpperCase()} · {essays.length - unscored}/{essays.length} questions scored</p></div>
+              <div className="min-w-0"><div className="flex flex-wrap items-center gap-3"><h2 className="text-2xl font-extrabold text-foreground">Paper {items.findIndex((item) => item.attemptId === attemptId) + 1}</h2><span className={`inline-flex min-h-6 items-center rounded-full border px-2.5 text-xs font-semibold ${detail.data.markingCompletedAt ? "border-success-border bg-success text-success-foreground" : "border-warning bg-warning text-warning-foreground"}`}>{detail.data.markingCompletedAt ? "Completed" : "In progress"}</span></div><div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1"><span className="rounded-md bg-muted px-2 py-1 font-mono text-xs font-semibold text-foreground">Attempt {attemptId.slice(0, 8).toUpperCase()}</span><span className="text-sm font-semibold text-primary">{essays.length ? `${essays.length - unscored}/${essays.length} Essay questions scored` : "No Essay questions require manual marking"}</span></div></div>
               {visible.length > 1 ? <nav aria-label="Browse assigned papers" className="flex items-center gap-2"><span className="mr-1 text-xs tabular-nums text-muted-foreground">{selectedIndex >= 0 ? `${selectedIndex + 1} / ${visible.length}` : "Outside filter"}</span><Button size="icon-exam" aria-label="Previous paper" variant="outline" disabled={busy || selectedIndex <= 0} onClick={() => openAttempt(visible[selectedIndex - 1].attemptId)}><ChevronLeft aria-hidden /></Button><Button size="icon-exam" aria-label="Next paper" variant="outline" disabled={busy || selectedIndex < 0 || selectedIndex >= visible.length - 1} onClick={() => openAttempt(visible[selectedIndex + 1].attemptId)}><ChevronRight aria-hidden /></Button></nav> : null}
             </header>
             <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-border px-5 py-4">
@@ -141,8 +150,24 @@ export function LecturerGradingRoute() {
             </div>
             {!detail.data.markingCompletedAt && (saveScores.isPending || changed.length > 0 || !unscored || saveScores.isError) ? <div aria-label="Save all grading changes" className="border-t border-border px-5 py-2 text-xs text-muted-foreground">{saveScores.isPending || changed.length || !unscored ? <p role="status">{saveScores.isPending ? `Saving… ${savedCount} saved` : changed.length ? `${changed.length} unsaved changes` : "All changes saved"}</p> : null}{invalid.length ? <p role="alert" className="py-1 text-destructive">Check scores for question(s) {invalid.map((question) => question.position).join(", ")}.</p> : null}{saveScores.isError ? <p role="alert" className="py-1 text-destructive">{savedCount} saved. Remaining edits are kept. {message(saveScores.error, "Try saving again.")}</p> : null}</div> : null}
           </section>
+            {detail.data.scenario?.content?.trim() || detail.data.scenario?.instructions?.trim() ? (
+              <details open className="rounded-xl border border-border bg-card px-5 py-4">
+                <summary className="min-h-11 cursor-pointer py-2 text-base font-bold text-primary">Shared scenario</summary>
+                <div className="mt-2 space-y-3 border-t border-border pt-3 text-sm">
+                  {detail.data.scenario.instructions?.trim() ? <p className="whitespace-pre-wrap rounded-lg bg-muted/50 p-3"><strong>Instructions:</strong> {detail.data.scenario.instructions}</p> : null}
+                  {detail.data.scenario.content?.trim() ? <p className="whitespace-pre-wrap leading-relaxed">{detail.data.scenario.content}</p> : null}
+                </div>
+              </details>
+            ) : null}
             {!detail.data.markingCompletedAt ? essays.map((question) => <EssayEditor key={attemptId + question.attemptQuestionId} question={question} draft={drafts[`${attemptId}:${question.attemptQuestionId}`] ?? savedDraft(question)} onChange={(draft) => setDrafts((current) => ({ ...current, [`${attemptId}:${question.attemptQuestionId}`]: draft }))} busy={busy} />) : null}
-            {!essays.length ? <p className="rounded-xl border border-border p-6 text-sm text-muted-foreground">There are no Essay questions in this attempt.</p> : null}
+            {codingQuestions.map((question) => <section key={question.attemptQuestionId} aria-label={`Question ${question.position} coding review`} className="space-y-4 rounded-xl border border-border bg-card p-4 sm:p-6">
+              <header className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-lg font-bold">Question {question.position} · Coding</h3><Badge variant="outline">{question.score == null ? "Score pending" : `${question.score} / ${question.maxScore} points`}</Badge></header>
+              <CodingGradingWorkspace problem={<CodingQuestionDetails content={question.content} />} answer={
+                detail.data.attemptStatus === "Submitted" ? <CodingReviewResults viewerRole="lecturer" attemptId={attemptId} result={coding.data?.questions.find((item) => item.questionId === question.attemptQuestionId)} loading={coding.isPending} error={coding.isError} failure={coding.error} onRetry={() => void coding.refetch()} />
+                  : <p role="status" className="text-sm text-muted-foreground">Code is available after the student submits this attempt.</p>
+              } />
+            </section>)}
+            {!essays.length && !codingQuestions.length ? <p className="rounded-xl border border-border p-6 text-sm text-muted-foreground">There are no Essay or Coding questions in this attempt.</p> : null}
           </>}
       </div>
     </div>

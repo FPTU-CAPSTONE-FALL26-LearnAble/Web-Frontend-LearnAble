@@ -4,6 +4,15 @@ import {
   updateDisplayPreferences,
   type BackendContrastTheme,
 } from "@/api/accessibility";
+import {
+  applyContrastTheme,
+  CONTRAST_THEMES,
+  toContrastTheme,
+  type ContrastTheme,
+} from "@/shared/a11y/contrastTheme";
+import { resolveTheme } from "@/shared/a11y/voicesAndThemes";
+import { vi } from "@/shared/strings/vi";
+import { noticeMoved, studentVoicesAndThemes } from "@/lib/a11y/voicesAndThemesPolicy";
 
 /**
  * How the pages look for whoever is reading them: a colour theme and a text
@@ -23,11 +32,10 @@ import {
  * owner and never leaks to the next one. Outside an owner's pages (sign-in,
  * staff, lecturer, examiner, admin) the default look applies.
  *
- * The theme is one attribute on `<html>` (`shared/tokens/tokens.css` does the
- * rest); the text size is the `--text-scale` multiplier of every `text-*` token.
+ * The theme is applied by `shared/a11y/contrastTheme.ts`; the text size is the
+ * `--text-scale` multiplier of every `text-*` token.
  */
-export const CONTRAST_THEMES = ["default", "dark", "yellow", "white"] as const;
-export type ContrastTheme = (typeof CONTRAST_THEMES)[number];
+export { CONTRAST_THEMES, type ContrastTheme };
 
 /** Percentages of the normal text size. 200 % is the WCAG 1.4.4 resize floor. */
 export const TEXT_SCALES = [100, 125, 150, 175, 200] as const;
@@ -61,14 +69,9 @@ function fromFontSize(fontSize: number): TextScale {
 
 const THEME_PREFIX = "learnable.contrastTheme.";
 const SCALE_PREFIX = "learnable.textScale.";
-/** "White on black" was folded into the closest remaining theme. */
-const RETIRED: Record<string, ContrastTheme> = { black: "yellow" };
-const DARK: ReadonlySet<ContrastTheme> = new Set(["dark", "yellow"]);
 const DEFAULTS: DisplayPreferences = { theme: "default", textScale: 100 };
 const listeners = new Set<() => void>();
 
-const isTheme = (value: unknown): value is ContrastTheme =>
-  CONTRAST_THEMES.includes(value as ContrastTheme);
 const isScale = (value: unknown): value is TextScale => TEXT_SCALES.includes(value as TextScale);
 
 /** Whose look is showing: an account id, `GUEST`, or null outside both. */
@@ -88,10 +91,11 @@ function storage<T>(work: () => T, fallback: T): T {
 
 function read(key: string): DisplayPreferences {
   return storage(() => {
-    const theme = localStorage.getItem(THEME_PREFIX + key) ?? "";
+    const theme = localStorage.getItem(THEME_PREFIX + key);
     const scale = Number(localStorage.getItem(SCALE_PREFIX + key));
     return {
-      theme: isTheme(theme) ? theme : (RETIRED[theme] ?? DEFAULTS.theme),
+      // Nothing chosen yet on this device: start with the theme students are given by default (UC-73).
+      theme: theme === null ? studentVoicesAndThemes().defaultTheme : toContrastTheme(theme, DEFAULTS.theme),
       textScale: isScale(scale) ? scale : DEFAULTS.textScale,
     };
   }, DEFAULTS);
@@ -101,12 +105,7 @@ function apply(next: DisplayPreferences) {
   current = next;
   const root = document.documentElement;
   const { theme, textScale } = next;
-  root.classList.toggle("dark", DARK.has(theme));
-  if (theme === "default" || theme === "dark") delete root.dataset.contrast;
-  else root.dataset.contrast = theme;
-  // Native controls (scrollbars, selects) follow the theme too.
-  if (theme === "default") root.style.removeProperty("color-scheme");
-  else root.style.colorScheme = DARK.has(theme) ? "dark" : "light";
+  applyContrastTheme(theme, root);
   if (textScale === 100) root.style.removeProperty("--text-scale");
   else root.style.setProperty("--text-scale", String(textScale / 100));
   listeners.forEach((listener) => listener());
@@ -128,6 +127,28 @@ function remember(changes: Partial<DisplayPreferences>) {
 export function activateDisplayPreferences(nextOwner: string) {
   owner = nextOwner;
   apply(read(nextOwner));
+  keepThemeOffered();
+}
+
+/** Owner and theme pairs already told about, so a student hears each move once. */
+const told = new Set<string>();
+
+/**
+ * A theme that is no longer offered (UC-73) moves to the default one: shown at
+ * once, kept for this reader, saved to the account and told to the student.
+ */
+function keepThemeOffered() {
+  if (!owner) return;
+  const from = current.theme;
+  const { theme, moved } = resolveTheme(studentVoicesAndThemes(), from);
+  if (!moved) return;
+  remember({ theme });
+  if (owner !== GUEST) void saveToAccount({ contrastTheme: TO_BACKEND[theme] }).catch(() => {});
+  const key = `${owner}:${from}`;
+  if (told.has(key)) return;
+  told.add(key);
+  const names = vi.a11ySettings.themes;
+  noticeMoved(vi.a11ySettings.themeMoved(names[from].name, names[theme].name));
 }
 
 /** Back to the default look, leaving every stored choice untouched. */
@@ -156,6 +177,7 @@ export async function loadDisplayPreferences(accountId: string) {
   if (stored.contrastTheme) changes.theme = FROM_BACKEND[stored.contrastTheme];
   if (stored.fontSize) changes.textScale = fromFontSize(stored.fontSize);
   if (Object.keys(changes).length) remember(changes);
+  keepThemeOffered();
 }
 
 type BackendChanges = Parameters<typeof updateDisplayPreferences>[0];

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
+import { Tooltip } from "radix-ui";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -8,16 +9,23 @@ import {
   Camera,
   CircleCheck,
   Clock3,
+  Eye,
   LayoutGrid,
   List,
   Wifi,
   WifiOff,
 } from "lucide-react";
 import { getRoomSeats, type RoomSeat } from "@/api/admin";
-import { getExamRooms, getExamSchedules } from "@/api/exams";
+import { getExamRooms } from "@/api/exams";
 import { getExamMonitoring } from "@/api/examOperations";
 import { ExtendTimeDialog } from "@/features/examiner/components/ExtendTimeDialog";
-import { isScheduleLive } from "@/features/examiner/monitoring/liveSchedule";
+import { isScheduleMonitorable } from "@/features/examiner/monitoring/liveSchedule";
+import { getMonitoringSchedules } from "@/features/examiner/monitoring/getMonitoringSchedules";
+import { candidateConnection } from "@/features/examiner/monitoring/connectionState";
+import { useCandidateAlerts } from "@/features/shared/integrity/useCandidateAlerts";
+import type { CandidateAlert } from "@/features/shared/integrity/candidateAlert";
+import { CandidateAlertLabel } from "@/features/shared/integrity/CandidateAlertLabel";
+import { ReportIncidentButton } from "@/features/shared/integrity/ReportIncidentButton";
 import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
 import {
@@ -39,8 +47,9 @@ export function RoomMonitoringRoute() {
     queryFn: () => getExamRooms(),
   });
   const schedules = useQuery({
-    queryKey: ["examiner", "schedules"],
-    queryFn: () => getExamSchedules({ Status: "Open" }),
+    queryKey: ["examiner", "monitoring", "schedules"],
+    queryFn: getMonitoringSchedules,
+    refetchInterval: 15_000,
   });
   const roomSeats = useQuery({
     queryKey: ["exam-room-seats", roomId],
@@ -61,7 +70,7 @@ export function RoomMonitoringRoute() {
   const room = rooms.data?.items.find((item) => item.examRoomId === roomId);
   const active =
     schedules.data?.items.filter(
-      (item) => item.examRoomId === roomId && isScheduleLive(item, now),
+      (item) => item.examRoomId === roomId && isScheduleMonitorable(item, now),
     ) ?? [];
   if (!room)
     return (
@@ -102,8 +111,8 @@ export function RoomMonitoringRoute() {
           </div>
           <div className="rounded-xl bg-success px-4 py-3 font-semibold text-success-foreground">
             {active.length
-              ? `${active.length} live ${active.length === 1 ? "exam" : "exams"}`
-              : "No live exam"}
+              ? `${active.length} active ${active.length === 1 ? "exam" : "exams"}`
+              : "No active exam"}
           </div>
         </div>
       </header>
@@ -113,6 +122,7 @@ export function RoomMonitoringRoute() {
           roomId={room.examRoomId}
           scheduleId={item.examScheduleId}
           title={item.examName ?? "Unnamed examination"}
+          waiting={item.status === "Published"}
           startsAt={item.startsAt}
           endsAt={item.endsAt}
           seats={roomSeats.data ?? []}
@@ -122,7 +132,7 @@ export function RoomMonitoringRoute() {
         <Card className="shadow-none">
           <CardContent>
             <p className="py-12 text-center text-muted-foreground">
-              This room has no exam currently within its live time window.
+              This room has no published or open exam within its check-in or exam window.
             </p>
           </CardContent>
         </Card>
@@ -135,6 +145,7 @@ function ScheduleTelemetry({
   roomId,
   scheduleId,
   title,
+  waiting,
   startsAt,
   endsAt,
   seats,
@@ -142,23 +153,23 @@ function ScheduleTelemetry({
   roomId: string;
   scheduleId: string;
   title: string;
+  waiting: boolean;
   startsAt: string;
   endsAt: string;
   seats: RoomSeat[];
 }) {
   const [view, setView] = useState<"list" | "seats">("list");
-  const monitoring = useQuery({
-    queryKey: ["examiner", "monitoring", scheduleId],
-    queryFn: () => getExamMonitoring(scheduleId),
-    refetchInterval: 10_000,
-  });
+  const signals = useCandidateAlerts(scheduleId);
+  const monitoring = signals.monitoring;
   const students = monitoring.data?.students ?? [];
   const connected = students.filter((student) =>
-    /connected|online/i.test(student.connectionStatus ?? ""),
+    candidateConnection(student).kind === "online",
   ).length;
-  const disconnected = students.length - connected;
+  const disconnected = students.filter((student) => candidateConnection(student).kind === "offline").length;
+  const unknown = students.filter((student) => candidateConnection(student).kind === "unknown").length;
+  const notStarted = students.filter((student) => !student.attemptId).length;
   const cameraIssues = students.filter((student) =>
-    /off|denied|unavailable|blocked|failed/i.test(student.cameraStatus ?? ""),
+    Boolean(student.attemptId) && /off|denied|unavailable|blocked|failed/i.test(student.cameraStatus ?? ""),
   ).length;
   return (
     <Card className="shadow-none">
@@ -168,6 +179,7 @@ function ScheduleTelemetry({
             <CardTitle className="text-xl font-extrabold text-primary">
               {title}
             </CardTitle>
+            {waiting ? <Badge variant="outline" className="mt-2">Waiting for exam to open</Badge> : null}
             <p className="mt-1 text-sm text-muted-foreground">
               {new Date(startsAt).toLocaleString()} –{" "}
               {new Date(endsAt).toLocaleTimeString()}
@@ -200,6 +212,7 @@ function ScheduleTelemetry({
         </div>
       </CardHeader>
       <CardContent>
+        {signals.error ? <p role="alert" className="mb-4 text-sm text-destructive">Incident reports could not be loaded. Incident colours may be incomplete.</p> : null}
         {monitoring.isPending ? (
           <p role="status">Loading live candidate telemetry…</p>
         ) : monitoring.error ? (
@@ -225,8 +238,12 @@ function ScheduleTelemetry({
           <>
             <dl
               aria-label="Live monitoring summary"
-              className="mb-5 grid gap-3 sm:grid-cols-3"
+              className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5"
             >
+              <div className="flex items-center gap-3 rounded-xl bg-secondary p-4 text-secondary-foreground">
+                <Clock3 className="size-5" aria-hidden />
+                <div><dt className="text-sm font-semibold">Not started</dt><dd className="text-2xl font-bold tabular-nums">{notStarted}</dd></div>
+              </div>
               <div className="flex items-center gap-3 rounded-xl bg-success p-4 text-success-foreground">
                 <Wifi className="size-5" aria-hidden />
                 <div>
@@ -241,11 +258,15 @@ function ScheduleTelemetry({
               >
                 <WifiOff className="size-5" aria-hidden />
                 <div>
-                  <dt className="text-sm font-semibold">Offline or unknown</dt>
+                  <dt className="text-sm font-semibold">Offline or delayed</dt>
                   <dd className="text-2xl font-bold tabular-nums">
                     {disconnected}
                   </dd>
                 </div>
+              </div>
+              <div className="flex items-center gap-3 rounded-xl bg-secondary p-4 text-secondary-foreground">
+                <Clock3 className="size-5" aria-hidden />
+                <div><dt className="text-sm font-semibold">No heartbeat</dt><dd className="text-2xl font-bold tabular-nums">{unknown}</dd></div>
               </div>
               <div
                 className={`flex items-center gap-3 rounded-xl p-4 ${cameraIssues ? "bg-warning text-warning-foreground" : "bg-secondary text-secondary-foreground"}`}
@@ -259,11 +280,13 @@ function ScheduleTelemetry({
                 </div>
               </div>
             </dl>
+            {unknown > 0 ? <p role="status" className="mb-4 text-sm text-muted-foreground">No heartbeat means the student app has not reported a connection yet. Entering the room alone does not confirm they are online.</p> : null}
             {view === "seats" ? (
               <MonitoringSeatMap
                 roomId={roomId}
                 seats={seats}
                 students={students}
+                alerts={signals.alerts}
               />
             ) : (
               <div className="overflow-x-auto">
@@ -281,17 +304,17 @@ function ScheduleTelemetry({
                   </thead>
                   <tbody>
                     {students.map((student) => {
-                      const online = /connected|online/i.test(
-                        student.connectionStatus ?? "",
-                      );
+                      const connection = candidateConnection(student);
+                      const alert = signals.alerts.get(student.studentId);
+                      const online = connection.kind === "online";
                       const cameraIssue =
-                        /off|denied|unavailable|blocked|failed/i.test(
+                        Boolean(student.attemptId) && /off|denied|unavailable|blocked|failed/i.test(
                           student.cameraStatus ?? "",
                         );
                       return (
                         <tr
                           key={student.enrollmentId}
-                          className={`border-t border-border ${!online || cameraIssue ? "bg-warning/30" : ""}`}
+                          className={`border-t border-border ${alert?.className ?? ""}`}
                         >
                           <td className="p-3">
                             <strong className="block">
@@ -300,6 +323,7 @@ function ScheduleTelemetry({
                             <span className="font-mono text-sm text-muted-foreground">
                               {student.studentCode ?? student.studentId}
                             </span>
+                            <CandidateAlertLabel alert={alert} />
                           </td>
                           <td className="p-3 font-mono">
                             {student.seatCode ?? "—"}
@@ -311,6 +335,8 @@ function ScheduleTelemetry({
                                   className="size-4 text-success-foreground"
                                   aria-hidden
                                 />
+                              ) : connection.kind === "inactive" ? (
+                                <Clock3 className="size-4 text-muted-foreground" aria-hidden />
                               ) : (
                                 <AlertTriangle
                                   className="size-4 text-warning-foreground"
@@ -318,7 +344,7 @@ function ScheduleTelemetry({
                                 />
                               )}
                               <Badge variant="outline">
-                                {student.connectionStatus ?? "Unknown"}
+                                {connection.label}
                               </Badge>
                             </span>
                           </td>
@@ -330,7 +356,7 @@ function ScheduleTelemetry({
                                   aria-hidden
                                 />
                               ) : null}
-                              {student.cameraStatus ?? "Unknown"}
+                              {!student.attemptId ? "Not applicable" : student.cameraStatus ?? "Unknown"}
                             </span>
                           </td>
                           <td className="p-3 font-semibold tabular-nums">
@@ -347,25 +373,13 @@ function ScheduleTelemetry({
                                 ? new Date(
                                     student.lastSeenAt,
                                   ).toLocaleTimeString()
-                                : "Never"}
+                                : !student.attemptId ? "Not applicable" : "Not received"}
                             </span>
                           </td>
                           <td className="p-3">
                             {student.attemptId ? (
                               <div className="flex flex-wrap gap-2">
-                                <ExtendTimeDialog
-                                  attemptId={student.attemptId}
-                                  studentName={
-                                    student.studentName ?? "This candidate"
-                                  }
-                                />
-                                <Button size="sm" variant="outline" asChild>
-                                  <Link
-                                    to={`/examiner/monitoring/${roomId}/candidates/${student.attemptId}`}
-                                  >
-                                    View attempt
-                                  </Link>
-                                </Button>
+                                <MonitoringActions roomId={roomId} attemptId={student.attemptId} studentName={student.studentName ?? "This candidate"} />
                               </div>
                             ) : (
                               <span className="text-sm text-muted-foreground">
@@ -395,10 +409,12 @@ function MonitoringSeatMap({
   roomId,
   seats,
   students,
+  alerts,
 }: {
   roomId: string;
   seats: RoomSeat[];
   students: MonitoringStudent[];
+  alerts: Map<string, CandidateAlert>;
 }) {
   const studentBySeat = new Map(
     students
@@ -422,6 +438,7 @@ function MonitoringSeatMap({
               roomId={roomId}
               seatCode={student.seatCode ?? "Unassigned"}
               student={student}
+              alert={alerts.get(student.studentId)}
             />
           ))}
         </div>
@@ -461,6 +478,7 @@ function MonitoringSeatMap({
                   seat.seatCode ?? `${seat.rowNumber}-${seat.columnNumber}`
                 }
                 student={student}
+                alert={student ? alerts.get(student.studentId) : undefined}
                 unavailable={!seat.isAvailable}
               />
             </li>
@@ -471,6 +489,10 @@ function MonitoringSeatMap({
         aria-label="Seating map legend"
         className="mt-4 flex flex-wrap gap-4 text-sm text-muted-foreground"
       >
+        <li className="flex items-center gap-2">
+          <span className="size-3 rounded border border-destructive bg-destructive/10" aria-hidden />
+          Violation reported or invalidated
+        </li>
         <li className="flex items-center gap-2">
           <span
             className="size-3 rounded border border-success-border bg-success"
@@ -509,21 +531,26 @@ function CandidateSeat({
   seatCode,
   student,
   unavailable = false,
+  alert,
 }: {
   roomId: string;
   seatCode: string;
   student?: MonitoringStudent;
   unavailable?: boolean;
+  alert?: CandidateAlert;
 }) {
-  const online = /connected|online/i.test(student?.connectionStatus ?? "");
-  const cameraIssue = /off|denied|unavailable|blocked|failed/i.test(
+  const connection = candidateConnection(student);
+  const online = connection.kind === "online";
+  const cameraIssue = Boolean(student?.attemptId) && /off|denied|unavailable|blocked|failed/i.test(
     student?.cameraStatus ?? "",
   );
   const stateClass = unavailable
     ? "border-dashed border-border bg-muted text-muted-foreground"
+    : alert?.tone !== "neutral" && alert?.className
+      ? alert.className
     : student && online && !cameraIssue
       ? "border-success-border bg-success text-success-foreground"
-      : student
+      : student && connection.kind !== "inactive"
         ? "border-warning-foreground bg-warning text-warning-foreground"
         : "border-border bg-background";
 
@@ -535,7 +562,7 @@ function CandidateSeat({
         <strong className="font-mono text-sm">Seat {seatCode}</strong>
         {student ? (
           <span className="text-xs font-semibold">
-            {online ? "Online" : "Offline"}
+            {connection.label}
           </span>
         ) : null}
       </div>
@@ -547,6 +574,7 @@ function CandidateSeat({
             {student.studentName ?? "Unknown student"}
           </p>
           <p className="text-xs">{student.studentCode ?? student.studentId}</p>
+          <CandidateAlertLabel alert={alert} />
           <p className="mt-2 text-xs font-semibold">
             {student.answeredQuestionCount}/{student.totalQuestionCount}{" "}
             answered
@@ -554,16 +582,7 @@ function CandidateSeat({
           </p>
           {student.attemptId ? (
             <div className="mt-auto flex flex-wrap gap-2 pt-3">
-              <ExtendTimeDialog
-                attemptId={student.attemptId}
-                studentName={student.studentName ?? "This candidate"}
-              />
-              <Link
-                to={`/examiner/monitoring/${roomId}/candidates/${student.attemptId}`}
-                className="inline-flex min-h-9 items-center px-1 text-sm font-semibold underline underline-offset-4 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring"
-              >
-                View
-              </Link>
+              <MonitoringActions roomId={roomId} attemptId={student.attemptId} studentName={student.studentName ?? "This candidate"} />
             </div>
           ) : (
             <span className="mt-auto pt-2 text-xs">Attempt not started</span>
@@ -573,5 +592,30 @@ function CandidateSeat({
         <p className="mt-auto text-sm text-muted-foreground">Free</p>
       )}
     </article>
+  );
+}
+
+function MonitoringActions({ roomId, attemptId, studentName }: { roomId: string; attemptId: string; studentName: string }) {
+  return (
+    <>
+      <ReportIncidentButton iconOnly framed attemptId={attemptId} studentName={studentName} />
+      <ExtendTimeDialog iconOnly attemptId={attemptId} studentName={studentName} />
+      <Tooltip.Provider delayDuration={150}>
+        <Tooltip.Root>
+          <Tooltip.Trigger asChild>
+            <Button size="icon-exam" variant="outline" asChild>
+              <Link to={`/examiner/monitoring/${roomId}/candidates/${attemptId}`} aria-label={`View attempt for ${studentName}`}>
+                <Eye aria-hidden />
+              </Link>
+            </Button>
+          </Tooltip.Trigger>
+          <Tooltip.Portal>
+            <Tooltip.Content side="top" sideOffset={6} className="z-50 max-w-64 rounded-md bg-foreground px-3 py-2 text-sm text-background shadow-md">
+              View attempt and activity logs for {studentName}.
+            </Tooltip.Content>
+          </Tooltip.Portal>
+        </Tooltip.Root>
+      </Tooltip.Provider>
+    </>
   );
 }

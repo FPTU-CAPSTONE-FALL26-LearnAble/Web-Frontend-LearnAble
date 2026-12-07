@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { ApiFailure } from "@/api/client";
 import { getCodingSubmission, getCodingSubmissionHistory, type CodingQuestionReview } from "@/api/codingReview";
-import { ScrollRegion } from "@/components/workbench/Workbench";
 import { Button } from "@/shared/ui/primitives/button";
+import { ReadOnlySubmission } from "@/features/shared/CodingGradingWorkspace";
+import { codingLanguageLabel } from "@/features/shared/codingLanguageLabel";
 
 const number = new Intl.NumberFormat("en", { maximumFractionDigits: 2 });
 export const reviewPoints = (value: number | null | undefined) => value == null ? "Pending" : number.format(value);
@@ -26,10 +28,13 @@ function ReviewError({ failure, onRetry }: { failure: unknown; onRetry: () => vo
 function SourceCode({ attemptId, questionId, submissionId }: { attemptId: string; questionId: string; submissionId: string }) {
   const code = useQuery({ queryKey: ["examiner", "coding-submission", attemptId, questionId, submissionId], queryFn: () => getCodingSubmission(attemptId, questionId, submissionId), retry: false, meta: { silent: true } });
   if (code.isPending) return <p role="status">Loading submitted code…</p>;
-  if (code.isError) return <div role="alert"><p>Submitted code could not be loaded.</p><Button variant="outline" size="exam" onClick={() => void code.refetch()}>Retry source code</Button></div>;
+  if (code.isError) {
+    const denied = code.error instanceof ApiFailure && code.error.detail.kind === "server" && code.error.detail.status === 403;
+    return <div role="alert"><p>{denied ? "You do not have permission to view this submitted code." : "Submitted code could not be loaded."}</p>{!denied ? <Button variant="outline" size="exam" onClick={() => void code.refetch()}>Retry source code</Button> : null}</div>;
+  }
   return <div className="space-y-2">
-    <p className="text-sm text-muted-foreground">Submission #{code.data.submission.sequence} · {code.data.submission.languageCode} · {code.data.usedForGrading ? "Used for grading" : "Not used for grading"}</p>
-    <ScrollRegion label="Submitted source code" className="max-h-96 overflow-auto rounded-lg border border-border bg-muted/40 p-4 focus-visible:outline-2 focus-visible:outline-ring"><pre className="font-mono text-sm leading-relaxed">{code.data.sourceCode || "(empty)"}</pre></ScrollRegion>
+    <p className="text-sm text-muted-foreground">Submission #{code.data.submission.sequence} · {codingLanguageLabel(code.data.submission.languageCode)} · {code.data.usedForGrading ? "Used for grading" : "Not used for grading"}</p>
+    <ReadOnlySubmission code={code.data.sourceCode || ""} />
   </div>;
 }
 
@@ -42,7 +47,7 @@ function SubmissionHistory({ attemptId, questionId, gradedSubmissionId }: { atte
   return <div className="space-y-4">
     {history.data.items.length === 0 ? <p>No submissions recorded.</p> : <ul className="divide-y divide-border rounded-lg border border-border">
       {history.data.items.map((submission) => <li key={submission.submissionId} className="flex flex-wrap items-center justify-between gap-3 p-3">
-        <div className="space-y-1"><p className="text-sm font-semibold">#{submission.sequence} · {submission.isRun ? "Test run · Not used for grading" : submission.submissionId === gradedSubmissionId ? "Submission · Used for grading" : "Earlier submission"} · {submission.languageCode}</p><p className="text-sm text-muted-foreground">{processingLabels[submission.status] ?? submission.status} · {submission.isRun ? "Run score" : "Submission score"}: {reviewPoints(submission.score)} · {new Date(submission.createdAt).toLocaleString()}</p>{submission.errorCode ? <p className="text-sm text-destructive">{submission.errorCode}</p> : null}</div>
+        <div className="space-y-1"><p className="text-sm font-semibold">#{submission.sequence} · {submission.isRun ? "Test run · Not used for grading" : submission.submissionId === gradedSubmissionId ? "Submission · Used for grading" : "Earlier submission"} · {codingLanguageLabel(submission.languageCode)}</p><p className="text-sm text-muted-foreground">{processingLabels[submission.status] ?? submission.status} · {submission.isRun ? "Run score" : "Submission score"}: {reviewPoints(submission.score)} · {new Date(submission.createdAt).toLocaleString()}</p>{submission.errorCode ? <p className="text-sm text-destructive">{submission.errorCode}</p> : null}</div>
         <Button size="exam" variant="outline" onClick={() => setSelected(submission.submissionId)}>View code #{submission.sequence}</Button>
       </li>)}
     </ul>}
@@ -51,10 +56,9 @@ function SubmissionHistory({ attemptId, questionId, gradedSubmissionId }: { atte
   </div>;
 }
 
-export function CodingReviewResults({ attemptId, result, loading, error, failure, onRetry }: {
-  attemptId: string; result: CodingQuestionReview | undefined; loading: boolean; error: boolean; failure?: unknown; onRetry: () => void;
+export function CodingReviewResults({ attemptId, result, loading, error, failure, onRetry, viewerRole = "examiner" }: {
+  attemptId: string; result: CodingQuestionReview | undefined; loading: boolean; error: boolean; failure?: unknown; onRetry: () => void; viewerRole?: "examiner" | "lecturer";
 }) {
-  const [showCode, setShowCode] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const submission = result?.gradedSubmission;
   return <section aria-label="Grading results" className="space-y-3">
@@ -62,13 +66,13 @@ export function CodingReviewResults({ attemptId, result, loading, error, failure
     {loading ? <p role="status">Loading coding review…</p> : error ? <ReviewError failure={failure} onRetry={onRetry} />
       : !result ? <p role="status" className="text-sm text-muted-foreground">Coding review is currently unavailable. The recorded question score is still shown above.</p> : <>
         {submission ? <div className="grid gap-3 rounded-lg border border-border bg-muted/30 p-4 sm:grid-cols-3">
-          <div><p className="text-xs text-muted-foreground">Used for grading</p><p className="font-semibold">Submission #{submission.sequence} · {submission.languageCode}</p></div>
-          <div><p className="text-xs text-muted-foreground">Processing status</p><p role="status" className="font-semibold">{processingLabels[submission.status] ?? submission.status}</p>{submission.errorCode ? <p className="text-sm text-destructive">{submission.errorCode}</p> : null}</div>
+          <div><p className="text-xs text-muted-foreground">Used for grading</p><p className="font-semibold">Submission #{submission.sequence} · {codingLanguageLabel(submission.languageCode)}</p></div>
+          <div><p className="text-xs text-muted-foreground">Processing status</p><p role="status" className="font-semibold">{processingLabels[submission.status] ?? submission.status}</p>{submission.errorCode ? <p className="text-sm text-destructive">{submission.errorCode}</p> : null}{viewerRole === "examiner" && submission.status === "InfrastructureFailed" ? <Button asChild size="exam" variant="outline" className="mt-2"><Link to={`/examiner/coding-jobs?attemptId=${encodeURIComponent(attemptId)}`}>Review failed job</Link></Button> : null}</div>
           <div><p className="text-xs text-muted-foreground">Submission score</p><p className="font-semibold">{reviewPoints(submission.score)} / {reviewPoints(result.maxScore)}</p></div>
         </div> : <p>No code was submitted for grading.</p>}
         {submission?.score != null && submission.score !== result.recordedScore ? <p role="status" className="rounded-lg bg-muted/30 p-3 text-sm">The submission score differs from the recorded question grade. Run automatic grading and refresh the gradebook to update the recorded grade.</p> : null}
         <p className="text-sm text-muted-foreground">Only the overall coding score is available. Results and points for individual test cases are not available.</p>
-        {submission ? <details onToggle={(event) => setShowCode(event.currentTarget.open)} className="border-t border-border"><summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">Submitted code</summary>{showCode ? <SourceCode attemptId={attemptId} questionId={result.questionId} submissionId={submission.submissionId} /> : null}</details> : null}
+        {submission ? <SourceCode attemptId={attemptId} questionId={result.questionId} submissionId={submission.submissionId} /> : null}
         <details onToggle={(event) => setShowHistory(event.currentTarget.open)} className="border-t border-border"><summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">Submission history</summary>{showHistory ? <SubmissionHistory attemptId={attemptId} questionId={result.questionId} gradedSubmissionId={submission?.submissionId} /> : null}</details>
       </>}
   </section>;

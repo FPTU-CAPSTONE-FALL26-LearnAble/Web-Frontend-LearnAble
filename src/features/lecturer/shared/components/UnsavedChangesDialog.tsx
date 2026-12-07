@@ -11,7 +11,7 @@ import {
   AlertDialogTitle,
 } from "@/shared/ui/primitives/alert-dialog";
 
-export function UnsavedChangesDialog({ dirty }: { dirty: boolean }) {
+export function UnsavedChangesDialog({ dirty, description }: { dirty: boolean; description?: string }) {
   const blocker = useBlocker(dirty);
   useEffect(() => {
     const handler = (event: BeforeUnloadEvent) => {
@@ -29,8 +29,7 @@ export function UnsavedChangesDialog({ dirty }: { dirty: boolean }) {
         <AlertDialogHeader>
           <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
           <AlertDialogDescription>
-            Your session file and unsaved information will be lost. Uploading
-            in this browser. Leaving now may discard changes made since your last save.
+            {description ?? "Your session file and unsaved information will be lost. Uploading in this browser. Leaving now may discard changes made since your last save."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

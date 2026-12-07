@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AssessmentPlayer } from "@/shared/ui/patterns/exam/AssessmentPlayer";
+import { applyContrastTheme } from "@/shared/a11y/contrastTheme";
 import type { ContrastOption } from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
 import type { TextScaleOption } from "@/shared/ui/patterns/exam/AssessmentPlayerTextSizeOptions";
 import type {
@@ -11,6 +12,7 @@ import {
   firstPlantUmlQuestionId,
   plantUmlStarterAnswers,
   plantUmlWorkspaceQuestions,
+  plantUmlWorkspaceScenario,
   plantUmlWorkspaceTitle,
   renderDemoPlantUml,
 } from "@/features/demo/data/plantUmlWorkspace";
@@ -57,12 +59,8 @@ export function PlantUmlWorkspaceDemoRoute() {
   }, [textScale]);
 
   useEffect(() => {
-    const root = document.documentElement;
-    if (contrast === "default") delete root.dataset.contrast;
-    else root.dataset.contrast = contrast;
-    return () => {
-      delete root.dataset.contrast;
-    };
+    applyContrastTheme(contrast);
+    return () => applyContrastTheme("default");
   }, [contrast]);
 
   return (
@@ -72,6 +70,7 @@ export function PlantUmlWorkspaceDemoRoute() {
       exam={{ name: "SWR302 - Practice", id: "07342" }}
       timeLimit={{ remainingMs, totalMs: DEMO_TOTAL_MS }}
       questions={plantUmlWorkspaceQuestions}
+      scenario={plantUmlWorkspaceScenario}
       answers={answers}
       flagged={flagged}
       navigation={navigation}
