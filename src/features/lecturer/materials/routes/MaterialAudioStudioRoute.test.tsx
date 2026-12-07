@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -55,4 +55,53 @@ it("does not generate audio when narration could not be saved", async () => {
  await waitFor(() => expect(api.updateSlideTtsText).toHaveBeenCalled());
  expect(api.generateSlideAudio).not.toHaveBeenCalled();
  expect(screen.getByRole("textbox", { name: "Editable narration text for Page 1" })).toHaveValue("Keep this correction");
+});
+
+it("shows the saved text of each audio version without overwriting the current draft", async () => {
+ api.getSlideAudioVersions.mockResolvedValue([
+  { audioId: "v1", version: 1, textSnapshot: "Original version one", status: "READY_FOR_REVIEW", speed: 1, createdAt: "2026-12-07T01:00:00Z" },
+  { audioId: "v2", version: 2, textSnapshot: "Edited version two", status: "READY_FOR_REVIEW", speed: 1, createdAt: "2026-12-07T02:00:00Z" },
+  { audioId: "legacy", version: 3, textSnapshot: null, status: "READY_FOR_REVIEW", speed: 1, createdAt: "2026-12-07T03:00:00Z" },
+ ]);
+ api.getSlideAudioPlayback.mockResolvedValue({ url: "https://example.test/version-one.mp3" });
+ const first = view();
+ expect(screen.queryByRole("button", { name: "View text" })).not.toBeInTheDocument();
+ fireEvent.change(await screen.findByRole("textbox", { name: "Editable narration text for Page 1" }), { target: { value: "Unsaved current draft" } });
+ await userEvent.click(await screen.findByRole("button", { name: "Version 1" }));
+ expect(screen.getByRole("textbox", { name: "Narration text for Page 1, version 1" })).toHaveValue("Original version one");
+ expect(screen.getByRole("textbox", { name: "Narration text for Page 1, version 1" })).toHaveAttribute("readonly");
+ expect(screen.queryByRole("button", { name: "Save text" })).not.toBeInTheDocument();
+ await userEvent.click(screen.getByRole("button", { name: "Version 2" }));
+ expect(screen.getByRole("textbox", { name: "Narration text for Page 1, version 2" })).toHaveValue("Edited version two");
+ await userEvent.click(within(screen.getByText("Version 1").closest("div.rounded-xl") as HTMLElement).getByRole("button", { name: "Preview" }));
+ await waitFor(() => expect(screen.getByRole("textbox", { name: "Narration text for Page 1, version 1" })).toHaveValue("Original version one"));
+ expect(api.getSlideAudioPlayback).toHaveBeenCalledWith("page-1", "v1");
+ await userEvent.click(screen.getByRole("button", { name: "Version 3" }));
+ expect(screen.getByRole("textbox", { name: "Narration text for Page 1, version 3" })).toHaveValue("");
+ expect(screen.getByText(/No text snapshot is available/)).toBeInTheDocument();
+ await userEvent.click(screen.getByRole("button", { name: "Edit current narration" }));
+ expect(screen.getByRole("textbox", { name: "Editable narration text for Page 1" })).toHaveValue("Unsaved current draft");
+ expect(api.updateSlideTtsText).not.toHaveBeenCalled();
+ first.unmount(); view();
+ await userEvent.click(await screen.findByRole("button", { name: "Version 1" }));
+ expect(screen.getByRole("textbox", { name: "Narration text for Page 1, version 1" })).toHaveValue("Original version one");
+});
+
+it("identifies PPTX slide extraction errors without calling the file a PDF", async () => {
+ const { ApiFailure } = await import("@/api/client");
+ api.getMaterialAudioInfo.mockResolvedValue({ title: "Slides", fileName: "lesson.pptx", materialType: "pptx", status: "Draft" });
+ api.getMaterialTtsSlides.mockRejectedValue(new ApiFailure({ kind: "server", status: 400 }, "No PDF pages found"));
+ view();
+ expect(await screen.findByText("Slides aren't available yet")).toBeInTheDocument();
+ expect(screen.getByText(/server has not provided any slides for this PPTX file/)).toBeInTheDocument();
+ expect(screen.queryByText(/This PDF/)).not.toBeInTheDocument();
+ expect(screen.getByRole("button", { name: "Generate all audio" })).toBeDisabled();
+});
+
+it("opens PPTX slide narration when the server returns extracted slides", async () => {
+ api.getMaterialAudioInfo.mockResolvedValue({ title: "Slides", fileName: "lesson.pptx", materialType: "pptx", status: "Draft" });
+ api.getMaterialTtsSlides.mockResolvedValue(pages.map(page => ({ ...page, unitKind: "slide" })));
+ view();
+ expect(await screen.findByRole("textbox", { name: "Editable narration text for Slide 1" })).toBeInTheDocument();
+ expect(screen.getByRole("button", { name: "Generate audio" })).toBeEnabled();
 });

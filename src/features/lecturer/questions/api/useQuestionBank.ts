@@ -1,3 +1,4 @@
+import { matchesQuestionCategory } from "@/features/examiner/workflow/questionCategory";
 import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getExamTypes } from "@/api/exams";
@@ -30,24 +31,33 @@ export function useQuestionBank(purpose: QuestionPurpose, filters: QuestionBankQ
     ExamTypeId: filters.examTypeId,
     SearchTerm: filters.search || undefined,
     TopicId: filters.topicId || undefined,
-    QuestionType: filters.questionType || undefined,
+    QuestionType: ["Multiple", "Essay", "Diagram"].includes(filters.questionType) ? undefined : filters.questionType || undefined,
     Difficulty: filters.difficulty || undefined,
     Status: filters.status || undefined,
     SortBy: "-createdAt",
   };
   /** Every question matching the filters, across all pages, with the status of each. */
-  const readEveryQuestion = () => fetchAllPages((PageNumber, PageSize) => getQuestions({ ...baseQuery, PageNumber, PageSize }));
+  const readEveryQuestion = async () => {
+    const result = await fetchAllPages((PageNumber, PageSize) => getQuestions({ ...baseQuery, PageNumber, PageSize }));
+    const items = result.items.filter((question) => matchesQuestionCategory(question, filters.questionType || "all"));
+    return { ...result, items, totalCount: items.length, pageSize: items.length };
+  };
   const ready = examTypes.isSuccess && Boolean(filters.examTypeId);
   // The page the lecturer is looking at. It loads first and alone, so the list appears quickly.
   const questions = useQuery({
-    queryKey: ["lecturer", "question-bank", purpose, baseQuery, filters.page, filters.pageSize],
+    queryKey: ["lecturer", "question-bank", purpose, baseQuery, filters.questionType, filters.page, filters.pageSize],
     enabled: ready && !filters.loadAll,
-    queryFn: () => getQuestions({ ...baseQuery, PageNumber: filters.page, PageSize: filters.pageSize }),
+    queryFn: async () => {
+      if (!["Multiple", "Essay", "Diagram"].includes(filters.questionType)) return getQuestions({ ...baseQuery, PageNumber: filters.page, PageSize: filters.pageSize });
+      const result = await readEveryQuestion();
+      const totalPages = Math.ceil(result.totalCount / filters.pageSize);
+      return { ...result, items: result.items.slice((filters.page - 1) * filters.pageSize, filters.page * filters.pageSize), pageNumber: filters.page, pageSize: filters.pageSize, totalPages, hasPreviousPage: filters.page > 1, hasNextPage: filters.page < totalPages };
+    },
   });
   // Every question matching the filters, for audio progress and the audio filter. It starts after the
   // page has loaded, and changing only the audio filter or the page reuses it instead of reading again.
   const everyQuestion = useQuery({
-    queryKey: ["lecturer", "question-bank", "every", purpose, baseQuery],
+    queryKey: ["lecturer", "question-bank", "every", purpose, baseQuery, filters.questionType],
     enabled: ready && (Boolean(filters.loadAll) || questions.isSuccess || questions.isError),
     queryFn: readEveryQuestion,
     staleTime: 30_000,
@@ -73,6 +83,7 @@ export function useQuestionBank(purpose: QuestionPurpose, filters: QuestionBankQ
       examTypeId: question.examTypeId,
       examTypeName: question.examTypeName ?? question.examTypeCode ?? "Not available",
       content: question.content,
+      answerFormat: question.answerFormat,
       subjectCode: subject?.subjectCode ?? "Not available",
       subjectName: subject?.subjectNameEn ?? "Not available",
       topic: topic?.topicName ?? "Not available",

@@ -16,7 +16,9 @@ import { foldText } from "@/lib/foldText";
 import { commonScore } from "@/features/examiner/workflow/examPlan";
 import { usePreparationPaths } from "@/features/examiner/workflow/preparationPaths";
 import { emptyExamPreparation, useExamPreparationDraft } from "@/features/examiner/workflow/examPreparation";
-import { archiveExamPaper, createExamPaperVersion, deleteExamPaper, getExamPaperBank, publishExamPaper } from "@/api/exams";
+import { archiveExamPaper, createExamPaperVersion, deleteExamPaper, getExamPaperBank, getMySealedPapers, getSealedExamPapers, publishExamPaper } from "@/api/exams";
+import { PaperUsagePanel } from "@/features/examiner/components/PaperUsagePanel";
+import { paperPackageState } from "@/features/examiner/workflow/paperPackageState";
 import { useExpiredSession } from "@/features/auth/hooks/useExpiredSession";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { toast } from "@/shared/ui/primitives/toast";
@@ -212,6 +214,14 @@ export function ExamBankRoute() {
     queryKey: ["examiner", "exam-paper-bank"],
     queryFn: getExamPaperBank,
   });
+  const packages = useQuery({
+    queryKey: [paths.readOnly ? "examiner" : "lecturer", "sealed-papers"],
+    queryFn: paths.readOnly ? getSealedExamPapers : getMySealedPapers,
+  });
+  const displayPapers = (bank.data ?? []).map(paper => {
+    const sealed = paper.examSubject.requiresSealing ? paperPackageState(paper, packages.data ?? []) : undefined;
+    return { ...paper, sealed, displayStatus: sealed ? sealed.publishedToPoolAt ? "Handed over" : "Sealed" : paper.status, questionCount: sealed?.questionCount ?? paper.questions.length };
+  });
   useExpiredSession(bank.error);
   const publish = useMutation({
     mutationFn: ({ id, eTag }: { id: string; eTag?: string | null }) => publishExamPaper(id, eTag),
@@ -282,9 +292,9 @@ export function ExamBankRoute() {
   ];
   const activeFilterCount = filterSummary.filter(item => item.active).length;
   const resetFilters = () => { setQuery(""); setSearch(""); setStatus("all"); setSubject("all"); setExamType("all"); setSemester("all"); };
-  const rows = (bank.data ?? []).filter(paper =>
+  const rows = displayPapers.filter(paper =>
     foldText(`${paper.paperCode ?? ""} ${paper.name ?? ""} ${paper.examSubject.name ?? ""} ${subjectOptions.find(item => item.subjectId === paper.examSubject.subjectId)?.subjectCode ?? ""}`).includes(foldText(search.trim())) &&
-    (status === "all" || paper.status === status) &&
+    (status === "all" || paper.displayStatus === status) &&
     (subject === "all" || paper.examSubject.subjectId === subject) &&
     (examType === "all" || paper.examSubject.examTypeId === examType) &&
     (semester === "all" || paper.examSubject.semesterId === semester)
@@ -316,21 +326,22 @@ export function ExamBankRoute() {
           </>
         }
       />
+      {packages.isError ? <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 p-4 text-sm"><p>Sealed package status could not be verified. Draft editing is paused until it can be checked.</p><Button variant="outline" size="exam" onClick={() => void packages.refetch()}>Retry package status</Button></div> : null}
       <section aria-label="Exam paper overview" className="grid gap-4 rounded-2xl border border-border bg-card p-4 sm:grid-cols-2 xl:grid-cols-4">
         <Metric
           label={paths.readOnly ? "Available to schedule" : "Valid exam packages"}
-          value={`${(bank.data ?? []).filter((paper) => paper.status === "Published").length}/${bank.data?.length ?? 0}`}
-          detail="Published exam papers"
+          value={`${displayPapers.filter((paper) => paper.sealed || paper.status === "Published").length}/${bank.data?.length ?? 0}`}
+          detail="Published papers or verified sealed versions"
           tone="green"
         />
         <Metric
           label={paths.readOnly ? "Questions received" : "Secure-browser ready"}
-          value={String((bank.data ?? []).reduce((total, paper) => total + paper.questions.length, 0))}
+          value={String(displayPapers.reduce((total, paper) => total + paper.questionCount, 0))}
           detail="Questions assigned"
         />
         <Metric
           label={paths.readOnly ? "Awaiting lecturer" : "In review"}
-          value={String((bank.data ?? []).filter((paper) => paper.status === "Draft").length)}
+          value={String(displayPapers.filter((paper) => !paper.sealed && paper.status === "Draft").length)}
           detail={paths.readOnly ? "Draft papers are not schedulable" : "Draft papers"}
           tone="orange"
         />
@@ -352,7 +363,7 @@ export function ExamBankRoute() {
           <div className="grid min-w-0 gap-2 text-sm font-semibold"><span>Subject</span><SubjectSearchSelect subjects={subjectOptions} value={subject} onChange={setSubject} /></div>
           <ChoiceField label="Exam type" value={examType} options={typeOptions} onChange={setExamType} />
           <ChoiceField label="Semester" value={semester} options={semesterOptions} onChange={setSemester} />
-          <ChoiceField label="Status" value={status} options={[{value:"all", label:"All statuses"},"Draft","Published","Archived"]} onChange={setStatus} />
+          <ChoiceField label="Status" value={status} options={[{value:"all", label:"All statuses"},"Draft","Published","Sealed","Handed over","Archived"]} onChange={setStatus} />
         </div>
         {subjects.isError || semesters.isError || examTypes.isError ? <p role="alert" className="text-sm text-destructive">Some filter options could not be loaded. Search and status filtering remain available.</p> : null}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3"><p role="status" className="text-sm font-semibold">{bank.isPending ? "Loading exam papers…" : `${rows.length} matching exam papers`}</p><div role="group" aria-label="Paper display" className="flex gap-1 rounded-lg border border-border p-1"><Button type="button" size="icon-exam" variant={view === "grid" ? "default" : "ghost"} aria-label="Grid view" aria-pressed={view === "grid"} onClick={() => setView("grid")}><LayoutGrid aria-hidden /></Button><Button type="button" size="icon-exam" variant={view === "list" ? "default" : "ghost"} aria-label="List view" aria-pressed={view === "list"} onClick={() => setView("list")}><List aria-hidden /></Button></div></div>
@@ -371,14 +382,14 @@ export function ExamBankRoute() {
               <Badge variant="outline">{paper.examSubject.name ?? "Exam subject"}</Badge>
               <Status
                 tone={
-                  paper.status === "Published"
+                  paper.sealed || paper.status === "Published"
                     ? "success"
                     : paper.status === "Draft"
                       ? "warning"
                       : "info"
                 }
               >
-                {paper.status}
+                {paper.displayStatus}
               </Status>
             </div>
             <p className="mt-3 font-mono text-xs font-bold text-muted-foreground">
@@ -386,12 +397,12 @@ export function ExamBankRoute() {
             </p>
             <h2 className="mt-2 text-lg font-extrabold">{paper.name ?? "Untitled exam paper"}</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Version {paper.version} · {paper.examSubject.status}
+              Version {paper.version} · {paper.displayStatus}
             </p>
             <div className="mt-5 grid grid-cols-3 gap-2 rounded-xl bg-secondary p-3 text-center text-secondary-foreground">
               <div>
                 <p className="examiner-kicker">Questions</p>
-                <strong>{paper.questions.length}</strong>
+                <strong>{paper.questionCount}</strong>
               </div>
               <div>
                 <p className="examiner-kicker">Duration</p>
@@ -402,13 +413,15 @@ export function ExamBankRoute() {
                 <strong>{paper.version}</strong>
               </div>
             </div>
-            <div className="mt-5 flex gap-2">
-              {!paths.readOnly && paper.status === "Published" ? <Button className="flex-1" variant="outline" disabled={lifecycle.isPending} onClick={() => lifecycle.mutate({ id: paper.examPaperId, eTag: paper.eTag, action: "version" })}>New version</Button> : null}
-              {!paths.readOnly && paper.status === "Published" ? <Button className="flex-1" variant="outline" disabled={lifecycle.isPending} onClick={() => lifecycle.mutate({ id: paper.examPaperId, eTag: paper.eTag, action: "archive" })}>Archive</Button> : null}
-              {!paths.readOnly && paper.status === "Draft" ? <Button className="flex-1" variant="outline" disabled={lifecycle.isPending} onClick={() => setPaperToDelete(paper)}><Trash2 />Delete</Button> : null}
-              {!paths.readOnly && paper.status === "Draft" ? <Button className="flex-1" variant="outline" disabled={lifecycle.isPending} onClick={() => startEditing(paper)}><Pencil />Edit</Button> : null}
-              {!paths.readOnly && paper.status === "Draft" ? (paper.examSubject.requiresSealing
-                ? <Button className="flex-1" asChild><Link to={paths.sealPaper(paper.examPaperId)}>Seal package</Link></Button>
+            {paths.readOnly ? <PaperUsagePanel paperId={paper.examPaperId} versionId={paper.sealed?.versionId} /> : null}
+            <div className="mt-5 flex flex-wrap gap-2">
+              {paper.sealed ? <Button className="flex-1" variant="outline" asChild><Link to={paths.sealedPapers}>View sealed package</Link></Button> : null}
+              {!paper.sealed && !paths.readOnly && paper.status === "Published" ? <Button className="flex-1" variant="outline" disabled={lifecycle.isPending} onClick={() => lifecycle.mutate({ id: paper.examPaperId, eTag: paper.eTag, action: "version" })}>New version</Button> : null}
+              {!paper.sealed && !paths.readOnly && paper.status === "Published" ? <Button className="flex-1" variant="outline" disabled={lifecycle.isPending} onClick={() => lifecycle.mutate({ id: paper.examPaperId, eTag: paper.eTag, action: "archive" })}>Archive</Button> : null}
+              {!paper.sealed && !paths.readOnly && paper.status === "Draft" ? <Button className="flex-1" variant="outline" disabled={lifecycle.isPending || (paper.examSubject.requiresSealing && !packages.isSuccess)} onClick={() => setPaperToDelete(paper)}><Trash2 />Delete</Button> : null}
+              {!paper.sealed && !paths.readOnly && paper.status === "Draft" ? <Button className="flex-1" variant="outline" disabled={lifecycle.isPending || (paper.examSubject.requiresSealing && !packages.isSuccess)} onClick={() => startEditing(paper)}><Pencil />Edit</Button> : null}
+              {paper.sealed ? null : !paths.readOnly && paper.status === "Draft" ? (paper.examSubject.requiresSealing
+                ? packages.isSuccess ? <Button className="flex-1" asChild><Link to={paths.sealPaper(paper.examPaperId)}>Seal package</Link></Button> : <Button className="flex-1" disabled>Checking package…</Button>
                 : <Button className="flex-1" disabled={publish.isPending} onClick={() => publish.mutate({ id: paper.examPaperId, eTag: paper.eTag })}>Publish</Button>
               ) : paper.status === "Published" && paths.readOnly ? <Button className="flex-1" asChild><Link to="/examiner/schedule/new/details">Use in schedule</Link></Button> : paper.status === "Draft" && paths.readOnly ? <Badge variant="outline">Lecturer is preparing</Badge> : paper.status === "Published" && paper.examSubject.requiresSealing ? <Badge variant="outline">Sealed</Badge> : null}
             </div>

@@ -108,6 +108,7 @@ export type SaveAnswerResult = z.infer<typeof saveAnswerResultSchema>;
 
 /** `ExamQuestionGradeResponseModel`: one question as reviewed after grading. */
 export const questionGradeSchema = z.object({
+  answerFormat: nullableString,
   attemptQuestionId: z.string(),
   position: z.number(),
   questionType: questionTypeSchema,

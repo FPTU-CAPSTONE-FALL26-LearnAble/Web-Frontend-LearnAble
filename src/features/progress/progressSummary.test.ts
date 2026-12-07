@@ -94,15 +94,16 @@ describe("summariseProgress", () => {
             grade("Essay", 2, 3),
             grade("Essay", null, 3),
             grade("Multiple", 1),
+            { ...grade("Essay", 1, 2), answerFormat: "PlantUml" },
           ]),
         ],
       ]),
       NOW,
     );
     expect(summary.byType).toEqual([
-      { questionType: "Single", score: 1, maxScore: 2, questions: 2, percent: 50 },
-      { questionType: "Multiple", score: 1, maxScore: 1, questions: 1, percent: 100 },
+      { questionType: "Multiple", score: 2, maxScore: 3, questions: 3, percent: 67 },
       { questionType: "Essay", score: 2, maxScore: 3, questions: 1, percent: 67 },
+      { questionType: "Diagram", score: 1, maxScore: 2, questions: 1, percent: 50 },
     ]);
   });
 

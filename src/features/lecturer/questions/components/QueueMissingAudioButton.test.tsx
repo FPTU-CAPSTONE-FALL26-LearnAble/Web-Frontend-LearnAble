@@ -20,7 +20,7 @@ it("requests incomplete questions and options without forcing existing jobs, ski
     { questionId: "pending", status: "Draft" }, { questionId: "missing", status: "Active" },
   ], vi.fn());
   expect(api.generateLocalQuestionAudio.mock.calls).toEqual([
-    ["pending", { includeOptions: true, force: false }], ["missing", { includeOptions: true, force: false }],
+    ["pending", { includeOptions: true, force: false, language: "en" }], ["missing", { includeOptions: true, force: false, language: "en" }],
   ]);
   expect(result).toMatchObject({ checked: 4, requested: 2, skipped: 2, errors: [] });
 });
@@ -45,7 +45,7 @@ it("loads every matching page only after confirmation and shows request completi
   await userEvent.click(screen.getAllByRole("button", { name: "Create missing audio" }).at(-1)!);
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Audio requests checked"));
   expect(screen.getByText("1/1")).toBeInTheDocument();
-  expect(api.generateLocalQuestionAudio).toHaveBeenCalledWith("last-page", { includeOptions: true, force: false });
+  expect(api.generateLocalQuestionAudio).toHaveBeenCalledWith("last-page", { includeOptions: true, force: false, language: "en" });
 });
 it("shows question content and retries only unsuccessful requests", async () => {
   api.generateLocalQuestionAudio.mockRejectedValueOnce(new ApiFailure({ kind: "server", status: 500 }));

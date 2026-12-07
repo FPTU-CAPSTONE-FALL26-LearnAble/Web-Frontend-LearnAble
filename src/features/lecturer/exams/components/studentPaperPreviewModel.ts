@@ -22,11 +22,11 @@ export function toStudentPreviewQuestion(question: StudentPreviewQuestion): Play
   const base = { id: question.questionId, prompt: question.content ?? "Question content unavailable" };
   if (question.questionType === "Single" || question.questionType === "Multiple") return {
     ...base, kind: question.questionType === "Multiple" ? "multi" : "single",
-    title: question.questionType === "Multiple" ? "Multiple response" : "Multiple choice",
+    title: "Multiple choice",
     options: question.options.map((option) => ({ id: option.optionId, text: option.content ?? "Answer option" })),
   };
   if (question.questionType === "Essay") return {
-    ...base, kind: "essay", title: question.answerFormat === "PlantUml" ? "PlantUML" : "Essay",
+    ...base, kind: "essay", title: question.answerFormat === "PlantUml" ? "Diagram (PlantUML)" : "Essay",
     prompt: question.maxWords ? `${base.prompt}\n\nMaximum ${question.maxWords} words.` : base.prompt,
     essay: { format: question.answerFormat === "PlantUml" ? "PlantUml" : "Text" },
   };

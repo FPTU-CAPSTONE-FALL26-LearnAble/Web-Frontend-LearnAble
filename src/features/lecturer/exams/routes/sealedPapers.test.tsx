@@ -132,6 +132,7 @@ describe("SealedPapersRoute", () => {
     exams.getMySealedPapers.mockResolvedValue(Array.from({ length: 12 }, (_, i) => sealed({ versionId: `v${i}`, paperId: `p${i}`, name: `CSD201 Paper ${i + 1}`, publishedToPoolAt: i === 11 ? "2026-11-14T02:00:00Z" : null })));
     show(<SealedPapersRoute />, "/lecturer/sealed-papers");
     expect(await screen.findByText("Showing 1–10 of 12 packages")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Exam usage" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Next page" }));
     expect(screen.getByText("Showing 11–12 of 12 packages")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Filters" }));
@@ -152,6 +153,7 @@ describe("SealedPapersRoute", () => {
     ]);
     show(<SealedPapersRoute />, "/examiner/sealed-papers");
     await screen.findByRole("heading", { name: "Old version" });
+    expect(screen.getAllByRole("button", { name: "Exam usage" })).toHaveLength(2);
     await user.click(screen.getByRole("button", { name: "Filters" }));
     await user.selectOptions(screen.getByLabelText("Versions"), "latest");
     expect(screen.queryByRole("heading", { name: "Old version" })).not.toBeInTheDocument();

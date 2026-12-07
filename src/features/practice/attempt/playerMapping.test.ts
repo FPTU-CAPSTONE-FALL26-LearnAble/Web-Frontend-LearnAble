@@ -56,7 +56,7 @@ describe("practice ↔ assessment player mapping", () => {
       question({ attemptQuestionId: "text", questionType: "Essay", answerFormat: "Text", position: 2 }),
       question({ attemptQuestionId: "unset", questionType: "Essay", position: 3 }),
     ]);
-    expect(uml).toMatchObject({ kind: "essay", title: "PlantUML diagram", essay: { format: "PlantUml" } });
+    expect(uml).toMatchObject({ kind: "essay", title: "Diagram (PlantUML)", essay: { format: "PlantUml" } });
     expect(text).toMatchObject({ kind: "essay", title: "Essay", essay: { format: "Text" } });
     expect(unset.essay).toEqual({ format: "Text" });
   });
@@ -77,7 +77,7 @@ describe("practice ↔ assessment player mapping", () => {
     ]);
     expect(mapped.map((q) => [q.id, q.kind, q.title])).toEqual([
       ["single", "single", "Multiple choice"],
-      ["multi", "multi", "Multiple response"],
+      ["multi", "multi", "Multiple choice"],
       ["essay", "essay", "Essay"],
       ["code", "coding", "Coding"],
     ]);

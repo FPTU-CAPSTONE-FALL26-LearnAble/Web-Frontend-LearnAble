@@ -1,3 +1,4 @@
+import { questionCategoryLabel } from "@/features/examiner/workflow/questionCategory";
 import type { ExamGradingDetail } from "@/api/grading";
 import type { CodingQuestionReview } from "@/api/codingReview";
 import { Badge } from "@/shared/ui/primitives/badge";
@@ -20,7 +21,7 @@ export function ReviewQuestion({ attemptId, attemptSubmitted, question, codingRe
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-semibold">Question {question.position}</h3>
-        <Badge variant="outline">{question.questionType}</Badge>
+        <Badge variant="outline">{questionCategoryLabel(question)}</Badge>
         <span className="text-sm text-muted-foreground">{question.score == null ? "Awaiting score" : "Scored"}</span>
       </div>
       <p aria-label={`Question ${question.position} score`} className="text-lg font-semibold tabular-nums">{reviewPoints(question.score)} <span className="text-sm font-normal text-muted-foreground">/ {reviewPoints(question.maxScore)}</span></p>

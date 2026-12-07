@@ -1,3 +1,5 @@
+import { QuestionTtsSettings } from "@/features/lecturer/questions/components/QuestionTtsSettings";
+import { questionTtsInput } from "@/features/lecturer/questions/model/questionTtsPreferences";
 import { useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AudioLines, RotateCcw } from "lucide-react";
@@ -11,6 +13,7 @@ import {
   type AudioSegment,
 } from "@/api/lecturer";
 import { ApiFailure } from "@/api/client";
+import { describeError } from "@/app/providers";
 import { formatQuestionId } from "@/shared/strings/questionId";
 import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
@@ -284,7 +287,7 @@ export function QuestionAudioActions({ questionId }: { questionId: string }) {
     onError: reportQueueFailure,
   });
   const local = useMutation({
-    mutationFn: (force: boolean) => generateLocalQuestionAudio(questionId, { includeOptions: true, force }),
+    mutationFn: (force: boolean) => generateLocalQuestionAudio(questionId, { includeOptions: true, force, ...questionTtsInput() }),
     onSuccess: async (jobs) => {
       setConfirmRegenerate(false);
       toast({
@@ -297,7 +300,7 @@ export function QuestionAudioActions({ questionId }: { questionId: string }) {
       title: "Local TTS could not start",
       description: error instanceof ApiFailure && error.detail.kind === "not_found"
         ? "This Backend does not have the Local TTS question API yet. Use the updated EC2 Backend."
-        : "Check your paired device and question status, then try again.",
+        : describeError(error),
       variant: "error",
     }),
   });
@@ -305,7 +308,8 @@ export function QuestionAudioActions({ questionId }: { questionId: string }) {
   const hasActiveJobs = status.data?.segments.some((segment) => segment.generationStatus === "Pending" || segment.generationStatus === "Processing") ?? false;
   const allReady = Boolean(status.data?.totalSegments && status.data.ready === status.data.totalSegments);
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-muted/30 p-3">
+      <QuestionTtsSettings />
       <Button type="button" size="exam" disabled={local.isPending || hasActiveJobs || !status.data} onClick={() => { if (hasReadyAudio) setConfirmRegenerate(true); else local.mutate(false); }}>
         <AudioLines aria-hidden />
         {local.isPending ? "Queueing Local TTS…" : hasReadyAudio ? "Regenerate with Local TTS" : "Create with Local TTS"}

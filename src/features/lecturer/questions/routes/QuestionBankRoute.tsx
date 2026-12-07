@@ -1,3 +1,5 @@
+import { QuestionTtsSettings } from "@/features/lecturer/questions/components/QuestionTtsSettings";
+import { questionCategoryLabel, questionCategoryOptions } from "@/features/examiner/workflow/questionCategory";
 import { useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "react-router";
@@ -97,7 +99,7 @@ export function QuestionBankRoute({
   // Every filter is listed, also those left at "All", so a folded panel still shows exactly what is applied.
   const filterSummary: Array<{ name: string; value: string; active: boolean }> = [
     { name: "Exam type", value: examTypeOptions.find((item) => item.value === filters.examType)?.label ?? "Not selected", active: true },
-    { name: "Question type", value: filters.type === "all" ? "All types" : filters.type, active: filters.type !== "all" },
+    { name: "Question type", value: filters.type === "all" ? "All types" : questionCategoryOptions.find((item) => item.value === filters.type)?.label ?? filters.type, active: filters.type !== "all" },
     { name: "Difficulty", value: filters.difficulty === "all" ? "All difficulties" : filters.difficulty, active: filters.difficulty !== "all" },
     { name: "Status", value: filters.status === "all" ? "All statuses" : filters.status, active: filters.status !== "all" },
     { name: "Audio", value: audioFilterLabels[filters.audio as AudioFilter] ?? filters.audio, active: filters.audio !== "all" },
@@ -237,6 +239,7 @@ export function QuestionBankRoute({
           </Link>
         </Button>
       </PageHeading>
+      <QuestionTtsSettings />
       <div ref={setAudioProgressTarget} className="empty:hidden" />
       {examTypes.isSuccess && purposeExamTypes.length === 0 && (
         <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
@@ -325,10 +328,7 @@ export function QuestionBankRoute({
               value={filters.type}
               options={[
                 { value: "all", label: "All types" },
-                { value: "Single", label: "Single" },
-                { value: "Multiple", label: "Multiple" },
-                { value: "Essay", label: "Essay" },
-                { value: "Coding", label: "Coding" },
+                ...questionCategoryOptions,
               ]}
               onChange={(value) => update("type", value)}
             />
@@ -459,7 +459,7 @@ export function QuestionBankRoute({
                 <TableCell className="min-w-80 max-w-lg whitespace-normal">
                   <p className={cn("font-medium leading-relaxed", q.type === "Coding" && "line-clamp-3 break-words")}>{questionListPrompt(q.content, q.type)}</p>
                   <p className="mt-2 text-xs text-muted-foreground">
-                    {q.type} · {q.score} points · {q.difficulty}
+                    {questionCategoryLabel({ questionType: q.type, answerFormat: q.answerFormat })}{q.type === "Single" ? " · Single answer" : q.type === "Multiple" ? " · Multiple answers" : ""} · {q.score} points · {q.difficulty}
                   </p>
                 </TableCell>
                 <TableCell className="min-w-48 whitespace-normal">

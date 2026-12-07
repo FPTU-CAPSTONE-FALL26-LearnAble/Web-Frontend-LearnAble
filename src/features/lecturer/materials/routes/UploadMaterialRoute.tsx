@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, Navigate, useSearchParams } from "react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { describeError } from "@/app/providers";
 import {
@@ -86,10 +86,6 @@ export function UploadMaterialRoute() {
   const [guideLanguage, setGuideLanguage] = useState<"vi" | "en">("en");
   const [, setSearchParams] = useSearchParams();
   const [uploadedMaterialId, setUploadedMaterialId] = useState("");
-  const navigate = useNavigate();
-  useEffect(() => {
-    if (uploadedMaterialId) void navigate(`/lecturer/materials/${uploadedMaterialId}/audio`);
-  }, [navigate, uploadedMaterialId]);
   const input = useRef<HTMLInputElement>(null);
   const subjects = useQuery({ queryKey: ["lecturer", "subjects", "material-upload"], queryFn: () => fetchAllPages((PageNumber, PageSize) => getSubjects({ PageNumber, PageSize })) });
   const topics = useQuery({ queryKey: ["lecturer", "topics", subjectId], queryFn: () => getTopics({ SubjectId: subjectId }), enabled: Boolean(subjectId) });
@@ -171,6 +167,9 @@ export function UploadMaterialRoute() {
     }
     upload.mutate();
   };
+  // Unmount the unsaved-change blocker before opening the saved material.
+  if (uploadedMaterialId) return <Navigate to={`/lecturer/materials/${uploadedMaterialId}/audio`} replace />;
+
   return (
     <div className="space-y-6">
       <Breadcrumb

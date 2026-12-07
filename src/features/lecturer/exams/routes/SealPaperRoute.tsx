@@ -94,6 +94,7 @@ export function SealPaperRoute() {
       // refetching the still-mounted observer during navigation.
       void queryClient.invalidateQueries({ queryKey: ["exam-paper", paperId], exact: true, refetchType: "none" });
       void queryClient.invalidateQueries({ queryKey: ["exam-papers"] });
+      void queryClient.invalidateQueries({ queryKey: ["examiner", "exam-paper-bank"] });
       void queryClient.invalidateQueries({ queryKey: ["lecturer", "sealed-papers"] });
     },
     onError: (error) => {

@@ -194,6 +194,20 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     expect(screen.getByRole("option", { name: "Python 3 · python3" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: /C#/ })).toBeInTheDocument();
   });
+  it("offers four categories with Single and Multiple as answer modes", async () => {
+    const user = userEvent.setup(); view(<CreateQuestionRoute />, "/?purpose=exam");
+    for (const name of ["Multiple choice", "Essay", "Diagram (PlantUML)", "Coding"]) expect(screen.getByRole("button", { name })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Single" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Multiple choice" }));
+    await user.click(screen.getByLabelText("Answer selection"));
+    await user.click(screen.getByRole("option", { name: "Multiple answers" }));
+    expect(screen.getByLabelText("Answer selection")).toHaveTextContent("Multiple answers");
+    await user.click(screen.getByRole("button", { name: "Diagram (PlantUML)" }));
+    expect(screen.getByRole("button", { name: "Diagram (PlantUML)" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByLabelText("Essay answer format")).not.toBeInTheDocument();
+    expect(screen.getByText(/Students submit PlantUML source text/)).toBeInTheDocument();
+  });
+
   it("searches and paginates questions through the server query", async () => {
     const user = userEvent.setup();
     const fetchSpy = vi.spyOn(globalThis, "fetch");
@@ -212,7 +226,7 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     fetchSpy.mockRestore();
     await expectNoAxeViolations(result.container);
   });
-  it("offers only the four Backend question types, validates and saves a draft", async () => {
+  it("offers four presentation categories while preserving Backend question types", async () => {
     const user = userEvent.setup();
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const result = view(<CreateQuestionRoute />, "/?purpose=exam");
@@ -227,7 +241,7 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
       );
     }
     expect(Object.keys(questionTypes)).toEqual(["single", "multiple", "essay", "code"]);
-    expect(screen.queryByRole("button", { name: /MathML \/ LaTeX|Diagram/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /MathML \/ LaTeX/ })).not.toBeInTheDocument();
     await user.click(
       screen.getByRole("button", { name: "Save to Question Bank" }),
     );
@@ -517,7 +531,7 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
       expect.objectContaining({ difficulty: "Hard" }),
       [],
     );
-    await waitFor(() => expect(lecturerApi.generateLocalQuestionAudio).toHaveBeenCalledWith("created-question"));
+    await waitFor(() => expect(lecturerApi.generateLocalQuestionAudio).toHaveBeenCalledWith("created-question", { language: "en" }));
     expect(
       screen.queryByRole("button", { name: "Listen to AI reading" }),
     ).not.toBeInTheDocument();
