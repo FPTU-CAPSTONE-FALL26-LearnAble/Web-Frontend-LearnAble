@@ -135,22 +135,18 @@ function stubLiveVoice() {
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } });
 }
 
-function view() {
-  const router = createMemoryRouter([{ path: "/", element: <main><AssistantRoute /></main> }]);
+function view(path = "/") {
+  const router = createMemoryRouter([{ path: "/", element: <main><AssistantRoute /></main> }], {
+    initialEntries: [path],
+  });
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
 }
-/** Opens a step of the guide from its list, as a student would. */
-async function goToStep(name: string) {
-  const steps = screen.getByRole("navigation", { name: "Steps" });
-  await userEvent.click(within(steps).getByRole("button", { name: new RegExp(name) }));
-}
-/** Step 2, then Voice: the guide moves on to step 3 with the voice controls. */
+/** Voice is one press away, whatever else is open. */
 async function chooseVoice() {
-  await goToStep("Choose how to ask");
   await userEvent.click(screen.getByRole("button", { name: "Voice" }));
 }
 async function openConversation() {
@@ -173,6 +169,18 @@ describe("AssistantRoute", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  it("opens on the course a Learn material asked for, when it is one of the student's courses", async () => {
+    view("/?course=course-2");
+    await vi.waitFor(() => expect(api.getAssistantConversations).toHaveBeenCalledWith("course-2"));
+    expect(api.getAssistantConversations).not.toHaveBeenCalledWith("course-1");
+  });
+
+  it("ignores a course from the address that the student does not take", async () => {
+    view("/?course=course-3");
+    await vi.waitFor(() => expect(api.getAssistantConversations).toHaveBeenCalledWith("course-1"));
+    expect(api.getAssistantConversations).not.toHaveBeenCalledWith("course-3");
+  });
+
   it("explains an empty history and offers a new conversation", async () => {
     api.getAssistantConversations.mockResolvedValue([]);
     const { container } = view();
@@ -187,8 +195,10 @@ describe("AssistantRoute", () => {
     // A question can be asked straight away: no separate "create" step.
     expect(screen.getByRole("heading", { level: 2, name: "New conversation — PRO192 — Object-Oriented Programming" })).toBeInTheDocument();
     await expectNoAxeViolations(container);
-    await goToStep("Ask your question");
+    // No steps to get through: the question box is there from the start.
     expect(screen.getByLabelText("Your question")).toBeEnabled();
+    expect(screen.queryByRole("navigation", { name: "Steps" })).not.toBeInTheDocument();
+    expect(screen.getByText("Type your question, then press Enter.")).toBeInTheDocument();
   });
 
   it("opens a conversation with labelled speakers, the course and cited sources", async () => {
@@ -204,11 +214,10 @@ describe("AssistantRoute", () => {
     expect(within(sources).getByText(/page 34/)).toBeInTheDocument();
     expect(within(sources).getByRole("link", { name: /Week 3 slides/ })).toHaveAttribute("href", "https://example.com/slides");
     expect(screen.getByText("Course: PRO192 — Object-Oriented Programming")).toBeInTheDocument();
-    // Opening a conversation moves the guide to step 3, with focus in the question box.
-    expect(within(screen.getByRole("navigation", { name: "Steps" })).getByRole("button", { name: /Ask your question/ })).toHaveAttribute("aria-current", "step");
+    // Opening a conversation puts focus in the question box.
     expect(screen.getByLabelText("Your question")).toHaveFocus();
+    expect(screen.getByText(/ask a follow-up question\. The assistant remembers/)).toBeInTheDocument();
     await expectNoAxeViolations(container);
-    await goToStep("Choose a course");
     expect(screen.getByRole("button", { name: "Open conversation: What is encapsulation?" })).toHaveAttribute("aria-current", "true");
   });
 
@@ -233,7 +242,6 @@ describe("AssistantRoute", () => {
     expect(api.askAssistant.mock.calls[0].slice(0, 2)).toEqual(["c9", "What is a set?"]);
     expect(await screen.findByText("Encapsulation hides state.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: "You — question 1" })).toBeInTheDocument();
-    await goToStep("Choose a course");
     expect(await screen.findByRole("button", { name: /Open conversation/ })).toHaveAttribute("aria-current", "true");
   });
 
@@ -266,14 +274,13 @@ describe("AssistantRoute", () => {
 
     expect(api.askAssistant).toHaveBeenCalledTimes(1);
     expect(api.askAssistant.mock.calls[0].slice(0, 2)).toEqual(["c1", "First line\nsecond line"]);
-    // Sending moves the guide to step 4; its heading says where the student is.
-    expect(screen.getByRole("heading", { level: 2, name: "Step 4 of 4: Listen to the answer" })).toHaveFocus();
+    // Focus stays in the question box; one line says what is happening.
+    expect(input).toHaveFocus();
     expect(screen.getByText("The answer is on its way. It will be read out when it arrives.")).toBeInTheDocument();
     expect(screen.getByText("Searching your course materials…")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Stop waiting for the answer/ })).toBeInTheDocument();
     expect(within(log).getByText(/First line/)).toBeInTheDocument();
     // A second question cannot be sent while the first is waiting.
-    await goToStep("Ask your question");
     await userEvent.type(screen.getByLabelText("Your question"), "Another{Enter}");
     expect(api.askAssistant).toHaveBeenCalledTimes(1);
 
@@ -283,7 +290,7 @@ describe("AssistantRoute", () => {
     expect(screen.queryByText("Searching your course materials…")).not.toBeInTheDocument();
   });
 
-  it("keeps the conversation going: a follow-up is typed on the answer step, in the same conversation", async () => {
+  it("keeps the conversation going: a follow-up is typed in the same box, in the same conversation", async () => {
     api.getAssistantMessages.mockResolvedValue([]);
     api.askAssistant
       .mockResolvedValueOnce(answer())
@@ -293,16 +300,15 @@ describe("AssistantRoute", () => {
     await userEvent.type(screen.getByLabelText("Your question"), "What is encapsulation?{Enter}");
     expect(await within(log).findByText("Encapsulation hides state.")).toBeInTheDocument();
 
-    // No detour back to step 3: the follow-up box is right under the answer's actions.
-    expect(screen.getByRole("heading", { level: 2, name: "Step 4 of 4: Listen to the answer" })).toBeInTheDocument();
-    await userEvent.type(screen.getByLabelText("Ask a follow-up question"), "Give me an example{Enter}");
+    // No detour: the same box, right under the answer.
+    await userEvent.type(screen.getByLabelText("Your question"), "Give me an example{Enter}");
     expect(api.askAssistant).toHaveBeenCalledTimes(2);
     expect(api.askAssistant.mock.calls[1].slice(0, 2)).toEqual(["c1", "Give me an example"]);
     expect(await within(log).findByText("Here is an example in Java.")).toBeInTheDocument();
     expect(within(log).getByRole("heading", { level: 3, name: "You — question 2" })).toBeInTheDocument();
     // Focus stays in the box, ready for the next one.
-    expect(screen.getByLabelText("Ask a follow-up question")).toHaveFocus();
-    expect(screen.getByLabelText("Ask a follow-up question")).toHaveValue("");
+    expect(screen.getByLabelText("Your question")).toHaveFocus();
+    expect(screen.getByLabelText("Your question")).toHaveValue("");
     await expectNoAxeViolations(container);
   });
 
@@ -372,7 +378,6 @@ describe("AssistantRoute", () => {
     api.deleteAssistantConversation.mockResolvedValue(undefined);
     view();
     await openConversation();
-    await goToStep("Choose a course");
     await userEvent.click(screen.getByRole("button", { name: "Delete conversation: What is encapsulation?" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Delete this conversation?" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -393,13 +398,17 @@ describe("AssistantRoute", () => {
     const { container } = view();
     const log = await openConversation();
     await chooseVoice();
-    expect(screen.getByRole("heading", { level: 2, name: "Step 3 of 4: Ask your question" })).toHaveFocus();
+    // Focus lands on the conversation's heading, just above the orb and the voice controls.
+    expect(screen.getByRole("heading", { level: 2, name: "What is encapsulation?" })).toHaveFocus();
+    expect(screen.getByText("Press Start speaking, then say your question.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Your question")).not.toBeInTheDocument();
     expect(log).toHaveAttribute("aria-live", "off");
     const panel = screen.getByRole("region", { name: "Voice controls" });
     expect(within(panel).getByText("Ready")).toBeInTheDocument();
     await expectNoAxeViolations(container);
 
-    await userEvent.click(within(panel).getByRole("checkbox", { name: "Hands-free conversation" }));
+    // Its settings sit beside it, with the other options.
+    await userEvent.click(screen.getByRole("checkbox", { name: "Hands-free conversation" }));
     await userEvent.click(within(panel).getByRole("button", { name: /Start speaking/ }));
     expect(within(panel).getByText("Listening…")).toBeInTheDocument();
     expect(lastRecognition().lang).toBe("vi-VN");
@@ -439,7 +448,6 @@ describe("AssistantRoute", () => {
     vi.stubGlobal("Audio", FakeAudio);
     view();
     await openConversation();
-    await goToStep("Choose how to ask");
     const voice = screen.getByRole("button", { name: "Voice" });
     expect(voice).toBeDisabled();
     expect(voice).toHaveAccessibleDescription(/this browser does not provide/);
@@ -452,7 +460,6 @@ describe("AssistantRoute", () => {
     });
     view();
     await openConversation();
-    await goToStep("Choose a course");
     await userEvent.selectOptions(screen.getByLabelText("Course"), "course-2");
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Your conversations could not be loaded.");
@@ -505,12 +512,6 @@ describe("AssistantRoute", () => {
     await userEvent.keyboard("{Control>}{Shift>}h{/Shift}{/Control}");
     expect(screen.getByRole("heading", { level: 3, name: "Assistant — answer 1, 2 sources" })).toHaveFocus();
 
-    // Ctrl+Shift+← / → step back and forward (outside a text field).
-    await userEvent.keyboard("{Control>}{Shift>}{ArrowLeft}{/Shift}{/Control}");
-    expect(screen.getByRole("heading", { level: 2, name: "Step 2 of 4: Choose how to ask" })).toHaveFocus();
-    await userEvent.keyboard("{Control>}{Shift>}{ArrowRight}{/Shift}{/Control}");
-    expect(screen.getByRole("heading", { level: 2, name: "Step 3 of 4: Ask your question" })).toHaveFocus();
-
     await userEvent.keyboard("{Control>}{Shift>}e{/Shift}{/Control}");
     expect(screen.getByRole("heading", { level: 2, name: /^New conversation — PRO192/ })).toBeInTheDocument();
     expect(screen.getByLabelText("Your question")).toHaveFocus();
@@ -562,7 +563,6 @@ describe("AssistantRoute", () => {
     view();
     const log = await openConversation();
     expect(within(log).getByText("Grounded in 2 sources")).toBeInTheDocument();
-    await goToStep("Listen to the answer");
     await userEvent.click(screen.getByRole("button", { name: "Simpler explanation" }));
     expect(api.askAssistant.mock.calls[0].slice(0, 2)).toEqual([
       "c1",
@@ -577,6 +577,7 @@ describe("AssistantRoute", () => {
     const keys = screen.getByRole("complementary", { name: "Keys" });
     expect(within(keys).getByText("move through messages")).toBeInTheDocument();
     expect(within(keys).getByText("send")).toBeInTheDocument();
+    expect(within(keys).getByText("Chat or Voice")).toBeInTheDocument();
   });
 
   describe("live voice", () => {

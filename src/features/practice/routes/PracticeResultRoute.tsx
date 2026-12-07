@@ -31,7 +31,7 @@ export function PracticeResultRoute() {
   const status = result.data?.result.gradingStatus;
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-8 text-lg">
+    <div className="flex flex-col gap-8 text-lg">
       <header className="flex flex-col gap-3 border-b-4 border-foreground pb-6">
         <h1 tabIndex={-1} className="text-5xl font-extrabold tracking-tight">
           {t.resultHeading}

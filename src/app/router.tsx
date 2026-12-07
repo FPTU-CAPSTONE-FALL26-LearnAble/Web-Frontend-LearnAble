@@ -16,6 +16,9 @@ import { PracticeListRoute } from "@/features/practice/routes/PracticeListRoute"
 import { PracticeAttemptRoute } from "@/features/practice/routes/PracticeAttemptRoute";
 import { PracticeResultRoute } from "@/features/practice/routes/PracticeResultRoute";
 import { AssistantRoute } from "@/features/assistant/routes/AssistantRoute";
+import { LearnRoute } from "@/features/learn/routes/LearnRoute";
+import { StudentProfileRoute } from "@/features/profile/routes/StudentProfileRoute";
+import { LearnReaderRoute } from "@/features/learn/routes/LearnReaderRoute";
 import { ProgressRoute } from "@/features/progress/routes/ProgressRoute";
 import { ResultsListRoute } from "@/features/results/routes/ResultsListRoute";
 import { ResultDetailRoute } from "@/features/results/routes/ResultDetailRoute";
@@ -423,10 +426,13 @@ const routes: RouteObject[] = [
               },
               { path: "/home", element: <StudentHomeRoute /> },
               { path: "/exam-schedules/:scheduleId/recording-consent", element: <RecordingConsentRoute /> },
+              { path: "/learn", element: <LearnRoute /> },
+              { path: "/learn/:materialId", element: <LearnReaderRoute /> },
               { path: "/practice", element: <PracticeListRoute /> },
               { path: "/practice/:sessionId/result", element: <PracticeResultRoute /> },
               { path: "/assistant", element: <AssistantRoute /> },
               { path: "/progress", element: <ProgressRoute /> },
+              { path: "/profile", element: <StudentProfileRoute /> },
               { path: "/schedule", element: <ScheduleRoute /> },
               { path: "/notifications", element: <StudentNotificationsRoute /> },
               { path: "/results", element: <ResultsListRoute /> },
@@ -435,6 +441,8 @@ const routes: RouteObject[] = [
                 path: "/cai-dat/tro-nang",
                 element: <Navigate to="/settings/accessibility" replace />,
               },
+              { path: "/hoc", element: <Navigate to="/learn" replace /> },
+              { path: "/ho-so", element: <Navigate to="/profile" replace /> },
               {
                 path: "/luyen-tap",
                 element: <Navigate to="/practice" replace />,
