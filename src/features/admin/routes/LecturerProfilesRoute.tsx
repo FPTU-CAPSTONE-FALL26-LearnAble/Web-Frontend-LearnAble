@@ -24,6 +24,7 @@ import {
 } from "@/components/workbench/Workbench";
 import { ChoiceField, TextField } from "@/components/workbench/Fields";
 import { PersonAvatar } from "@/components/workbench/PersonAvatar";
+import { AccountPhotoSection } from "@/features/staff/components/AccountPhotoDialog";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { describeError } from "@/app/providers";
 import { useAuthStore } from "@/features/auth/store/authStore";
@@ -179,6 +180,8 @@ export function LecturerProfilesRoute() {
   const referencePending = lecturers.isPending || departments.isPending;
   const referenceError = lecturers.error || departments.error;
 
+  // The account behind the profile being edited, for its photo.
+  const editingAccount = editing ? lecturerRows.find((row) => row.userId === editing.userId) : undefined;
   return (
     <div className="space-y-6">
       <PageHeading
@@ -378,6 +381,16 @@ export function LecturerProfilesRoute() {
         errors={errors}
         onSubmit={submit}
       >
+        {editingAccount ? (
+          <AccountPhotoSection
+            person={{
+              userId: editingAccount.userId,
+              fullName: editingAccount.fullName,
+              userCode: editingAccount.userCode,
+              role: "Lecturer",
+            }}
+          />
+        ) : null}
         {creating && (
           <>
             <TextField

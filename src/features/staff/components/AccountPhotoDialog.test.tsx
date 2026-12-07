@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
-import { AccountPhotoDialog } from "./AccountPhotoDialog";
+import { AccountPhotoDialog, AccountPhotoSection } from "./AccountPhotoDialog";
 
 const api = vi.hoisted(() => ({ getAccountPhoto: vi.fn(), uploadAccountPhoto: vi.fn(), removeAccountPhoto: vi.fn() }));
 vi.mock("@/api/accountPhotos", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/api/accountPhotos")>()), ...api }));
@@ -66,4 +66,32 @@ it("names the role and passes it on for other accounts", async () => {
   await user.upload(screen.getByLabelText("Upload photo"), file);
   await user.click(screen.getByRole("button", { name: "Save photo" }));
   await waitFor(() => expect(api.uploadAccountPhoto).toHaveBeenCalledWith({ userId: "lec-1", role: "Lecturer" }, file, undefined));
+});
+
+it("shows the photo without any control to change it when it is read-only", async () => {
+  api.getAccountPhoto.mockResolvedValue({ url: "https://cdn.example.com/lec-1.jpg", revision: "r1" });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AccountPhotoSection person={lecturer} readOnly />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByRole("img", { name: "Current photo of Tran Thi Lan" })).toHaveAttribute(
+    "src",
+    "https://cdn.example.com/lec-1.jpg",
+  );
+  expect(screen.getByRole("region", { name: "Photo" })).toBeInTheDocument();
+  expect(screen.queryByLabelText(/photo/i, { selector: "input" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+});
+
+it("is called an ID photo for a student, and is editable by default", async () => {
+  api.getAccountPhoto.mockResolvedValue(null);
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AccountPhotoSection person={student} />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByRole("region", { name: "ID photo" })).toBeInTheDocument();
+  expect(await screen.findByLabelText("Upload photo")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Save photo" })).toBeDisabled();
 });

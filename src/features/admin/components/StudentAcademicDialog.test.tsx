@@ -93,11 +93,13 @@ describe("StudentAcademicDialog", () => {
     expect(api.updateStudentAcademic).not.toHaveBeenCalled();
   });
 
-  it("asks for a change before saving", async () => {
+  it("closes without an error or a request when nothing academic was changed (a photo-only edit)", async () => {
     const user = userEvent.setup();
+    onClose.mockClear();
     renderDialog();
     await user.click(screen.getByRole("button", { name: "Save changes" }));
-    expect(await screen.findByText("Change the major, curriculum or intake year before saving.")).toBeInTheDocument();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/before saving/)).not.toBeInTheDocument();
     expect(api.updateStudentAcademic).not.toHaveBeenCalled();
   });
 

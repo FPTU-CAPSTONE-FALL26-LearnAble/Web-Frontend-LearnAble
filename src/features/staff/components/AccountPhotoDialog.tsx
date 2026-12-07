@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ImageUp, Trash2, UserRound } from "lucide-react";
 import { describeError } from "@/app/providers";
@@ -22,7 +22,7 @@ import { Label } from "@/shared/ui/primitives/label";
 
 export const accountPhotoKey = (userId: string) => ["account-photo", userId] as const;
 
-type Person = { userId: string; fullName: string; userCode: string; role?: string | null };
+export type PhotoPerson = { userId: string; fullName: string; userCode: string; role?: string | null };
 
 const roleNames: Record<string, string> = {
   Student: "Student",
@@ -33,7 +33,7 @@ const roleNames: Record<string, string> = {
 };
 
 /** Why the photo matters, in words for the dialog. */
-const purpose = (person: Person) =>
+const purpose = (person: PhotoPerson) =>
   person.role === "Student"
     ? `The ID photo of ${person.fullName} (${person.userCode}) helps examiners confirm who is taking an exam.`
     : `The photo of ${person.fullName} (${person.userCode}) is shown with their account, so colleagues and students can recognise them.`;
@@ -65,16 +65,26 @@ function PhotoFrame({ src, alt }: { src: string | null | undefined; alt: string 
   );
 }
 
-/** Upload, replace or remove the photo of an account the viewer manages. */
-export function AccountPhotoDialog({
-  person,
-  onOpenChange,
-}: {
-  person: Person | null;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const userId = person?.userId ?? "";
-  const owner = { userId, role: person?.role };
+type EditorProps = {
+  person: PhotoPerson;
+  /** Show the photo without the controls that change it. */
+  readOnly?: boolean;
+  /**
+   * Where the action buttons go. A dialog places them in its footer; without
+   * this they sit under the file field.
+   */
+  renderActions?: (actions: ReactNode, pending: boolean) => ReactNode;
+};
+
+/**
+ * The photo of an account, with the controls to upload, replace or remove it.
+ * Each change is saved at once, on its own: it does not wait for a surrounding
+ * form to be saved.
+ */
+export function AccountPhotoEditor({ person, readOnly = false, renderActions }: EditorProps) {
+  const { userId } = person;
+  const owner = { userId, role: person.role };
+  const ids = { file: useId(), hint: useId() };
   const queryClient = useQueryClient();
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState("");
@@ -83,7 +93,6 @@ export function AccountPhotoDialog({
   const photo = useQuery({
     queryKey: accountPhotoKey(userId),
     queryFn: () => getAccountPhoto(owner),
-    enabled: Boolean(person),
   });
   const current = photo.data ?? null;
   const done = (message: string) => {
@@ -104,13 +113,6 @@ export function AccountPhotoDialog({
   });
   const pending = upload.isPending || remove.isPending;
 
-  const close = (open: boolean) => {
-    if (open || pending) return;
-    setFile(null);
-    setError("");
-    setStatus("");
-    onOpenChange(false);
-  };
   const choose = (next: File | null) => {
     setStatus("");
     if (next && !(accountPhotoTypes as readonly string[]).includes(next.type)) {
@@ -122,6 +124,88 @@ export function AccountPhotoDialog({
     setFile(next);
   };
 
+  const actions = readOnly ? null : (
+    <>
+      {current ? (
+        <Button type="button" variant="ghost" disabled={pending} onClick={() => remove.mutate()}>
+          <Trash2 aria-hidden />
+          {remove.isPending ? "Removing…" : "Remove photo"}
+        </Button>
+      ) : null}
+      <Button type="button" disabled={!file || pending} onClick={() => file && upload.mutate(file)}>
+        <ImageUp aria-hidden />
+        {upload.isPending ? "Saving…" : "Save photo"}
+      </Button>
+    </>
+  );
+
+  return (
+    <>
+      <div className="flex flex-wrap gap-6">
+        <figure className="space-y-2">
+          <PhotoFrame src={current?.url} alt={`Current photo of ${person.fullName}`} />
+          <figcaption className="text-xs text-muted-foreground">
+            {photo.isPending ? "Loading photo…" : current ? "Current photo" : "No photo uploaded"}
+          </figcaption>
+        </figure>
+        {file ? (
+          <figure className="space-y-2">
+            <PhotoFrame src={preview} alt={`New photo for ${person.fullName}`} />
+            <figcaption className="text-xs text-muted-foreground">New photo, not saved yet</figcaption>
+          </figure>
+        ) : null}
+      </div>
+      {readOnly ? null : (
+        <div className="space-y-2">
+          <Label htmlFor={ids.file}>{current ? "Replace photo" : "Upload photo"}</Label>
+          <Input
+            id={ids.file}
+            type="file"
+            accept={accountPhotoTypes.join(",")}
+            aria-describedby={ids.hint}
+            disabled={pending}
+            onChange={(event) => choose(event.target.files?.[0] ?? null)}
+          />
+          <p id={ids.hint} className="text-xs text-muted-foreground">
+            JPEG, PNG or WebP. Use a clear, front-facing photo.
+          </p>
+        </div>
+      )}
+      {photo.isError ? (
+        <p role="alert" className="text-sm font-semibold text-destructive">
+          {describeError(photo.error)}
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-sm font-semibold text-destructive">
+          {error}
+        </p>
+      ) : null}
+      {status ? (
+        <p role="status" className="text-sm font-semibold">
+          {status}
+        </p>
+      ) : null}
+      {renderActions ? renderActions(actions, pending) : actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+    </>
+  );
+}
+
+/** Upload, replace or remove the photo of an account the viewer manages. */
+export function AccountPhotoDialog({
+  person,
+  onOpenChange,
+}: {
+  person: PhotoPerson | null;
+  onOpenChange: (open: boolean) => void;
+}) {
+  // The footer buttons block closing while a photo is being saved or removed.
+  const [busy, setBusy] = useState(false);
+  const close = (open: boolean) => {
+    if (open || busy) return;
+    onOpenChange(false);
+  };
+
   return (
     <Dialog open={person !== null} onOpenChange={close}>
       {person ? (
@@ -130,73 +214,63 @@ export function AccountPhotoDialog({
             <DialogTitle>{person.role && roleNames[person.role] ? `${roleNames[person.role]} photo` : "Account photo"}</DialogTitle>
             <DialogDescription>{purpose(person)}</DialogDescription>
           </DialogHeader>
-          <div className="flex flex-wrap gap-6">
-            <figure className="space-y-2">
-              <PhotoFrame
-                src={current?.url}
-                alt={`Current photo of ${person.fullName}`}
-              />
-              <figcaption className="text-xs text-muted-foreground">
-                {photo.isPending
-                  ? "Loading photo…"
-                  : current
-                    ? "Current photo"
-                    : "No photo uploaded"}
-              </figcaption>
-            </figure>
-            {file ? (
-              <figure className="space-y-2">
-                <PhotoFrame src={preview} alt={`New photo for ${person.fullName}`} />
-                <figcaption className="text-xs text-muted-foreground">New photo, not saved yet</figcaption>
-              </figure>
-            ) : null}
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="account-photo-file">{current ? "Replace photo" : "Upload photo"}</Label>
-            <Input
-              id="account-photo-file"
-              type="file"
-              accept={accountPhotoTypes.join(",")}
-              aria-describedby="account-photo-hint"
-              disabled={pending}
-              onChange={(event) => choose(event.target.files?.[0] ?? null)}
-            />
-            <p id="account-photo-hint" className="text-xs text-muted-foreground">
-              JPEG, PNG or WebP. Use a clear, front-facing photo.
-            </p>
-          </div>
-          {photo.isError ? (
-            <p role="alert" className="text-sm font-semibold text-destructive">
-              {describeError(photo.error)}
-            </p>
-          ) : null}
-          {error ? (
-            <p role="alert" className="text-sm font-semibold text-destructive">
-              {error}
-            </p>
-          ) : null}
-          {status ? (
-            <p role="status" className="text-sm font-semibold">
-              {status}
-            </p>
-          ) : null}
-          <DialogFooter>
-            {current ? (
-              <Button variant="ghost" disabled={pending} onClick={() => remove.mutate()}>
-                <Trash2 aria-hidden />
-                {remove.isPending ? "Removing…" : "Remove photo"}
-              </Button>
-            ) : null}
-            <Button variant="outline" disabled={pending} onClick={() => close(false)}>
-              Close
-            </Button>
-            <Button disabled={!file || pending} onClick={() => file && upload.mutate(file)}>
-              <ImageUp aria-hidden />
-              {upload.isPending ? "Saving…" : "Save photo"}
-            </Button>
-          </DialogFooter>
+          <AccountPhotoEditor
+            key={person.userId}
+            person={person}
+            renderActions={(actions, pending) => (
+              <PhotoDialogFooter pending={pending} onPending={setBusy} onClose={() => onOpenChange(false)}>
+                {actions}
+              </PhotoDialogFooter>
+            )}
+          />
         </DialogContent>
       ) : null}
     </Dialog>
+  );
+}
+
+function PhotoDialogFooter({
+  pending,
+  onPending,
+  onClose,
+  children,
+}: {
+  pending: boolean;
+  onPending: (pending: boolean) => void;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  useEffect(() => {
+    onPending(pending);
+    return () => onPending(false);
+  }, [pending, onPending]);
+  return (
+    <DialogFooter>
+      {children}
+      <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
+        Close
+      </Button>
+    </DialogFooter>
+  );
+}
+
+/**
+ * The photo editor as a part of an account's Edit form. The photo has its own
+ * endpoint, so it is saved by its own button and says so.
+ */
+export function AccountPhotoSection({ person, readOnly = false }: { person: PhotoPerson; readOnly?: boolean }) {
+  const titleId = useId();
+  return (
+    <section aria-labelledby={titleId} className="space-y-3 rounded-lg border border-border p-4">
+      <h3 id={titleId} className="text-sm font-semibold">
+        {person.role === "Student" ? "ID photo" : "Photo"}
+      </h3>
+      {readOnly ? null : (
+        <p className="text-xs text-muted-foreground">
+          The photo is saved with its own button, separately from the other details.
+        </p>
+      )}
+      <AccountPhotoEditor key={person.userId} person={person} readOnly={readOnly} />
+    </section>
   );
 }

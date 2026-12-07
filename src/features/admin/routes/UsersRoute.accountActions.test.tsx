@@ -21,6 +21,8 @@ const api = vi.hoisted(() => ({
   resetUserPassword: vi.fn(),
 }));
 vi.mock("@/api/admin", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/api/admin")>()), ...api }));
+const photoApi = vi.hoisted(() => ({ getAccountPhoto: vi.fn(), uploadAccountPhoto: vi.fn(), removeAccountPhoto: vi.fn() }));
+vi.mock("@/api/accountPhotos", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/api/accountPhotos")>()), ...photoApi }));
 
 import { UsersRoute } from "./UsersRoute";
 
@@ -76,6 +78,9 @@ beforeEach(() => {
   api.getDepartments.mockResolvedValue(page([]));
   api.getMajors.mockResolvedValue(page([]));
   api.getCurriculums.mockResolvedValue(page([]));
+  Object.values(photoApi).forEach((mock) => mock.mockReset());
+  photoApi.getAccountPhoto.mockResolvedValue(null);
+  photoApi.uploadAccountPhoto.mockResolvedValue({ url: "https://cdn.example.com/new.jpg", revision: "r2" });
   [api.activateUser, api.changeUserRole, api.deactivateUser, api.resetUserPassword].forEach((mock) => mock.mockResolvedValue(undefined));
 });
 
@@ -217,11 +222,41 @@ describe("Account actions on the Users screen", () => {
     expect(api.getAdminUsers).toHaveBeenCalledWith(expect.objectContaining({ Role: "Staff" }));
   });
 
-  it("offers Staff a photo action on the accounts they may edit", async () => {
+  it("offers Staff a photo action on students, lecturers, examiners and Staff, but not on an Admin", async () => {
     renderAs("Staff");
     expect(within(await rowOf("Student One")).getByRole("button", { name: "Photo for Student One" })).toBeInTheDocument();
     expect(within(await rowOf("Lecturer Three")).getByRole("button", { name: "Photo for Lecturer Three" })).toBeInTheDocument();
-    expect(names(await rowOf("Staff Five"))).not.toContain("Photo");
+    // A Staff account cannot be edited by Staff, but its photo can be changed.
+    const staffRow = await rowOf("Staff Five");
+    expect(within(staffRow).getByRole("button", { name: "Edit" })).toBeDisabled();
+    expect(within(staffRow).getByRole("button", { name: "Photo for Staff Five" })).toBeEnabled();
+    expect(names(await rowOf("Admin Four"))).not.toContain("Photo");
+  });
+
+  it("changes the photo inside Edit, saved by its own button and with the account's role", async () => {
+    const user = userEvent.setup();
+    renderAs("Staff");
+    await user.click(within(await rowOf("Lecturer Three")).getByRole("button", { name: "Edit" }));
+    const dialog = screen.getByRole("dialog");
+    const section = within(dialog).getByRole("region", { name: "Photo" });
+    expect(await within(section).findByText("No photo uploaded")).toBeInTheDocument();
+    expect(photoApi.getAccountPhoto).toHaveBeenCalledWith({ userId: "u3", role: "Lecturer" });
+
+    const file = new File(["x"], "face.png", { type: "image/png" });
+    await user.upload(within(section).getByLabelText("Upload photo"), file);
+    await user.click(within(section).getByRole("button", { name: "Save photo" }));
+    await waitFor(() => expect(photoApi.uploadAccountPhoto).toHaveBeenCalledWith({ userId: "u3", role: "Lecturer" }, file, undefined));
+    expect(await within(section).findByText("Photo saved.")).toBeInTheDocument();
+    // Saving the photo does not submit or close the account form.
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("shows no photo section while creating an account: there is no account to attach it to yet", async () => {
+    const user = userEvent.setup();
+    renderAs("Staff");
+    await screen.findByText("Student One");
+    await user.click(screen.getByRole("button", { name: /New (user|account)|Create (user|account)/i }));
+    expect(within(screen.getByRole("dialog")).queryByRole("region", { name: /photo/i })).not.toBeInTheDocument();
   });
 
   it("explains that the Backend decides about linked profiles", async () => {
