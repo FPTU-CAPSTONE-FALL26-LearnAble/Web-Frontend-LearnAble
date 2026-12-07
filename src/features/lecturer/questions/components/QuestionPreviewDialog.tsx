@@ -41,7 +41,13 @@ export function QuestionPreviewDialog({ questionId, course, topic, purpose = "ex
     const base = createDraft(type, common);
     if (base.type === "essay") return { ...base, instructions: source.referenceAnswer ?? "", ...essayLoadFields(source) };
     if (base.type === "code") {
-      return loadCodingConfiguration({ ...base, content: questionPromptWithoutGeneratedDetails(source.content) }, coding.data);
+      // The Desktop player selects C; keep preview selection consistent when several runtimes exist.
+      const starters = coding.data?.starterCodes;
+      const cRuntime = Object.keys(starters ?? {}).find((runtime) => runtime.startsWith("c-"));
+      const definition = coding.data && starters && cRuntime
+        ? { ...coding.data, starterCodes: { [cRuntime]: starters[cRuntime], ...starters } }
+        : coding.data;
+      return loadCodingConfiguration({ ...base, content: questionPromptWithoutGeneratedDetails(source.content) }, definition);
     }
     if (base.type === "single" || base.type === "multiple") {
       return { ...base, options: options.map((option) => ({ text: option.content, description: "", correct: option.isCorrect })) };

@@ -1,5 +1,4 @@
 /* eslint-disable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex -- The resizable ARIA separator is keyboard and pointer operated. */
-import { QuestionTtsSettings } from "@/features/lecturer/questions/components/QuestionTtsSettings";
 import { questionTtsInput } from "@/features/lecturer/questions/model/questionTtsPreferences";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Link, useBlocker, useNavigate, useSearchParams } from "react-router";
@@ -729,7 +728,7 @@ export function CreateQuestionRoute() {
           </section>
         </ScrollRegion>
       </div>
-      {!editingId ? <QuestionTtsSettings /> : null}
+
       <footer className="z-20 flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-border bg-background px-6 py-3">
         {editingId ? <QuestionAudioActions questionId={editingId} /> : null}
         <div className="flex flex-wrap gap-2">

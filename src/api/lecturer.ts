@@ -197,7 +197,7 @@ const localQuestionTtsJobSchema = z.object({
 export const generateLocalQuestionAudio = (questionId: string, input: { includeOptions?: boolean; force?: boolean; language?: "en" | "vi"; voiceId?: string } = {}) =>
   unwrap(`/lecturer/questions/${questionId}/audio/generate`, z.array(localQuestionTtsJobSchema), {
     method: "POST",
-    json: { idempotencyKey: crypto.randomUUID(), includeOptions: input.includeOptions ?? true, force: input.force ?? false, language: input.language ?? "en", ...(input.voiceId?.trim() ? { voiceId: input.voiceId.trim() } : {}) },
+    json: { idempotencyKey: crypto.randomUUID(), includeOptions: input.includeOptions ?? true, force: input.force ?? false, language: input.language ?? "vi", ...(input.voiceId?.trim() ? { voiceId: input.voiceId.trim() } : {}) },
   });
 
 /**

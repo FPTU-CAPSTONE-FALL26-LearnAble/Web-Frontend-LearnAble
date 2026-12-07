@@ -6,9 +6,10 @@ import { MaterialAudioStudioRoute } from "./MaterialAudioStudioRoute";
 const api = vi.hoisted(() => ({
  getMaterialTtsSlides: vi.fn(), getMaterialAudioInfo: vi.fn(), getMaterialFileLink: vi.fn(), getMaterialTtsOptions: vi.fn(), getMaterialTtsAgents: vi.fn(), getSlideAudioVersions: vi.fn(),
  updateSlideTtsText: vi.fn(), generateSlideAudio: vi.fn(), regenerateSlideAudio: vi.fn(), generateMaterialAudio: vi.fn(), getMaterialTtsJob: vi.fn(), getMaterialTtsBatch: vi.fn(),
- approveSlideAudio: vi.fn(), cancelMaterialTtsJob: vi.fn(), getSlideAudioPlayback: vi.fn(),
+ replaceLearningMaterialFile: vi.fn(), approveSlideAudio: vi.fn(), cancelMaterialTtsJob: vi.fn(), getSlideAudioPlayback: vi.fn(),
 }));
 vi.mock("@/api/materialTts", () => api);
+vi.mock("@/api/lecturer", () => ({ replaceLearningMaterialFile: api.replaceLearningMaterialFile, publishLearningMaterial: vi.fn() }));
 let pages: { slideId: string; slideNumber: number; originalText: string; ttsText: string; audioVersions: never[] }[];
 beforeEach(() => {
  vi.clearAllMocks(); sessionStorage.clear();
@@ -104,4 +105,44 @@ it("opens PPTX slide narration when the server returns extracted slides", async 
  view();
  expect(await screen.findByRole("textbox", { name: "Editable narration text for Slide 1" })).toBeInTheDocument();
  expect(screen.getByRole("button", { name: "Generate audio" })).toBeEnabled();
+});
+
+
+it("repairs a legacy PPTX with the new missing-slides response and reloads narration", async () => {
+ const { ApiFailure } = await import("@/api/client");
+ api.getMaterialAudioInfo.mockResolvedValue({ title: "Slides", fileName: "lesson.pptx", materialType: "PPTX", status: "Draft" });
+ api.getMaterialTtsSlides.mockRejectedValue(new ApiFailure({ kind: "not_found" }, "No extracted pages or slides found for this material."));
+ api.replaceLearningMaterialFile.mockImplementation(async () => {
+  api.getMaterialTtsSlides.mockResolvedValue(pages.map(page => ({ ...page, unitKind: "Slide" })));
+ });
+ view();
+ expect(await screen.findByText("Slides aren't available yet")).toBeInTheDocument();
+ const file = new File(["test"], "lesson.pptx", { type: "application/vnd.openxmlformats-officedocument.presentationml.presentation" });
+ await userEvent.upload(screen.getByLabelText("Re-upload material file"), file);
+ await waitFor(() => expect(api.replaceLearningMaterialFile).toHaveBeenCalledWith("material-1", file));
+ expect(await screen.findByRole("textbox", { name: "Editable narration text for Slide 1" })).toBeInTheDocument();
+ expect(screen.queryByText("Slides aren't available yet")).not.toBeInTheDocument();
+});
+
+it("keeps a failed repair actionable and does not hide the error", async () => {
+ const { ApiFailure } = await import("@/api/client");
+ api.getMaterialTtsSlides.mockRejectedValue(new ApiFailure({ kind: "not_found" }, "No extracted pages or slides found for this material."));
+ api.replaceLearningMaterialFile.mockRejectedValue(new ApiFailure({ kind: "server", status: 500 }, "File repair failed"));
+ view();
+ await screen.findByText("Pages aren't available yet");
+ await userEvent.upload(screen.getByLabelText("Re-upload material file"), new File(["test"], "test.pdf", { type: "application/pdf" }));
+ expect(await screen.findByText(/File repair failed/)).toBeInTheDocument();
+ expect(screen.getByLabelText("Re-upload material file")).toBeEnabled();
+});
+
+it("keeps extracted pages open when voice configuration fails", async () => {
+ const { ApiFailure } = await import("@/api/client");
+ api.getMaterialTtsOptions.mockRejectedValue(new ApiFailure({ kind: "server", status: 503 }, "Voice service unavailable"));
+ view();
+ expect(await screen.findByRole("textbox", { name: "Editable narration text for Page 1" })).toBeInTheDocument();
+ expect(screen.queryByText("We couldn't open this material")).not.toBeInTheDocument();
+ expect(await screen.findByText(/Voice service unavailable/)).toBeInTheDocument();
+ expect(screen.getByRole("button", { name: "Generate all audio" })).toBeDisabled();
+ await userEvent.click(screen.getByRole("button", { name: "Retry voice settings" }));
+ expect(api.getMaterialTtsOptions.mock.calls.length).toBeGreaterThan(1);
 });

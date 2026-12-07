@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Search, SlidersHorizontal, CircleDot, Download, FilePlus2, LayoutGrid, List, Pencil, Trash2, Upload } from "lucide-react";
+import { Search, SlidersHorizontal, CircleDot, FilePlus2, LayoutGrid, List, Pencil, Trash2 } from "lucide-react";
 import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
 import { Input } from "@/shared/ui/primitives/input";
@@ -33,15 +33,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/shared/ui/primitives/alert-dialog";
-
-const showPendingAction = (action: "Import" | "Export") =>
-  toast({
-    title: `${action} is coming soon`,
-    description:
-      action === "Import"
-        ? "Create an exam paper manually while file import is being prepared."
-        : "You can continue reviewing papers here while file export is being prepared.",
-  });
 
 function ApiState({
   pending,
@@ -309,14 +300,6 @@ export function ExamBankRoute() {
           : "Build, review, and prepare secure exam packages for upcoming sessions."}
         actions={paths.readOnly ? undefined :
           <>
-            <Button variant="outline" onClick={() => showPendingAction("Import")}>
-              <Upload />
-              Import
-            </Button>
-            <Button variant="outline" onClick={() => showPendingAction("Export")}>
-              <Download />
-              Export
-            </Button>
             <Button asChild>
               <Link to={`${paths.setup}?new=1`}>
                 <FilePlus2 />

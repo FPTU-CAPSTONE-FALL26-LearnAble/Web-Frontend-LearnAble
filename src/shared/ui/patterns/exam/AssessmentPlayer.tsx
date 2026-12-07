@@ -36,6 +36,8 @@ import { ExamInfo, type ExamInfoProps } from "./ExamInfo";
 import { hasScenarioContent, ScenarioCard, ScenarioSidebar } from "./ScenarioPanel";
 
 export interface AssessmentPlayerProps {
+  /** Embedded previews must not add a second main landmark inside their host page. */
+  embedded?: boolean;
   /** Assessment name shown above the contents table. */
   title: string;
   candidate: { id: string; name: string };
@@ -104,6 +106,7 @@ const filters: PlayerFilter[] = ["all", "unanswered", "flagged"];
  * Answers and flags are controlled so the host can persist them.
  */
 export function AssessmentPlayer({
+  embedded = false,
   title,
   candidate,
   examCode,
@@ -215,6 +218,7 @@ export function AssessmentPlayer({
     return summaries;
   }, [questions, runResults]);
   const mainRef = useRef<HTMLElement>(null);
+  const ContentRegion = embedded ? "section" : "main";
   const optionsButtonRef = useRef<HTMLButtonElement>(null);
   const previousPosition = useRef({ view, questionId: current?.id });
   const initialFocus = useRef(true);
@@ -429,9 +433,9 @@ export function AssessmentPlayer({
             />
           ) : null}
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <main
+            <ContentRegion
               ref={mainRef}
-              id="main"
+              id={embedded ? undefined : "main"}
               tabIndex={-1}
               className={
                 coding
@@ -494,7 +498,7 @@ export function AssessmentPlayer({
                   )}
                 </div>
               )}
-            </main>
+            </ContentRegion>
             {useStrip ? (
               <div className="mx-2 mb-2 flex shrink-0 items-stretch gap-1 rounded border border-border bg-background p-1 shadow-xs">
                 <QuestionStrip

@@ -8,7 +8,7 @@ import { Card, CardContent } from "@/shared/ui/primitives/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/primitives/dialog";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogAction, AlertDialogCancel } from "@/shared/ui/primitives/alert-dialog";
 
-export function ShiftImagePanel({ shift }: { shift: SharedExamShift }) {
+export function ShiftImagePanel({ shift, embedded = false }: { shift: SharedExamShift; embedded?: boolean }) {
   const client = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -51,8 +51,10 @@ export function ShiftImagePanel({ shift }: { shift: SharedExamShift }) {
   const previewError = Boolean(shift.imageUrl && (image.isError || previewFailed));
   const visible = Boolean(shift.imageUrl && url && !previewFailed);
   const retry = () => { setPreviewFailed(false); void image.refetch(); };
-  return <Card>
-    <CardContent className="space-y-4">
+  const Container = embedded ? "section" : Card;
+  const Content = embedded ? "div" : CardContent;
+  return <Container>
+    <Content className={embedded ? "space-y-4 p-4" : "space-y-4"}>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-lg font-bold text-primary"><ImageIcon aria-hidden className="size-5 shrink-0" />Shift image</h2>
         <div className="flex flex-wrap items-center gap-2">
@@ -82,7 +84,7 @@ export function ShiftImagePanel({ shift }: { shift: SharedExamShift }) {
         {fileError || save.isError ? <p role="alert" className="text-sm text-destructive">{fileError || describeError(save.error)}</p> : null}
         {previewError ? <p role="alert" className="text-sm text-destructive">The image preview could not be loaded. Try again to refresh it.</p> : null}
       </div>
-    </CardContent>
+    </Content>
     <Dialog open={expanded} onOpenChange={setExpanded}>
       <DialogContent className="sm:max-w-4xl" closeButtonSize="icon-exam">
         <DialogHeader><DialogTitle variant="accent"><span className="flex items-center gap-2"><ImageIcon aria-hidden className="size-5 shrink-0" />Shift image</span></DialogTitle><DialogDescription>Full image preview</DialogDescription></DialogHeader>
@@ -91,5 +93,5 @@ export function ShiftImagePanel({ shift }: { shift: SharedExamShift }) {
     </Dialog>
     <AlertDialog open={confirmDelete} onOpenChange={(open) => { if (!save.isPending) setConfirmDelete(open); }}>
       <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete shift image?</AlertDialogTitle><AlertDialogDescription>The image will be removed from this shift.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={save.isPending}>Keep image</AlertDialogCancel><AlertDialogAction disabled={save.isPending} onClick={(event) => { event.preventDefault(); save.mutate(null); }}>Delete image</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
-  </Card>;
+  </Container>;
 }

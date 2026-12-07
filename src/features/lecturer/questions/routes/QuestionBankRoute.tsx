@@ -1,4 +1,3 @@
-import { QuestionTtsSettings } from "@/features/lecturer/questions/components/QuestionTtsSettings";
 import { questionCategoryLabel, questionCategoryOptions } from "@/features/examiner/workflow/questionCategory";
 import { useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
@@ -239,7 +238,7 @@ export function QuestionBankRoute({
           </Link>
         </Button>
       </PageHeading>
-      <QuestionTtsSettings />
+
       <div ref={setAudioProgressTarget} className="empty:hidden" />
       {examTypes.isSuccess && purposeExamTypes.length === 0 && (
         <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">

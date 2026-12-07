@@ -1,9 +1,4 @@
-import { create } from "zustand";
-import { persist } from "zustand/middleware";
-
-type Settings = { language: "en" | "vi" };
-export const useQuestionTtsPreferences = create<Settings & { set: (value: Partial<Settings>) => void }>()(persist((set) => ({ language: "en", set }), { name: "learnable:question-tts-preferences", partialize: ({ language }) => ({ language }) }));
+/** Audio generation uses Vietnamese; legacy persisted language settings are ignored. */
 export function questionTtsInput() {
-  const { language } = useQuestionTtsPreferences.getState();
-  return { language };
+  return { language: "vi" as const };
 }

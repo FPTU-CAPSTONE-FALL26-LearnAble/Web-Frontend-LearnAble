@@ -1,4 +1,3 @@
-import { QuestionTtsSettings } from "@/features/lecturer/questions/components/QuestionTtsSettings";
 import { questionTtsInput } from "@/features/lecturer/questions/model/questionTtsPreferences";
 import { useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -309,7 +308,7 @@ export function QuestionAudioActions({ questionId }: { questionId: string }) {
   const allReady = Boolean(status.data?.totalSegments && status.data.ready === status.data.totalSegments);
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-muted/30 p-3">
-      <QuestionTtsSettings />
+
       <Button type="button" size="exam" disabled={local.isPending || hasActiveJobs || !status.data} onClick={() => { if (hasReadyAudio) setConfirmRegenerate(true); else local.mutate(false); }}>
         <AudioLines aria-hidden />
         {local.isPending ? "Queueing Local TTS…" : hasReadyAudio ? "Regenerate with Local TTS" : "Create with Local TTS"}
