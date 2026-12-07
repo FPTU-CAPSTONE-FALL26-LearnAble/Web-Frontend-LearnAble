@@ -41,6 +41,12 @@ describe("sealed paper API", () => {
     expect(client.request).toHaveBeenCalledWith(`/exampapers/${paperId}/scenario-audio/retry`, expect.anything(), { method: "POST", json: { language: "en", voiceId: "local-voice" } });
   });
 
+  it("defaults scenario audio generation to Vietnamese", async () => {
+    client.request.mockResolvedValue(envelope({ status: "Pending", audio: null, errorCode: null }));
+    await retryExamPaperScenarioAudio(paperId);
+    expect(client.request).toHaveBeenCalledWith(`/exampapers/${paperId}/scenario-audio/retry`, expect.anything(), { method: "POST", json: { language: "vi" } });
+  });
+
   it("requests scenario audio from the selected sealed version", async () => {
     client.request.mockResolvedValue(envelope({ url: "https://audio.example/scenario.wav", expiresAt: "2026-12-06T12:00:00Z" }));
     await expect(getSealedScenarioAudio(paperId, versionId)).resolves.toMatchObject({ url: "https://audio.example/scenario.wav" });

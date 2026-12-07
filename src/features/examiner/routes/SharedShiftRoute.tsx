@@ -56,7 +56,7 @@ export function SharedShiftRoute() {
   });
   const roomRows = (shift.data?.scheduleIds ?? []).map((id, index) => {
     const room = schedules[index]; const students = roomEnrollments[index]; const people = roomInvigilators[index];
-    return { scheduleId: id, name: room?.data?.roomName ?? `Room ${index + 1}`, status: room?.data?.status,
+    return { scheduleId: id, name: room?.data?.roomName ?? `Room ${index + 1}`, status: room?.data?.status, entryOpensAt: room?.data?.entryOpensAt, entryClosesAt: room?.data?.entryClosesAt,
       students: students?.isSuccess ? students.data.filter((item) => !/cancel/i.test(item.status)).length : null,
       invigilators: people?.isSuccess ? people.data.filter((item) => !/cancel/i.test(item.status)).length : null,
       chief: people?.isSuccess ? people.data.find((item) => item.assignmentRole === "Chief" && !/cancel/i.test(item.status))?.lecturerName : null,
@@ -177,8 +177,10 @@ export function SharedShiftRoute() {
           {canEndEarly ? <Button size="exam" variant="destructive" onClick={() => setEndingEarly(true)}>End entire shift now</Button> : null}
         </header>
       } />
-      <ShiftImagePanel shift={data} />
-      <ShiftRoomsPanel rooms={roomRows} selectedId={selectedId} onSelect={selectRoom} onRetry={retryRoom} canAdd={hasPackage && isDraft && rooms.length === data.scheduleIds.length && rooms.length > 0} onAdd={addPeople} isDraft={isDraft} />
+      <div className="grid grid-cols-1 overflow-hidden rounded-xl border border-border bg-card lg:grid-cols-2">
+        <div className="min-w-0 border-b border-border lg:border-r lg:border-b-0"><ShiftImagePanel shift={data} embedded /></div>
+        <ShiftRoomsPanel rooms={roomRows} selectedId={selectedId} onSelect={selectRoom} onRetry={retryRoom} canAdd={hasPackage && isDraft && rooms.length === data.scheduleIds.length && rooms.length > 0} onAdd={addPeople} isDraft={isDraft} embedded />
+      </div>
       {selectedId ? <ExamScheduleRoomDetail key={`${shiftId}:${selectedId}`} roomScheduleId={selectedId} embedded /> : null}
       {isDraft && hasPackage ? <section aria-label="Publish shift" className="flex flex-col gap-4 rounded-xl border border-primary/30 bg-primary/5 p-6"><div><h2 className="text-xl font-bold text-primary">Publish this shift</h2><p className="mt-1 text-sm text-muted-foreground">Review the package, rooms, students and invigilators above before publishing.</p></div><div ref={setPublishTarget} /></section> : null}
       <AlertDialog open={cancelling} onOpenChange={(open) => { if (!open && !cancelShift.isPending) setCancelling(false); }}>

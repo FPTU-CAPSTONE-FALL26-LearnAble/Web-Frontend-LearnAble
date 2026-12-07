@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, CheckCircle2, ChevronDown, Headphones, LoaderCircle, Play, RefreshCw, Save, Sparkles, X } from "lucide-react";
 import { ApiFailure } from "@/api/client";
-import { publishLearningMaterial } from "@/api/lecturer";
+import { publishLearningMaterial, replaceLearningMaterialFile } from "@/api/lecturer";
 import { describeError } from "@/app/providers";
 import {
   approveSlideAudio,
@@ -36,6 +36,7 @@ import { Input } from "@/shared/ui/primitives/input";
 import { Progress } from "@/shared/ui/primitives/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/primitives/select";
 import { toast } from "@/shared/ui/primitives/toast";
+import { PptxSlidePreview } from "./PptxSlidePreview";
 import { NarrationFollowAlong } from "./NarrationFollowAlong";
 import { formatNarrationText } from "./formatNarrationText";
 
@@ -92,8 +93,8 @@ export function MaterialAudioStudioRoute() {
     },
   });
   const materialQuery = useQuery({ queryKey: ["material-tts", "material", materialId], queryFn: () => getMaterialAudioInfo(materialId), enabled: Boolean(materialId), meta: { silent: true } });
-  const pdfFormat = (materialQuery.data?.fileName?.split(".").pop() || materialQuery.data?.materialType || "").toLowerCase() === "pdf";
-  const fileQuery = useQuery({ queryKey: ["material-tts", "file", materialId], queryFn: () => getMaterialFileLink(materialId), enabled: Boolean(materialId) && pdfFormat, staleTime: 8 * 60_000, refetchInterval: 8 * 60_000 });
+  const originalFormat = (materialQuery.data?.fileName?.split(".").pop() || materialQuery.data?.materialType || "").toLowerCase();
+  const fileQuery = useQuery({ queryKey: ["material-tts", "file", materialId], queryFn: () => getMaterialFileLink(materialId), enabled: Boolean(materialId) && (originalFormat === "pdf" || originalFormat === "pptx"), staleTime: 8 * 60_000, refetchInterval: 8 * 60_000 });
   const optionsQuery = useQuery({ queryKey: ["material-tts", "options"], queryFn: getMaterialTtsOptions, meta: { silent: true } });
   const agentsQuery = useQuery({ queryKey: ["material-tts", "agents"], queryFn: getMaterialTtsAgents, refetchInterval: 30_000 });
   const batchQuery = useQuery({
@@ -149,7 +150,7 @@ export function MaterialAudioStudioRoute() {
   const format = (materialQuery.data?.fileName?.split(".").pop() || materialQuery.data?.materialType || "").toLowerCase();
   const unit = slides[0]?.unitKind?.toLowerCase() === "slide" ? "slide" : format === "ppt" || format === "pptx" ? "slide" : "page";
   const unitLabel = unit === "slide" ? "Slide" : "Page";
-  const supportedFormat = format === "pdf";
+  const supportedFormat = format === "pdf" || format === "pptx";
   const documentType = format ? format.toUpperCase() : "document";
   const selected = slides.find((slide) => slide.slideId === selectedId) ?? slides[0];
   const ttsText = selected ? narrationDrafts[selected.slideId] ?? selected.ttsText ?? formatNarrationText(selected.originalText ?? "") : "";
@@ -453,8 +454,29 @@ export function MaterialAudioStudioRoute() {
   };
   const mutationError = saveText.error || generateOne.error || generateAll.error || cancelJob.error || cancelBatch.error || approve.error || approveAll.error || publishMaterial.error || play.error;
   useExpiredSession(mutationError);
-  const loadError = materialQuery.error || slidesQuery.error || optionsQuery.error;
-  const noPdfPages = slidesQuery.error instanceof ApiFailure && /No PDF pages found/i.test(slidesQuery.error.serverMessage ?? "");
+  const loadError = materialQuery.error || slidesQuery.error;
+  const missingPages = slidesQuery.error instanceof ApiFailure && /No PDF pages found|No extracted pages or slides found/i.test(slidesQuery.error.serverMessage ?? "");
+  const canRepair = !materialQuery.isPending && !materialQuery.error && (format === "pdf" || format === "pptx") &&
+    (missingPages || (!slidesQuery.isPending && !slidesQuery.error && slides.length === 0));
+  const repairFile = useMutation({
+    mutationFn: (file: File) => replaceLearningMaterialFile(materialId, file),
+    onSuccess: async () => {
+      setSelectedId("");
+      setNarrationDrafts({});
+      setViewedVersion(null);
+      setBatchId("");
+      setJobId("");
+      window.sessionStorage.removeItem(`material-tts-batch:${materialId}`);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["material-tts", "slides", materialId] }),
+        queryClient.invalidateQueries({ queryKey: ["material-tts", "material", materialId] }),
+        queryClient.invalidateQueries({ queryKey: ["material-tts", "file", materialId] }),
+        queryClient.invalidateQueries({ queryKey: ["lecturer", "materials"] }),
+      ]);
+      toast({ title: "File uploaded", description: "Check the extracted pages before generating audio.", variant: "success" });
+    },
+  });
+  useExpiredSession(repairFile.error);
   const retryLoad = () => { void materialQuery.refetch(); void slidesQuery.refetch(); void optionsQuery.refetch(); };
 
   return (
@@ -549,11 +571,11 @@ export function MaterialAudioStudioRoute() {
       {loadError && (
         <Alert>
           <AlertCircle aria-hidden />
-          <AlertTitle>{noPdfPages ? `${unitLabel}s aren't available yet` : "We couldn't open this material"}</AlertTitle>
+          <AlertTitle>{missingPages ? `${unitLabel}s aren't available yet` : "We couldn't open this material"}</AlertTitle>
           <AlertDescription>
-            {noPdfPages
-              ? `The server has not provided any ${unit}s for this ${documentType} file. Audio generation requires extracted text first. Try again; if it persists, ask your support team to check ${documentType} extraction for this material.`
-              : "Please try again. If this keeps happening, contact your support team."}
+            {missingPages
+              ? `The server has not provided any ${unit}s for this ${documentType} file. Re-upload the original file below to extract its text for audio.`
+              : describeError(loadError)}
             <div className="mt-3 flex flex-wrap gap-2">
               <Button variant="outline" onClick={retryLoad}>Try again</Button>
               <Button asChild variant="outline"><Link to="/lecturer/materials">Back to materials</Link></Button>
@@ -561,6 +583,22 @@ export function MaterialAudioStudioRoute() {
           </AlertDescription>
         </Alert>
       )}
+      {optionsQuery.error && <Alert>
+        <AlertCircle aria-hidden />
+        <AlertTitle>Audio generation settings are unavailable</AlertTitle>
+        <AlertDescription>{describeError(optionsQuery.error)}<div className="mt-3"><Button variant="outline" disabled={optionsQuery.isFetching} onClick={() => void optionsQuery.refetch()}>Retry voice settings</Button></div></AlertDescription>
+      </Alert>}
+      {canRepair && <Card><CardContent className="space-y-3">
+        <Label htmlFor="material-repair-file">Re-upload material file</Label>
+        <p className="text-sm text-muted-foreground">Choose the original {documentType} file to restore its pages. A changed file must be reviewed and published again.</p>
+        <Input id="material-repair-file" type="file" accept={format === "pptx" ? ".pptx" : ".pdf"} disabled={repairFile.isPending} onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) repairFile.mutate(file);
+        }} />
+        {repairFile.isPending && <p role="status" className="text-sm">Uploading and extracting text�</p>}
+        {repairFile.error && <p role="alert" className="text-sm text-destructive">{describeError(repairFile.error)}</p>}
+      </CardContent></Card>}
       {!materialQuery.isPending && !materialQuery.error && !slidesQuery.isPending && !slidesQuery.error && !slides.length && (
         <Card><CardContent className="py-12 text-center"><Headphones aria-hidden className="mx-auto size-10 text-muted-foreground" /><p className="mt-4 font-bold">{unitLabel}s are not available yet</p><p className="mt-2 text-sm text-muted-foreground">{`No extracted ${unit}s were returned for this ${documentType} file. Check again; if none appear, ask your support team to verify document extraction before generating audio.`}</p><Button className="mt-5" variant="outline" onClick={() => { void slidesQuery.refetch(); void materialQuery.refetch(); }}><RefreshCw aria-hidden />Check again</Button></CardContent></Card>
       )}
@@ -595,13 +633,13 @@ export function MaterialAudioStudioRoute() {
           <Card className="min-w-0">
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
               <CardTitle className="text-xl font-bold text-primary">{unitLabel} {selected.slideNumber} · Original</CardTitle>
-              {fileQuery.data?.url && <a href={fileQuery.data.url} target="_blank" rel="noreferrer" className="text-sm font-semibold text-primary underline">Open original PDF</a>}
+              {fileQuery.data?.url && <a href={fileQuery.data.url} target="_blank" rel="noreferrer" className="text-sm font-semibold text-primary underline">Open original {documentType}</a>}
             </CardHeader>
             <CardContent className="space-y-3">
               {supportedFormat && fileQuery.data?.url
-                ? <iframe key={`${fileQuery.data.url}-${selected.slideNumber}`} title={`Original PDF page ${selected.slideNumber}`} src={`${fileQuery.data.url}#page=${selected.slideNumber}`} className="h-[min(68vh,54rem)] min-h-96 w-full rounded-lg border border-border bg-background" />
-                : <div className="flex min-h-80 items-center justify-center rounded-lg border border-border bg-muted p-4 text-center text-sm text-muted-foreground">{supportedFormat ? "Original PDF preview is not available right now." : "Original file preview is not available for this format."}</div>}
-              {supportedFormat && !fileQuery.data?.url && <p role="status" className="text-sm text-muted-foreground">{fileQuery.isPending ? "Loading the original PDF…" : "The original PDF could not be opened. You can still edit the narration text beside it."} {fileQuery.isError && <Button size="sm" variant="outline" onClick={() => void fileQuery.refetch()}>Retry</Button>}</p>}
+                ? format === "pptx" ? <PptxSlidePreview url={fileQuery.data.url} slideNumber={selected.slideNumber} /> : <iframe key={`${fileQuery.data.url}-${selected.slideNumber}`} title={`Original PDF page ${selected.slideNumber}`} src={`${fileQuery.data.url}#page=${selected.slideNumber}`} className="h-[min(68vh,54rem)] min-h-96 w-full rounded-lg border border-border bg-background" />
+                : <div className="flex min-h-80 items-center justify-center rounded-lg border border-border bg-muted p-4 text-center text-sm text-muted-foreground">{supportedFormat ? `Original ${documentType} preview is not available right now.` : "Original file preview is not available for this format."}</div>}
+              {supportedFormat && !fileQuery.data?.url && <p role="status" className="text-sm text-muted-foreground">{fileQuery.isPending ? "Loading the original PDF…" : `The original ${documentType} could not be opened. You can still edit the narration text beside it.`} {fileQuery.isError && <Button size="sm" variant="outline" onClick={() => void fileQuery.refetch()}>Retry</Button>}</p>}
               <p className="text-xs text-muted-foreground">Compare the original page with the narration text and audio beside it.</p>
             </CardContent>
           </Card>

@@ -98,7 +98,7 @@ describe("PaperPreview", () => {
     renderPreview({ ...preview, scenario: { content: "Campus library case", instructions: "Draw the use case diagram.", preserveQuestionOrder: true, audio: null } });
     const scenario = screen.getByRole("region", { name: "Shared scenario" });
     expect(within(scenario).getByText("Campus library case")).toBeInTheDocument();
-    expect(within(scenario).getByText("Draw the use case diagram.")).toBeInTheDocument();
+    expect(within(scenario).queryByText("Draw the use case diagram.")).not.toBeInTheDocument();
     expect(screen.getByText("Which structure is last in, first out?")).toBeInTheDocument();
   });
 });

@@ -358,11 +358,16 @@ const scenarioAudioSchema = z.object({
   status: z.enum(["Pending", "Processing", "Ready", "Failed", "Missing", "Cancelled"]),
   errorCode: nullableString,
   audio: z.unknown().nullable().optional(),
+  processingMode: nullableString.optional(),
+  jobId: nullableString.optional(),
+  waitingReason: nullableString.optional(),
+  leaseExpiresAt: nullableString.optional(),
 });
+export type ScenarioAudioInfo = z.infer<typeof scenarioAudioSchema>;
 export const getExamPaperScenarioAudio = (paperId: string) =>
   unwrap(`/exampapers/${paperId}/scenario-audio`, scenarioAudioSchema);
 export const retryExamPaperScenarioAudio = (paperId: string, input: { language?: "vi" | "en"; voiceId?: string } = {}) =>
-  unwrap(`/exampapers/${paperId}/scenario-audio/retry`, scenarioAudioSchema, { method: "POST", json: input });
+  unwrap(`/exampapers/${paperId}/scenario-audio/retry`, scenarioAudioSchema, { method: "POST", json: { ...input, language: input.language ?? "vi" } });
 
 export const updateExamPaper = (paperId: string, input: { paperCode: string; name: string; scenario?: string; instructions?: string; preserveQuestionOrder?: boolean }, eTag?: string | null) =>
   unwrap(`/exampapers/${paperId}`, examPaperSchema, { method: "PUT", headers: eTag ? { "If-Match": eTag } : undefined, json: input });

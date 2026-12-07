@@ -1,5 +1,4 @@
 /* eslint-disable jsx-a11y/label-has-associated-control -- Radix checkbox rows and score controls are explicitly named. */
-import { QuestionTtsSettings } from "@/features/lecturer/questions/components/QuestionTtsSettings";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, AudioLines, Check, CheckCheck, ChevronDown, CircleAlert, ClipboardList, Eye, FileQuestion, RotateCcw, Search, Sigma } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -12,8 +11,10 @@ import { describeError } from "@/app/providers";
 import { QuestionPreviewDialog } from "@/features/lecturer/questions/components/QuestionPreviewDialog";
 import { useQuestionAudio, type QuestionAudio } from "@/features/lecturer/questions/audioStatus";
 import { audioGenerationKey } from "@/features/lecturer/questions/components/AudioGenerationStatus";
+import { questionTtsInput } from "@/features/lecturer/questions/model/questionTtsPreferences";
 import { requestQuestionAudio } from "@/features/lecturer/questions/model/requestQuestionAudio";
 import { questionListPrompt } from "@/features/lecturer/questions/model/codingSpokenContent";
+import { ScenarioAudioProgress } from "@/features/examiner/components/ScenarioAudioProgress";
 import { PaperBalance } from "@/features/examiner/components/PaperBalance";
 import { QuestionImportDialog } from "@/features/examiner/components/QuestionImportDialog";
 import { computePaperBalance } from "@/features/examiner/workflow/paperBalance";
@@ -82,8 +83,10 @@ export function QuestionSelectionRoute() {
   const [sourceFilter, setSourceFilter] = useState("all");
   const [recentImportIds, setRecentImportIds] = useState<string[]>(() => readRecentImport(draft.examPaperId));
   const [previewId, setPreviewId] = useState<string | null>(null);
-  const [scenarioLanguage, setScenarioLanguage] = useState<"en" | "vi">("en");
-  const scenarioAudioInput = { language: scenarioLanguage };
+  const [activationSelection, setActivationSelection] = useState<string[]>([]);
+  const [activationProgress, setActivationProgress] = useState(0);
+  const [activationResult, setActivationResult] = useState<{ succeeded: number; failures: { id: string; reason: string }[] } | null>(null);
+  const scenarioAudioInput = questionTtsInput();
   const [scenarioExpanded, setScenarioExpanded] = useState(false);
   const recentQuestions = useQueries({ queries: recentImportIds.map((id) => ({
     queryKey: ["exam-paper", draft.examPaperId, "imported-question", id],
@@ -102,7 +105,7 @@ export function QuestionSelectionRoute() {
     queryKey: scenarioAudioKey,
     queryFn: () => getExamPaperScenarioAudio(draft.examPaperId),
     enabled: hasScenario,
-    refetchInterval: (query) => query.state.data?.status === "Pending" || query.state.data?.status === "Processing" ? 5_000 : false,
+    refetchInterval: (query) => query.state.data?.status === "Pending" || query.state.data?.status === "Processing" ? 3_000 : false,
   });
   const retryScenarioAudio = useMutation({
     mutationFn: () => retryExamPaperScenarioAudio(draft.examPaperId, scenarioAudioInput),
@@ -264,6 +267,37 @@ export function QuestionSelectionRoute() {
     (item) => item.eligible && eligibilityReasons(item, draft.examTypeId).length === 0,
   ), [rows, draft.examTypeId]);
   const eligibleCount = eligibleRows.length;
+  const awaitingActivation = (question: (typeof rows)[number]) => !question.eligible &&
+    recentQuestions.some((result) => result.data?.questionId === question.questionId && result.data.status === "Draft") &&
+    recentAudio.get(question.questionId)?.state === "ready";
+  const activationRows = rows.filter(awaitingActivation);
+  const activationIds = new Set(activationRows.map((question) => question.questionId));
+  const selectedActivationIds = activationSelection.filter((id) => activationIds.has(id));
+  const allActivationSelected = activationRows.length > 0 && activationRows.every((question) => activationSelection.includes(question.questionId));
+  const activateSelected = useMutation({
+    mutationFn: async (ids: string[]) => {
+      const succeeded: string[] = [];
+      const failures: { id: string; reason: string }[] = [];
+      setActivationProgress(0);
+      setActivationResult(null);
+      for (const id of [...new Set(ids)]) {
+        try { await setQuestionStatus(id, "Active"); succeeded.push(id); }
+        catch (error) { failures.push({ id, reason: describeError(error) }); }
+        setActivationProgress(succeeded.length + failures.length);
+      }
+      return { succeeded, failures };
+    },
+    onSuccess: async ({ succeeded, failures }) => {
+      setActivationSelection((current) => current.filter((id) => !succeeded.includes(id)));
+      setActivationResult({ succeeded: succeeded.length, failures });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["exam-paper", draft.examPaperId, "available-questions"] }),
+        queryClient.invalidateQueries({ queryKey: ["exam-paper", draft.examPaperId, "imported-question"] }),
+        ...succeeded.map((id) => queryClient.invalidateQueries({ queryKey: ["question", id] })),
+      ]);
+    },
+  });
+  const activationBusy = activateSelected.isPending || activateImportedQuestion.isPending;
   const allVisibleEligibleSelected = eligibleRows.length > 0 && eligibleRows.every((item) => selected.has(item.questionId));
   const filtersActive = Boolean(search.trim()) || typeFilter !== "all" || difficultyFilter !== "all" || readinessFilter !== "all" || sourceFilter !== "all";
   const toggleAllEligible = () => {
@@ -396,8 +430,24 @@ export function QuestionSelectionRoute() {
               <RotateCcw className="size-4" aria-hidden />Reset
             </Button>
           </div>
-          {sourceFilter === "imported" ? <QuestionTtsSettings /> : null}
-          {sourceFilter === "imported" ? <div className="flex flex-col gap-2"><div className="flex flex-wrap items-center justify-between gap-3"><p role="status" className="text-sm text-muted-foreground">Question audio ready: {recentAudioReady}/{recentImportIds.length}{recentAudioGenerating ? ` · ${recentAudioGenerating} generating` : ""}{recentAudioFailed ? ` · ${recentAudioFailed} failed` : ""}</p><Button type="button" size="exam" variant="outline" aria-label={hasScenario ? "Create audio for imported questions and scenario" : "Create audio for imported questions"} disabled={!recentImportIds.length || (recentAudioReady === recentImportIds.length && (!hasScenario || scenarioAudio.data?.status === "Ready")) || requestImportedAudio.isPending || retryScenarioAudio.isPending || paper.isPending} onClick={() => requestImportedAudio.mutate()}><AudioLines aria-hidden />{requestImportedAudio.isPending ? "Requesting…" : hasScenario ? "Create question & scenario audio" : "Create question audio"}</Button></div><Progress value={recentAudioPercent} aria-valuenow={recentAudioPercent} aria-label="Imported question audio ready" /></div> : null}
+          {sourceFilter === "imported" || activationRows.length ? <div className="space-y-2 border-t border-border pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              {sourceFilter === "imported" ? <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+
+                <p role="status" className="text-xs text-muted-foreground">Audio: {recentAudioReady}/{recentImportIds.length} ready{recentAudioGenerating ? ` · ${recentAudioGenerating} generating` : ""}{recentAudioFailed ? ` · ${recentAudioFailed} failed` : ""}</p>
+                {recentAudioReady !== recentImportIds.length || (hasScenario && scenarioAudio.data?.status !== "Ready") ? <Button type="button" size="exam-compact" variant="outline" aria-label={hasScenario ? "Create audio for imported questions and scenario" : "Create audio for imported questions"} disabled={!recentImportIds.length || requestImportedAudio.isPending || retryScenarioAudio.isPending || paper.isPending} onClick={() => requestImportedAudio.mutate()}><AudioLines aria-hidden />{requestImportedAudio.isPending ? "Requesting…" : "Create audio"}</Button> : null}
+              </div> : null}
+              {activationRows.length ? <div className="ml-auto flex flex-wrap items-center gap-2" aria-label="Bulk question activation">
+                <span className="text-xs tabular-nums text-muted-foreground">{selectedActivationIds.length} selected</span>
+                <Button type="button" size="exam-compact" variant="ghost" aria-label={allActivationSelected ? "Clear activation selection" : `Select all awaiting activation (${activationRows.length})`} disabled={activationBusy} onClick={() => setActivationSelection((current) => allActivationSelected ? current.filter((id) => !activationIds.has(id)) : [...new Set([...current, ...activationIds])])}>
+                  <CheckCheck aria-hidden />{allActivationSelected ? "Clear" : `Select all (${activationRows.length})`}
+                </Button>
+                <Button type="button" size="exam-compact" aria-label={activateSelected.isPending ? `Activating ${activationProgress}/${activateSelected.variables?.length ?? 0}` : `Activate selected (${selectedActivationIds.length})`} disabled={!selectedActivationIds.length || activationBusy} onClick={() => activateSelected.mutate(selectedActivationIds)}><Check aria-hidden />{activateSelected.isPending ? `${activationProgress}/${activateSelected.variables?.length ?? 0}…` : `Activate (${selectedActivationIds.length})`}</Button>
+              </div> : null}
+            </div>
+            {sourceFilter === "imported" && recentAudioReady < recentImportIds.length ? <Progress value={recentAudioPercent} aria-valuenow={recentAudioPercent} aria-label="Imported question audio ready" /> : null}
+          </div> : null}
+          {activationResult ? <div role="status" className="space-y-2 rounded-lg border border-border p-3 text-sm"><p className="font-semibold">{activationResult.succeeded} activated · {activationResult.failures.length} failed</p>{activationResult.failures.length ? <ul className="space-y-1 text-destructive">{activationResult.failures.map(({ id, reason }) => <li key={id}>{formatQuestionId(id)}: {reason}</li>)}</ul> : null}</div> : null}
           {hasScenario ? <section aria-labelledby="shared-scenario-heading" className="flex flex-col gap-2 border-t border-border pt-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-3">
@@ -406,16 +456,14 @@ export function QuestionSelectionRoute() {
                   <ChevronDown aria-hidden className={cn("transition-transform", scenarioExpanded && "rotate-180")} />
                   <span className="sr-only">{scenarioExpanded ? "Collapse" : "Expand"}</span>
                 </Button>
-              <label className="flex flex-wrap items-center gap-2 text-sm font-medium"><span>Language</span><Select value={scenarioLanguage} onValueChange={(value) => setScenarioLanguage(value as "en" | "vi")} disabled={retryScenarioAudio.isPending || requestImportedAudio.isPending}><SelectTrigger size="exam" aria-label="Scenario audio language"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="en">English</SelectItem><SelectItem value="vi">Vietnamese</SelectItem></SelectContent></Select></label>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-              <p role="status" className="text-sm font-semibold text-primary">Audio: <span className="text-muted-foreground">{scenarioAudio.data?.status === "Ready" ? "Ready" : scenarioAudio.data?.status === "Pending" ? "Queued" : scenarioAudio.data?.status === "Processing" ? "Generating" : scenarioAudio.data?.status === "Failed" ? "Failed" : scenarioAudio.isPending ? "Checking…" : "Not available"}</span></p>
-              <Button type="button" size="exam-compact" variant="outline" aria-label="Regenerate scenario audio" disabled={retryScenarioAudio.isPending || requestImportedAudio.isPending || scenarioAudio.isPending} onClick={() => retryScenarioAudio.mutate()}><AudioLines aria-hidden />{retryScenarioAudio.isPending ? "Requesting…" : "Regenerate"}</Button>
+              <Button type="button" size="exam-compact" variant="outline" aria-label="Regenerate scenario audio" disabled={retryScenarioAudio.isPending || requestImportedAudio.isPending || scenarioAudio.isPending || scenarioAudio.data?.status === "Pending" || scenarioAudio.data?.status === "Processing"} onClick={() => retryScenarioAudio.mutate()}><AudioLines aria-hidden />{retryScenarioAudio.isPending ? "Requesting…" : "Regenerate"}</Button>
               </div>
             </div>
 
+            <ScenarioAudioProgress audio={scenarioAudio.data} error={scenarioAudio.error ? describeError(scenarioAudio.error) : undefined} refreshing={scenarioAudio.isFetching} onRefresh={() => { void scenarioAudio.refetch(); }} />
             <p id="shared-scenario-content" className={cn("whitespace-pre-wrap rounded-lg border border-border bg-card p-3 text-sm leading-relaxed", scenarioExpanded ? "overflow-visible" : "max-h-40 overflow-y-auto")}>{paper.data?.scenario}</p>
-            {scenarioAudio.data?.status === "Pending" ? <p className="text-sm text-muted-foreground">Scenario audio is queued for your paired Local TTS Agent. Keep the audio app running and connected.</p> : null}
           </section> : null}
         </div>
         {sourceFilter === "all" && available.isPending ? <p role="status" className="p-6">Checking question eligibility…</p> : null}
@@ -430,15 +478,19 @@ export function QuestionSelectionRoute() {
           const checked = selected.has(question.questionId);
           const reasons = eligibilityReasons(question, draft.examTypeId);
           const eligible = question.eligible && reasons.length === 0;
-          const awaitingActivation = !eligible && recentQuestions.some((result) => result.data?.questionId === question.questionId && result.data.status === "Draft") && recentAudio.get(question.questionId)?.state === "ready";
-          const activationMessage = "Audio is ready. Open Preview and select Activate question to use it in this paper.";
-          const displayedReasons = awaitingActivation
+          const canActivate = awaitingActivation(question);
+          const activationChecked = selectedActivationIds.includes(question.questionId);
+          const activationMessage = "Audio is ready. Select this question to activate it, or open Preview to review it first.";
+          const displayedReasons = canActivate
             ? [activationMessage, ...reasons.filter((reason) => !["Question needs audio", "Question must be Active", "Activate this question after its audio is ready"].includes(reason))]
             : reasons;
           const topicName = topicNames.get(topicOfQuestion.get(question.questionId) ?? "");
           return <article key={question.questionId} data-selected={eligible && checked ? "true" : undefined} className={`grid gap-4 rounded-xl border border-border bg-card p-5 transition-colors md:grid-cols-[auto_1fr_120px] md:items-start ${eligible && checked ? "border-success-border bg-success/35" : ""}`}>
-            <Checkbox aria-label={`Select question ${question.questionId}`} disabled={!eligible} checked={eligible && checked} onCheckedChange={() => setDraft((current) => ({ ...current, selectedQuestions: checked ? current.selectedQuestions.filter((item) => item.questionId !== question.questionId) : [...current.selectedQuestions, { questionId: question.questionId, maxScore: scoreFor(question) }] }))} />
-            <div className="min-w-0"><p className="mb-2 text-sm font-bold text-primary" title={question.questionId} aria-label={`Question ID ${question.questionId}`}>{formatQuestionId(question.questionId)}</p><div className="flex flex-wrap gap-2"><Badge variant="outline">{questionCategoryLabel(question)}</Badge><Badge variant="outline">{question.difficulty}</Badge>{eligible ? <Badge variant={checked ? "outline" : "secondary"}>Eligible</Badge> : awaitingActivation ? <Badge variant="secondary">Awaiting activation</Badge> : <Badge variant="destructive">Needs attention</Badge>}</div><h2 className={`mt-3 break-words font-semibold leading-relaxed ${question.questionType === "Coding" ? "line-clamp-3" : ""}`}>{questionListPrompt(question.content, question.questionType)}</h2>{sourceFilter === "imported" ? <p className="mt-2 text-sm font-semibold" aria-label={`Audio progress for question ${question.questionId}`}>Audio: {audioProgress(recentAudio.get(question.questionId))}</p> : null}{displayedReasons.length ? <ul className="mt-3 space-y-1" aria-label="Question eligibility issues">{displayedReasons.map((reason) => <li key={reason} className={cn("flex items-start gap-2 text-sm", reason === activationMessage ? "text-muted-foreground" : "text-destructive")}><CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /><span>{reason === "Question needs audio" && sourceFilter === "imported" && recentAudio.get(question.questionId)?.state === "ready" ? "Audio job is ready, but the question bank still reports no attached audio." : reason}</span></li>)}</ul> : null}{subjectCode || topicName ? <p className="mt-2 text-sm"><span className="font-semibold text-primary">{subjectCode}</span>{subjectCode && topicName ? " · " : ""}{topicName ? <span className="text-muted-foreground">{topicName}</span> : null}</p> : null}<Button type="button" variant="outline" className="mt-3" onClick={() => setPreviewId(question.questionId)}><Eye aria-hidden />Preview<span className="sr-only"> question {formatQuestionId(question.questionId)}</span></Button></div>
+            <Checkbox aria-label={canActivate ? `Select question ${question.questionId} for activation` : `Select question ${question.questionId}`} disabled={canActivate ? activationBusy : !eligible} checked={canActivate ? activationChecked : eligible && checked} onCheckedChange={() => {
+              if (canActivate) { setActivationSelection((current) => activationChecked ? current.filter((id) => id !== question.questionId) : [...new Set([...current, question.questionId])]); return; }
+              setDraft((current) => ({ ...current, selectedQuestions: checked ? current.selectedQuestions.filter((item) => item.questionId !== question.questionId) : [...current.selectedQuestions, { questionId: question.questionId, maxScore: scoreFor(question) }] }));
+            }} />
+            <div className="min-w-0"><p className="mb-2 text-sm font-bold text-primary" title={question.questionId} aria-label={`Question ID ${question.questionId}`}>{formatQuestionId(question.questionId)}</p><div className="flex flex-wrap gap-2"><Badge variant="outline">{questionCategoryLabel(question)}</Badge><Badge variant="outline">{question.difficulty}</Badge>{eligible ? <Badge variant={checked ? "outline" : "secondary"}>Eligible</Badge> : canActivate ? <Badge variant="secondary">Awaiting activation</Badge> : <Badge variant="destructive">Needs attention</Badge>}</div><h2 className={`mt-3 break-words font-semibold leading-relaxed ${question.questionType === "Coding" ? "line-clamp-3" : ""}`}>{questionListPrompt(question.content, question.questionType)}</h2>{sourceFilter === "imported" ? <p className="mt-2 text-sm font-semibold" aria-label={`Audio progress for question ${question.questionId}`}>Audio: {audioProgress(recentAudio.get(question.questionId))}</p> : null}{displayedReasons.length ? <ul className="mt-3 space-y-1" aria-label="Question eligibility issues">{displayedReasons.map((reason) => <li key={reason} className={cn("flex items-start gap-2 text-sm", reason === activationMessage ? "text-muted-foreground" : "text-destructive")}><CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /><span>{reason === "Question needs audio" && sourceFilter === "imported" && recentAudio.get(question.questionId)?.state === "ready" ? "Audio job is ready, but the question bank still reports no attached audio." : reason}</span></li>)}</ul> : null}{subjectCode || topicName ? <p className="mt-2 text-sm"><span className="font-semibold text-primary">{subjectCode}</span>{subjectCode && topicName ? " · " : ""}{topicName ? <span className="text-muted-foreground">{topicName}</span> : null}</p> : null}<Button type="button" variant="outline" className="mt-3" onClick={() => setPreviewId(question.questionId)}><Eye aria-hidden />Preview<span className="sr-only"> question {formatQuestionId(question.questionId)}</span></Button></div>
             <div className="space-y-3"><label className="grid gap-2 text-sm font-semibold">Max score<Input type="number" min={0.01} step="any" disabled={!eligible || !checked} value={checked ? selected.get(question.questionId) : scoreFor(question)} onChange={(event) => setDraft((current) => ({ ...current, selectedQuestions: current.selectedQuestions.map((item) => item.questionId === question.questionId ? { ...item, maxScore: Number(event.target.value) } : item) }))} /></label>
               {draft.purpose !== "Practice" && question.examTypeId !== draft.examTypeId && (question.questionType === "Coding" || questionCategory(question) === "Diagram") ? <div className="space-y-2 text-sm"><p className="text-muted-foreground">This question must be saved as PE. Save its exam type, then return and refresh this list.</p><Button asChild variant="outline" size="exam"><Link to={`/lecturer/questions/new?purpose=exam&edit=${encodeURIComponent(question.questionId)}`}>Fix exam type</Link></Button></div> : null}
             </div>
@@ -495,6 +547,6 @@ export function QuestionSelectionRoute() {
         <div className="grid grid-cols-2 gap-2"><Button variant="outline" className="w-full" asChild><Link to={draft.editingPaper ? `${paths.setup}?edit=1` : paths.setup}><ArrowLeft />Back</Link></Button><Button className="w-full" disabled={!draft.selectedQuestions.length || save.isPending} onClick={() => save.mutate()}>{save.isPending ? "Saving…" : "Save paper"}<ArrowRight /></Button></div>
       </aside>
     </div>
-    <QuestionPreviewDialog purpose={draft.purpose === "Practice" ? "practice" : "exam"} questionId={previewId} course="" topic="" onClose={() => setPreviewId(null)} onActivate={previewId && recentImportIds.includes(previewId) && recentAudio.get(previewId)?.state === "ready" && !allRows.find((item) => item.questionId === previewId)?.eligible ? () => activateImportedQuestion.mutate(previewId) : undefined} activating={activateImportedQuestion.isPending} />
+    <QuestionPreviewDialog purpose={draft.purpose === "Practice" ? "practice" : "exam"} questionId={previewId} course="" topic="" onClose={() => setPreviewId(null)} onActivate={previewId && recentImportIds.includes(previewId) && recentAudio.get(previewId)?.state === "ready" && !allRows.find((item) => item.questionId === previewId)?.eligible ? () => activateImportedQuestion.mutate(previewId) : undefined} activating={activationBusy} />
   </main>;
 }

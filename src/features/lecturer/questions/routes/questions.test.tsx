@@ -531,7 +531,7 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
       expect.objectContaining({ difficulty: "Hard" }),
       [],
     );
-    await waitFor(() => expect(lecturerApi.generateLocalQuestionAudio).toHaveBeenCalledWith("created-question", { language: "en" }));
+    await waitFor(() => expect(lecturerApi.generateLocalQuestionAudio).toHaveBeenCalledWith("created-question", { language: "vi" }));
     expect(
       screen.queryByRole("button", { name: "Listen to AI reading" }),
     ).not.toBeInTheDocument();

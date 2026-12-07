@@ -35,7 +35,6 @@ import { ShiftPackagePanel } from "@/features/examiner/components/ShiftPackagePa
 import { requireSelectedPackage } from "@/features/examiner/workflow/packageSelection";
 import { SeatingPlan } from "@/features/examiner/components/SeatingPlan";
 import type { BulkExamSchedulePlan } from "@/api/exams";
-import { ExamStatusLabel } from "@/features/examiner/components/ExamStatusLabel";
 import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
 import { Input } from "@/shared/ui/primitives/input";
@@ -310,7 +309,7 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
   ) : null;
   return (
     <section id={embedded ? "selected-room-details" : undefined} aria-label={embedded ? "Selected room details" : "Exam room details"} className="space-y-5">
-      {embedded ? <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3"><div><p className="text-xs font-medium text-muted-foreground">Selected room</p><h2 aria-live="polite" className="text-xl font-semibold text-primary">{item.roomName ?? "Exam room"}</h2><p className="mt-1 text-sm text-muted-foreground">Entry window: {clock(item.entryOpensAt)}–{clock(item.entryClosesAt)}</p></div><ExamStatusLabel status={item.status} /></header> : <header className="space-y-4">
+      {embedded ? null : <header className="space-y-4">
         <Button size="exam" variant="ghost" asChild><Link to="/examiner/schedule"><ArrowLeft aria-hidden />Back to schedules</Link></Button>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">

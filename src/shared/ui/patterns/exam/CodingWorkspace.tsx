@@ -380,6 +380,7 @@ export function CodingWorkspace({
         />
         {coding.samples.map((sample, index) => {
           const sampleId = `${id}-sample-${index}`;
+          const SampleHeading = coding.title ? "h4" : "h3";
           return (
             <div
               key={index}
@@ -387,9 +388,9 @@ export function CodingWorkspace({
               aria-labelledby={sampleId}
               className="flex flex-col gap-1.5"
             >
-              <h4 id={sampleId} className="text-base font-semibold">
+              <SampleHeading id={sampleId} className="text-base font-semibold">
                 {strings.sample(index + 1)}
-              </h4>
+              </SampleHeading>
               <div className="grid gap-2 sm:grid-cols-2">
                 {[
                   { label: strings.input, text: sample.input },

@@ -95,7 +95,7 @@ describe("Lecturer read API", () => {
       { jobId: "job", questionId: "q1", optionId: null, status: "Pending", segment: "CodingInput" },
     ], errors: null })));
     expect((await generateLocalQuestionAudio("q1"))[0].segment).toBe("CodingInput");
-    expect(JSON.parse(String(spy.mock.calls[0][1]?.body))).toMatchObject({ includeOptions: true, force: false, language: "en" });
+    expect(JSON.parse(String(spy.mock.calls[0][1]?.body))).toMatchObject({ includeOptions: true, force: false, language: "vi" });
   });
   it("sends an explicit language and optional trimmed voice to Local TTS", async () => {
     const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ success: true, data: [], errors: null })));
