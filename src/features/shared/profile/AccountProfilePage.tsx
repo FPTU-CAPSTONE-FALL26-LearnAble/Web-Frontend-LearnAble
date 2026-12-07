@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { getCurrentUser } from "@/api/auth";
 import { getDepartment } from "@/api/admin";
+import { getAccountPhoto } from "@/api/accountPhotos";
 import {
   getAccountUniversity,
   getOwnLecturerProfile,
@@ -87,6 +88,14 @@ export function AccountProfilePage({
     queryKey: ["account-profile", "department", academic.data?.departmentId],
     queryFn: () => getDepartment(academic.data!.departmentId!),
     enabled: Boolean(academic.data?.departmentId),
+    retry: false,
+    meta: { silent: true },
+  });
+  // The photo Staff uploaded for this account. Only Staff and Admin can change it.
+  const photo = useQuery({
+    queryKey: ["account-photo", user?.id],
+    queryFn: () => getAccountPhoto({ userId: user!.id, role }),
+    enabled: Boolean(user?.id),
     retry: false,
     meta: { silent: true },
   });
@@ -172,7 +181,7 @@ export function AccountProfilePage({
           <div className="account-profile__portrait">
             <Avatar aria-hidden="true">
               <AvatarImage
-                src={academic.data?.avatarUrl?.trim() || undefined}
+                src={photo.data?.url || academic.data?.avatarUrl?.trim() || undefined}
                 alt=""
               />
               <AvatarFallback>{initials}</AvatarFallback>
@@ -205,7 +214,7 @@ export function AccountProfilePage({
           </div>
           <p className="account-profile__managed">
             <ShieldCheck aria-hidden className="size-4 shrink-0" />
-            Profile details are managed by your university.
+            Profile details and your photo are managed by your university.
           </p>
         </section>
         <div className="account-profile__sections">

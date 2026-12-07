@@ -63,6 +63,12 @@ const SEARCH_ACCOUNT_LIMIT = 50;
 /** Student accounts are read 100 at a time, up to this many pages, to match a student ID. */
 const ACCOUNT_PAGES = 20;
 
+/** The account behind a profile row, as the photo editor needs it. */
+const photoPerson = (accounts: AdminUser[], userId: string, role: string) => {
+  const account = accounts.find((item) => item.userId === userId);
+  return account ? { userId, fullName: account.fullName, userCode: account.userCode, role } : null;
+};
+
 async function allStudentAccounts(): Promise<AdminUser[]> {
   const all: AdminUser[] = [];
   for (let pageNumber = 1; pageNumber <= ACCOUNT_PAGES; pageNumber += 1) {
@@ -599,6 +605,7 @@ export function StudentProfilesRoute() {
           studentLabel={userLabel(studentRows, editingAcademic.userId) ?? "this student"}
           currentCurriculumLabel={curriculumLabel(curriculumRows, editingAcademic.curriculumId)}
           majors={majorRows}
+          photoOf={photoPerson(studentRows, editingAcademic.userId, "Student")}
           onClose={() => setEditingAcademic(null)}
         />
       ) : null}

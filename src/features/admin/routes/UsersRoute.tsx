@@ -58,7 +58,7 @@ import {
 } from "../api/useAdminData";
 import { UniversityField } from "../components/UniversityField";
 import { AccountImportsRoute } from "@/features/staff/routes/AccountImportsRoute";
-import { AccountPhotoDialog } from "@/features/staff/components/AccountPhotoDialog";
+import { AccountPhotoDialog, AccountPhotoSection } from "@/features/staff/components/AccountPhotoDialog";
 import {
   ConfirmAction,
   EmptyRow,
@@ -672,8 +672,9 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
                   >
                     Edit
                   </Button>
-                  {/* Whoever may edit an account may change its photo. */}
-                  {!(isStaff && (row.role === "Admin" || row.role === "Staff")) ? (
+                  {/* Staff change the photo of every account of their university except an Admin's;
+                      for a Staff account that is the one thing they may change. */}
+                  {!(isStaff && row.role === "Admin") ? (
                     <Button
                       variant="outline"
                       aria-label={`Photo for ${row.fullName}`}
@@ -784,6 +785,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
         errorsBelowActions={isStaff}
         onSubmit={submit}
       >
+        {editing ? <AccountPhotoSection person={editing} /> : null}
         <UniversityField
           value={draft.universityId}
           selectable={creating && !isStaff}
