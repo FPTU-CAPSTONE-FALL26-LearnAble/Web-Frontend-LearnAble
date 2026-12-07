@@ -62,6 +62,15 @@ export function PracticeGradingDialog({ sessionId, attemptId, studentName, onClo
         {grading.isSuccess && !manualQuestions.length ? <p>No essay or coding answers need manual grading in this attempt.</p> : null}
         {selected ? (
           <div className="space-y-4">
+            {grading.data?.scenario?.content?.trim() || grading.data?.scenario?.instructions?.trim() ? (
+              <details className="rounded-lg border border-border bg-card px-4 py-2">
+                <summary className="min-h-11 cursor-pointer py-2 text-sm font-bold text-primary">Shared scenario</summary>
+                <div className="space-y-2 border-t border-border pt-3 pb-2 text-sm">
+                  {grading.data.scenario.instructions?.trim() ? <p className="whitespace-pre-wrap rounded bg-muted/50 p-2.5"><strong>Instructions:</strong> {grading.data.scenario.instructions}</p> : null}
+                  {grading.data.scenario.content?.trim() ? <p className="whitespace-pre-wrap leading-relaxed">{grading.data.scenario.content}</p> : null}
+                </div>
+              </details>
+            ) : null}
             {manualQuestions.length > 1 ? (
               <div className="flex flex-wrap gap-2" aria-label="Questions to grade">
                 {manualQuestions.map((question) => (

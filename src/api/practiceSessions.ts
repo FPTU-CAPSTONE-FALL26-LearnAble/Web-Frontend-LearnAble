@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { examScenarioSchema } from "@/api/assessmentAttempt";
 import { envelopeFailure, request, requestBlob } from "@/api/client";
 import { questionGradeSchema } from "@/api/grading";
 
@@ -41,6 +42,7 @@ const practiceGradingSchema = z.object({
   attemptId: z.string(),
   revision: z.string(),
   questions: z.array(questionGradeSchema).nullable().transform((value) => value ?? []),
+  scenario: examScenarioSchema.nullable().optional(),
 });
 export type PracticeGrading = z.infer<typeof practiceGradingSchema>;
 export const getPracticeGrading = (sessionId: string, attemptId: string) =>

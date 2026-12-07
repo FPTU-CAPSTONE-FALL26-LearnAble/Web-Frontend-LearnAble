@@ -168,6 +168,7 @@ export function MultipleChoiceQuestion({
                   key={option.id}
                   htmlFor={optionId}
                   lang={stemLang}
+                  variant="option"
                   className={cn(
                     "relative flex min-h-[54px] w-full cursor-pointer items-center gap-3 rounded border p-4 transition-colors",
                     selected
@@ -216,7 +217,6 @@ export function MultipleChoiceQuestion({
             type="button"
             variant="question-action"
             size="exam"
-            aria-label={flagged ? vi.exam.unflagQuestion : vi.exam.flagQuestion}
             aria-pressed={flagged}
             onClick={onToggleFlag}
           >
@@ -227,9 +227,7 @@ export function MultipleChoiceQuestion({
                 flagged && "fill-current",
               )}
             />
-            <span>
-              {flagged ? vi.exam.unflagQuestion : vi.exam.flagQuestion}
-            </span>
+            <span>{vi.exam.flagQuestion}</span>
           </Button>
         ) : null}
         <Button

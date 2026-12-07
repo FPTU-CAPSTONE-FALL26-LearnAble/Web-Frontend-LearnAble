@@ -13,6 +13,7 @@ import { Kbd } from "@/shared/ui/primitives/kbd";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogTitle,
 } from "@/shared/ui/primitives/dialog";
 import { cn } from "@/shared/ui/cn";
@@ -140,6 +141,9 @@ export function AssessmentPlayerOptions({
                   ? strings.controls
                   : strings.options}
           </DialogTitle>
+          <DialogDescription className="sr-only">
+            {strings.openOptions}
+          </DialogDescription>
         </div>
 
         {view === "contrast" ? (
@@ -179,7 +183,7 @@ export function AssessmentPlayerOptions({
               />
             </Button>
 
-            <div className="divide-y divide-border overflow-hidden rounded border border-border bg-background">
+            <div className="divide-y divide-border rounded border border-border bg-background">
               {displaySettings.map(({ id, label, icon: Icon }) => {
                 const selected = selectedSetting === id;
                 const enabled = canOpenSetting(id);

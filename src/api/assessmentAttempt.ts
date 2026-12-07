@@ -22,6 +22,15 @@ const playbackSchema = z
   .nullable()
   .optional();
 
+/** `ExamScenarioResponseModel`: shared context (e.g. an SWR case study) for a paper or attempt. */
+export const examScenarioSchema = z.object({
+  content: nullableString,
+  instructions: nullableString,
+  preserveQuestionOrder: z.boolean().optional().default(false),
+  audio: playbackSchema,
+});
+export type ExamScenario = z.infer<typeof examScenarioSchema>;
+
 const imageSchema = z.object({
   imageId: z.string(),
   description: nullableString,

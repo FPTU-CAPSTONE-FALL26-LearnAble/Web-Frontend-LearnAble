@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, Menu } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { BookOpen, Check, Menu } from "lucide-react";
 import { Button } from "@/shared/ui/primitives/button";
 import { Tabs, TabsContent } from "@/shared/ui/primitives/tabs";
 import { vi } from "@/shared/strings/vi";
@@ -11,6 +11,7 @@ import {
   type PlayerFilter,
   type PlayerNavigation,
   type PlayerQuestion as PlayerQuestionData,
+  type PlayerScenario,
   type PlayerView,
   usesWorkspace,
 } from "./assessment-player-types";
@@ -30,8 +31,9 @@ import { QuestionContentsTable } from "./QuestionContentsTable";
 import { QuestionNavigatorPanel } from "./QuestionNavigatorPanel";
 import { QuestionStrip, type TestsSummary } from "./QuestionStrip";
 import { QuestionPager } from "./QuestionPager";
-import { ExamTimeBar, formatClock } from "./ExamTimeBar";
+import { ExamTimeBar } from "./ExamTimeBar";
 import { ExamInfo, type ExamInfoProps } from "./ExamInfo";
+import { hasScenarioContent, ScenarioCard, ScenarioSidebar } from "./ScenarioPanel";
 
 export interface AssessmentPlayerProps {
   /** Assessment name shown above the contents table. */
@@ -91,6 +93,8 @@ export interface AssessmentPlayerProps {
   onRunCode?: (questionId: string, code: string) => Promise<CodeRunResult>;
   /** Draws PlantUML essay diagrams; without it those questions show no preview. */
   onRenderPlantUml?: PlantUmlRenderer;
+  /** Shared exam scenario/context (e.g. an SWR case study) that applies across questions. */
+  scenario?: PlayerScenario | null;
 }
 
 const filters: PlayerFilter[] = ["all", "unanswered", "flagged"];
@@ -138,6 +142,7 @@ export function AssessmentPlayer({
   entryDescription,
   onRunCode,
   onRenderPlantUml,
+  scenario,
 }: AssessmentPlayerProps) {
   const [localNavigation, setLocalNavigation] = useState<PlayerNavigation>({
     questionId: null,
@@ -165,6 +170,17 @@ export function AssessmentPlayer({
   const setOptionsOpen = (open: boolean) => {
     if (controlledOptionsOpen === undefined) setLocalOptionsOpen(open);
     onOptionsOpenChange?.(open);
+  };
+
+  const activeScenario = hasScenarioContent(scenario) ? scenario : null;
+  const [scenarioOpen, setScenarioOpen] = useState(false);
+  const scenarioPanelId = useId();
+  const scenarioButtonRef = useRef<HTMLButtonElement>(null);
+  const showScenarioToggle = Boolean(activeScenario && view !== "contents");
+  const showScenarioSidebar = Boolean(showScenarioToggle && scenarioOpen);
+  const closeScenario = () => {
+    setScenarioOpen(false);
+    scenarioButtonRef.current?.focus();
   };
 
   const current = questions[index];
@@ -245,9 +261,7 @@ export function AssessmentPlayer({
     timer ?? (timeLimit ? <ExamTimeBar {...timeLimit} /> : remainingTime);
   const headerTimer =
     timer ??
-    (timeLimit
-      ? vi.exam.timeBar.left(formatClock(timeLimit.remainingMs))
-      : remainingTime);
+    (timeLimit ? <ExamTimeBar {...timeLimit} variant="inline" /> : remainingTime);
 
   const goTo = (nextIndex: number) => {
     const question = questions[nextIndex];
@@ -343,6 +357,30 @@ export function AssessmentPlayer({
           <div className="flex flex-wrap items-center justify-end gap-3">
             {saveStatus}
             {inputModeIndicator}
+            {showScenarioToggle ? (
+              <Button
+                ref={scenarioButtonRef}
+                data-player-scenario
+                type="button"
+                variant={scenarioOpen ? "default" : "outline"}
+                size="xl"
+                className="rounded"
+                aria-expanded={scenarioOpen}
+                aria-controls={scenarioPanelId}
+                aria-label={
+                  scenarioOpen
+                    ? vi.exam.player.closeScenario
+                    : vi.exam.player.openScenario
+                }
+                onClick={() => setScenarioOpen((open) => !open)}
+              >
+                <BookOpen
+                  aria-hidden
+                  className="size-[calc(1.25rem*var(--text-scale))]"
+                />
+                <span>{vi.exam.player.scenario}</span>
+              </Button>
+            ) : null}
             <Button
               ref={optionsButtonRef}
               data-player-options
@@ -381,13 +419,25 @@ export function AssessmentPlayer({
           onViewChange={onOptionsViewChange}
         />
         {feedback}
-        {/* DOM order = reading/Tab order: question, its controls, then the navigator. */}
-        <div className="flex min-h-0 flex-1">
+        {/* DOM order = reading/Tab order: scenario (when open), question, its controls, then the navigator. */}
+        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+          {showScenarioSidebar && activeScenario ? (
+            <ScenarioSidebar
+              id={scenarioPanelId}
+              scenario={activeScenario}
+              onClose={closeScenario}
+            />
+          ) : null}
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <main
               ref={mainRef}
               id="main"
-              className="flex min-h-0 w-full flex-1 flex-col p-2 pt-0"
+              tabIndex={-1}
+              className={
+                coding
+                  ? "flex min-h-0 w-full flex-1 flex-col p-2 pt-0"
+                  : "mx-2 mb-2 flex min-h-0 flex-1 flex-col overflow-y-auto rounded border border-border bg-background px-4 py-8 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring focus-visible:outline-solid sm:px-8 sm:py-10"
+              }
             >
               {coding ? (
                 <fieldset
@@ -397,50 +447,51 @@ export function AssessmentPlayer({
                   {questionNode}
                 </fieldset>
               ) : (
-                <div className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto rounded border border-border bg-background px-4 py-8 sm:px-8 sm:py-10">
-                  <div className="mx-auto w-full max-w-player">
-                    {view === "question" && current ? (
-                      <fieldset
-                        disabled={interactionLocked}
-                        className="min-w-0"
-                      >
-                        {questionNode}
-                      </fieldset>
-                    ) : (
-                      <section
-                        aria-labelledby={
-                          view === "review"
-                            ? "review-heading"
-                            : "contents-heading"
+                <div className="mx-auto w-full max-w-player">
+                  {view === "question" && current ? (
+                    <fieldset
+                      disabled={interactionLocked}
+                      className="min-w-0"
+                    >
+                      {questionNode}
+                    </fieldset>
+                  ) : (
+                    <section
+                      aria-labelledby={
+                        view === "review"
+                          ? "review-heading"
+                          : "contents-heading"
+                      }
+                    >
+                      <AssessmentPlayerOverview
+                        title={title}
+                        entryDescription={
+                          showEntryDescription ? entryDescription : undefined
                         }
-                      >
-                        <AssessmentPlayerOverview
-                          title={title}
-                          entryDescription={
-                            showEntryDescription ? entryDescription : undefined
-                          }
-                          answeredCount={answeredCount}
-                          flaggedCount={flaggedCount}
-                          questionCount={questions.length}
-                          view={view}
-                          onFinishAndSubmit={onGoToSubmission}
-                          interactionLocked={interactionLocked}
-                        />
-                        {filters.map((tab) => (
-                          <TabsContent key={tab} value={tab} className="mt-5">
-                            <QuestionContentsTable
-                              questions={questions}
-                              visibleQuestions={visibleQuestions}
-                              answers={answers}
-                              flagged={flagged}
-                              showFlagColumn={view === "contents"}
-                              onOpenQuestion={goTo}
-                            />
-                          </TabsContent>
-                        ))}
-                      </section>
-                    )}
-                  </div>
+                        answeredCount={answeredCount}
+                        flaggedCount={flaggedCount}
+                        questionCount={questions.length}
+                        view={view}
+                        onFinishAndSubmit={onGoToSubmission}
+                        interactionLocked={interactionLocked}
+                      />
+                      {view === "contents" && activeScenario ? (
+                        <ScenarioCard scenario={activeScenario} />
+                      ) : null}
+                      {filters.map((tab) => (
+                        <TabsContent key={tab} value={tab} className="mt-5">
+                          <QuestionContentsTable
+                            questions={questions}
+                            visibleQuestions={visibleQuestions}
+                            answers={answers}
+                            flagged={flagged}
+                            showFlagColumn={view === "contents"}
+                            onOpenQuestion={goTo}
+                          />
+                        </TabsContent>
+                      ))}
+                    </section>
+                  )}
                 </div>
               )}
             </main>
