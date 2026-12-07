@@ -8,7 +8,10 @@ import { useRoomPeopleDraft } from "../workflow/roomPeopleDraft";
 const exams = vi.hoisted(() => ({
   getExamSchedule: vi.fn(), getExamEnrollments: vi.fn(), getExamInvigilators: vi.fn(), getExamSeating: vi.fn(),
   getScheduleValidation: vi.fn(), getExamShifts: vi.fn(), publishExamSchedule: vi.fn(), cancelExamSchedule: vi.fn(),
-  getSharedExamShift: vi.fn(async () => ({ shiftId: "shift-1", eTag: null })), getShiftPaperSelection: vi.fn(async () => null),
+  getSharedExamShift: vi.fn(async () => ({ shiftId: "shift-1", examSubjectId: "es-1", eTag: null })), getShiftPaperSelection: vi.fn(async () => ({ shiftId: "shift-1", versionId: "v1", releasedAt: null })),
+  getExamSubject: vi.fn(async () => ({ examSubjectId: "es-1", subjectId: "csd", semesterId: "fall", examTypeId: "fe" })),
+  getSealedExamPaper: vi.fn(async () => ({ versionId: "v1", examSubjectId: "es-1", subjectId: "csd", semesterId: "fall", examTypeId: "fe", versionNumber: 1, name: "CSD FE", durationMinutes: 90, questionCount: 8, totalScore: 8 })),
+  getExamTypes: vi.fn(async () => [{ examTypeId: "fe", code: "FE" }]),
   getSealedExamPapers: vi.fn(async () => []), selectShiftPaper: vi.fn(), releaseShiftPaper: vi.fn(),
   deleteExamSchedule: vi.fn(), updateExamSchedule: vi.fn(),
   addExamEnrollments: vi.fn(), updateExamEnrollment: vi.fn(), cancelExamEnrollment: vi.fn(), autoAssignSeats: vi.fn(), setExamInvigilators: vi.fn(), validateInvigilatorImport: vi.fn(),

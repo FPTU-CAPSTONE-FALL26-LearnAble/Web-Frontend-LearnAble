@@ -1,3 +1,4 @@
+import { PairTtsDeviceDialog } from "../materials/components/PairTtsDeviceDialog";
 import { Menu } from "lucide-react";
 import { useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
@@ -85,6 +86,7 @@ export function LecturerLayout() {
           <Outlet />
         </div>
       </main>
+      <PairTtsDeviceDialog />
       <OperationProgress />
     </div>
   );

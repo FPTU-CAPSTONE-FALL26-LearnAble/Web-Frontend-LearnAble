@@ -53,7 +53,7 @@ export function PracticeSessionsRoute() {
     <header className="flex flex-wrap items-center justify-between gap-3">
       <h1 className="text-3xl font-extrabold tracking-tight text-primary">Practice sessions</h1>
       <div className="flex flex-wrap gap-2">
-        <Button size="exam" variant="outline" asChild><Link to="/lecturer/exam-papers/new/setup?purpose=practice">Create Practice paper</Link></Button>
+        <Button size="exam" variant="outline" asChild><Link to="/lecturer/exam-papers/new/setup?purpose=practice&new=1">Create Practice paper</Link></Button>
         <Button size="exam" aria-expanded={creating} aria-controls="practice-create-form" onClick={() => setCreating(!creating)}>{creating ? <X aria-hidden /> : <Plus aria-hidden />}{creating ? "Cancel" : "New session"}</Button>
       </div>
     </header>

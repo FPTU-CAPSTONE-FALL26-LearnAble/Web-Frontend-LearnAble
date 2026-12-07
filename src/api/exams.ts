@@ -529,8 +529,6 @@ export const updateExamSchedule = (scheduleId: string, input: { examSubjectId: s
   unwrap(`/examschedules/${scheduleId}`, examScheduleSchema, { method: "PUT", json: input });
 export const cancelExamSchedule = (scheduleId: string) =>
   unwrap(`/examschedules/${scheduleId}/cancel`, examScheduleSchema, { method: "PATCH" });
-export const deleteExamSchedule = (scheduleId: string) =>
-  command(`/examschedules/${scheduleId}`, { method: "DELETE" });
 
 export const addExamEnrollments = (
   scheduleId: string,
@@ -918,7 +916,12 @@ export const getSharedExamShift = (shiftId: string) => unwrap(`/exam-shifts/${sh
 /** The package attached to a shift, or null while none is attached. */
 export async function getShiftPaperSelection(shiftId: string): Promise<ShiftPaperSelection | null> {
   try {
-    const selection = await unwrap(`/exam-shifts/${shiftId}/paper-selection`, shiftPaperSelectionSchema);
+    // A shift without a selection may return 200 { success: true, data: null }.
+    // unwrap() requires data, so it must not be used for this optional resource.
+    const response = await request(`/exam-shifts/${shiftId}/paper-selection`, envelope(shiftPaperSelectionSchema));
+    if (!response.success) throw new ApiFailure({ kind: "server", status: 200 }, response.message ?? undefined);
+    if (response.data == null) return null;
+    const selection = shiftPaperSelectionSchema.parse(response.data);
     return selection.releasedAt ? null : selection;
   } catch (error) {
     if (error instanceof ApiFailure && error.detail.kind === "not_found") return null;

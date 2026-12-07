@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getReportableShifts } from "@/features/examiner/reports/reportableShifts";
+import { fetchAllPages } from "@/api/pagination";
+import { ReportShiftPicker } from "@/features/examiner/reports/ReportShiftPicker";
 import { ReportSummary } from "@/features/examiner/reports/ReportSummary";
 import { ReportCharts } from "@/features/examiner/reports/ReportCharts";
 import {
@@ -27,7 +29,6 @@ import {
   updateExamEnrollment,
 } from "@/api/exams";
 import {
-  downloadExamReport,
   getAttemptActivities,
   getAttemptIntegrity,
   getExamReportIncidents,
@@ -769,6 +770,13 @@ export function ExamReportsRoute() {
     queryFn: () => getExamReportOverview(examSubjectId, { ShiftId: shiftId }),
     enabled: Boolean(selectedShift),
   });
+  const scoreStudents = useQuery({
+    queryKey: ["examiner", "report-score-students", examSubjectId, shiftId],
+    queryFn: () => fetchAllPages((Page, PageSize) => getExamReportStudents(examSubjectId, { ShiftId: shiftId, Page, PageSize }).then(response => response.students)),
+    enabled: Boolean(selectedShift),
+    staleTime: 60_000,
+    meta: { silent: true },
+  });
   const students = useQuery({
     queryKey: ["examiner", "report-students", examSubjectId, shiftId, search, studentPage],
     queryFn: () =>
@@ -795,15 +803,16 @@ export function ExamReportsRoute() {
     if (!selectedShift) return;
     setIsExporting(true);
     try {
-      const result = await downloadExamReport(examSubjectId, selectedShift.shiftId);
-      const url = URL.createObjectURL(result.blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = result.fileName ?? "exam-report.xlsx";
-      link.click();
-      URL.revokeObjectURL(url);
+      // Export the entire selected shift, independent of table search/pagination.
+      const [report, allStudents, allIncidents, writer] = await Promise.all([
+        getExamReportOverview(examSubjectId, { ShiftId: shiftId }),
+        fetchAllPages((Page, PageSize) => getExamReportStudents(examSubjectId, { ShiftId: shiftId, Page, PageSize }).then(response => response.students)),
+        fetchAllPages((Page, PageSize) => getExamReportIncidents(examSubjectId, { ShiftId: shiftId, Page, PageSize }).then(response => response.incidents)),
+        import("@/features/examiner/reports/reportWorkbook"),
+      ]);
+      await writer.downloadReportWorkbook(report, allStudents.items, allIncidents.items, selectedShift.examName);
     } catch {
-      toast({ title: "Export failed", description: "The Excel report could not be downloaded. Please try again." });
+      toast({ title: "Export failed", description: "The complete report could not be prepared. Please try again.", variant: "error" });
     } finally {
       setIsExporting(false);
     }
@@ -812,23 +821,12 @@ export function ExamReportsRoute() {
     <main className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
         <div><h1 className="flex items-center gap-3 text-3xl font-extrabold tracking-tight text-primary"><BarChart3 aria-hidden className="size-7" />Exam reports</h1><p className="mt-1 text-sm text-muted-foreground">Results, attendance and integrity across the entire shift.</p></div>
-        <Button variant="outline" size="exam" disabled={reportShifts.isFetching || overview.isFetching || students.isFetching || incidents.isFetching} onClick={() => { void reportShifts.refetch(); if (selectedShift) { void overview.refetch(); void students.refetch(); void incidents.refetch(); } }}><RefreshCw aria-hidden />Refresh report</Button>
+        <Button variant="outline" size="exam" disabled={reportShifts.isFetching || overview.isFetching || scoreStudents.isFetching || students.isFetching || incidents.isFetching} onClick={() => { void reportShifts.refetch(); if (selectedShift) { void overview.refetch(); void scoreStudents.refetch(); void students.refetch(); void incidents.refetch(); } }}><RefreshCw aria-hidden />Refresh report</Button>
       </header>
       <section className="grid gap-4 rounded-xl border border-border bg-card p-5 lg:grid-cols-[minmax(280px,1fr)_minmax(220px,1fr)_auto] lg:items-end">
         <div className="min-w-0 space-y-2 font-semibold">
           <span>Graded shift</span>
-          <Select value={selectedReportId} onValueChange={(value) => { setSelectedReportId(value); setStudentPage(1); setIncidentPage(1); setSearch(""); }}>
-            <SelectTrigger aria-label="Graded shift" size="exam" className="w-full min-w-0">
-              <SelectValue placeholder="Select a graded shift" />
-            </SelectTrigger>
-            <SelectContent>
-              {reportShifts.data?.map((shift) => (
-                <SelectItem key={shift.id} value={shift.id}>
-                  {shift.examName} · {new Date(shift.startsAt).toLocaleString("en-GB", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "medium", timeStyle: "short" })}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <ReportShiftPicker shifts={reportShifts.data ?? []} value={selectedReportId} onChange={(value) => { setSelectedReportId(value); setStudentPage(1); setIncidentPage(1); setSearch(""); }} />
         </div>
         <label
           htmlFor="report-student-search"
@@ -892,7 +890,7 @@ export function ExamReportsRoute() {
       ) : (
         <>
           {overview.data && <ReportSummary report={overview.data} shiftName={selectedShift.examName} roomCount={selectedShift.rooms} />}
-          {overview.data && <ReportCharts report={overview.data} />}
+          {overview.data && <ReportCharts report={overview.data} students={scoreStudents.data?.items} scoresLoading={scoreStudents.isPending} scoresError={scoreStudents.isError} onRetryScores={() => void scoreStudents.refetch()} />}
           <section className="overflow-x-auto rounded-xl border border-border">
             <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-5"><h2 className="flex items-center gap-2 font-bold text-primary"><UsersRound aria-hidden className="size-5" />Student results</h2><span className="text-sm text-muted-foreground">{students.data?.students.totalCount ?? 0} students{search ? " matching search" : ""}</span></header>
             {students.isPending ? <p role="status" className="p-5 text-sm text-muted-foreground">Loading student results…</p> : students.isError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 p-5"><p>Student results could not be loaded.</p><Button variant="outline" size="exam" onClick={() => void students.refetch()}>Retry students</Button></div> : <>

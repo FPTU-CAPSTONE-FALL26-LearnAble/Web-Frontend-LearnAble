@@ -9,6 +9,13 @@ import {
 } from "lucide-react";
 import type { examReportOverviewSchema } from "@/api/examOperations";
 import type { z } from "zod";
+import {
+  reportChartGroups,
+  scoreDistribution,
+  type ChartRow,
+  type ReportStudent,
+} from "./reportAnalysis";
+import { Button } from "@/shared/ui/primitives/button";
 
 type Overview = z.infer<typeof examReportOverviewSchema>;
 const percent = (value: number, total: number) =>
@@ -44,37 +51,106 @@ function Panel({
     </section>
   );
 }
-function Bars({
-  rows,
-}: {
-  rows: { label: string; count: number; color: string }[];
-}) {
-  const max = Math.max(1, ...rows.map((row) => row.count));
+function Donut({ title, rows }: { title: string; rows: ChartRow[] }) {
+  const total = rows.reduce((sum, row) => sum + row.count, 0);
+  let offset = 0;
   return (
-    <dl className="space-y-4">
-      {rows.map((row) => (
-        <div key={row.label}>
-          <div className="mb-1.5 flex items-center justify-between gap-3 text-sm">
-            <dt>{row.label}</dt>
-            <dd className="font-bold tabular-nums">{row.count}</dd>
-          </div>
-          <div
-            aria-hidden
-            className="h-2 overflow-hidden rounded-full bg-muted"
-          >
-            <div
-              className={`h-full rounded-full ${row.color}`}
-              style={{ width: `${(row.count / max) * 100}%` }}
-            />
-          </div>
+    <div>
+      <div className="relative mx-auto w-36">
+        <svg
+          viewBox="0 0 180 180"
+          role="img"
+          aria-label={`${title}: ${rows.map((row) => `${row.label} ${row.count}`).join(", ")}`}
+          className="w-full -rotate-90"
+        >
+          <circle
+            cx="90"
+            cy="90"
+            r="68"
+            fill="none"
+            stroke="var(--muted)"
+            strokeWidth="22"
+          />
+          {rows
+            .filter((row) => row.count > 0)
+            .map((row) => {
+              const start = offset;
+              const portion = total ? (row.count / total) * 100 : 0;
+              offset += portion;
+              return (
+                <circle
+                  key={row.label}
+                  cx="90"
+                  cy="90"
+                  r="68"
+                  pathLength="100"
+                  fill="none"
+                  stroke={row.color}
+                  strokeWidth="22"
+                  strokeDasharray={`${portion} ${100 - portion}`}
+                  strokeDashoffset={-start}
+                >
+                  <title>
+                    {row.label}: {row.count} ({percent(row.count, total)})
+                  </title>
+                </circle>
+              );
+            })}
+        </svg>
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+          <strong className="text-2xl font-bold tabular-nums">{total}</strong>
+          <span className="text-xs text-muted-foreground">total</span>
         </div>
-      ))}
-    </dl>
+      </div>
+      <dl className="mt-4 space-y-2.5 text-sm">
+        {rows.map((row) => (
+          <div
+            key={row.label}
+            className="flex items-center justify-between gap-3"
+          >
+            <dt className="flex items-center gap-2">
+              <span
+                className="size-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: row.color }}
+                aria-hidden
+              />
+              {row.label}
+            </dt>
+            <dd className="shrink-0 font-semibold tabular-nums">
+              {row.count}
+              <span className="ml-2 font-normal text-muted-foreground">
+                {percent(row.count, total)}
+              </span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {!total ? (
+        <p className="mt-3 text-xs text-muted-foreground">
+          No data in this category.
+        </p>
+      ) : null}
+    </div>
   );
 }
 
-export function ReportCharts({ report }: { report: Overview }) {
-  const { summary: s, histogram } = report;
+export function ReportCharts({
+  report,
+  students,
+  scoresLoading = false,
+  scoresError = false,
+  onRetryScores,
+}: {
+  report: Overview;
+  students?: ReportStudent[];
+  scoresLoading?: boolean;
+  scoresError?: boolean;
+  onRetryScores?: () => void;
+}) {
+  const { summary: s } = report;
+  const distribution = students ? scoreDistribution(students) : null;
+  const histogram = distribution?.bins ?? report.histogram;
+  const groups = reportChartGroups(report, students);
   const total = s.passed + s.failed;
   const maxBin = Math.max(1, ...histogram.map((bin) => bin.count));
   const ticks = [...new Set([0, Math.ceil(maxBin / 2), maxBin])];
@@ -85,11 +161,25 @@ export function ReportCharts({ report }: { report: Overview }) {
       <div className="grid gap-4 lg:grid-cols-3">
         <Panel
           title="Score distribution"
-          detail={`${s.eligibleScores} eligible scores · Normalized to 10 points`}
+          detail={`${s.eligibleScores} eligible scores · Normalized to 10 points${distribution ? " · 0.5-point bands" : ""}`}
           icon={<BarChart3 aria-hidden className="size-5" />}
           className="lg:col-span-2"
         >
-          {s.eligibleScores === 0 ? (
+          {scoresLoading ? (
+            <p
+              role="status"
+              className="py-12 text-center text-sm text-muted-foreground"
+            >
+              Loading detailed score distribution…
+            </p>
+          ) : scoresError ? (
+            <div role="alert" className="space-y-3 py-8 text-center text-sm">
+              <p>Detailed scores could not be loaded.</p>
+              <Button size="exam" variant="outline" onClick={onRetryScores}>
+                Retry score distribution
+              </Button>
+            </div>
+          ) : s.eligibleScores === 0 ? (
             <p className="py-12 text-center text-sm text-muted-foreground">
               No reviewed scores are available yet.
             </p>
@@ -97,10 +187,10 @@ export function ReportCharts({ report }: { report: Overview }) {
             <>
               <div className="overflow-x-auto">
                 <svg
-                  viewBox="0 0 600 240"
+                  viewBox="0 0 600 280"
                   role="img"
                   aria-label={`Score distribution: ${histogram.map((bin) => `${bin.label}: ${bin.count}`).join(", ")}`}
-                  className="w-full min-w-[460px]"
+                  className="w-full min-w-[720px]"
                 >
                   {ticks.map((tick) => {
                     const y = 190 - (tick / maxBin) * 150;
@@ -156,8 +246,9 @@ export function ReportCharts({ report }: { report: Overview }) {
                         </text>
                         <text
                           x={x + width / 2}
-                          y="216"
-                          textAnchor="middle"
+                          y="210"
+                          transform={`rotate(-45 ${x + width / 2} 210)`}
+                          textAnchor="end"
                           fill="var(--muted-foreground)"
                           fontSize="12"
                         >
@@ -169,13 +260,24 @@ export function ReportCharts({ report }: { report: Overview }) {
                 </svg>
               </div>
               <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
-                <span>Students per score band</span>
+                <span>
+                  Students per score band
+                  <span className="block sm:hidden">
+                    Swipe horizontally to see all score bands.
+                  </span>
+                </span>
                 <span>
                   Raw pass threshold: {report.metadata.passScore ?? "—"} points
                 </span>
               </div>
             </>
           )}
+          {distribution?.missing ? (
+            <p role="alert" className="mt-3 text-xs text-warning-foreground">
+              {distribution.missing} eligible scores have missing or invalid
+              values and are excluded from the chart.
+            </p>
+          ) : null}
           <dl className="mt-4 grid grid-cols-3 divide-x divide-border border-t border-border pt-4 text-center">
             {[
               ["Lowest", s.minimumScore],
@@ -282,26 +384,7 @@ export function ReportCharts({ report }: { report: Overview }) {
           detail={`${s.registered} registered students`}
           icon={<UsersRound aria-hidden className="size-5" />}
         >
-          <Bars
-            rows={[
-              { label: "Present", count: s.present ?? 0, color: "bg-chart-3" },
-              {
-                label: "Absent",
-                count: s.absent ?? 0,
-                color: "bg-destructive",
-              },
-              {
-                label: "Not checked in",
-                count: s.notCheckedIn ?? 0,
-                color: "bg-primary",
-              },
-              {
-                label: "Unknown",
-                count: s.unknownAttendance ?? 0,
-                color: "bg-muted-foreground",
-              },
-            ]}
-          />
+          <Donut title="Attendance" rows={groups.attendance} />
           <p className="mt-4 border-t border-border pt-3 text-xs text-muted-foreground">
             Participation rate:{" "}
             <strong>
@@ -316,33 +399,11 @@ export function ReportCharts({ report }: { report: Overview }) {
           detail={`${s.submitted ?? 0} submitted · ${s.eligibleScores} score-eligible`}
           icon={<ClipboardCheck aria-hidden className="size-5" />}
         >
-          <Bars
-            rows={[
-              {
-                label: "Grading complete",
-                count: s.gradingComplete,
-                color: "bg-chart-3",
-              },
-              {
-                label: "Needs manual grading",
-                count: s.needsManual ?? 0,
-                color: "bg-primary",
-              },
-              {
-                label: "Ungraded",
-                count: s.ungraded ?? 0,
-                color: "bg-muted-foreground",
-              },
-              {
-                label: "Awaiting review",
-                count: s.unreviewedResults ?? 0,
-                color: "bg-chart-1",
-              },
-            ]}
-          />
+          <Donut title="Grading progress" rows={groups.grading} />
           <p className="mt-4 border-t border-border pt-3 text-xs text-muted-foreground">
             {s.unconfirmedMarking ?? 0} awaiting marking confirmation. Grading
-            and review counts may overlap.
+            status is counted once per submitted student. Review counts are
+            tracked separately.
           </p>
         </Panel>
         <Panel
@@ -350,33 +411,10 @@ export function ReportCharts({ report }: { report: Overview }) {
           detail={`${s.reportCount ?? 0} recorded incident reports`}
           icon={<ShieldCheck aria-hidden className="size-5" />}
         >
-          <Bars
-            rows={[
-              {
-                label: "Manual reports",
-                count: s.manualReports ?? 0,
-                color: "bg-chart-3",
-              },
-              {
-                label: "System reports",
-                count: s.systemReports ?? 0,
-                color: "bg-chart-1",
-              },
-              {
-                label: "Pending reviews",
-                count: s.pendingReviews ?? 0,
-                color: "bg-primary",
-              },
-              {
-                label: "Invalidated attempts",
-                count: s.invalidatedAttempts ?? 0,
-                color: "bg-destructive",
-              },
-            ]}
-          />
+          <Donut title="Integrity overview" rows={groups.integrity} />
           <p className="mt-4 border-t border-border pt-3 text-xs text-muted-foreground">
-            {s.dismissedReviews ?? 0} dismissed reviews · {s.flaggedAttempts}{" "}
-            flagged attempts. Reports and attempts are different counts.
+            {s.manualReports ?? 0} manual reports · {s.systemReports ?? 0}{" "}
+            system reports. The chart shows review outcomes, not report counts.
           </p>
         </Panel>
       </div>

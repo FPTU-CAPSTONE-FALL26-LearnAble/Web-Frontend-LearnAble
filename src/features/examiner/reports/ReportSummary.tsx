@@ -26,32 +26,32 @@ export function ReportSummary({
     {
       label: "Registered",
       value: s.registered,
-      note: `${s.present ?? 0} present · ${s.absent ?? 0} absent`,
       icon: UsersRound,
+      color: "text-chart-3",
     },
     {
       label: "Grading complete",
       value: s.gradingComplete,
-      note: `${s.submitted ?? 0} submitted`,
       icon: ClipboardCheck,
+      color: "text-primary",
     },
     {
       label: "Average /10",
       value: s.averageScore == null ? "—" : s.averageScore.toFixed(1),
-      note: `${s.eligibleScores} eligible scores`,
       icon: Gauge,
+      color: "text-chart-4",
     },
     {
       label: "Pass rate",
       value: s.passRate == null ? "—" : `${(s.passRate * 100).toFixed(1)}%`,
-      note: `${s.passed} passed · ${s.failed} failed`,
       icon: CheckCircle2,
+      color: "text-success-foreground",
     },
     {
       label: "Flagged attempts",
       value: s.flaggedAttempts,
-      note: `${s.pendingReviews ?? 0} pending reviews`,
       icon: ShieldCheck,
+      color: "text-warning-foreground",
     },
   ];
   return (
@@ -61,7 +61,9 @@ export function ReportSummary({
     >
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-5">
         <div className="min-w-0">
-          <h2 className="break-words text-xl font-bold">{shiftName}</h2>
+          <h2 className="break-words text-xl font-bold text-primary">
+            {shiftName}
+          </h2>
           <p className="mt-1 text-sm text-muted-foreground">
             {[m.subjectName, m.semesterName].filter(Boolean).join(" · ")}
           </p>
@@ -90,19 +92,18 @@ export function ReportSummary({
         </span>
       </header>
       <dl className="grid grid-cols-2 divide-y divide-border sm:grid-cols-3 xl:grid-cols-5 xl:divide-y-0">
-        {metrics.map(({ label, value, note, icon: Icon }) => (
+        {metrics.map(({ label, value, color, icon: Icon }) => (
           <div
             key={label}
             className="p-5 last:col-span-2 sm:last:col-span-1 xl:border-r xl:border-border xl:last:border-0"
           >
             <dt className="flex items-center justify-between gap-2 text-xs font-semibold text-muted-foreground">
               {label}
-              <Icon aria-hidden className="size-4" />
+              <Icon aria-hidden className={`size-4 ${color}`} />
             </dt>
             <dd className="mt-2 text-3xl font-bold tracking-tight tabular-nums">
               {value}
             </dd>
-            <dd className="mt-1 text-xs text-muted-foreground">{note}</dd>
           </div>
         ))}
       </dl>

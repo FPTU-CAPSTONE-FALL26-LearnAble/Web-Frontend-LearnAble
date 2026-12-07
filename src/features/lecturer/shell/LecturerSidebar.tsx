@@ -96,7 +96,10 @@ export function LecturerSidebar({
   collapsed = false,
   onToggleCollapsed,
 }: LecturerSidebarProps) {
-  const { search } = useLocation();
+  const { pathname, search, hash } = useLocation();
+  const pairParams = new URLSearchParams(search);
+  pairParams.set("pair", "1");
+  const pairTarget = { pathname, search: `?${pairParams.toString()}`, hash };
   const practiceActive = activePath.startsWith("/lecturer/questions/practice") || (activePath.startsWith("/lecturer/questions") && new URLSearchParams(search).get("purpose") === "practice");
   const questionActive = activePath.startsWith("/lecturer/questions") && !practiceActive;
   const examActive = examLinks.some(
@@ -211,7 +214,7 @@ export function LecturerSidebar({
         </nav>
         <div className="flex shrink-0 flex-col items-center gap-2 border-t border-border pt-3">
           <NavLink
-            to="/lecturer/materials/new?pair=1"
+            to={pairTarget}
             aria-label="Pair TTS Device"
             title="Pair TTS Device"
             className="grid size-11 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -397,7 +400,7 @@ export function LecturerSidebar({
       </nav>
       <div className="mt-auto pt-4">
         <NavLink
-          to="/lecturer/materials/new?pair=1"
+          to={pairTarget}
           onClick={onNavigate}
           className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
         >

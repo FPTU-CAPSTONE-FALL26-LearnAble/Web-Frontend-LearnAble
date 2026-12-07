@@ -21,7 +21,7 @@ it("offers a direct path to create a Practice paper before a session", async () 
   render(<QueryClientProvider client={client}><MemoryRouter><PracticeSessionsRoute /></MemoryRouter></QueryClientProvider>);
   fireEvent.click(screen.getByRole("button", { name: "New session" }));
   expect(await screen.findByText("Publish a Practice paper first.")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Create Practice paper" })).toHaveAttribute("href", "/lecturer/exam-papers/new/setup?purpose=practice");
+  expect(screen.getByRole("link", { name: "Create Practice paper" })).toHaveAttribute("href", "/lecturer/exam-papers/new/setup?purpose=practice&new=1");
 });
 
 it("filters published Practice papers by subject and clears the previous paper", async () => {

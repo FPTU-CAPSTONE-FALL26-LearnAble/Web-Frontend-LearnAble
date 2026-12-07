@@ -2,11 +2,11 @@
 
 [English](README.en.md) · [Mở hướng dẫn từng bước trên web](/guides/local-tts-lecturer-guide.html)
 
-Ứng dụng dùng GPU NVIDIA trên máy giảng viên để tạo audio cho tài liệu và câu hỏi LearnAble. Giảng viên không cần cài Python, CUDA Toolkit, chạy Backend hay huấn luyện model.
+Ứng dụng tạo audio cho tài liệu và câu hỏi trên một thiết bị TTS đã ghép nối. Máy dùng trang web LearnAble hoặc nghe audio có sẵn không bắt buộc có GPU. Giảng viên không cần cài Python, CUDA Toolkit, chạy Backend hay huấn luyện model.
 
 ## 1. Nhận bộ cài và thông tin từ trường
 
-1. Mở [LearnAble-TTS-Handoff.zip trên Google Drive](https://drive.google.com/file/d/1aeYMl55FAF7NPWPkIkz5XkdX0BImHzIE/view?usp=sharing), chọn biểu tượng **Tải xuống** của Google Drive.
+1. Mở [thư mục tải TTS trên Google Drive](https://drive.google.com/drive/folders/1gKUDdYHWXYcCk79iIm5g27g9C78pPykW?usp=drive_link), chọn biểu tượng **Tải xuống** của Google Drive.
 2. Giải nén file ZIP vừa tải. Mở thư mục `LearnAble-TTS-Handoff` bên trong. Nếu Google Drive không cho xem trước do file lớn, vẫn chọn **Tải xuống**; không cần xem nội dung ZIP trên web.
 
 Thư mục `LearnAble-TTS-Handoff` gồm:
@@ -16,9 +16,13 @@ Thư mục `LearnAble-TTS-Handoff` gồm:
 - `model-ngoc-huyen-kaggle-20261108.zip.sha256`: mã kiểm tra ZIP; nhóm triển khai cần đối chiếu mã này trước khi bàn giao.
 - `README_GPU_SETUP.md`: hướng dẫn gốc của nhóm BE.
 
-API EC2 để nhập trong ứng dụng là `https://api.learnable.site/api/v1`. Bạn cũng cần URL HTTPS của trang Lecturer **cùng môi trường EC2** và tài khoản Lecturer đang hoạt động. Máy cần Windows 10/11 64-bit, GPU NVIDIA có driver hoạt động, Internet và khoảng 15 GB trống cho ứng dụng, model giải nén và file tạm.
+API EC2 để nhập trong ứng dụng là `https://api.learnable.site/api/v1`. Bạn cũng cần URL HTTPS của trang Lecturer **cùng môi trường EC2** và tài khoản Lecturer đang hoạt động. Máy chạy TTS Agent cần Windows 10/11 64-bit, Internet và khoảng 15 GB trống cho ứng dụng, model giải nén và file tạm. Runtime tạo audio local hiện tại dùng NVIDIA CUDA và driver tương thích; đây là điều kiện của gói tạo audio, không phải yêu cầu cho mọi máy giảng viên hay sinh viên. Nếu máy cá nhân không phù hợp, nhờ trường bố trí máy TTS tương thích và ghép nối bằng tài khoản Lecturer theo luồng thông thường. Chưa xác nhận gói này tạo được audio chỉ bằng CPU. Dùng model được cung cấp để tạo audio không cần huấn luyện hay fine-tuning.
 
 Gói này dùng **cài từ thư mục trên máy**. URL `artifacts.invalid` trong manifest không phải địa chỉ tải model; không cần URL manifest HTTPS khi dùng ZIP đã bàn giao. Manifest ghi “Local evaluation only; redistribution rights not verified”, nên nhóm triển khai cần xác nhận quyền phân phối trước khi phát rộng rãi.
+
+## Nếu máy không có NVIDIA GPU
+
+Bạn vẫn dùng được trang web, tải tài liệu và nghe audio đã có. Việc tạo audio mới có thể thực hiện trên máy TTS tương thích do trường bố trí, ghép nối bằng tài khoản Lecturer của bạn. Gói local hiện tại chưa được xác nhận hỗ trợ CPU. GPU không phải chỉ dùng khi fine-tuning: runtime tạo audio của gói hiện tại cũng dùng CUDA.
 
 ## 2. Cài ứng dụng và model
 

@@ -8,6 +8,9 @@ const exams = vi.hoisted(() => ({
   getSharedExamShift: vi.fn(),
   getShiftPaperSelection: vi.fn(),
   getSealedExamPapers: vi.fn(async () => []),
+  getExamSubject: vi.fn(),
+  getSealedExamPaper: vi.fn(),
+  getExamTypes: vi.fn(async () => [{ examTypeId: "fe", code: "FE" }]),
   getExamSchedule: vi.fn(),
   getExamSeating: vi.fn(async () => []),
   getExamShifts: vi.fn(async () => ({ items: [] })),
@@ -54,6 +57,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   sessionStorage.clear();
   exams.getSharedExamShift.mockResolvedValue({ shiftId: "sh", name: "FE morning", startsAt: "2026-11-20T09:00:00Z", endsAt: "2026-11-20T10:30:00Z", status: "Draft", eTag: '"s-1"', scheduleIds: ["s1", "s2"], examSubjectId: "exam-1" });
+  exams.getExamSubject.mockResolvedValue({ examSubjectId: "exam-1", subjectId: "subject", semesterId: "semester", examTypeId: "fe" });
+  exams.getSealedExamPaper.mockResolvedValue({ versionId: "v1", examSubjectId: "exam-1", subjectId: "subject", semesterId: "semester", examTypeId: "fe", versionNumber: 1, name: "Selected FE package", durationMinutes: 90, questionCount: 10, totalScore: 10 });
   exams.getExamSchedule.mockImplementation(async (id: string) => roomSchedule(id));
   exams.getExamEnrollments.mockImplementation(async (id: string) => (id === "s1" ? [{ enrollmentId: "e1", studentId: "st1", studentName: "Student One", status: "Registered", extraTimeMinutes: 0 }, { enrollmentId: "e2", studentId: "st2", status: "Cancelled", extraTimeMinutes: 0 }, { enrollmentId: "e3", studentId: "st3", studentName: "Student Three", status: "Registered", extraTimeMinutes: 0 }] : []));
   exams.getExamInvigilators.mockImplementation(async (id: string) => (id === "s1" ? [{ assignmentId: "i1", lecturerId: "l1", lecturerName: "Lecturer One", status: "Active", assignmentRole: "Chief" }] : []));
@@ -90,7 +95,7 @@ describe("SharedShiftRoute", () => {
     const rooms = await screen.findByRole("region", { name: "Rooms and people" });
     await within(rooms).findByText("Lab 1");
     expect(within(rooms).getByRole("button", { name: "Add students and invigilators" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Attach a package" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Draw compatible paper" })).toBeEnabled();
   });
 
   it("does not offer Publish until every room has students and invigilators", async () => {
@@ -119,7 +124,7 @@ describe("SharedShiftRoute", () => {
     show();
     expect(await screen.findByText("Status unknown")).toBeInTheDocument();
     expect(exams.selectShiftPaper).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Attach a package" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Draw compatible paper" })).toBeDisabled();
   });
 
   it("carries the shift into the people step once a package is attached", async () => {

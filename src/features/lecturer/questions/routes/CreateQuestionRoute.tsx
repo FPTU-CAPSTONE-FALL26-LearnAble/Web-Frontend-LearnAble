@@ -1,7 +1,7 @@
 /* eslint-disable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex -- The resizable ARIA separator is keyboard and pointer operated. */
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Link, useBlocker, useNavigate, useSearchParams } from "react-router";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Save,
   CircleDot,
@@ -70,6 +70,7 @@ import { codingConfiguration, loadCodingConfiguration } from "../model/codingCon
 import { questionPromptWithoutGeneratedDetails } from "@/features/lecturer/questions/model/codingSpokenContent";
 
 export function CreateQuestionRoute() {
+  const queryClient = useQueryClient();
   const studioBodyRef = useRef<HTMLDivElement>(null);
   const [editorWidth, setEditorWidth] = useState(52);
   const [resizing, setResizing] = useState(false);
@@ -122,20 +123,22 @@ export function CreateQuestionRoute() {
         .map((topic) => topic.topicName),
     ),
   ];
-  const examTypeOptions = buildExamTypeOptions(purposeExamTypes);
+  const requiresPE = purpose === "exam" && (draft.type === "code" || draft.type === "essay" && draft.answerFormat === "PlantUml");
+  const allowedExamTypes = useMemo(() => requiresPE ? purposeExamTypes.filter((type) => type.code?.trim().toUpperCase() === "PE") : purposeExamTypes, [requiresPE, purposeExamTypes]);
+  const examTypeOptions = buildExamTypeOptions(allowedExamTypes);
   useEffect(() => {
     if (!examTypes.isSuccess) return;
     setDraft((current) => {
       if (
-        purposeExamTypes.some(
+        (requiresPE ? allowedExamTypes : purposeExamTypes).some(
           (examType) => examType.examTypeId === current.examTypeId,
         )
       ) {
         return current;
       }
-      return { ...current, examTypeId: purposeExamTypes[0]?.examTypeId ?? "" };
+      return { ...current, examTypeId: allowedExamTypes[0]?.examTypeId ?? "" };
     });
-  }, [examTypes.isSuccess, purposeExamTypes]);
+  }, [examTypes.isSuccess, purposeExamTypes, requiresPE, allowedExamTypes]);
   const selectedTopicId = (academic.topics.data?.items ?? []).find(
     (topic) => topic.subjectId === subjectId && topic.topicName === draft.topic,
   )?.topicId;
@@ -277,6 +280,7 @@ export function CreateQuestionRoute() {
   const saveQuestion = useMutation({
     mutationFn: async () => {
       if (!selectedTopicId) throw new Error("Topic not found");
+      if (requiresPE && !allowedExamTypes.some((type) => type.examTypeId === draft.examTypeId)) throw new Error("Coding and PlantUML questions require an active PE exam type. Choose PE before saving.");
       if (!["single", "multiple", "essay", "code"].includes(draft.type)) {
         throw new Error("Unsupported question type");
       }
@@ -354,6 +358,8 @@ export function CreateQuestionRoute() {
       }
     },
     onSuccess: (question) => {
+      void queryClient.invalidateQueries({ queryKey: ["exam-paper"] });
+      void queryClient.invalidateQueries({ queryKey: ["question", question.questionId] });
       localStorage.removeItem(draftKey(userId, purpose));
       savedNavigation.current = true;
       setSaved(JSON.stringify(draft));
@@ -519,6 +525,7 @@ export function CreateQuestionRoute() {
                 placeholder="Select exam type"
                 onChange={(examTypeId) => update({ ...draft, examTypeId })}
               />
+              {requiresPE ? <p className="text-sm text-muted-foreground">Coding and PlantUML questions belong to PE (Practical Exam).{!allowedExamTypes.length ? " No active PE exam type is available. Ask the academic coordinator to enable it before saving." : ""}</p> : null}
               <ChoiceField
                 size="exam"
                 label="Difficulty"
