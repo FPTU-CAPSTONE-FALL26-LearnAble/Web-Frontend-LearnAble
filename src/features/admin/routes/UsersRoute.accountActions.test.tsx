@@ -133,28 +133,27 @@ describe("Account actions on the Users screen", () => {
     expect(names(await rowOf("Lecturer Three"))).toEqual(expect.arrayContaining(["Reset password", "Change role"]));
   });
 
-  it("resets a password with a temporary password and a reason", async () => {
+  it("resets a password with only a reason, and says the new one is emailed", async () => {
     const user = userEvent.setup();
     renderAs("Staff");
     await user.click(within(await rowOf("Student One")).getByRole("button", { name: "Reset password" }));
     const dialog = screen.getByRole("dialog");
-    await user.type(within(dialog).getByLabelText("Temporary password"), "Temp#2026");
+    expect(dialog).toHaveTextContent(/creates a new password for Student One and sends it to their email address/);
+    expect(within(dialog).queryByLabelText(/password/i)).not.toBeInTheDocument();
     await user.type(within(dialog).getByLabelText("Reason"), "Locked out before the exam");
     await user.click(within(dialog).getByRole("button", { name: "Reset password" }));
     await waitFor(() => expect(api.resetUserPassword).toHaveBeenCalledTimes(1));
-    expect(api.resetUserPassword).toHaveBeenCalledWith("u1", { temporaryPassword: "Temp#2026", reason: "Locked out before the exam" }, "u1-rev");
+    expect(api.resetUserPassword).toHaveBeenCalledWith("u1", { reason: "Locked out before the exam" }, "u1-rev");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
-  it("checks the temporary password and the reason before calling the API", async () => {
+  it("asks for a reason before calling the API", async () => {
     const user = userEvent.setup();
     renderAs("Staff");
     await user.click(within(await rowOf("Student One")).getByRole("button", { name: "Reset password" }));
     const dialog = screen.getByRole("dialog");
-    await user.type(within(dialog).getByLabelText("Temporary password"), "short");
     await user.click(within(dialog).getByRole("button", { name: "Reset password" }));
-    expect(await within(dialog).findByText("The temporary password must be at least 8 characters.")).toBeInTheDocument();
-    expect(within(dialog).getByText("Give a reason for this change.")).toBeInTheDocument();
+    expect(await within(dialog).findByText("Give a reason for this change.")).toBeInTheDocument();
     expect(api.resetUserPassword).not.toHaveBeenCalled();
   });
 
@@ -163,7 +162,6 @@ describe("Account actions on the Users screen", () => {
     renderAs("Staff");
     await user.click(within(await rowOf("Student One")).getByRole("button", { name: "Reset password" }));
     const dialog = screen.getByRole("dialog");
-    await user.type(within(dialog).getByLabelText("Temporary password"), "Temp#2026");
     await user.click(within(dialog).getByLabelText("Reason"));
     await user.paste("x".repeat(501));
     await user.click(within(dialog).getByRole("button", { name: "Reset password" }));
@@ -172,15 +170,14 @@ describe("Account actions on the Users screen", () => {
   });
 
   it("keeps the dialog open and shows the reason when the Backend rejects the reset", async () => {
-    api.resetUserPassword.mockRejectedValue(new ApiFailure({ kind: "server", status: 400 }, "Password does not meet the policy."));
+    api.resetUserPassword.mockRejectedValue(new ApiFailure({ kind: "server", status: 400 }, "The email could not be sent."));
     const user = userEvent.setup();
     renderAs("Staff");
     await user.click(within(await rowOf("Student One")).getByRole("button", { name: "Reset password" }));
     const dialog = screen.getByRole("dialog");
-    await user.type(within(dialog).getByLabelText("Temporary password"), "password");
     await user.type(within(dialog).getByLabelText("Reason"), "Forgot it");
     await user.click(within(dialog).getByRole("button", { name: "Reset password" }));
-    expect(await within(dialog).findByText(/Password does not meet the policy\./)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/The email could not be sent\./)).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
