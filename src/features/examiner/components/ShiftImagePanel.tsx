@@ -85,7 +85,7 @@ export function ShiftImagePanel({ shift }: { shift: SharedExamShift }) {
     </CardContent>
     <Dialog open={expanded} onOpenChange={setExpanded}>
       <DialogContent className="sm:max-w-4xl" closeButtonSize="icon-exam">
-        <DialogHeader><DialogTitle variant="accent" className="flex items-center gap-2"><ImageIcon aria-hidden className="size-5 shrink-0" />Shift image</DialogTitle><DialogDescription>Full image preview</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle variant="accent"><span className="flex items-center gap-2"><ImageIcon aria-hidden className="size-5 shrink-0" />Shift image</span></DialogTitle><DialogDescription>Full image preview</DialogDescription></DialogHeader>
         {visible ? <img src={url} alt="Full exam shift illustration" className="max-h-[70vh] w-full object-contain" /> : null}
       </DialogContent>
     </Dialog>
