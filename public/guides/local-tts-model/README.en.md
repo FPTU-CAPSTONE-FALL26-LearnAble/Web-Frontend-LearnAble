@@ -6,7 +6,7 @@ LearnAble TTS Agent creates audio for learning materials and questions on a pair
 
 ## 1. Get the installation package
 
-1. Open the [LearnAble-TTS-Handoff ZIP on Google Drive](https://drive.google.com/file/d/1veoswacDWvfltOjzRuqKE15-TrjQ8b2G/view?usp=sharing) and download it. If Drive cannot preview the large file, download it anyway.
+1. Open the [TTS download folder on Google Drive](https://drive.google.com/drive/folders/1gKUDdYHWXYcCk79iIm5g27g9C78pPykW?usp=drive_link) and download it. If Drive cannot preview the large file, download it anyway.
 2. Extract the downloaded ZIP and open the `LearnAble-TTS-Handoff` folder inside it.
 
 The folder should contain:

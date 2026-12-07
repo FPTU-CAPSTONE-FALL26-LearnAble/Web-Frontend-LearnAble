@@ -6,7 +6,7 @@
 
 ## 1. Nhận bộ cài và thông tin từ trường
 
-1. Mở [LearnAble-TTS-Handoff.zip trên Google Drive](https://drive.google.com/file/d/1veoswacDWvfltOjzRuqKE15-TrjQ8b2G/view?usp=sharing), chọn biểu tượng **Tải xuống** của Google Drive.
+1. Mở [thư mục tải TTS trên Google Drive](https://drive.google.com/drive/folders/1gKUDdYHWXYcCk79iIm5g27g9C78pPykW?usp=drive_link), chọn biểu tượng **Tải xuống** của Google Drive.
 2. Giải nén file ZIP vừa tải. Mở thư mục `LearnAble-TTS-Handoff` bên trong. Nếu Google Drive không cho xem trước do file lớn, vẫn chọn **Tải xuống**; không cần xem nội dung ZIP trên web.
 
 Thư mục `LearnAble-TTS-Handoff` gồm:

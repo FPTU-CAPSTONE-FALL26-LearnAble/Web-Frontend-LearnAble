@@ -482,7 +482,7 @@ export function UploadMaterialRoute() {
           <p className="text-sm text-muted-foreground">{guideLanguage === "en" ? "If audio is not generated, check that the app is running and uses the same Backend as this website. Send the error and computer specifications to support." : "Nếu audio chưa tạo được, kiểm tra ứng dụng đang chạy và dùng cùng Backend với trang này. Sau đó gửi thông báo lỗi và cấu hình máy cho bộ phận kỹ thuật."}</p>
           <DialogFooter className="sm:justify-between">
             <Button variant="outline" asChild>
-              <a href="https://drive.google.com/file/d/1veoswacDWvfltOjzRuqKE15-TrjQ8b2G/view?usp=sharing" target="_blank" rel="noopener noreferrer">
+              <a href="https://drive.google.com/drive/folders/1gKUDdYHWXYcCk79iIm5g27g9C78pPykW?usp=drive_link" target="_blank" rel="noopener noreferrer">
                 <ExternalLink aria-hidden />
                 {guideLanguage === "en" ? "Download installer" : "Tải bộ cài"}
               </a>
