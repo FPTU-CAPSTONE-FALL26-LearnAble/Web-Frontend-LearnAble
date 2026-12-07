@@ -25,6 +25,7 @@ const examApi = vi.hoisted(() => ({
   getExamPaperBank: vi.fn(),
   getExamRooms: vi.fn(),
   getExamSchedules: vi.fn(),
+  getShiftPaperSelection: vi.fn(async () => null),
   publishExamPaper: vi.fn(),
   getExamPaperPreview: vi.fn(),
   getExamPaper: vi.fn(),
@@ -36,6 +37,7 @@ const examApi = vi.hoisted(() => ({
   createExamSubject: vi.fn(),
   createExamPaper: vi.fn(),
   getSealedExamPapers: vi.fn(),
+  getSealedExamPaper: vi.fn(),
   getAvailableExamQuestions: vi.fn(),
   setExamPaperQuestions: vi.fn(),
   updateExamSubject: vi.fn(),
@@ -84,6 +86,14 @@ vi.mock("@/shared/a11y/useRouteAnnouncer", () => ({
 }));
 
 describe("Examiner routes", () => {
+  const scheduleIdentity = { subjectId: "subject-1", semesterId: "semester-1", examTypeId: "type-1", passScore: 5 };
+  const schedulePaper = { ...scheduleIdentity, versionId: "version-1", versionNumber: 1 };
+  async function chooseScheduleScope() {
+    fireEvent.click(screen.getByRole("combobox", { name: "Semester" }));
+    fireEvent.click(await screen.findByRole("option", { name: /Fall 2026/ }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Exam type" }));
+    fireEvent.click(await screen.findByRole("option", { name: /Final Exam/ }));
+  }
   const page = <T,>(items: T[]) => ({
     items,
     pageNumber: 1,
@@ -190,8 +200,11 @@ describe("Examiner routes", () => {
     ]));
     examApi.getExamSchedules.mockResolvedValue(page([{ examScheduleId: "schedule-1", examSubjectId: "exam-subject-1", examName: "SWE201 Final", examShiftId: "shift-1", examRoomId: "room-1", roomName: "Lab Alpha 302", startsAt: "2026-10-26T13:30:00Z", endsAt: "2026-10-26T15:30:00Z", entryOpensAt: "2026-10-26T13:00:00Z", entryClosesAt: "2026-10-26T14:00:00Z", status: "Open" }]));
     examApi.getExamTypes.mockResolvedValue([{ examTypeId: "type-1", code: "FINAL", name: "Final Exam", isActive: true }]);
-    examApi.getExamSubjects.mockResolvedValue(page([{ examSubjectId: "exam-subject-1", subjectId: "subject-1", name: "SWE201 Final", status: "Ready", durationMinutes: 90 }]));
-    examApi.getSealedExamPapers.mockResolvedValue([{ examSubjectId: "exam-subject-1", subjectId: "subject-1", name: "SWE201 Final Paper 1", durationMinutes: 90, semesterId: "semester-1", publishedToPoolAt: "2026-11-01T00:00:00Z", status: "Available" }]);
+    examApi.getExamSubjects.mockResolvedValue(page([{ ...scheduleIdentity, examSubjectId: "exam-subject-1", name: "SWE201 Final", status: "Ready", durationMinutes: 90 }]));
+    examApi.getExamSubject.mockResolvedValue({ ...scheduleIdentity, examSubjectId: "exam-subject-1", name: "SWE201 Final", status: "Ready", durationMinutes: 90 });
+    examApi.getSealedExamPapers.mockResolvedValue([{ ...schedulePaper, examSubjectId: "exam-subject-1", name: "SWE201 Final Paper 1", durationMinutes: 90, publishedToPoolAt: "2026-11-01T00:00:00Z", status: "Available" }]);
+    examApi.getSealedExamPaper.mockResolvedValue({ ...schedulePaper, examSubjectId: "exam-subject-1", name: "SWE201 Final Paper 1", durationMinutes: 90 });
+    examApi.previewSharedExamShift.mockResolvedValue([]);
     examApi.getAvailableExamQuestions.mockResolvedValue(page([{ ...question, eligible: true, reasons: [], examTypeId: "type-1" }]));
     examApi.setExamPaperQuestions.mockResolvedValue({ questions: [{ questionId: question.questionId }], totalScore: 0.25, eTag: "etag-2" });
     examApi.createExamShift.mockImplementation(async ({ examRoomId }: { examRoomId: string }) => ({ examShiftId: `shift-${examRoomId}` }));
@@ -429,7 +442,7 @@ describe("Examiner routes", () => {
     expect(examApi.getAvailableExamQuestions.mock.calls.length).toBeGreaterThanOrEqual(2);
     const checkedBefore = examApi.getAvailableExamQuestions.mock.calls.length;
     examApi.getAvailableExamQuestions.mockResolvedValue(page([{ ...question, questionId: "imported-1", eligible: true, reasons: [], examTypeId: "type-1" }]));
-    fireEvent.click(screen.getByRole("button", { name: "Check question readiness" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh question eligibility" }));
     await waitFor(() => expect(examApi.getAvailableExamQuestions.mock.calls.length).toBeGreaterThan(checkedBefore));
     expect(await screen.findByText("Eligible")).toBeInTheDocument();
     expect(screen.queryByText("Audio job is ready, but the question bank still reports no attached audio.")).not.toBeInTheDocument();
@@ -473,6 +486,34 @@ describe("Examiner routes", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /Select question/ }));
     expect(JSON.parse(sessionStorage.getItem("learnable:examiner:exam-preparation-v2") ?? "{}").selectedQuestions).toEqual([{ questionId: "q-live-1", maxScore: 2.5 }]);
     expect(screen.queryByText("Plan")).not.toBeInTheDocument();
+  });
+
+  it.each(["/?new=1", "/?purpose=practice&new=1"])("starts a fresh paper from the create action at %s", async (entry) => {
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({
+      purpose: "Official", editingPaper: false, examSubjectId: "old-exam", examPaperId: "old-paper", paperETag: "old-etag",
+      subjectId: "subject-1", semesterId: "semester-1", examTypeId: "type-1", name: "Previous exam",
+      paperCode: "SWR302-OLD", paperName: "Previous SWR paper", paperScenario: "Old scenario", selectedQuestions: [{questionId: "old-question", maxScore: 5}],
+    }));
+    renderRoute(<ExamSetupRoute />, [entry]);
+    await waitFor(() => expect(screen.getByLabelText("Paper code")).toHaveValue(""));
+    expect(screen.getByLabelText("Paper name")).toHaveValue("");
+    expect(screen.getByLabelText("Exam name")).toHaveValue("");
+    expect(JSON.parse(sessionStorage.getItem("learnable:examiner:exam-preparation-v2") ?? "{}")).toMatchObject({
+      purpose: entry.includes("practice") ? "Practice" : "Official", examSubjectId: "", examPaperId: "", paperETag: "", paperScenario: "", selectedQuestions: [],
+    });
+    fireEvent.change(screen.getByLabelText("Paper code"), {target:{value:"NEW-CODE"}});
+    fireEvent.change(screen.getByLabelText("Paper name"), {target:{value:"New paper"}});
+    expect(screen.getByLabelText("Paper code")).toHaveValue("NEW-CODE");
+    expect(screen.getByLabelText("Paper name")).toHaveValue("New paper");
+  });
+
+  it("keeps the in-progress paper when returning to setup without a new action", async () => {
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({
+      paperCode: "CURRENT-CODE", paperName: "Current paper", editingPaper: false,
+    }));
+    renderRoute(<ExamSetupRoute />);
+    expect(await screen.findByLabelText("Paper code")).toHaveValue("CURRENT-CODE");
+    expect(screen.getByLabelText("Paper name")).toHaveValue("Current paper");
   });
 
   it("works out the exam total from the number of questions and the points each", async () => {
@@ -641,7 +682,7 @@ describe("Examiner routes", () => {
     renderRoute(<QuestionSelectionRoute />);
     const balance = await screen.findByRole("region", { name: "Paper balance" });
     fireEvent.click(screen.getByRole("combobox", { name: "Filter by question type" }));
-    fireEvent.click(await screen.findByRole("option", { name: "Single choice" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Multiple choice" }));
     fireEvent.change(within(balance).getByLabelText("Questions in this paper"), { target: { value: "3" } });
     fireEvent.click(within(balance).getByRole("button", { name: action }));
     await waitFor(() => {
@@ -715,6 +756,16 @@ describe("Examiner routes", () => {
     expect(screen.getByText("Question does not match the exam type")).toBeInTheDocument();
     expect(screen.getByRole("checkbox")).toBeDisabled();
   });
+  it.each([
+    { questionType: "Coding", answerFormat: "Text" },
+    { questionType: "Essay", answerFormat: "PlantUml" },
+  ])("offers to correct a legacy $questionType exam type without bypassing eligibility", async (format) => {
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ examPaperId: "paper-1", examTypeId: "pe", selectedQuestions: [] }));
+    examApi.getAvailableExamQuestions.mockResolvedValue(page([{ ...question, ...format, questionId: "legacy", examTypeId: "fe", eligible: false, reasons: ["Question does not match the exam type"] }]));
+    renderRoute(<QuestionSelectionRoute />);
+    expect(await screen.findByRole("link", { name: "Fix exam type" })).toHaveAttribute("href", "/lecturer/questions/new?purpose=exam&edit=legacy");
+    expect(screen.getByRole("checkbox", { name: "Select question legacy" })).toBeDisabled();
+  });
 
   it("loads live catalogs for exam and schedule setup", async () => {
     renderRoute(
@@ -750,70 +801,74 @@ describe("Examiner routes", () => {
       { subjectId: "subject-2", subjectCode: "CSD201", subjectNameEn: "Data Structures" },
     ]));
     examApi.getExamSubjects.mockResolvedValue(page([
-      { examSubjectId: "exam-1", subjectId: "subject-1", name: "SWE final", durationMinutes: 90 },
-      { examSubjectId: "exam-2", subjectId: "subject-2", name: "CSD final", durationMinutes: 90 },
+      { ...scheduleIdentity, examSubjectId: "exam-1", subjectId: "subject-1", name: "SWE final", durationMinutes: 90 },
+      { ...scheduleIdentity, examSubjectId: "exam-2", subjectId: "subject-2", name: "CSD final", durationMinutes: 90 },
     ]));
     examApi.getSealedExamPapers.mockResolvedValue([
-      { versionId: "version-1", examSubjectId: "exam-1", subjectId: "subject-1", durationMinutes: 90, publishedToPoolAt: "2026-11-01T00:00:00Z", status: "Available" },
-      { versionId: "version-2", examSubjectId: "exam-2", subjectId: "subject-2", durationMinutes: 90, publishedToPoolAt: "2026-11-01T00:00:00Z", status: "Available" },
+      { ...schedulePaper, versionId: "version-1", examSubjectId: "exam-1", subjectId: "subject-1", durationMinutes: 90, publishedToPoolAt: "2026-11-01T00:00:00Z", status: "Available" },
+      { ...schedulePaper, versionId: "version-2", examSubjectId: "exam-2", subjectId: "subject-2", durationMinutes: 90, publishedToPoolAt: "2026-11-01T00:00:00Z", status: "Available" },
     ]);
     renderRoute(<ScheduleDetailsRoute />);
     fireEvent.click(await screen.findByRole("combobox", { name: "Subject" }));
     fireEvent.click(await screen.findByRole("option", { name: /SWE201/ }));
-    fireEvent.click(screen.getByRole("combobox", { name: /Exam configuration/ }));
-    expect(await screen.findByRole("option", { name: "SWE final" })).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: "CSD final" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("option", { name: "SWE final" }));
+    await chooseScheduleScope();
+    fireEvent.click(screen.getByRole("combobox", { name: /Exam rules/ }));
+    expect(await screen.findByRole("option", { name: /90 min/ })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /CSD final/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("option", { name: /90 min/ }));
     fireEvent.click(screen.getByRole("combobox", { name: "Subject" }));
     fireEvent.click(screen.getByRole("option", { name: /CSD201/ }));
-    expect(screen.getByRole("combobox", { name: /Exam configuration/ })).toHaveTextContent("Select handed-over exam");
-    fireEvent.click(screen.getByRole("combobox", { name: /Exam configuration/ }));
-    expect(screen.getByRole("option", { name: "CSD final" })).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: "SWE final" })).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: /Exam rules/ })).toHaveTextContent("Choose exam rules");
+    await chooseScheduleScope();
+    fireEvent.click(screen.getByRole("combobox", { name: /Exam rules/ }));
+    expect(screen.getByRole("option", { name: /90 min/ })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /SWE final/ })).not.toBeInTheDocument();
   });
 
   it("offers only exams with handed-over packages when scheduling", async () => {
     examApi.getExamSubjects.mockResolvedValue(page([
-      { examSubjectId: "exam-subject-1", name: "SWE201 Final", status: "Ready", durationMinutes: 90 },
-      { examSubjectId: "exam-subject-2", name: "Unfinished exam", status: "Draft", durationMinutes: 90 },
-      { examSubjectId: "exam-subject-3", name: "Old unsealed exam", status: "Ready", durationMinutes: 90 },
+      { ...scheduleIdentity, examSubjectId: "exam-subject-1", name: "SWE201 Final", status: "Ready", durationMinutes: 90 },
+      { ...scheduleIdentity, examSubjectId: "exam-subject-2", name: "Unfinished exam", status: "Draft", durationMinutes: 90 },
+      { ...scheduleIdentity, examSubjectId: "exam-subject-3", name: "Old unsealed exam", status: "Ready", durationMinutes: 90 },
     ]));
     examApi.getSealedExamPapers.mockResolvedValue([
-      { versionId: "version-1", examSubjectId: "exam-subject-1", subjectId: "subject-1", name: "SWE201 Paper 1", durationMinutes: 90, publishedToPoolAt: "2026-11-01T00:00:00Z", status: "Available" },
-      { versionId: "version-2", examSubjectId: "exam-subject-1", subjectId: "subject-1", name: "SWE201 Paper 2", durationMinutes: 90, publishedToPoolAt: "2026-11-01T00:00:00Z", status: "Available" },
+      { ...schedulePaper, versionId: "version-1", examSubjectId: "exam-subject-1", subjectId: "subject-1", name: "SWE201 Paper 1", durationMinutes: 90, publishedToPoolAt: "2026-11-01T00:00:00Z", status: "Available" },
+      { ...schedulePaper, versionId: "version-2", examSubjectId: "exam-subject-1", subjectId: "subject-1", name: "SWE201 Paper 2", durationMinutes: 90, publishedToPoolAt: "2026-11-01T00:00:00Z", status: "Available" },
     ]);
     renderRoute(<ScheduleDetailsRoute />);
     fireEvent.click(await screen.findByRole("combobox", { name: "Subject" }));
     fireEvent.click(await screen.findByRole("option", { name: /SWE201/ }));
-    fireEvent.click(await screen.findByRole("combobox", { name: /Exam configuration/ }));
-    const availableExam = await screen.findByRole("option", { name: "SWE201 Final" });
+    await chooseScheduleScope();
+    fireEvent.click(await screen.findByRole("combobox", { name: /Exam rules/ }));
+    const availableExam = await screen.findByRole("option", { name: /90 min/ });
     expect(availableExam).toBeInTheDocument();
     expect(screen.getAllByRole("option")).toHaveLength(1);
     expect(screen.queryByRole("option", { name: /Unfinished exam/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /Old unsealed exam/ })).not.toBeInTheDocument();
     fireEvent.click(availableExam);
-    expect(await screen.findByText("2 available exam packages")).toBeInTheDocument();
+    expect(screen.queryByText("Automatic paper draw")).not.toBeInTheDocument();
     expect(screen.queryByText(/Backend does not identify/)).not.toBeInTheDocument();
   });
 
   it("hides reserved, consumed, and withdrawn packages from the exam choices", async () => {
     examApi.getExamSubjects.mockResolvedValue(page([
-      { examSubjectId: "exam-usable", subjectId: "subject-1", name: "Usable exam", durationMinutes: 90 },
-      { examSubjectId: "exam-reserved", subjectId: "subject-1", name: "Reserved exam", durationMinutes: 90 },
-      { examSubjectId: "exam-withdrawn", subjectId: "subject-1", name: "Withdrawn exam", durationMinutes: 90 },
-      { examSubjectId: "exam-consumed", subjectId: "subject-1", name: "Consumed exam", durationMinutes: 90 },
+      { ...scheduleIdentity, examSubjectId: "exam-usable", subjectId: "subject-1", name: "Usable exam", durationMinutes: 90 },
+      { ...scheduleIdentity, examSubjectId: "exam-reserved", subjectId: "subject-1", name: "Reserved exam", durationMinutes: 90 },
+      { ...scheduleIdentity, examSubjectId: "exam-withdrawn", subjectId: "subject-1", name: "Withdrawn exam", durationMinutes: 90 },
+      { ...scheduleIdentity, examSubjectId: "exam-consumed", subjectId: "subject-1", name: "Consumed exam", durationMinutes: 90 },
     ]));
     examApi.getSealedExamPapers.mockResolvedValue([
-      { versionId: "version-usable", examSubjectId: "exam-usable", subjectId: "subject-1", publishedToPoolAt: "2026-11-01T00:00:00Z", status: "Available" },
-      { versionId: "version-reserved", examSubjectId: "exam-reserved", subjectId: "subject-1", publishedToPoolAt: "2026-11-01T00:00:00Z", status: "Reserved" },
-      { versionId: "version-withdrawn", examSubjectId: "exam-withdrawn", subjectId: "subject-1", publishedToPoolAt: null, status: "Sealed" },
-      { versionId: "version-consumed", examSubjectId: "exam-consumed", subjectId: "subject-1", publishedToPoolAt: "2026-11-01T00:00:00Z", status: "Consumed" },
+      { ...schedulePaper, versionId: "version-usable", examSubjectId: "exam-usable", subjectId: "subject-1", publishedToPoolAt: "2026-11-01T00:00:00Z", status: "Available" },
+      { ...schedulePaper, versionId: "version-reserved", examSubjectId: "exam-reserved", subjectId: "subject-1", publishedToPoolAt: "2026-11-01T00:00:00Z", status: "Reserved" },
+      { ...schedulePaper, versionId: "version-withdrawn", examSubjectId: "exam-withdrawn", subjectId: "subject-1", publishedToPoolAt: null, status: "Sealed" },
+      { ...schedulePaper, versionId: "version-consumed", examSubjectId: "exam-consumed", subjectId: "subject-1", publishedToPoolAt: "2026-11-01T00:00:00Z", status: "Consumed" },
     ]);
     renderRoute(<ScheduleDetailsRoute />);
     fireEvent.click(await screen.findByRole("combobox", { name: "Subject" }));
     fireEvent.click(await screen.findByRole("option", { name: /SWE201/ }));
-    fireEvent.click(screen.getByRole("combobox", { name: /Exam configuration/ }));
-    expect(await screen.findByRole("option", { name: "Usable exam" })).toBeInTheDocument();
+    await chooseScheduleScope();
+    fireEvent.click(screen.getByRole("combobox", { name: /Exam rules/ }));
+    expect(await screen.findByRole("option", { name: /min.*pass/ })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "Reserved exam" })).not.toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "Withdrawn exam" })).not.toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "Consumed exam" })).not.toBeInTheDocument();
@@ -822,16 +877,16 @@ describe("Examiner routes", () => {
   it("says so when no handed-over package is ready to schedule", async () => {
     examApi.getSealedExamPapers.mockResolvedValue([]);
     renderRoute(<ScheduleDetailsRoute />);
-    expect(await screen.findByText(/No handed-over exam package is ready to schedule/)).toBeInTheDocument();
+    expect(await screen.findByText(/No unused handed-over package is ready to schedule/)).toBeInTheDocument();
   });
 
   it("explains why a schedule cannot be created instead of silently disabling the button", async () => {
     examApi.createSharedExamShift.mockClear();
     renderRoute(<ScheduleDetailsRoute />);
-    const create = await screen.findByRole("button", { name: "Create the shift" });
+    const create = await screen.findByRole("button", { name: "Create shift & draw paper" });
     expect(create).toBeEnabled();
     fireEvent.click(create);
-    expect(await screen.findByText("Select a handed-over exam.")).toBeInTheDocument();
+    expect(await screen.findByText("Select a subject, semester, exam type and exam configuration with an available package.")).toBeInTheDocument();
     expect(examApi.createSharedExamShift).not.toHaveBeenCalled();
   });
 
@@ -841,16 +896,16 @@ describe("Examiner routes", () => {
       startsAt: "2027-01-20T09:00", endsAt: "2027-01-20T11:00", entryOpensAt: "2027-01-20T09:00", entryClosesAt: "2027-01-20T09:30",
     }));
     renderRoute(<ScheduleDetailsRoute />);
-    expect(await screen.findByText("Fall 2026 · 2026")).toBeInTheDocument();
-    expect(screen.getByText("Valid scheduling period: 01/09/2026 – 31/12/2026")).toBeInTheDocument();
+    expect((await screen.findAllByText("Fall 2026 · 2026")).length).toBeGreaterThan(0);
+    expect(await screen.findByText("Valid scheduling period: 01/09/2026 – 31/12/2026")).toBeInTheDocument();
     expect(screen.getByText("Shift must fit the semester (01/09/2026–31/12/2026).")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Create the shift" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create shift & draw paper" }));
     expect(examApi.createSharedExamShift).not.toHaveBeenCalled();
   });
 
   it("creates one shared shift for the chosen rooms and moves on to the shift page", async () => {
-    examApi.getExamSubjects.mockResolvedValue(page([{ examSubjectId: "exam-subject-1", name: "SWE201 Final", status: "Ready", durationMinutes: 90, requiresSealing: true }]));
-    examApi.createSharedExamShift.mockResolvedValue({ shiftId: "shift-1", eTag: '"shift-etag"' });
+    examApi.getExamSubjects.mockResolvedValue(page([{ ...scheduleIdentity, examSubjectId: "exam-subject-1", name: "SWE201 Final", status: "Ready", durationMinutes: 90, requiresSealing: true }]));
+    examApi.createSharedExamShift.mockResolvedValue({ shiftId: "shift-1", examSubjectId: "exam-subject-1", eTag: '"shift-etag"' });
     examApi.selectShiftPaper.mockResolvedValue({ shiftId: "shift-1", versionId: "version-1" });
     sessionStorage.setItem("learnable:examiner:schedule-preparation-v3", JSON.stringify({
       examSubjectId: "exam-subject-1",
@@ -862,7 +917,8 @@ describe("Examiner routes", () => {
       entryClosesAt: "2026-11-20T09:30",
     }));
     renderRoute(<ScheduleDetailsRoute />);
-    fireEvent.click(await screen.findByRole("button", { name: "Create the shift" }));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Exam type" })).toHaveTextContent("Final Exam"));
+    fireEvent.click(screen.getByRole("button", { name: "Create shift & draw paper" }));
     await waitFor(() => expect(examApi.createSharedExamShift).toHaveBeenCalledWith(expect.objectContaining({ examSubjectId: "exam-subject-1", name: "Morning shift", roomIds: ["room-1", "room-2"] })));
     await waitFor(() => expect(examApi.selectShiftPaper).toHaveBeenCalledWith("shift-1", '"shift-etag"', expect.any(String)));
     expect(examApi.createExamShift).not.toHaveBeenCalled();
@@ -871,22 +927,23 @@ describe("Examiner routes", () => {
   });
 
   it("keeps the examiner on setup and explains when no unused package can be attached", async () => {
-    examApi.getExamSubjects.mockResolvedValue(page([{ examSubjectId: "exam-subject-1", name: "SWE201 Final", status: "Ready", durationMinutes: 90, requiresSealing: true }]));
-    examApi.createSharedExamShift.mockResolvedValue({ shiftId: "shift-without-package", eTag: '"shift-etag"' });
+    examApi.getExamSubjects.mockResolvedValue(page([{ ...scheduleIdentity, examSubjectId: "exam-subject-1", name: "SWE201 Final", status: "Ready", durationMinutes: 90, requiresSealing: true }]));
+    examApi.createSharedExamShift.mockResolvedValue({ shiftId: "shift-without-package", examSubjectId: "exam-subject-1", eTag: '"shift-etag"' });
     examApi.selectShiftPaper.mockRejectedValueOnce(new ApiFailure({ kind: "server", status: 409 }, "No unused compatible version is available."));
     sessionStorage.setItem("learnable:examiner:schedule-preparation-v3", JSON.stringify({
       examSubjectId: "exam-subject-1", examRoomIds: ["room-1"], shiftName: "Morning shift",
       startsAt: "2026-11-20T09:00", endsAt: "2026-11-20T11:00", entryOpensAt: "2026-11-20T09:00", entryClosesAt: "2026-11-20T09:30",
     }));
     renderRoute(<ScheduleDetailsRoute />);
-    fireEvent.click(await screen.findByRole("button", { name: "Create the shift" }));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Exam type" })).toHaveTextContent("Final Exam"));
+    fireEvent.click(screen.getByRole("button", { name: "Create shift & draw paper" }));
     expect(await screen.findByText(/No unused package is available for this exam/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open this shift" })).toHaveAttribute("href", "/examiner/schedule/shared/shift-without-package");
     expect(screen.getByRole("button", { name: "Shift created — resolve package" })).toBeDisabled();
   });
 
   it("checks the chosen rooms with the Backend before the shift is created", async () => {
-    examApi.getExamSubjects.mockResolvedValue(page([{ examSubjectId: "exam-subject-1", name: "SWE201 Final", status: "Ready", durationMinutes: 90, requiresSealing: true }]));
+    examApi.getExamSubjects.mockResolvedValue(page([{ ...scheduleIdentity, examSubjectId: "exam-subject-1", name: "SWE201 Final", status: "Ready", durationMinutes: 90, requiresSealing: true }]));
     examApi.previewSharedExamShift.mockResolvedValue([{ roomId: "room-1", name: "Lab 1", availableComputerSeats: 30, availableCameraSeats: 28 }]);
     sessionStorage.setItem("learnable:examiner:schedule-preparation-v3", JSON.stringify({
       examSubjectId: "exam-subject-1", examRoomIds: ["room-1"], shiftName: "Morning shift",
@@ -898,7 +955,7 @@ describe("Examiner routes", () => {
   });
 
   it("shows the Backend reason when the rooms cannot be used", async () => {
-    examApi.getExamSubjects.mockResolvedValue(page([{ examSubjectId: "exam-subject-1", name: "SWE201 Final", status: "Ready", durationMinutes: 90, requiresSealing: true }]));
+    examApi.getExamSubjects.mockResolvedValue(page([{ ...scheduleIdentity, examSubjectId: "exam-subject-1", name: "SWE201 Final", status: "Ready", durationMinutes: 90, requiresSealing: true }]));
     examApi.previewSharedExamShift.mockRejectedValue(new ApiFailure({ kind: "server", status: 409 }, "Room has an overlapping schedule."));
     sessionStorage.setItem("learnable:examiner:schedule-preparation-v3", JSON.stringify({
       examSubjectId: "exam-subject-1", examRoomIds: ["room-1"], shiftName: "Morning shift",
@@ -911,8 +968,8 @@ describe("Examiner routes", () => {
   it("edits an existing shift instead of creating another one", async () => {
     examApi.previewSharedExamShift.mockClear();
     examApi.createSharedExamShift.mockClear();
-    examApi.getExamSubject.mockResolvedValue({ examSubjectId: "exam-subject-1", subjectId: "subject-1", name: "SWE201 Final", durationMinutes: 90, semesterId: "semester-1" });
-    examApi.getExamSubjects.mockResolvedValue(page([{ examSubjectId: "exam-subject-1", name: "SWE201 Final", status: "Ready", durationMinutes: 90, requiresSealing: true }]));
+    examApi.getExamSubject.mockResolvedValue({ ...scheduleIdentity, examSubjectId: "exam-subject-1", subjectId: "subject-1", name: "SWE201 Final", durationMinutes: 90, semesterId: "semester-1" });
+    examApi.getExamSubjects.mockResolvedValue(page([{ ...scheduleIdentity, examSubjectId: "exam-subject-1", name: "SWE201 Final", status: "Ready", durationMinutes: 90, requiresSealing: true }]));
     examApi.getSharedExamShift.mockResolvedValue({ shiftId: "shift-9", name: "Old name", startsAt: "2026-11-20T09:00:00", endsAt: "2026-11-20T11:00:00", status: "Draft", eTag: '"s-9"', scheduleIds: ["sch-1"], examSubjectId: "exam-subject-1" });
     examApi.getExamSchedule.mockResolvedValue({ examScheduleId: "sch-1", examRoomId: "room-1", entryOpensAt: "2026-11-20T09:00:00", entryClosesAt: "2026-11-20T09:30:00" });
     examApi.updateSharedExamShift.mockResolvedValue({ shiftId: "shift-9" });
@@ -934,15 +991,15 @@ describe("Examiner routes", () => {
   it("keeps the saved subject and exam visible when its package has left the available pool", async () => {
     examApi.getExamSubjects.mockResolvedValue(page([]));
     examApi.getSealedExamPapers.mockResolvedValue([]);
-    examApi.getExamSubject.mockResolvedValue({ examSubjectId: "saved-exam", subjectId: "subject-1", name: "SWE201 saved configuration", durationMinutes: 90, semesterId: "semester-1" });
+    examApi.getExamSubject.mockResolvedValue({ ...scheduleIdentity, examSubjectId: "saved-exam", subjectId: "subject-1", name: "SWE201 saved configuration", durationMinutes: 90, semesterId: "semester-1" });
     examApi.getSharedExamShift.mockResolvedValue({ shiftId: "shift-9", name: "Existing shift", startsAt: "2026-11-20T09:00:00", endsAt: "2026-11-20T11:00:00", status: "Draft", scheduleIds: ["sch-1"], examSubjectId: "saved-exam" });
     examApi.getExamSchedule.mockResolvedValue({ examScheduleId: "sch-1", examRoomId: "room-1", entryOpensAt: "2026-11-20T09:00:00", entryClosesAt: "2026-11-20T09:30:00" });
     renderRoute(<ScheduleDetailsRoute />, ["/examiner/schedule/new/details?edit=shift-9"]);
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Subject" })).toHaveValue("SWE201 · Software Engineering"));
-    expect(screen.getByRole("combobox", { name: "Exam configuration" })).toHaveTextContent("SWE201 saved configuration");
+    expect(screen.getByRole("combobox", { name: "Exam rules" })).toHaveTextContent("90 min");
     expect(screen.getByRole("combobox", { name: "Subject" })).toBeDisabled();
-    expect(screen.getByRole("combobox", { name: "Exam configuration" })).toBeDisabled();
-    expect(screen.getByText(/Fall 2026/)).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Exam rules" })).toBeDisabled();
+    expect(screen.getAllByText(/Fall 2026/).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Save and continue" })).toBeEnabled();
     expect(screen.queryByText(/No handed-over exam package is ready/)).not.toBeInTheDocument();
     expect(examApi.getExamSubject).toHaveBeenCalledWith("saved-exam");
@@ -955,7 +1012,7 @@ describe("Examiner routes", () => {
     renderRoute(<ScheduleDetailsRoute />, ["/examiner/schedule/new/details?edit=shift-9"]);
     const retry = await screen.findByRole("button", { name: "Try again" });
     expect(screen.getByRole("button", { name: "Save and continue" })).toBeDisabled();
-    examApi.getExamSubject.mockResolvedValue({ examSubjectId: "exam-subject-1", subjectId: "subject-1", name: "SWE201 Final", durationMinutes: 90, semesterId: "semester-1" });
+    examApi.getExamSubject.mockResolvedValue({ ...scheduleIdentity, examSubjectId: "exam-subject-1", subjectId: "subject-1", name: "SWE201 Final", durationMinutes: 90, semesterId: "semester-1" });
     fireEvent.click(retry);
     await waitFor(() => expect(screen.getByRole("button", { name: "Save and continue" })).toBeEnabled());
     expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
@@ -1001,9 +1058,10 @@ describe("Examiner routes", () => {
     renderRoute(<QuestionSelectionRoute />);
     await screen.findByText("Which process is iterative?", { exact: false });
     fireEvent.click(screen.getByRole("combobox", { name: "Filter by question type" }));
-    for (const name of ["Single choice", "Multiple choice", "Essay", "PlantUML", "Coding"]) expect(await screen.findByRole("option", { name })).toBeInTheDocument();
+    for (const name of ["Multiple choice", "Essay", "PlantUML", "Coding"]) expect(await screen.findByRole("option", { name })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("option", { name: "Multiple choice" }));
-    expect(screen.queryAllByRole("article")).toHaveLength(0);
+    expect(screen.queryByRole("option", { name: "Single choice" })).not.toBeInTheDocument();
+    expect(screen.getByText("Which process is iterative?", { exact: false })).toBeInTheDocument();
   });
 
   it("separates diagram and text essays and includes Multiple questions from later pages", async () => {

@@ -23,8 +23,8 @@
       <div class="hero-copy">
         <p class="guide-kicker">Hướng dẫn cài đặt · LearnAble Local TTS</p>
         <h1 id="page-title">Tạo giọng đọc trên máy của bạn</h1>
-        <p>Ứng dụng Windows dùng GPU NVIDIA trên máy giảng viên để tạo audio. Bạn chỉ cần cài ứng dụng, chọn bộ model do trường cấp và kết nối máy với LearnAble.</p>
-        <a class="download-link" href="https://drive.google.com/file/d/1aeYMl55FAF7NPWPkIkz5XkdX0BImHzIE/view?usp=sharing" target="_blank" rel="noopener noreferrer">Tải bộ cài từ Google Drive ↗</a>
+        <p>Tạo audio trên một máy Windows đã ghép nối TTS. Máy cá nhân không bắt buộc có GPU để dùng LearnAble hoặc nghe audio có sẵn. Chọn máy tạo TTS phù hợp, cài ứng dụng và kết nối với LearnAble.</p>
+        <a class="download-link" href="https://drive.google.com/file/d/1veoswacDWvfltOjzRuqKE15-TrjQ8b2G/view?usp=sharing" target="_blank" rel="noopener noreferrer">Tải bộ cài từ Google Drive ↗</a>
       </div>
       <aside class="hero-panel" aria-label="Những thứ cần nhận từ trường">
         <strong>Nhận đủ trước khi bắt đầu</strong>
@@ -52,8 +52,8 @@
       <article class="guide">
         <section class="guide-section" id="prepare">
           <div class="section-heading"><span class="section-number" aria-hidden="true">1</span><div><h2>Chuẩn bị</h2><p>Đảm bảo máy và thông tin bàn giao đã sẵn sàng.</p></div></div>
-          <p>Máy cần Windows 10/11 64-bit, GPU NVIDIA hoạt động, Internet và khoảng 15 GB dung lượng trống để cài ứng dụng, giải nén model và lưu file tạm. Bạn có thể xem tên GPU trong <strong>Task Manager → Performance → GPU</strong>.</p>
-          <div class="callout"><strong>Tải một gói từ Google Drive</strong><a href="https://drive.google.com/file/d/1aeYMl55FAF7NPWPkIkz5XkdX0BImHzIE/view?usp=sharing" target="_blank" rel="noopener noreferrer">Mở LearnAble-TTS-Handoff.zip</a>, chọn biểu tượng tải xuống của Google Drive rồi giải nén file vừa tải. Trong thư mục <code>LearnAble-TTS-Handoff</code> có <code>LearnAble-TTS-Setup.exe</code>, <code>model-ngoc-huyen-kaggle-20261108.zip</code> và file <code>.zip.sha256</code> cùng tên. Nhóm triển khai cần kiểm tra ZIP model khớp mã SHA-256 trước khi phát. Bạn không cần tự cài Python, CUDA Toolkit hoặc chạy Backend.</div>
+          <p>Máy chạy TTS Agent cần Windows 10/11 64-bit, Internet và khoảng 15 GB trống. Gói tạo audio local hiện tại dùng NVIDIA CUDA; đây không phải yêu cầu cho mọi máy dùng LearnAble. Nếu máy cá nhân không phù hợp, nhờ trường bố trí máy TTS tương thích và ghép nối bằng tài khoản Lecturer. Chưa xác nhận gói này tạo audio chỉ bằng CPU. Tạo audio bằng model được cấp không cần huấn luyện hay fine-tuning. Bạn có thể xem tên GPU trong <strong>Task Manager → Performance → GPU</strong>.</p>
+          <div class="callout"><strong>Tải một gói từ Google Drive</strong><a href="https://drive.google.com/file/d/1veoswacDWvfltOjzRuqKE15-TrjQ8b2G/view?usp=sharing" target="_blank" rel="noopener noreferrer">Mở LearnAble-TTS-Handoff.zip</a>, chọn biểu tượng tải xuống của Google Drive rồi giải nén file vừa tải. Trong thư mục <code>LearnAble-TTS-Handoff</code> có <code>LearnAble-TTS-Setup.exe</code>, <code>model-ngoc-huyen-kaggle-20261108.zip</code> và file <code>.zip.sha256</code> cùng tên. Nhóm triển khai cần kiểm tra ZIP model khớp mã SHA-256 trước khi phát. Bạn không cần tự cài Python, CUDA Toolkit hoặc chạy Backend.</div>
           <p>Gói này được cài từ thư mục trên máy. URL <code>artifacts.invalid</code> bên trong manifest không phải link tải; bạn không cần tìm URL manifest HTTPS.</p>
           <p><a href="/guides/local-tts-model/README.md" download="README-Local-TTS.md">Tải README để xem khi không mở trang này</a>.</p>
         </section>
@@ -99,10 +99,10 @@
           <p>Những lần sau, mở ứng dụng từ Start Menu hoặc để ứng dụng tự chạy cùng Windows. Nếu thấy <code>PAIRING_REQUIRED</code>, đăng ký lại thiết bị trên web. <strong>Pause / Resume</strong> chỉ tạm dừng nhận job mới; job đang chạy vẫn tiếp tục.</p>
           <div class="troubleshooting">
             <details><summary>Báo “already running” nhưng không thấy biểu tượng</summary><p>Ứng dụng đã chạy nền, không mở cửa sổ chính. Nhấn <strong>Win + B</strong> hoặc bấm dấu <strong>^ cạnh đồng hồ</strong> ở góc phải taskbar; tìm biểu tượng chiếc loa có tên <strong>LearnAble TTS Agent</strong> và nhấp chuột phải. Nếu vẫn không thấy, vào <strong>Windows Settings → Personalization → Taskbar → Other system tray icons</strong> và bật LearnAble TTS Agent nếu có. Nếu không có cả trong danh sách này, mở <strong>Task Manager → Details</strong>, kết thúc <code>LearnAble-TTS-Agent.exe</code> rồi chạy lại từ Start Menu. Nếu vẫn lặp lại, gửi ảnh toàn bộ góc phải taskbar cho nhóm hỗ trợ.</p></details>
-            <details><summary>Check GPU không thấy NVIDIA</summary><p>Kiểm tra GPU trong Task Manager và driver NVIDIA. Khởi động lại Windows sau khi cập nhật driver. Gửi tên GPU và lỗi cho nhóm kỹ thuật.</p></details>
+            <details><summary>Check GPU không thấy NVIDIA</summary><p>Nếu máy không có NVIDIA GPU tương thích, nhờ trường bố trí máy chạy TTS Agent phù hợp. Bạn vẫn có thể dùng LearnAble và nghe audio đã tạo. Nếu máy có GPU tương thích nhưng không nhận, kiểm tra driver NVIDIA và gửi lỗi cùng cấu hình máy cho nhóm kỹ thuật.</p></details>
             <details><summary>MODEL_SETUP_REQUIRED hoặc model lỗi</summary><p>Kiểm tra đã chọn đúng thư mục <code>model</code> chứa trực tiếp hai file manifest. Nhờ nhóm triển khai đối chiếu mã SHA-256 của ZIP với file <code>.zip.sha256</code> hoặc gửi lại gói nếu cần.</p></details>
             <details><summary>Ứng dụng báo IDLE nhưng web đang chờ audio</summary><p>Kiểm tra web và ứng dụng dùng cùng API/môi trường, cùng tài khoản Lecturer và model tương thích. Gửi thời điểm và mã lỗi cho nhóm kỹ thuật.</p></details>
-            <details><summary>Audio chờ lâu hoặc thất bại</summary><p>Chọn View Logs trong menu ứng dụng. Gửi mã lỗi, thời điểm, tên GPU; không gửi token, mật khẩu hoặc URL upload có chữ ký.</p></details>
+            <details><summary>Audio chờ lâu hoặc thất bại</summary><p>Chọn View Logs trong menu ứng dụng. Gửi mã lỗi, thời điểm, cấu hình máy; không gửi token, mật khẩu hoặc URL upload có chữ ký.</p></details>
           </div>
           <p>Trước khi gỡ cài đặt hoặc đổi tài khoản, chọn <strong>Unpair Device</strong>. Nếu máy mất mạng, thu hồi thiết bị trên web khi có mạng trở lại.</p>
         </section>

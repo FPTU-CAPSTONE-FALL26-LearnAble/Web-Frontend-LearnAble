@@ -3,7 +3,7 @@ import { useIsMutating } from "@tanstack/react-query";
 import { PersonAvatar } from "@/components/workbench/PersonAvatar";
 import { StudentPortrait } from "./StudentPortrait";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Armchair, ArrowLeft, CalendarDays, CheckCircle2, Clock, DoorOpen, Trash2, Upload, UserRound, Users, XCircle } from "lucide-react";
+import { AlertTriangle, Armchair, ArrowLeft, CalendarDays, CheckCircle2, Clock, DoorOpen, Upload, UserRound, Users, XCircle } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
 import { getRoomSeats } from "@/api/admin";
 import {
@@ -12,7 +12,6 @@ import {
   cancelExamEnrollment,
   autoAssignSeats,
   cancelExamSchedule,
-  deleteExamSchedule,
   getExamEnrollments,
   getExamInvigilators,
   getExamSchedule,
@@ -33,6 +32,7 @@ import { describeError } from "@/app/providers";
 import { useExpiredSession } from "@/features/auth/hooks/useExpiredSession";
 import { ScheduleTimeline, clock, minutesBetween } from "@/features/examiner/components/ScheduleTimeline";
 import { ShiftPackagePanel } from "@/features/examiner/components/ShiftPackagePanel";
+import { requireSelectedPackage } from "@/features/examiner/workflow/packageSelection";
 import { SeatingPlan } from "@/features/examiner/components/SeatingPlan";
 import type { BulkExamSchedulePlan } from "@/api/exams";
 import { ExamStatusLabel } from "@/features/examiner/components/ExamStatusLabel";
@@ -54,7 +54,7 @@ import {
 import { toast } from "@/shared/ui/primitives/toast";
 import { useEffect, useRef, useState } from "react";
 
-type ConfirmAction = "cancel" | "delete" | null;
+type ConfirmAction = "cancel" | null;
 
 const formatDateTime = (value: string) => new Intl.DateTimeFormat("en-GB", {
   day: "2-digit",
@@ -131,6 +131,11 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
     onError: (reason) => toast({ title: "Template could not be downloaded", description: importErrorText(reason), variant: "error" }),
   });
   const schedule = useQuery({ queryKey: ["examiner", "shared-room", scheduleId, "schedule"], queryFn: () => getExamSchedule(scheduleId), enabled: Boolean(scheduleId), refetchInterval: (query) => query.state.data?.status === "Open" ? 15_000 : false });
+  const roomPackage = useQuery({ queryKey: ["examiner", "room-package", scheduleId, schedule.data?.examShiftId], queryFn: async () => {
+    const verified = await requireSelectedPackage(schedule.data!.examShiftId);
+    if (verified.configuration.examSubjectId !== schedule.data!.examSubjectId) throw new Error("This room and its package use different exam configurations. Reload the shift before publishing.");
+    return verified;
+  }, enabled: !embedded && schedule.data?.status === "Draft", retry: false, meta: { silent: true } });
   const enrollments = useQuery({ queryKey: ["examiner", "shared-room", scheduleId, "enrollments"], queryFn: () => getExamEnrollments(scheduleId), enabled: Boolean(scheduleId), refetchInterval: 15_000 });
   const invigilators = useQuery({ queryKey: ["examiner", "shared-room", scheduleId, "invigilators"], queryFn: () => getExamInvigilators(scheduleId), enabled: Boolean(scheduleId), refetchInterval: 15_000 });
   const seating = useQuery({ queryKey: ["examiner", "shared-room", scheduleId, "seating"], queryFn: () => getExamSeating(scheduleId), enabled: Boolean(scheduleId), refetchInterval: 15_000 });
@@ -160,6 +165,8 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
       await queryClient.invalidateQueries({ queryKey: ["examiner", "shared-room", scheduleId] });
       const readiness = await getScheduleValidation(scheduleId);
       if (!readiness.isValid) throw new Error(readiness.errors.join(" ") || "Complete room setup before publishing.");
+      const verified = await requireSelectedPackage(schedule.data!.examShiftId, roomPackage.data?.selection.versionId);
+      if (verified.configuration.examSubjectId !== schedule.data!.examSubjectId) throw new Error("This room and its package use different exam configurations.");
       return publishExamSchedule(scheduleId);
     },
     onSuccess: async () => { await refreshSchedules(); toast({ title: "Schedule published", description: "Assigned students and lecturers can now see this exam schedule." }); },
@@ -183,11 +190,11 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
     onError: (reason) => toast({ title: "Draft schedule could not be updated", description: reason instanceof Error ? reason.message : "Review the time window and try again." }),
   });
   const lifecycle = useMutation({
-    mutationFn: (action: Exclude<ConfirmAction, null>) => action === "delete" ? deleteExamSchedule(scheduleId) : cancelExamSchedule(scheduleId),
-    onSuccess: async (_, action) => {
+    mutationFn: () => cancelExamSchedule(scheduleId),
+    onSuccess: async () => {
       setConfirmAction(null);
       await queryClient.invalidateQueries({ queryKey: ["examiner", "exam-schedules"] });
-      toast({ title: action === "delete" ? "Draft schedule deleted" : "Schedule cancelled" });
+      toast({ title: "Schedule cancelled" });
       navigate("/examiner/schedule");
     },
     onError: (reason) => toast({ title: "Schedule could not be updated", description: reason instanceof Error ? reason.message : "Refresh and try again." }),
@@ -271,9 +278,8 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
 
   const item = schedule.data;
   const startsInFuture = new Date(item.startsAt) > new Date();
-  const canDelete = item.status === "Draft";
   const canCancel = startsInFuture && (item.status === "Draft" || item.status === "Published");
-  const canPublish = item.status === "Draft" && (validation.data?.isValid || Boolean(draft && (draft.students?.size ?? 1) > 0 && (draft.invigilators?.size ?? 1) > 0)) && !validation.isFetching && !savePeople.isPending && !importStudents.isPending && !importInvigilators.isPending;
+  const canPublish = item.status === "Draft" && roomPackage.isSuccess && !roomPackage.isFetching && (validation.data?.isValid || Boolean(draft && (draft.students?.size ?? 1) > 0 && (draft.invigilators?.size ?? 1) > 0)) && !validation.isFetching && !savePeople.isPending && !importStudents.isPending && !importInvigilators.isPending;
   const look = statusLook[item.status] ?? { label: item.status, className: "border-border bg-muted text-muted-foreground", note: "" };
   const students = enrollments.isError ? [] : (enrollments.data ?? []).filter((student) => !/cancel/i.test(student.status));
   const seatByStudent = new Map((seating.data ?? []).map((seat) => [seat.studentId, seat]));
@@ -363,6 +369,7 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
           <h2 className="font-bold">
             {validation.isPending ? "Checking the schedule…" : validation.data?.isValid ? "Ready to publish" : "A few things to fix before publishing"}
           </h2>
+          {roomPackage.isError ? <p role="alert" className="mt-2 text-sm text-destructive">The package could not be verified for this room. Check the package in the shift details before publishing.</p> : null}
           {problems.length ? (
             <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{problems.map((message) => <li key={message}>{message}</li>)}</ul>
           ) : (
@@ -435,14 +442,13 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
       {!embedded ? editSection : null}
 
       {!embedded ? <footer className="flex flex-wrap justify-end gap-3 border-t border-border pt-5">
-        {canDelete ? <Button size="exam" variant="outline" onClick={() => setConfirmAction("delete")}><Trash2 />Delete draft</Button> : null}
         {canCancel ? <Button size="exam" variant="outline" onClick={() => setConfirmAction("cancel")}><XCircle />Cancel schedule</Button> : null}
       </footer> : null}
 
       <AlertDialog open={Boolean(confirmAction)} onOpenChange={(open) => { if (!open && !lifecycle.isPending) setConfirmAction(null); }}>
         <AlertDialogContent>
-          <AlertDialogHeader><AlertDialogTitle>{confirmAction === "delete" ? "Delete this draft schedule?" : "Cancel this schedule?"}</AlertDialogTitle><AlertDialogDescription>{confirmAction === "delete" ? "The draft, enrollments, lecturer assignments, and seating will be permanently removed." : "The schedule remains in history, but its active student and lecturer assignments will be cancelled."}</AlertDialogDescription></AlertDialogHeader>
-          <AlertDialogFooter><AlertDialogCancel disabled={lifecycle.isPending}>Keep schedule</AlertDialogCancel><AlertDialogAction variant="destructive" disabled={!confirmAction || lifecycle.isPending} onClick={() => { if (confirmAction) lifecycle.mutate(confirmAction); }}>{lifecycle.isPending ? "Updating…" : confirmAction === "delete" ? "Delete draft" : "Cancel schedule"}</AlertDialogAction></AlertDialogFooter>
+          <AlertDialogHeader><AlertDialogTitle>Cancel this schedule?</AlertDialogTitle><AlertDialogDescription>The schedule remains in history, but its active student and lecturer assignments will be cancelled.</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogFooter><AlertDialogCancel disabled={lifecycle.isPending}>Keep schedule</AlertDialogCancel><AlertDialogAction variant="destructive" disabled={!confirmAction || lifecycle.isPending} onClick={() => { if (confirmAction) lifecycle.mutate(); }}>{lifecycle.isPending ? "Updating…" : "Cancel schedule"}</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
     </section>

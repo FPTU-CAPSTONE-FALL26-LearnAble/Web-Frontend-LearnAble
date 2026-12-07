@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AudioLines, RotateCcw } from "lucide-react";
 import {
@@ -14,6 +15,8 @@ import { formatQuestionId } from "@/shared/strings/questionId";
 import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
 import { toast } from "@/shared/ui/primitives/toast";
+
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/shared/ui/primitives/alert-dialog";
 
 const POLL_MS = 3000;
 const MAX_FAILED_SHOWN = 5;
@@ -263,6 +266,7 @@ export function QuestionAudioStatus({ questionId, showActions = true }: { questi
 }
 
 export function QuestionAudioActions({ questionId }: { questionId: string }) {
+  const [confirmRegenerate, setConfirmRegenerate] = useState(false);
   const queryClient = useQueryClient();
   const status = useQuery({
     queryKey: [...audioGenerationKey, "question", questionId],
@@ -280,8 +284,9 @@ export function QuestionAudioActions({ questionId }: { questionId: string }) {
     onError: reportQueueFailure,
   });
   const local = useMutation({
-    mutationFn: () => generateLocalQuestionAudio(questionId),
+    mutationFn: (force: boolean) => generateLocalQuestionAudio(questionId, { includeOptions: true, force }),
     onSuccess: async (jobs) => {
+      setConfirmRegenerate(false);
       toast({
         title: "Local TTS requested",
         description: `${jobs.filter((job) => job.status === "Pending" || job.status === "Processing").length} audio segments are waiting for or being handled by your paired device.`,
@@ -296,16 +301,22 @@ export function QuestionAudioActions({ questionId }: { questionId: string }) {
       variant: "error",
     }),
   });
+  const hasReadyAudio = (status.data?.ready ?? 0) > 0;
+  const hasActiveJobs = status.data?.segments.some((segment) => segment.generationStatus === "Pending" || segment.generationStatus === "Processing") ?? false;
+  const allReady = Boolean(status.data?.totalSegments && status.data.ready === status.data.totalSegments);
   return (
     <div className="flex flex-wrap gap-2">
-      <Button type="button" disabled={local.isPending || !status.data} onClick={() => local.mutate()}>
+      <Button type="button" size="exam" disabled={local.isPending || hasActiveJobs || !status.data} onClick={() => { if (hasReadyAudio) setConfirmRegenerate(true); else local.mutate(false); }}>
         <AudioLines aria-hidden />
-        {local.isPending ? "Queueing Local TTS…" : "Create with Local TTS"}
+        {local.isPending ? "Queueing Local TTS…" : hasReadyAudio ? "Regenerate with Local TTS" : "Create with Local TTS"}
       </Button>
-      <Button type="button" variant="outline" disabled={!status.data?.workerEnabled || retry.isPending} onClick={() => retry.mutate()}>
+      <Button type="button" variant="outline" size="exam" disabled={!status.data?.workerEnabled || allReady || hasActiveJobs || local.isPending || retry.isPending} onClick={() => retry.mutate()}>
         <RotateCcw aria-hidden />
         {retry.isPending ? "Queueing audio…" : "Retry on server"}
       </Button>
+      <AlertDialog open={confirmRegenerate} onOpenChange={setConfirmRegenerate}>
+        <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Regenerate question audio?</AlertDialogTitle><AlertDialogDescription>This requests new audio for this question and its answer options, including segments that already have audio. Keep your paired TTS device running.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={local.isPending}>Keep existing audio</AlertDialogCancel><AlertDialogAction disabled={local.isPending} onClick={(event) => { event.preventDefault(); local.mutate(true); }}>{local.isPending ? "Queueing…" : "Regenerate audio"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -65,12 +65,18 @@ describe("sealed paper API", () => {
   });
 
   it("reports no package when none was attached or it was released", async () => {
+    client.request.mockResolvedValueOnce(envelope(null));
+    await expect(getShiftPaperSelection(shiftId)).resolves.toBeNull();
     client.request.mockRejectedValueOnce(new ApiFailure({ kind: "not_found" }));
     await expect(getShiftPaperSelection(shiftId)).resolves.toBeNull();
     client.request.mockResolvedValueOnce(envelope({ ...selection, releasedAt: "2026-11-13T03:00:00Z" }));
     await expect(getShiftPaperSelection(shiftId)).resolves.toBeNull();
     client.request.mockResolvedValueOnce(envelope(selection));
     await expect(getShiftPaperSelection(shiftId)).resolves.toMatchObject({ versionId });
+  });
+  it("does not treat an unsuccessful response as an unused package", async () => {
+    client.request.mockResolvedValueOnce({ success: false, message: "Cannot read selection", data: null });
+    await expect(getShiftPaperSelection(shiftId)).rejects.toThrow("api:server");
   });
 
   it("releases a package with the shift ETag", async () => {

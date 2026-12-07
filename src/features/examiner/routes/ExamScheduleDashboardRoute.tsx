@@ -1,11 +1,11 @@
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { CalendarDays, Eye, Trash2, XCircle } from "lucide-react";
+import { CalendarDays, Eye, XCircle } from "lucide-react";
 import { Button } from "@/shared/ui/primitives/button";
 import { Input } from "@/shared/ui/primitives/input";
 import { fetchAllPages } from "@/api/pagination";
-import { cancelExamSchedule, deleteExamSchedule, getExamRooms, getExamSchedules, type ExamSchedule } from "@/api/exams";
+import { cancelExamSchedule, getExamRooms, getExamSchedules, type ExamSchedule } from "@/api/exams";
 import { useExpiredSession } from "@/features/auth/hooks/useExpiredSession";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { cn } from "@/lib/utils";
@@ -181,7 +181,7 @@ export function ExamScheduleDashboardRoute() {
   const [roomSearch, setRoomSearch] = useState("");
   const [roomStatus, setRoomStatus] = useState("all");
   const [roomPage, setRoomPage] = useState(1);
-  const [pendingAction, setPendingAction] = useState<{ kind: "cancel" | "delete"; schedule: ExamSchedule } | null>(null);
+  const [pendingAction, setPendingAction] = useState<{ kind: "cancel"; schedule: ExamSchedule } | null>(null);
   const queryClient = useQueryClient();
   useRouteAnnouncer("Exam Schedule", "Exam Schedule and Shift Cockpit");
   const schedules = useQuery({
@@ -223,16 +223,15 @@ export function ExamScheduleDashboardRoute() {
     && `${room.roomCode} ${room.name ?? ""} ${room.building ?? ""}`.toLocaleLowerCase().includes(roomSearch.trim().toLocaleLowerCase()));
   const roomsPage = paginateItems(filteredRooms, roomPage, 5);
   const lifecycle = useMutation({
-    mutationFn: async (action: { kind: "cancel" | "delete"; schedule: ExamSchedule }) => {
-      if (action.kind === "delete") return deleteExamSchedule(action.schedule.examScheduleId);
+    mutationFn: async (action: { kind: "cancel"; schedule: ExamSchedule }) => {
       return cancelExamSchedule(action.schedule.examScheduleId);
     },
-    onSuccess: async (_, action) => {
+    onSuccess: async () => {
       setPendingAction(null);
       await queryClient.invalidateQueries({ queryKey: ["examiner", "exam-schedules"] });
       toast({
-        title: action.kind === "delete" ? "Draft schedule deleted" : "Exam schedule cancelled",
-        description: action.kind === "delete" ? "The unused draft and its assignments were removed." : "Assigned students and lecturers were cancelled with the schedule.",
+        title: "Exam schedule cancelled",
+        description: "Assigned students and lecturers were cancelled with the schedule.",
       });
     },
     onError: (error) => toast({
@@ -355,7 +354,6 @@ export function ExamScheduleDashboardRoute() {
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   <Button variant="outline" size="icon-sm" className="min-h-11 min-w-11" asChild><Link aria-label={`View details for ${schedule.examName ?? "Scheduled exam"}`} title="View details" to={`/examiner/schedule/shared/${schedule.examShiftId}?room=${schedule.examScheduleId}`}><Eye aria-hidden /></Link></Button>
-                  {schedule.status === "Draft" ? <Button variant="outline" size="icon-sm" className="min-h-11 min-w-11" aria-label={`Delete draft ${schedule.examName ?? "Scheduled exam"}`} title="Delete draft" onClick={() => setPendingAction({ kind: "delete", schedule })}><Trash2 aria-hidden /></Button> : null}
                   {schedule.status === "Draft" && new Date(schedule.startsAt) > now ? <Button variant="outline" size="icon-exam" aria-label={`Cancel ${schedule.examName ?? "schedule"}`} title="Cancel schedule" onClick={() => setPendingAction({ kind: "cancel", schedule })}><XCircle aria-hidden /></Button> : null}
                 </div>
                 <div className="flex w-20 shrink-0 justify-end"><Status tone={schedule.status === "Cancelled" ? "danger" : schedule.status === "Draft" ? "info" : "success"}>{schedule.status}</Status></div>
@@ -369,11 +367,9 @@ export function ExamScheduleDashboardRoute() {
       <AlertDialog open={Boolean(pendingAction)} onOpenChange={(open) => { if (!open && !lifecycle.isPending) setPendingAction(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{pendingAction?.kind === "delete" ? "Delete this draft schedule?" : "Cancel this exam schedule?"}</AlertDialogTitle>
+            <AlertDialogTitle>Cancel this exam schedule?</AlertDialogTitle>
             <AlertDialogDescription>
-              {pendingAction?.kind === "delete"
-                ? "This permanently removes the Draft schedule, its enrollments, lecturer assignments, and generated seating."
-                : "The schedule will remain in history, but its student enrollments and lecturer assignments will be cancelled. This is only allowed before the shift starts."}
+              The schedule will remain in history, but its student enrollments and lecturer assignments will be cancelled. This is only allowed before the shift starts.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -383,7 +379,7 @@ export function ExamScheduleDashboardRoute() {
               disabled={!pendingAction || lifecycle.isPending}
               onClick={() => { if (pendingAction) lifecycle.mutate(pendingAction); }}
             >
-              {lifecycle.isPending ? "Updating…" : pendingAction?.kind === "delete" ? "Delete draft" : "Cancel schedule"}
+              {lifecycle.isPending ? "Updating…" : "Cancel schedule"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

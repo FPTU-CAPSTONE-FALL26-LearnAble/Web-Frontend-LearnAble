@@ -110,6 +110,7 @@ vi.mock("@/api/exams", () => ({
       description: null,
       isActive: true,
     },
+    { examTypeId: "exam-type-pe", code: "PE", name: "Practical Exam", isActive: true },
     {
       examTypeId: "exam-type-practice",
       code: "PRACTICE",
@@ -282,6 +283,7 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     expect(lecturerApi.updateQuestion).toHaveBeenCalledWith("edit-1", expect.objectContaining({
       questionType: "Essay",
       answerFormat: "PlantUml",
+      examTypeId: "exam-type-pe",
       maxWords: null,
       gradingCriteria: "Actors and use cases",
       referenceAnswer: "@startuml actor Student @enduml",
@@ -549,7 +551,7 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     await user.click(screen.getByRole("button", { name: "Save to Question Bank" }));
     await waitFor(() => expect(lecturerApi.createQuestionWithOptions).toHaveBeenCalled());
     expect(lecturerApi.createQuestionWithOptions).toHaveBeenCalledWith(
-      expect.objectContaining({ content: "Find the largest value.", questionType: "Coding" }), [],
+      expect.objectContaining({ content: "Find the largest value.", questionType: "Coding", examTypeId: "exam-type-pe" }), [],
     );
     expect(saveCodingQuestion).toHaveBeenCalledWith("created-question", expect.objectContaining({
       inputDescription: "Read n integers.", outputDescription: "Print the largest integer.", constraints: "1 to 100 integers.",

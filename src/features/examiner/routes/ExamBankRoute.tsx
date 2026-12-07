@@ -308,7 +308,7 @@ export function ExamBankRoute() {
               Export
             </Button>
             <Button asChild>
-              <Link to={paths.setup}>
+              <Link to={`${paths.setup}?new=1`}>
                 <FilePlus2 />
                 Create exam paper
               </Link>

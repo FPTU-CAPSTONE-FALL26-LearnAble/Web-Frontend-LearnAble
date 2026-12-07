@@ -101,6 +101,19 @@ describe("QuestionAudioStatus", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
   });
 
+  it("does not retry ready audio on the server and explicitly forces local regeneration", async () => {
+    api.getQuestionAudioGeneration.mockResolvedValue({ questionId: "question-1", totalSegments: 1, ready: 1, workerEnabled: true, segments: [{ ...failedSegment, optionId: null, generationStatus: "Ready", hasAudio: true }] });
+    show(<QuestionAudioStatus questionId="question-1" />);
+    await screen.findByText("1 of 1 audio segments ready");
+    expect(screen.getByRole("button", { name: "Retry on server" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Regenerate with Local TTS" }));
+    await userEvent.click(screen.getByRole("button", { name: "Keep existing audio" }));
+    expect(api.generateLocalQuestionAudio).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Regenerate with Local TTS" }));
+    await userEvent.click(screen.getByRole("button", { name: "Regenerate audio" }));
+    await waitFor(() => expect(api.generateLocalQuestionAudio).toHaveBeenCalledWith("question-1", { includeOptions: true, force: true }));
+  });
+
   it("lists each segment with its status and retries this question", async () => {
     api.getQuestionAudioGeneration.mockResolvedValue({
       questionId: "question-1", totalSegments: 2, ready: 1, workerEnabled: true,
@@ -110,8 +123,10 @@ describe("QuestionAudioStatus", () => {
     expect(await screen.findByText("1 of 2 audio segments ready")).toBeInTheDocument();
     expect(screen.getByText("Question text")).toBeInTheDocument();
     expect(screen.getByText("Failed")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Create with Local TTS" }));
-    await waitFor(() => expect(api.generateLocalQuestionAudio).toHaveBeenCalledWith("question-1"));
+    await userEvent.click(screen.getByRole("button", { name: "Regenerate with Local TTS" }));
+    expect(api.generateLocalQuestionAudio).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Regenerate audio" }));
+    await waitFor(() => expect(api.generateLocalQuestionAudio).toHaveBeenCalledWith("question-1", { includeOptions: true, force: true }));
     await userEvent.click(screen.getByRole("button", { name: "Retry on server" }));
     await waitFor(() => expect(api.queueQuestionAudioGeneration).toHaveBeenCalledWith("question-1"));
   });

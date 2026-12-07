@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { MemoryRouter, Route, Routes } from "react-router";
 import type { ReactNode } from "react";
 import { ShiftPackagePanel } from "@/features/examiner/components/ShiftPackagePanel";
 import { SealPaperRoute } from "./SealPaperRoute";
@@ -14,6 +14,9 @@ const exams = vi.hoisted(() => ({
   sealExamPaper: vi.fn(async () => sealed()),
   getMySealedPapers: vi.fn(),
   getSealedExamPapers: vi.fn(),
+  getSealedExamPaper: vi.fn(),
+  getExamSubject: vi.fn(),
+  getExamTypes: vi.fn(async () => [{ examTypeId: "t", code: "FE" }]),
   handoverSealedPaper: vi.fn(async () => ({})),
   withdrawSealedPaper: vi.fn(async () => ({})),
   getSharedExamShift: vi.fn(),
@@ -36,8 +39,7 @@ const sealed = (overrides: Record<string, unknown> = {}) => ({
 const audio = (total: number, ready: number) => ({ questionId: "q", totalSegments: total, ready, workerEnabled: true, segments: [] });
 
 function show(element: ReactNode, path: string, route = "*") {
-  const router = createMemoryRouter([{ path: route, element }], { initialEntries: [path] });
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /><Toaster /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={[path]}><Routes><Route path={route} element={element} /></Routes><Toaster /></MemoryRouter></QueryClientProvider>);
 }
 
 beforeAll(() => {
@@ -46,6 +48,8 @@ beforeAll(() => {
 });
 beforeEach(() => {
   vi.clearAllMocks();
+  exams.getExamSubject.mockResolvedValue({ examSubjectId: "e", subjectId: "s", semesterId: "m", examTypeId: "t" });
+  exams.getSealedExamPaper.mockResolvedValue(sealed());
   exams.getScheduleValidation.mockResolvedValue({ isValid: true, errors: [] });
   lecturer.getQuestionImages.mockImplementation(async (questionId: string) => ({ questionId, revision: '"r1"', images: [] }));
   useOperationProgress.setState({ open: false, steps: [], title: "", message: "", phase: "running", minimized: false });
@@ -189,24 +193,23 @@ describe("SealedPapersRoute", () => {
 describe("ShiftPackagePanel", () => {
   it("attaches a package using the shift ETag and an idempotency key", async () => {
     const user = userEvent.setup();
-    exams.getSharedExamShift.mockResolvedValue({ shiftId: "sh", eTag: '"s-1"' });
+    exams.getSharedExamShift.mockResolvedValue({ shiftId: "sh", examSubjectId: "e", eTag: '"s-1"' });
     exams.getShiftPaperSelection.mockResolvedValue(null);
     exams.getSealedExamPapers.mockResolvedValue([]);
     show(<ShiftPackagePanel shiftId="sh" scheduleStatus="Draft" />, "/examiner/schedule/x");
-    await user.click(await screen.findByRole("button", { name: "Attach a package" }));
+    await user.click(await screen.findByRole("button", { name: "Draw compatible paper" }));
     await waitFor(() => expect(exams.selectShiftPaper).toHaveBeenCalledWith("sh", '"s-1"', expect.stringMatching(/^[0-9a-f-]{36}$/)));
   });
 
-  it("shows the attached package and releases it", async () => {
-    const user = userEvent.setup();
-    exams.getSharedExamShift.mockResolvedValue({ shiftId: "sh", eTag: '"s-1"' });
+  it("shows the actual attached package without offering a separate release action", async () => {
+    exams.getSharedExamShift.mockResolvedValue({ shiftId: "sh", examSubjectId: "e", eTag: '"s-1"' });
     exams.getShiftPaperSelection.mockResolvedValue({ selectionId: "a", shiftId: "sh", versionId: "v1", operationId: "o", selectedAt: "2026-11-13T02:00:00Z", releasedAt: null, consumedAt: null });
     exams.getSealedExamPapers.mockResolvedValue([sealed()]);
     show(<ShiftPackagePanel shiftId="sh" scheduleStatus="Published" />, "/examiner/schedule/x");
     expect(await screen.findByText("CSD201 FE")).toBeInTheDocument();
     expect(screen.getByText("Version 2")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Release package" }));
-    await waitFor(() => expect(exams.releaseShiftPaper).toHaveBeenCalledWith("sh", '"s-1"'));
+    expect(screen.queryByRole("button", { name: "Release package" })).not.toBeInTheDocument();
+    expect(exams.getSealedExamPaper).toHaveBeenCalledWith("v1");
   });
 
   it("publishes the shift once a package is attached, then opens it for every room", async () => {
@@ -214,9 +217,10 @@ describe("ShiftPackagePanel", () => {
     const attached = { selectionId: "a", shiftId: "sh", versionId: "v1", operationId: "o", selectedAt: "2026-11-13T02:00:00Z", releasedAt: null, consumedAt: null };
     exams.getShiftPaperSelection.mockResolvedValue(attached);
     exams.getSealedExamPapers.mockResolvedValue([sealed()]);
-    exams.getSharedExamShift.mockResolvedValue({ shiftId: "sh", eTag: '"s-1"', status: "Draft", scheduleIds: ["room-1"] });
+    exams.getSharedExamShift.mockResolvedValue({ shiftId: "sh", examSubjectId: "e", eTag: '"s-1"', status: "Draft", scheduleIds: ["room-1"] });
     show(<ShiftPackagePanel shiftId="sh" scheduleStatus="Draft" />, "/examiner/schedule/x");
-    await user.click(await screen.findByRole("button", { name: "Publish shift" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Publish shift" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Publish shift" }));
     await waitFor(() => expect(exams.publishSharedExamShift).toHaveBeenCalledWith("sh", '"s-1"'));
   });
 
@@ -224,19 +228,20 @@ describe("ShiftPackagePanel", () => {
     const user = userEvent.setup();
     exams.getShiftPaperSelection.mockResolvedValue({ selectionId: "a", shiftId: "sh", versionId: "v1", operationId: "o", selectedAt: "2026-11-13T02:00:00Z", releasedAt: null, consumedAt: null });
     exams.getSealedExamPapers.mockResolvedValue([sealed()]);
-    exams.getSharedExamShift.mockResolvedValue({ shiftId: "sh", eTag: '"s-2"', status: "Published" });
+    exams.getSharedExamShift.mockResolvedValue({ shiftId: "sh", examSubjectId: "e", eTag: '"s-2"', status: "Published" });
     show(<ShiftPackagePanel shiftId="sh" scheduleStatus="Published" />, "/examiner/schedule/x");
-    await user.click(await screen.findByRole("button", { name: "Open exam for every room" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Open exam for every room" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Open exam for every room" }));
     await waitFor(() => expect(exams.openSharedExamShift).toHaveBeenCalledWith("sh", '"s-2"'));
     expect(screen.queryByRole("button", { name: "Release package" })).not.toBeInTheDocument();
   });
 
   it("cannot change the package once the exam has started", async () => {
-    exams.getSharedExamShift.mockResolvedValue({ shiftId: "sh", eTag: '"s-1"' });
+    exams.getSharedExamShift.mockResolvedValue({ shiftId: "sh", examSubjectId: "e", eTag: '"s-1"' });
     exams.getShiftPaperSelection.mockResolvedValue(null);
     exams.getSealedExamPapers.mockResolvedValue([]);
     show(<ShiftPackagePanel shiftId="sh" scheduleStatus="Open" />, "/examiner/schedule/x");
     expect(await screen.findByText(/can no longer change/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Attach a package" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Draw compatible paper" })).not.toBeInTheDocument();
   });
 });

@@ -24,6 +24,7 @@ import {
   updateSlideTtsText,
   type MaterialTtsAudio,
 } from "@/api/materialTts";
+import { UnsavedChangesDialog } from "@/features/lecturer/shared/components/UnsavedChangesDialog";
 import { useExpiredSession } from "@/features/auth/hooks/useExpiredSession";
 import { Breadcrumb, PageHeading, ReadState, StatusBadge } from "@/features/lecturer/shared/components/Workbench";
 import { Button } from "@/shared/ui/primitives/button";
@@ -59,7 +60,7 @@ export function MaterialAudioStudioRoute() {
   const { materialId = "" } = useParams();
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState("");
-  const [ttsText, setTtsText] = useState("");
+  const [narrationDrafts, setNarrationDrafts] = useState<Record<string, string>>({});
   const [batchId, setBatchId] = useState(() => typeof window === "undefined" ? "" : window.sessionStorage.getItem(`material-tts-batch:${materialId}`) ?? "");
   const [jobId, setJobId] = useState("");
   const [pagePlayback, setPagePlayback] = useState<{ url: string; slideId: string; audio: MaterialTtsAudio } | null>(null);
@@ -149,6 +150,8 @@ export function MaterialAudioStudioRoute() {
   const unitLabel = unit === "slide" ? "Slide" : "Page";
   const supportedFormat = format === "pdf";
   const selected = slides.find((slide) => slide.slideId === selectedId) ?? slides[0];
+  const ttsText = selected ? narrationDrafts[selected.slideId] ?? selected.ttsText ?? formatNarrationText(selected.originalText ?? "") : "";
+
   const slideHistory = useQuery({
     queryKey: ["material-tts", "versions", selected?.slideId],
     queryFn: () => getSlideAudioVersions(selected!.slideId), enabled: Boolean(selected),
@@ -161,6 +164,9 @@ export function MaterialAudioStudioRoute() {
   const pageCount = Math.ceil(slides.length / pageSize);
   const visibleSlides = slides.slice(listPage * pageSize, (listPage + 1) * pageSize);
   const selectSlide = (slideId: string) => {
+    pageAudioRef.current?.pause();
+    stopWholePlayback();
+    setPagePlaybackTime({ current: 0, duration: 0 });
     setSelectedId(slideId);
     setPagePlayback(null);
   };
@@ -177,9 +183,8 @@ export function MaterialAudioStudioRoute() {
     if (!selectedId && slides[0]) setSelectedId(slides[0].slideId);
   }, [selectedId, slides]);
   useEffect(() => {
-    setTtsText(formatNarrationText(selected?.ttsText ?? selected?.originalText ?? ""));
     setPagePlayback(null);
-  }, [selected?.slideId, selected?.ttsText, selected?.originalText]);
+  }, [selected?.slideId]);
 
   const jobs = batchQuery.data?.jobs ?? [];
   const selectedVersionJobs = jobs.filter((job) => job.audioVersion === selectedVersionNumber && isRunning(job.status));
@@ -210,8 +215,16 @@ export function MaterialAudioStudioRoute() {
     if (jobs.length > 0 && !jobs.some((job) => isRunning(job.status))) void refreshSlides();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [batchQuery.dataUpdatedAt]);
+  const persistNarration = async ({ slideId, text }: { slideId: string; text: string }) => {
+    await updateSlideTtsText(slideId, text);
+    queryClient.setQueryData<Awaited<ReturnType<typeof getMaterialTtsSlides>>>(["material-tts", "slides", materialId], (current) => current?.map((slide) => slide.slideId === slideId ? { ...slide, ttsText: text } : slide));
+    setNarrationDrafts((current) => {
+      if (current[slideId] !== text) return current;
+      const next = { ...current }; delete next[slideId]; return next;
+    });
+  };
   const saveText = useMutation({
-    mutationFn: () => updateSlideTtsText(selected!.slideId, ttsText.trim()),
+    mutationFn: persistNarration,
     onSuccess: async () => {
       await refreshSlides();
       toast({ title: "TTS text saved", description: "The corrected text will be used for the next audio version.", variant: "success" });
@@ -219,9 +232,10 @@ export function MaterialAudioStudioRoute() {
     onError: (error) => toast({ title: "TTS text could not be saved", description: describeError(error), variant: "error" }),
   });
   const generateOne = useMutation({
-    mutationFn: () => {
-      const input = { text: ttsText.trim(), voiceId: defaultVoice, speed: defaultSpeed };
-      return (selected?.audioVersions?.length ? regenerateSlideAudio : generateSlideAudio)(selected!.slideId, input);
+    mutationFn: async ({ slideId, text, regenerate }: { slideId: string; text: string; regenerate: boolean }) => {
+      await persistNarration({ slideId, text });
+      const input = { text, voiceId: defaultVoice, speed: defaultSpeed };
+      return (regenerate ? regenerateSlideAudio : generateSlideAudio)(slideId, input);
     },
     onSuccess: (job) => {
       setJobId(job.jobId);
@@ -231,7 +245,13 @@ export function MaterialAudioStudioRoute() {
     onError: (error) => toast({ title: "Audio could not be queued", description: describeError(error), variant: "error" }),
   });
   const generateAll = useMutation({
-    mutationFn: () => generateMaterialAudio(materialId, { voiceId: defaultVoice, speed: defaultSpeed }),
+    mutationFn: async (drafts: Record<string, string>) => {
+      for (const [slideId, text] of Object.entries(drafts)) {
+        if (!text.trim()) throw new Error("A narration draft is empty. Add text or save the page before generating the document.");
+        await persistNarration({ slideId, text });
+      }
+      return generateMaterialAudio(materialId, { voiceId: defaultVoice, speed: defaultSpeed });
+    },
     onSuccess: (batch) => {
       queryClient.setQueryData(["material-tts", "batch", batch.batchId], batch);
       setBatchId(batch.batchId);
@@ -398,7 +418,12 @@ export function MaterialAudioStudioRoute() {
   const changeNarrationText = (value: string) => {
     wholeAudioRef.current?.pause();
     pageAudioRef.current?.pause();
-    setTtsText(value);
+    if (selected) setNarrationDrafts((current) => {
+      const next = { ...current };
+      if (value === (selected.ttsText ?? formatNarrationText(selected.originalText ?? ""))) delete next[selected.slideId];
+      else next[selected.slideId] = value;
+      return next;
+    });
   };
   const pauseNarration = () => {
     wholeAudioRef.current?.pause();
@@ -412,10 +437,11 @@ export function MaterialAudioStudioRoute() {
 
   return (
     <div className="space-y-6">
+      <UnsavedChangesDialog dirty={Object.keys(narrationDrafts).length > 0} description="Your narration edits have not been saved. Save the edited pages or generate audio before leaving to keep your changes." />
       <Breadcrumb parent="Learning Materials" path="/lecturer/materials" current="Audio studio" currentClassName="font-semibold text-primary" />
       <PageHeading title="Material Audio Studio">
         <Button variant="outline" asChild><Link to="/lecturer/materials">Back to materials</Link></Button>
-        <Button disabled={!slides.length || !defaultVoice || generateAll.isPending} onClick={() => generateAll.mutate()}>
+        <Button disabled={!slides.length || !defaultVoice || generateAll.isPending || generateOne.isPending || saveText.isPending} onClick={() => generateAll.mutate({ ...narrationDrafts })}>
           {generateAll.isPending ? <LoaderCircle aria-hidden className="animate-spin" /> : <Sparkles aria-hidden />}
           Generate all audio
         </Button>
@@ -581,9 +607,10 @@ export function MaterialAudioStudioRoute() {
                     onChange={changeNarrationText}
                     onPause={pauseNarration}
                   />
+                  <p role="status" className="text-xs text-muted-foreground">{Object.hasOwn(narrationDrafts, selected.slideId) ? "Unsaved changes · generating audio saves this page first." : "Narration text is up to date."}</p>
                   <div className="flex flex-wrap gap-2">
-                    <Button variant="outline" disabled={!ttsText.trim() || saveText.isPending} onClick={() => saveText.mutate()}><Save aria-hidden />{saveText.isPending ? "Saving…" : "Save text"}</Button>
-                    <Button disabled={!ttsText.trim() || !defaultVoice || generateOne.isPending} onClick={() => generateOne.mutate()}><Sparkles aria-hidden />{generateOne.isPending ? "Queuing…" : selected.audioVersions?.length ? "Regenerate audio" : "Generate audio"}</Button>
+                    <Button variant="outline" disabled={!ttsText.trim() || saveText.isPending || generateOne.isPending || generateAll.isPending} onClick={() => saveText.mutate({ slideId: selected.slideId, text: ttsText })}><Save aria-hidden />{saveText.isPending ? "Saving…" : "Save text"}</Button>
+                    <Button disabled={!ttsText.trim() || !defaultVoice || generateOne.isPending || saveText.isPending || generateAll.isPending} onClick={() => generateOne.mutate({ slideId: selected.slideId, text: ttsText, regenerate: selectedAudioVersions.length > 0 })}><Sparkles aria-hidden />{generateOne.isPending ? "Queuing…" : selectedAudioVersions.length ? "Regenerate audio" : "Generate audio"}</Button>
                   </div>
                   <p className="text-xs text-muted-foreground">Voice: {defaultVoice || "Not configured by the server"} · Speed: {defaultSpeed}× · Model: {optionsQuery.data?.modelId || "Not reported"}</p>
                 </div>

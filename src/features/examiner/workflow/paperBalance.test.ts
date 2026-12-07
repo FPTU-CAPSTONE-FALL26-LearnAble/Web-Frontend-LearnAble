@@ -66,3 +66,10 @@ describe("balanceHints", () => {
     expect(balanceHints(balance, DEFAULT_DIFFICULTY_TARGET)).toContain("Every question is single choice.");
   });
 });
+
+it("counts PlantUML separately from written essays", () => {
+  const questions = [{ questionId: "diagram", questionType: "Essay", answerFormat: "PlantUml", defaultScore: 3 }, { questionId: "essay", questionType: "Essay", answerFormat: "Text", defaultScore: 2 }];
+  const result = computePaperBalance(questions.map((question) => ({ questionId: question.questionId, maxScore: question.defaultScore })), questions, questions);
+  expect(result.type.find((slice) => slice.key === "Diagram")).toMatchObject({ label: "PlantUML", count: 1, score: 3, countPercent: 50, available: 1 });
+  expect(result.type.find((slice) => slice.key === "Essay")).toMatchObject({ count: 1, score: 2 });
+});

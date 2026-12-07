@@ -87,7 +87,7 @@ export function ExamSetupRoute() {
   const navigate = useNavigate();
   const paths = usePreparationPaths();
   const { draft, setDraft, reset } = useExamPreparationDraft();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const subjects = useQuery({ queryKey: ["catalog", "subjects"], queryFn: () => fetchAllPages((PageNumber, PageSize) => getSubjects({ PageNumber, PageSize })) });
   const semesters = useQuery({ queryKey: ["catalog", "semesters"], queryFn: () => getSemesters() });
   const examTypes = useQuery({ queryKey: ["exam-types"], queryFn: getExamTypes });
@@ -95,24 +95,34 @@ export function ExamSetupRoute() {
   const selectedSubject = subjects.data?.items.find((item) => item.subjectId === draft.subjectId);
   const selectedSemester = semesters.data?.items.find((item) => item.semesterId === draft.semesterId);
   const selectedExamType = examTypes.data?.find((item) => item.examTypeId === draft.examTypeId);
-  // Editing is asked for by the address (?edit=1). Opening this step any other way starts a new exam,
-  // so a draft left over from an earlier edit never locks the subject, semester and exam type.
+  // ?edit=1 opens an existing paper; ?new=1 starts a fresh workflow.
+  // Returning between steps without either flag preserves the current draft.
   const wantsEdit = params.get("edit") === "1";
   const editing = draft.editingPaper && wantsEdit;
+  const startingNew = params.get("new") === "1" && !wantsEdit;
+  useEffect(() => {
+    if (!startingNew) return;
+    const practice = params.get("purpose") === "practice";
+    lastAutomaticPaper.current = { code: "", name: "" };
+    setDraft({ ...emptyExamPreparation, purpose: practice ? "Practice" : "Official", cameraRequired: !practice });
+    const next = new URLSearchParams(params);
+    next.delete("new");
+    setParams(next, { replace: true });
+  }, [startingNew, params, setParams, setDraft]);
   const requestedPurposeApplied = useRef(false);
   useEffect(() => {
-    if (requestedPurposeApplied.current || wantsEdit || params.get("purpose") !== "practice") return;
+    if (startingNew || requestedPurposeApplied.current || wantsEdit || params.get("purpose") !== "practice") return;
     requestedPurposeApplied.current = true;
     if (draft.purpose !== "Practice") setDraft({ ...emptyExamPreparation, purpose: "Practice", cameraRequired: false });
-  }, [draft.purpose, params, setDraft, wantsEdit]);
+  }, [draft.purpose, params, setDraft, wantsEdit, startingNew]);
   const purposeExamTypes = activeExamTypes(examTypes.data ?? []);
   const steps = draft.purpose === "Practice" ? practicePreparationSteps : PREPARATION_STEPS;
   useEffect(() => {
-    if (draft.editingPaper && !wantsEdit) reset();
-  }, [draft.editingPaper, wantsEdit, reset]);
+    if (draft.editingPaper && !wantsEdit && !startingNew) reset();
+  }, [draft.editingPaper, wantsEdit, startingNew, reset]);
   useEffect(() => {
     // An existing paper keeps its own code and name; only a new paper gets suggestions.
-    if (editing || !selectedSubject || !selectedSemester || !selectedExamType) return;
+    if (startingNew || editing || !selectedSubject || !selectedSemester || !selectedExamType) return;
     // The Backend marks non-production records, such as "Final (development)" with code DEV_FINAL.
     // A paper code and name are read by people, so they use the cleaned-up wording.
     const code = `${selectedSubject.subjectCode}-${formatExamTypeCode(selectedExamType)}-${selectedSemester.semesterCode}-01`.toUpperCase();
@@ -130,7 +140,7 @@ export function ExamSetupRoute() {
         ? current
         : { ...current, paperCode: nextCode, paperName: nextName };
     });
-  }, [editing, selectedSubject, selectedSemester, selectedExamType, setDraft]);
+  }, [startingNew, editing, selectedSubject, selectedSemester, selectedExamType, setDraft]);
   useExpiredSession(subjects.error || semesters.error || examTypes.error);
   const create = useMutation({
     mutationFn: async () => {

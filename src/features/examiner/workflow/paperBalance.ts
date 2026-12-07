@@ -1,4 +1,6 @@
-export type BalanceQuestion = { questionId: string; difficulty?: string | null; questionType?: string | null; defaultScore: number };
+import { questionCategory } from "./questionCategory";
+
+export type BalanceQuestion = { questionId: string; difficulty?: string | null; questionType?: string | null; answerFormat?: string | null; defaultScore: number };
 export type BalanceSelection = { questionId: string; maxScore: number };
 
 export type BalanceSlice = {
@@ -22,8 +24,8 @@ export type PaperBalance = {
 };
 
 export const DIFFICULTY_ORDER = ["Easy", "Medium", "Hard"] as const;
-export const TYPE_ORDER = ["Single", "Multiple", "Essay", "Coding"] as const;
-export const TYPE_LABELS: Record<string, string> = { Single: "Single choice", Multiple: "Multiple choice", Essay: "Essay", Coding: "Coding" };
+export const TYPE_ORDER = ["Single", "Multiple", "Essay", "Diagram", "Coding"] as const;
+export const TYPE_LABELS: Record<string, string> = { Single: "Single choice", Multiple: "Multiple choice", Essay: "Essay", Diagram: "PlantUML", Coding: "Coding" };
 
 /** The mix people usually aim for; only a starting point the examiner can change. */
 export const DEFAULT_DIFFICULTY_TARGET: Record<(typeof DIFFICULTY_ORDER)[number], number> = { Easy: 30, Medium: 50, Hard: 20 };
@@ -70,7 +72,7 @@ export function computePaperBalance(selected: BalanceSelection[], bank: BalanceQ
   const byId = new Map(bank.map((question) => [question.questionId, question]));
   const totalScore = selected.reduce((sum, item) => sum + item.maxScore, 0);
   const difficultyOf = (question: BalanceQuestion | undefined) => question?.difficulty || "Other";
-  const typeOf = (question: BalanceQuestion | undefined) => question?.questionType || "Other";
+  const typeOf = (question: BalanceQuestion | undefined) => question ? questionCategory({ questionType: question.questionType || "Other", answerFormat: question.answerFormat }) : "Other";
   return {
     count: selected.length,
     totalScore,
