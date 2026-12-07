@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { describeError } from "@/app/providers";
 import {
   savePracticeAnswer,
@@ -8,9 +8,11 @@ import {
   type PracticeAttempt,
   type PracticeSession,
 } from "@/api/studentPractice";
+import { getShortcuts } from "@/api/shortcuts";
 import { practiceKeys, usePracticeAttempt } from "@/features/practice/api/usePracticeSessions";
 import { isSupportedCoding, toPlayerQuestions } from "@/features/practice/attempt/playerMapping";
 import { useCodeRuns } from "@/features/practice/attempt/useCodeRuns";
+import { usePracticeShortcuts } from "@/features/practice/attempt/usePracticeShortcuts";
 import {
   formatRemaining,
   useAttemptAnswers,
@@ -22,6 +24,7 @@ import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { vi } from "@/shared/strings/vi";
 import { AssessmentPlayer } from "@/shared/ui/patterns/exam/AssessmentPlayer";
 import { SaveStatus } from "@/shared/ui/patterns/exam/SaveStatus";
+import type { OptionsView } from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
 import type { PlayerNavigation } from "@/shared/ui/patterns/exam/assessment-player-types";
 import { Button } from "@/shared/ui/primitives/button";
 import {
@@ -145,6 +148,27 @@ function LiveAttempt({
   const seconds = useRemainingSeconds(attempt.deadlineAt, attempt.serverNow);
   const timeUp = seconds === 0;
 
+  // The student's own shortcuts (FR-52), the ones the desktop exam app also
+  // applies. Without them (not set, or not loaded) the player works as usual.
+  const shortcuts = useQuery({ queryKey: ["my-shortcuts"], queryFn: getShortcuts, retry: false });
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [optionsView, setOptionsView] = useState<OptionsView>("menu");
+  const controls = usePracticeShortcuts({
+    shortcuts: shortcuts.data ?? [],
+    target: { questions, navigation, navigate: setNavigation, answers, answer: change },
+    locked: submitting || timeUp || confirming || optionsOpen,
+    // F1 opens Options on Keyboard and gestures, and closes it again.
+    onControlsKey: () => {
+      if (optionsOpen && optionsView === "controls") {
+        setOptionsOpen(false);
+        return;
+      }
+      if (confirming) return;
+      setOptionsView("controls");
+      setOptionsOpen(true);
+    },
+  });
+
   const submit = async () => {
     if (submitting) return;
     setSubmitting(true);
@@ -251,6 +275,15 @@ function LiveAttempt({
         onRenderPlantUml={plantUmlRenderer}
         feedback={feedback}
         focusOnMount
+        controls={controls}
+        controlsShortcut="F1"
+        optionsOpen={optionsOpen}
+        onOptionsOpenChange={(open) => {
+          setOptionsOpen(open);
+          if (!open) setOptionsView("menu");
+        }}
+        optionsView={optionsView}
+        onOptionsViewChange={setOptionsView}
       />
       <Dialog open={confirming} onOpenChange={(open) => !submitting && setConfirming(open)}>
         <DialogContent>

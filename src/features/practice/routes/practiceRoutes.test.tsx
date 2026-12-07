@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { studentPracticeHandlers } from "@/mocks/studentPractice";
@@ -13,7 +14,11 @@ import { PracticeResultRoute } from "./PracticeResultRoute";
 Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
 Range.prototype.getBoundingClientRect ??= () => new DOMRect();
 
-const server = setupServer(...studentPracticeHandlers);
+const server = setupServer(
+  ...studentPracticeHandlers,
+  // The student has no shortcuts of their own (practiceShortcuts.test.tsx covers them).
+  http.get("*/me/shortcuts", () => HttpResponse.json({ success: true, message: null, data: [], errors: null })),
+);
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterAll(() => server.close());
 

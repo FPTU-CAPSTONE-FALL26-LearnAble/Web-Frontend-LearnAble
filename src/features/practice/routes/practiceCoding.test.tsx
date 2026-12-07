@@ -91,6 +91,8 @@ const savedProgram = {
 
 const runs: unknown[] = [];
 const server = setupServer(
+  // The student has no shortcuts of their own (practiceShortcuts.test.tsx covers them).
+  http.get("*/me/shortcuts", () => ok([])),
   http.post(`*/me/practice-sessions/${SESSION}/attempts/${ATTEMPT}/questions/c-q/code-runs`, async ({ request }) => {
     runs.push(await request.json());
     return ok({ submissionId: "job-1", status: "Pending", publicResults: null }, 202);

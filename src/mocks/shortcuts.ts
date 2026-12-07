@@ -11,25 +11,28 @@ const ok = <T,>(data: T) =>
 const fail = (status: number, message: string) =>
   HttpResponse.json({ success: false, message, data: null, errors: null }, { status });
 
+/** The deployed catalog (InputActionCatalog, UserShortcutRules): actions and KeyboardEvent.code key names. */
 const catalog = {
   actions: [
-    { code: "ANSWER_SELECT_A", name: "Select option A", description: "Chooses answer option A." },
-    { code: "ANSWER_SELECT_B", name: "Select option B", description: "Chooses answer option B." },
-    { code: "ANSWER_SELECT_C", name: "Select option C", description: "Chooses answer option C." },
-    { code: "ANSWER_SELECT_D", name: "Select option D", description: "Chooses answer option D." },
-    { code: "QUESTION_PREVIOUS", name: "Previous question", description: "Moves to the previous question." },
-    { code: "QUESTION_NEXT", name: "Next question", description: "Moves to the next question." },
-    { code: "QUESTION_SUBMIT", name: "Submit answer", description: "Saves the answer to the current question." },
-    { code: "EXAM_SUBMIT", name: "Submit exam", description: "Opens the submit confirmation." },
-    { code: "QUESTION_REPLAY", name: "Replay question", description: "Reads the question aloud again." },
+    { code: "TOGGLE_OPTION_A", name: "Toggle option A", description: "Toggle the first displayed option of the current question." },
+    { code: "TOGGLE_OPTION_B", name: "Toggle option B", description: "Toggle the second displayed option of the current question." },
+    { code: "TOGGLE_OPTION_C", name: "Toggle option C", description: "Toggle the third displayed option of the current question." },
+    { code: "TOGGLE_OPTION_D", name: "Toggle option D", description: "Toggle the fourth displayed option of the current question." },
+    { code: "READ_FOCUSED_CONTENT", name: "Read focused content", description: "Read the accessible content of the current focus without activating it." },
+    { code: "TOGGLE_AUDIO_PLAYBACK", name: "Pause or resume audio", description: "Pause or resume the current audio playback without selecting an answer." },
+    { code: "NEXT_ITEM", name: "Focus next item", description: "Move focus to the next available item and announce it; do not activate it." },
+    { code: "PREVIOUS_ITEM", name: "Focus previous item", description: "Move focus to the previous available item and announce it; do not activate it." },
+    { code: "ACTIVATE_FOCUSED_ITEM", name: "Activate focused item", description: "Activate the available focused control. Submission must use a separate safe confirmation step." },
+    { code: "NEXT_QUESTION", name: "Next question", description: "Move to the next question in the attempt's displayed order." },
+    { code: "PREVIOUS_QUESTION", name: "Previous question", description: "Move to the previous question in the attempt's displayed order." },
   ],
   keyCodes: [
-    ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
-    ...Array.from({ length: 12 }, (_, index) => `F${index + 1}`),
-    "Enter", "Space", "Up", "Down", "Left", "Right",
+    ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((letter) => `Key${letter}`),
+    ..."0123456789".split("").map((digit) => `Digit${digit}`),
+    "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown", "Space", "Enter", "Escape",
   ],
-  modifierOrder: ["Ctrl", "Alt", "Shift"],
-  reservedCombinations: ["Ctrl+C", "Ctrl+V", "Ctrl+X", "Ctrl+W", "Ctrl+Alt+N"],
+  modifierOrder: ["Ctrl", "Alt", "Shift", "Meta"],
+  reservedCombinations: ["Ctrl+KeyW", "Ctrl+KeyT", "Ctrl+KeyN", "Ctrl+KeyL", "Ctrl+KeyR", "Ctrl+KeyP", "Ctrl+KeyS", "Ctrl+KeyF", "Alt+Space"],
   requiresControlAltOrMeta: true,
 };
 
@@ -52,15 +55,13 @@ const row = (actionCode: string, keyCombination: string): Row => ({
 });
 
 let rows: Row[] = [
-  row("ANSWER_SELECT_A", "Ctrl+1"),
-  row("ANSWER_SELECT_B", "Ctrl+2"),
-  row("ANSWER_SELECT_C", "Ctrl+3"),
-  row("ANSWER_SELECT_D", "Ctrl+4"),
-  row("QUESTION_PREVIOUS", "Ctrl+Left"),
-  row("QUESTION_NEXT", "Ctrl+Right"),
-  row("QUESTION_SUBMIT", "Ctrl+Enter"),
-  row("EXAM_SUBMIT", "Ctrl+Shift+Enter"),
-  row("QUESTION_REPLAY", "Ctrl+Shift+R"),
+  row("TOGGLE_OPTION_A", "Ctrl+Alt+Digit1"),
+  row("TOGGLE_OPTION_B", "Ctrl+Alt+Digit2"),
+  row("TOGGLE_OPTION_C", "Ctrl+Alt+Digit3"),
+  row("TOGGLE_OPTION_D", "Ctrl+Alt+Digit4"),
+  row("PREVIOUS_QUESTION", "Ctrl+Alt+ArrowLeft"),
+  row("NEXT_QUESTION", "Ctrl+Alt+ArrowRight"),
+  row("READ_FOCUSED_CONTENT", "Ctrl+Alt+KeyR"),
 ];
 
 const conflict = (body: ShortcutBody, selfId?: string) =>
