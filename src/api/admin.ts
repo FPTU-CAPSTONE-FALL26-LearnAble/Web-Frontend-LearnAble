@@ -842,10 +842,10 @@ export const deactivateUser = (id: string) =>
   write(`Users/${id}/deactivate`, "PATCH");
 export const activateUser = (id: string, revision?: string | null) =>
   write(`Users/${id}/activate`, "PATCH", undefined, ifMatch(id, revision));
-/** The temporary password is only sent; the Backend never echoes it back. */
+/** The Backend creates the new password itself and emails it to the account; only the reason is sent. */
 export const resetUserPassword = (
   id: string,
-  body: { temporaryPassword: string; reason: string },
+  body: { reason: string },
   revision?: string | null,
 ) => write(`Users/${id}/reset-password`, "POST", body, ifMatch(id, revision));
 export const changeUserRole = (

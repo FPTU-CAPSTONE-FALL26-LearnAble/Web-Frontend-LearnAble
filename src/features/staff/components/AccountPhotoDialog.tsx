@@ -3,11 +3,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ImageUp, Trash2, UserRound } from "lucide-react";
 import { describeError } from "@/app/providers";
 import {
-  getStudentPhoto,
-  removeStudentPhoto,
-  studentPhotoTypes,
-  uploadStudentPhoto,
-} from "@/api/studentPhotos";
+  accountPhotoTypes,
+  getAccountPhoto,
+  removeAccountPhoto,
+  uploadAccountPhoto,
+} from "@/api/accountPhotos";
 import { Button } from "@/shared/ui/primitives/button";
 import {
   Dialog,
@@ -20,9 +20,23 @@ import {
 import { Input } from "@/shared/ui/primitives/input";
 import { Label } from "@/shared/ui/primitives/label";
 
-export const studentPhotoKey = (studentId: string) => ["student-photo", studentId] as const;
+export const accountPhotoKey = (userId: string) => ["account-photo", userId] as const;
 
-type Student = { userId: string; fullName: string; userCode: string };
+type Person = { userId: string; fullName: string; userCode: string; role?: string | null };
+
+const roleNames: Record<string, string> = {
+  Student: "Student",
+  Lecturer: "Lecturer",
+  Examiner: "Examiner",
+  Staff: "Staff",
+  Admin: "Admin",
+};
+
+/** Why the photo matters, in words for the dialog. */
+const purpose = (person: Person) =>
+  person.role === "Student"
+    ? `The ID photo of ${person.fullName} (${person.userCode}) helps examiners confirm who is taking an exam.`
+    : `The photo of ${person.fullName} (${person.userCode}) is shown with their account, so colleagues and students can recognise them.`;
 
 /** A local preview of the chosen file, released when it changes or closes. */
 function useFilePreview(file: File | null) {
@@ -51,39 +65,40 @@ function PhotoFrame({ src, alt }: { src: string | null | undefined; alt: string 
   );
 }
 
-/** Staff upload, replace or remove the ID photo of a Student in their university. */
-export function StudentPhotoDialog({
-  student,
+/** Upload, replace or remove the photo of an account the viewer manages. */
+export function AccountPhotoDialog({
+  person,
   onOpenChange,
 }: {
-  student: Student | null;
+  person: Person | null;
   onOpenChange: (open: boolean) => void;
 }) {
-  const studentId = student?.userId ?? "";
+  const userId = person?.userId ?? "";
+  const owner = { userId, role: person?.role };
   const queryClient = useQueryClient();
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const preview = useFilePreview(file);
   const photo = useQuery({
-    queryKey: studentPhotoKey(studentId),
-    queryFn: () => getStudentPhoto(studentId),
-    enabled: Boolean(student),
+    queryKey: accountPhotoKey(userId),
+    queryFn: () => getAccountPhoto(owner),
+    enabled: Boolean(person),
   });
   const current = photo.data ?? null;
   const done = (message: string) => {
     setFile(null);
     setError("");
     setStatus(message);
-    void queryClient.invalidateQueries({ queryKey: studentPhotoKey(studentId) });
+    void queryClient.invalidateQueries({ queryKey: accountPhotoKey(userId) });
   };
   const upload = useMutation({
-    mutationFn: (chosen: File) => uploadStudentPhoto(studentId, chosen, current?.revision),
+    mutationFn: (chosen: File) => uploadAccountPhoto(owner, chosen, current?.revision),
     onSuccess: () => done("Photo saved."),
     onError: (failure) => setError(describeError(failure)),
   });
   const remove = useMutation({
-    mutationFn: () => removeStudentPhoto(studentId, current?.revision),
+    mutationFn: () => removeAccountPhoto(owner, current?.revision),
     onSuccess: () => done("Photo removed."),
     onError: (failure) => setError(describeError(failure)),
   });
@@ -98,7 +113,7 @@ export function StudentPhotoDialog({
   };
   const choose = (next: File | null) => {
     setStatus("");
-    if (next && !(studentPhotoTypes as readonly string[]).includes(next.type)) {
+    if (next && !(accountPhotoTypes as readonly string[]).includes(next.type)) {
       setFile(null);
       setError("Choose a JPEG, PNG or WebP image.");
       return;
@@ -108,21 +123,18 @@ export function StudentPhotoDialog({
   };
 
   return (
-    <Dialog open={student !== null} onOpenChange={close}>
-      {student ? (
+    <Dialog open={person !== null} onOpenChange={close}>
+      {person ? (
         <DialogContent className="w-[min(94vw,560px)]">
           <DialogHeader>
-            <DialogTitle>Student photo</DialogTitle>
-            <DialogDescription>
-              The ID photo of {student.fullName} ({student.userCode}) helps examiners
-              confirm who is taking an exam.
-            </DialogDescription>
+            <DialogTitle>{person.role && roleNames[person.role] ? `${roleNames[person.role]} photo` : "Account photo"}</DialogTitle>
+            <DialogDescription>{purpose(person)}</DialogDescription>
           </DialogHeader>
           <div className="flex flex-wrap gap-6">
             <figure className="space-y-2">
               <PhotoFrame
                 src={current?.url}
-                alt={`Current photo of ${student.fullName}`}
+                alt={`Current photo of ${person.fullName}`}
               />
               <figcaption className="text-xs text-muted-foreground">
                 {photo.isPending
@@ -134,22 +146,22 @@ export function StudentPhotoDialog({
             </figure>
             {file ? (
               <figure className="space-y-2">
-                <PhotoFrame src={preview} alt={`New photo for ${student.fullName}`} />
+                <PhotoFrame src={preview} alt={`New photo for ${person.fullName}`} />
                 <figcaption className="text-xs text-muted-foreground">New photo, not saved yet</figcaption>
               </figure>
             ) : null}
           </div>
           <div className="space-y-2">
-            <Label htmlFor="student-photo-file">{current ? "Replace photo" : "Upload photo"}</Label>
+            <Label htmlFor="account-photo-file">{current ? "Replace photo" : "Upload photo"}</Label>
             <Input
-              id="student-photo-file"
+              id="account-photo-file"
               type="file"
-              accept={studentPhotoTypes.join(",")}
-              aria-describedby="student-photo-hint"
+              accept={accountPhotoTypes.join(",")}
+              aria-describedby="account-photo-hint"
               disabled={pending}
               onChange={(event) => choose(event.target.files?.[0] ?? null)}
             />
-            <p id="student-photo-hint" className="text-xs text-muted-foreground">
+            <p id="account-photo-hint" className="text-xs text-muted-foreground">
               JPEG, PNG or WebP. Use a clear, front-facing photo.
             </p>
           </div>

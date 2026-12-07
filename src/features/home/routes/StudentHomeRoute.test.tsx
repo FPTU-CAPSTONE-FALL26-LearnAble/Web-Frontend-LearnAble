@@ -16,6 +16,7 @@ function view() {
         element: <main><Outlet context={{ signOut }} /></main>,
         children: [
           { path: "/home", element: <StudentHomeRoute /> },
+          { path: "/learn", element: <h1>Learn page</h1> },
           { path: "/assistant", element: <h1>Assistant page</h1> },
           { path: "/results", element: <h1>Results page</h1> },
         ],
@@ -41,12 +42,16 @@ describe("StudentHomeRoute", () => {
   it("is one menu with a single tab stop, numbered items and no axe violations", async () => {
     view();
     const menu = screen.getByRole("menu", { name: "Main menu" });
-    expect(menu).toHaveAccessibleDescription(/8 items\. Use Up and Down arrows/);
+    expect(menu).toHaveAccessibleDescription(/9 items\. Use Up and Down arrows/);
     const items = within(menu).getAllByRole("menuitem");
-    expect(items).toHaveLength(8);
+    expect(items).toHaveLength(9);
     expect(items[0]).toHaveFocus();
     expect(items.filter((item) => item.tabIndex === 0)).toHaveLength(1);
     expect(within(menu).getByRole("menuitem", { name: /AI learning assistant/ })).toHaveAttribute("href", "/assistant");
+    // Learn comes first: it is what a student opens most.
+    expect(items[0]).toHaveAccessibleName(/^Learn/);
+    expect(items[0]).toHaveAttribute("href", "/learn");
+    expect(items[0]).toHaveAttribute("aria-keyshortcuts", "1");
     expect(items[1]).toHaveAttribute("aria-keyshortcuts", "2");
     await expectNoAxeViolations(document.body);
   });
@@ -56,7 +61,7 @@ describe("StudentHomeRoute", () => {
     const items = screen.getAllByRole("menuitem");
     await userEvent.keyboard("{ArrowDown}");
     expect(items[1]).toHaveFocus();
-    expect(screen.getByText("Focus · 2 of 8")).toBeInTheDocument();
+    expect(screen.getByText("Focus · 2 of 9")).toBeInTheDocument();
     expect(items[1]).toHaveAttribute("data-highlighted");
     expect(items[0]).not.toHaveAttribute("data-highlighted");
     // The pointer highlights the item it is over, too.
@@ -65,24 +70,28 @@ describe("StudentHomeRoute", () => {
     await userEvent.unhover(items[4]);
     expect(items[4]).not.toHaveAttribute("data-highlighted");
     await userEvent.keyboard("{ArrowUp}{ArrowUp}");
-    expect(items[7]).toHaveFocus();
+    expect(items[8]).toHaveFocus();
     await userEvent.keyboard("{ArrowDown}");
     expect(items[0]).toHaveFocus();
     await userEvent.keyboard("{End}");
-    expect(items[7]).toHaveFocus();
+    expect(items[8]).toHaveFocus();
     await userEvent.keyboard("{Home}");
     expect(items[0]).toHaveFocus();
   });
 
   it("opens an item with Enter or its number, and returns to it afterwards", async () => {
     const router = view();
-    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
     expect(await screen.findByRole("heading", { name: "Assistant page" })).toBeInTheDocument();
     await router.navigate("/home");
     expect(await screen.findByRole("menuitem", { name: /AI learning assistant/ })).toHaveFocus();
 
-    await userEvent.keyboard("5");
+    await userEvent.keyboard("6");
     expect(await screen.findByRole("heading", { name: "Results page" })).toBeInTheDocument();
+    await router.navigate("/home");
+    await screen.findByRole("menu", { name: "Main menu" });
+    await userEvent.keyboard("1");
+    expect(await screen.findByRole("heading", { name: "Learn page" })).toBeInTheDocument();
   });
 
   it("signs out with 9 and says how many notifications are unread", async () => {

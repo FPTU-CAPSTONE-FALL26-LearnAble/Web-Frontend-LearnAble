@@ -12,7 +12,7 @@ import {
 } from "@/features/assistant/hooks/useAssistantShortcuts";
 
 const t = vi.assistant.shortcuts;
-const ORDER: AssistantShortcut[] = ["newConversation", "toggleMode", "talk", "replay", "latestAnswer", "previousStep", "nextStep", "stop", "help"];
+const ORDER: AssistantShortcut[] = ["newConversation", "toggleMode", "talk", "replay", "latestAnswer", "stop", "help"];
 
 export function ShortcutsDialog({
   open,

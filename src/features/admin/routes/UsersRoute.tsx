@@ -58,7 +58,7 @@ import {
 } from "../api/useAdminData";
 import { UniversityField } from "../components/UniversityField";
 import { AccountImportsRoute } from "@/features/staff/routes/AccountImportsRoute";
-import { StudentPhotoDialog } from "@/features/staff/components/StudentPhotoDialog";
+import { AccountPhotoDialog } from "@/features/staff/components/AccountPhotoDialog";
 import {
   ConfirmAction,
   EmptyRow,
@@ -131,14 +131,13 @@ export function generateTemporaryPassword(length = 14) {
 }
 const unset = "unset";
 const REASON_MAX = 500;
-const TEMP_PASSWORD_MIN = 8;
 
 type AccountAction = {
   row: AdminUser;
   kind: "reset" | "role";
 };
-type AccountActionDraft = { password: string; reason: string; role: string };
-const emptyActionDraft: AccountActionDraft = { password: "", reason: "", role: "" };
+type AccountActionDraft = { reason: string; role: string };
+const emptyActionDraft: AccountActionDraft = { reason: "", role: "" };
 
 /** Reasons are kept for the audit trail, so the Backend requires one for sensitive changes. */
 function reasonError(reason: string) {
@@ -193,7 +192,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
   const [errors, setErrors] = useState<string[]>([]);
   const [deactivating, setDeactivating] = useState<AdminUser | null>(null);
   const [reactivating, setReactivating] = useState<AdminUser | null>(null);
-  const [photoStudent, setPhotoStudent] = useState<AdminUser | null>(null);
+  const [photoOf, setPhotoOf] = useState<AdminUser | null>(null);
   const [accountAction, setAccountAction] = useState<AccountAction | null>(null);
   const [actionDraft, setActionDraft] = useState<AccountActionDraft>(emptyActionDraft);
   const [actionErrors, setActionErrors] = useState<string[]>([]);
@@ -329,10 +328,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
     mutationFn: () =>
       resetUserPassword(
         accountAction!.row.userId,
-        {
-          temporaryPassword: actionDraft.password,
-          reason: actionDraft.reason.trim(),
-        },
+        { reason: actionDraft.reason.trim() },
         accountAction!.row.revision,
       ),
     onSuccess: closeAccountAction,
@@ -365,8 +361,6 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
   const submitAccountAction = () => {
     if (!accountAction) return;
     const found: string[] = [];
-    if (accountAction.kind === "reset" && actionDraft.password.length < TEMP_PASSWORD_MIN)
-      found.push(`The temporary password must be at least ${TEMP_PASSWORD_MIN} characters.`);
     if (accountAction.kind === "role" && (!actionDraft.role || actionDraft.role === accountAction.row.role))
       found.push("Choose a different role.");
     const reason = reasonError(actionDraft.reason);
@@ -678,11 +672,12 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
                   >
                     Edit
                   </Button>
-                  {isStaff && row.role === "Student" ? (
+                  {/* Whoever may edit an account may change its photo. */}
+                  {!(isStaff && (row.role === "Admin" || row.role === "Staff")) ? (
                     <Button
                       variant="outline"
                       aria-label={`Photo for ${row.fullName}`}
-                      onClick={() => setPhotoStudent(row)}
+                      onClick={() => setPhotoOf(row)}
                     >
                       Photo
                     </Button>
@@ -996,10 +991,10 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
         ) : null}
       </FormDialog>
 
-      <StudentPhotoDialog
-        student={photoStudent}
+      <AccountPhotoDialog
+        person={photoOf}
         onOpenChange={(open) => {
-          if (!open) setPhotoStudent(null);
+          if (!open) setPhotoOf(null);
         }}
       />
 
@@ -1043,7 +1038,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
         title={accountAction?.kind === "reset" ? "Reset password" : "Change role"}
         description={
           accountAction?.kind === "reset"
-            ? `Set a temporary password for ${accountAction.row.fullName}. Share it with them securely and ask them to change it after signing in. It is not shown again.`
+            ? `LearnAble creates a new password for ${accountAction.row.fullName} and sends it to their email address${accountAction.row.email ? ` (${accountAction.row.email})` : ""}. The current password will no longer work.`
             : `Change the role of ${accountAction?.row.fullName ?? "this account"} (currently ${accountAction?.row.role ?? ""}). The Backend applies its own rules for any linked student or lecturer profile and explains if the change is not allowed.`
         }
         submitLabel={accountAction?.kind === "reset" ? "Reset password" : "Change role"}
@@ -1051,13 +1046,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
         errors={actionErrors}
         onSubmit={submitAccountAction}
       >
-        {accountAction?.kind === "reset" ? (
-          <RevealablePasswordField
-            label="Temporary password"
-            value={actionDraft.password}
-            onChange={(password) => setActionDraft((old) => ({ ...old, password }))}
-          />
-        ) : (
+        {accountAction?.kind === "role" ? (
           <ChoiceField
             label="New role"
             value={actionDraft.role}
@@ -1066,7 +1055,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
               .map((value) => ({ value, label: value }))}
             onChange={(next) => setActionDraft((old) => ({ ...old, role: next }))}
           />
-        )}
+        ) : null}
         <TextField
           label="Reason"
           multiline

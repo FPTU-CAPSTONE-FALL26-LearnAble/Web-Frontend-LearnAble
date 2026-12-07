@@ -15,12 +15,14 @@ const defaultDestination: Record<SupportedRole, string> = {
 
 const studentRoutes = [
   "/home",
+  "/learn",
   "/practice",
   "/assistant",
   "/progress",
   "/results",
   "/schedule",
   "/notifications",
+  "/profile",
   "/settings/accessibility",
 ];
 
