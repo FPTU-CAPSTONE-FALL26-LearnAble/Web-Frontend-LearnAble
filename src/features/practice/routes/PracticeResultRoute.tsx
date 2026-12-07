@@ -7,6 +7,7 @@ import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { CodeEditor } from "@/shared/ui/patterns/exam/CodeEditor";
 import { LimitedMarkdown } from "@/shared/ui/patterns/exam/LimitedMarkdown";
 import { vi } from "@/shared/strings/vi";
+import { PassTag } from "@/features/shared/StatusTag";
 import { cn } from "@/shared/ui/cn";
 
 const t = vi.practice;
@@ -58,8 +59,8 @@ export function PracticeResultRoute() {
               <p className="text-2xl font-bold">{t.scoreOnTen(result.data.result.scoreOnTen)}</p>
             ) : null}
             {result.data.result.passed != null ? (
-              <p className="w-fit rounded-md border-2 border-foreground px-3 py-1 text-xl font-extrabold uppercase">
-                {result.data.result.passed ? t.passed : t.notPassed}
+              <p>
+                <PassTag passed={result.data.result.passed}>{result.data.result.passed ? t.passed : t.notPassed}</PassTag>
               </p>
             ) : null}
             {status ? <p>{t.grading(t.gradingStatuses[status] ?? status)}</p> : null}
