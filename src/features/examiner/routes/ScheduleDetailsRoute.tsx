@@ -107,7 +107,6 @@ export function ScheduleDetailsRoute() {
   // These are independent catalogs. Missing/archived configurations must not hide a semester.
   const semesterOptions = semesters.data?.items ?? [];
   const typeOptions = examTypes.data ?? [];
-  const scopedPackages = [...new Map(usablePapers.filter((paper) => paper.subjectId === subjectFilter && paper.semesterId === semesterFilter && eligiblePackages(paper, [paper]).length > 0).map((paper) => [paper.versionId, paper])).values()];
   const packageCatalogPending = handedOverPapers.isPending;
   const visibleExams = examOptions.filter((exam) => Boolean(subjectFilter && semesterFilter && typeFilter) && exam.subjectId === subjectFilter && exam.semesterId === semesterFilter && exam.examTypeId === typeFilter);
   const ruleProfiles = [...new Map([...visibleExams].reverse().map((configuration) => [examRuleKey(configuration), configuration])).values()].reverse();
