@@ -1,10 +1,10 @@
 import { dateLocale } from "@/shared/strings/catalog";
-import { Check, X } from "lucide-react";
 import { Link } from "react-router";
 import { describeError } from "@/app/providers";
 import { usePracticeProgress } from "@/features/progress/api/usePracticeProgress";
 import type { HistoryItem, ProgressSummary } from "@/features/progress/progressSummary";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
+import { PassTag } from "@/features/shared/StatusTag";
 import { vi } from "@/shared/strings/vi";
 
 const t = vi.progress;
@@ -144,10 +144,7 @@ function HistoryCard({ item }: { item: HistoryItem }) {
         <p className="flex flex-wrap items-center gap-x-5 gap-y-2">
           {item.scoreOnTen != null ? <span>{vi.practice.scoreOnTen(item.scoreOnTen)}</span> : null}
           {item.passed != null ? (
-            <span className="flex items-center gap-2 font-extrabold uppercase">
-              {item.passed ? <Check aria-hidden className="size-5" strokeWidth={3} /> : <X aria-hidden className="size-5" strokeWidth={3} />}
-              {item.passed ? vi.practice.passed : vi.practice.notPassed}
-            </span>
+            <PassTag passed={item.passed}>{item.passed ? vi.practice.passed : vi.practice.notPassed}</PassTag>
           ) : null}
           {item.submittedAt ? <span>{t.submittedOn(formatDate(item.submittedAt))}</span> : null}
         </p>

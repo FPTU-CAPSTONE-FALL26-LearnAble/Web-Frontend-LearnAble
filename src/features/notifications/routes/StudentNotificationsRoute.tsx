@@ -12,6 +12,7 @@ import {
 import { isStudentPath } from "@/features/auth/roleRouting";
 import { announce } from "@/shared/a11y/announcer";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
+import { StatusTag, type StatusTone } from "@/features/shared/StatusTag";
 import { vi } from "@/shared/strings/vi";
 
 type InboxItem = z.infer<typeof inboxNotificationSchema>;
@@ -46,12 +47,11 @@ const resultButton =
   "inline-flex min-h-14 w-fit items-center justify-center rounded-md border-4 border-foreground px-6 text-xl font-extrabold underline-offset-4 hover:underline";
 
 /** A state in words and an icon inside a bordered tag, never colour alone — as on Results. */
-function Tag({ icon: Icon, children }: { icon: LucideIcon; children: string }) {
+function Tag({ icon, tone = "neutral", children }: { icon: LucideIcon; tone?: StatusTone; children: string }) {
   return (
-    <span className="inline-flex w-fit items-center gap-2 rounded-md border-2 border-foreground px-3 py-1 text-base font-extrabold tracking-wide uppercase">
-      <Icon aria-hidden className="size-5" strokeWidth={2.5} />
+    <StatusTag tone={tone} icon={icon}>
       {children}
-    </span>
+    </StatusTag>
   );
 }
 
@@ -143,8 +143,8 @@ export function StudentNotificationsRoute() {
                   >
                     <div className="flex min-w-0 flex-1 flex-col gap-3">
                       <div className="flex flex-wrap gap-3">
-                        <Tag icon={item.readAt ? MailOpen : Mail}>{item.readAt ? t.read : t.unread}</Tag>
-                        {isSchedule ? <Tag icon={CalendarDays}>{t.typeSchedule}</Tag> : null}
+                        <Tag icon={item.readAt ? MailOpen : Mail} tone={item.readAt ? "neutral" : "attention"}>{item.readAt ? t.read : t.unread}</Tag>
+                        {isSchedule ? <Tag icon={CalendarDays} tone="info">{t.typeSchedule}</Tag> : null}
                       </div>
                       <h2 id={headingId} className="text-3xl font-extrabold tracking-tight break-words">
                         {item.title}
