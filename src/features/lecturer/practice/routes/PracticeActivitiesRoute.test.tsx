@@ -5,6 +5,7 @@ import { PracticeActivitiesRoute } from "./PracticeActivitiesRoute";
 
 const api = vi.hoisted(() => ({
   getExamPaperBank: vi.fn(),
+  getSubjects: vi.fn(),
   listLecturerPracticeActivities: vi.fn(),
   getLecturerPracticeActivity: vi.fn(),
   createLecturerPracticeActivity: vi.fn(),
@@ -12,6 +13,7 @@ const api = vi.hoisted(() => ({
   setLecturerPracticeActivityPublished: vi.fn(),
   listLecturerPracticeActivityAttempts: vi.fn(),
 }));
+vi.mock("@/api/catalog", () => ({ getSubjects: api.getSubjects }));
 vi.mock("@/api/exams", () => ({ getExamPaperBank: api.getExamPaperBank }));
 vi.mock("@/api/lecturerPracticeActivities", () => ({ ...api }));
 const grading = vi.hoisted(() => ({ getPracticeAttemptGrading: vi.fn(), gradePracticeAttemptQuestion: vi.fn(), getPracticeGrading: vi.fn(), gradePracticeQuestion: vi.fn() }));
@@ -30,6 +32,7 @@ function renderPage() {
 beforeEach(() => {
   vi.clearAllMocks();
   Element.prototype.scrollIntoView = vi.fn();
+  api.getSubjects.mockResolvedValue({ items: [{ subjectId: "csd", subjectCode: "CSD201" }, { subjectId: "swr", subjectCode: "SWR302" }], totalPages: 1 });
   api.listLecturerPracticeActivities.mockResolvedValue(pageOf([draft]));
   api.getLecturerPracticeActivity.mockResolvedValue(draft);
   api.listLecturerPracticeActivityAttempts.mockResolvedValue(pageOf([]));
@@ -122,4 +125,32 @@ it("says so when the list cannot be loaded and offers a retry", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("Activities could not be loaded.");
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("button", { name: /Trees drill/ })).toBeInTheDocument();
+});
+
+it("pages attempt history so every repeated attempt remains accessible", async () => {
+  api.listLecturerPracticeActivityAttempts.mockResolvedValue({ ...pageOf([]), totalCount: 21 });
+  renderPage(); fireEvent.click(await screen.findByRole("button", { name: /Trees drill/ }));
+  const next = await screen.findByRole("button", { name: "Next attempts page" });
+  await waitFor(() => expect(next).toBeEnabled()); fireEvent.click(next);
+  await waitFor(() => expect(api.listLecturerPracticeActivityAttempts).toHaveBeenLastCalledWith("activity-1", 2, 20));
+});
+it("does not allow settings edits until attempt history is known", async () => {
+  api.listLecturerPracticeActivityAttempts.mockReturnValue(new Promise(() => {}));
+  renderPage(); fireEvent.click(await screen.findByRole("button", { name: /Trees drill/ }));
+  expect(await screen.findByLabelText("Time limit (minutes)")).toBeDisabled();
+  expect(screen.getByLabelText("Activity name")).toBeDisabled();
+});
+it("filters published practice papers by subject", async () => {
+  api.getExamPaperBank.mockResolvedValue([
+    { examPaperId: "paper-1", name: "CSD practice", status: "Published", examSubject: { subjectId: "csd", purpose: "Practice" } },
+    { examPaperId: "paper-2", name: "SWR practice", status: "Published", examSubject: { subjectId: "swr", purpose: "Practice" } },
+    { examPaperId: "sealed", name: "Needs sealing", status: "Published", examSubject: { subjectId: "swr", purpose: "Practice", requiresSealing: true } },
+  ]);
+  renderPage(); fireEvent.click(screen.getByRole("button", { name: "New activity" }));
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "Subject" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("combobox", { name: "Subject" })); fireEvent.click(await screen.findByRole("option", { name: "SWR302" }));
+  fireEvent.click(screen.getByRole("combobox", { name: "Published Practice paper" }));
+  expect(screen.getByRole("option", { name: "SWR practice" })).toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: "CSD practice" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: "Needs sealing" })).not.toBeInTheDocument();
 });
