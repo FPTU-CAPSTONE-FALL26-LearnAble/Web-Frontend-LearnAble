@@ -864,6 +864,18 @@ export const getStudentProfiles = (filters: ReadFilters = {}) =>
     ...filters,
   });
 
+/** A role profile is optional: an account without one answers 404, which is `null` here. */
+const orNone = async <T>(read: Promise<T>): Promise<T | null> => {
+  try {
+    return await read;
+  } catch (error) {
+    if (error instanceof ApiFailure && error.detail.kind === "not_found") return null;
+    throw error;
+  }
+};
+/** The academic record of one student; profiles are keyed by the account's `userId`. */
+export const getStudentProfile = (userId: string) =>
+  orNone(readOne<StudentProfile>("StudentProfiles", userId, studentProfileSchema));
 export const getAllStudentProfiles = () =>
   fetchAllPages((PageNumber, PageSize) => getStudentProfiles({ PageNumber, PageSize }));
 export const createStudentProfile = (body: CreateStudentProfileBody) =>
@@ -897,6 +909,8 @@ export const getLecturerProfiles = (filters: ReadFilters = {}) =>
     SortBy: "-createdAt",
     ...filters,
   });
+export const getLecturerProfile = (userId: string) =>
+  orNone(readOne<LecturerProfile>("LecturerProfiles", userId, lecturerProfileSchema));
 export const createLecturerProfile = (body: CreateLecturerProfileBody) =>
   write("LecturerProfiles", "POST", body);
 export const updateLecturerProfile = (

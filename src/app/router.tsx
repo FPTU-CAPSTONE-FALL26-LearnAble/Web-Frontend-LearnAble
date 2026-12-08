@@ -42,6 +42,7 @@ const CreateQuestionRoute = lazy(() =>
 );
 import { LearningMaterialsRoute } from "@/features/lecturer/materials/routes/LearningMaterialsRoute";
 import { AccountImportsRoute } from "@/features/staff/routes/AccountImportsRoute";
+import { AccountDetailRoute } from "@/features/staff/routes/AccountDetailRoute";
 import { UploadMaterialRoute } from "@/features/lecturer/materials/routes/UploadMaterialRoute";
 import { MaterialAudioStudioRoute } from "@/features/lecturer/materials/routes/MaterialAudioStudioRoute";
 import { PracticeSessionsRoute } from "@/features/lecturer/practice/routes/PracticeSessionsRoute";
@@ -340,6 +341,7 @@ const routes: RouteObject[] = [
               { path: "/staff/dashboard", element: <StaffDashboardRoute /> },
               { path: "/staff/account/password", element: <ChangePasswordRoute /> },
               { path: "/staff/users", element: <UsersRoute /> },
+              { path: "/staff/accounts/:userId", element: <AccountDetailRoute /> },
               { path: "/staff/account-imports", element: <AccountImportsRoute /> },
               {
                 path: "/staff/student-profiles",

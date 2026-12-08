@@ -1,3 +1,4 @@
+import { accountDetailPath } from "@/features/staff/routes/AccountDetailRoute";
 import { ExportExcelButton } from "@/components/workbench/ExportExcelButton";
 import { fetchAllPages } from "@/api/pagination";
 import { useDebouncedSearch } from "@/lib/useDebouncedSearch";
@@ -782,6 +783,14 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
               </TableCell>
               <TableCell>
                 <div className="flex min-w-max flex-nowrap gap-2">
+                  {/* The detail page lives in the Staff area; an Admin edits Staff accounts in place. */}
+                  {isStaff ? (
+                    <Button variant="outline" asChild>
+                      <Link to={accountDetailPath(row.userId)} aria-label={`Details of ${row.fullName}`}>
+                        Details
+                      </Link>
+                    </Button>
+                  ) : null}
                   <Button
                     variant="outline"
                     disabled={
