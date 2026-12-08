@@ -1,3 +1,6 @@
+import { useLocaleStore } from "@/lib/i18n/localeStore";
+import { KeyBadge, shortcut, usePageShortcuts } from "@/lib/a11y/pageShortcuts";
+import { ReadingSelect } from "@/components/ReadingSelect";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -13,13 +16,13 @@ import {
   Sparkles,
   Square,
 } from "lucide-react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import type { LearningMaterial } from "@/api/catalog";
 import { getStudentMaterial, getStudentMaterialFileUrl, getStudentMaterialPages } from "@/api/studentLearning";
 import { describeError } from "@/app/providers";
 import { useLearnCatalogue } from "@/features/learn/api/useLearnLibrary";
 import { PageImage } from "@/features/learn/components/PageImage";
-import { READER_SHORTCUTS, useReaderShortcuts } from "@/features/learn/hooks/useReaderShortcuts";
+import { useReaderShortcuts } from "@/features/learn/hooks/useReaderShortcuts";
 import { getProgress, saveProgress } from "@/features/learn/learnProgress";
 import { usePageNarration } from "@/features/learn/narration/usePageNarration";
 import { languageOf, sentencesOf } from "@/features/learn/pdf/pageText";
@@ -42,7 +45,7 @@ const ZOOMS = [100, 150, 200, 300] as const;
 const HEADING_PAUSE = 1200;
 
 const LINK =
-  "inline-flex min-h-11 w-fit items-center gap-2 text-xl font-bold underline underline-offset-4 focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-ring";
+  "inline-flex min-h-11 w-fit items-center gap-2 text-xl font-bold underline decoration-primary decoration-4 underline-offset-4 focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-ring";
 
 const clock = (seconds: number) => {
   const whole = Math.max(0, Math.floor(seconds));
@@ -82,6 +85,8 @@ export function LearnReaderRoute() {
 
   const title = material.data?.title ?? vi.learn.title;
   useRouteAnnouncer(material.data ? t.pageTitle(material.data.title) : vi.learn.pageTitle, title);
+  const navigate = useNavigate();
+  usePageShortcuts({ Backspace: () => void navigate("/learn") });
 
   // The pages the lecturer prepared; without them, the pages of the file itself (read by the device voice).
   const pages = useMemo<ReaderPage[] | null>(() => {
@@ -253,7 +258,15 @@ function Reader({ material, pages, file, subjectId, subjectName, topicName }: Re
   const textPending = file.status === "loading" || (pdf !== null && text.status === "loading");
   const blocks = useMemo(() => (paragraphs ?? []).map((paragraph) => sentencesOf([paragraph])), [paragraphs]);
   const sentences = useMemo(() => (textPending ? null : blocks.flat()), [textPending, blocks]);
-  const language = useMemo(() => languageOf((paragraphs ?? []).join(" ")), [paragraphs]);
+  /** What the page is written in: marks the text for a screen reader. */
+  const textLanguage = useMemo(() => languageOf((paragraphs ?? []).join(" ")), [paragraphs]);
+  /**
+   * The voice that reads the page aloud follows the language the student chose for LearnAble,
+   * not a guess from the page: one Vietnamese name on an English slide used to switch the whole
+   * page to a Vietnamese voice.
+   */
+  const locale = useLocaleStore((state) => state.locale);
+  const language = locale === "vi" ? "vi-VN" : "en-US";
 
   useEffect(() => {
     saveProgress(materialId, { page: page.number, title, pages: total });
@@ -474,18 +487,17 @@ function Reader({ material, pages, file, subjectId, subjectName, topicName }: Re
               <label htmlFor={ids.goTo} className="text-xl font-bold">
                 {t.goToPage}
               </label>
-              <select
+              <ReadingSelect
                 id={ids.goTo}
-                value={index}
-                onChange={(event) => go(Number(event.target.value))}
-                className={FIELD}
-              >
-                {pages.map((option, optionIndex) => (
-                  <option key={option.number} value={optionIndex}>
-                    {t.pageOption(option.number, option.recorded, done.includes(option.number))}
-                  </option>
-                ))}
-              </select>
+                label={t.goToPage}
+                value={String(index)}
+                onChange={(value) => go(Number(value))}
+                fieldClassName={FIELD}
+                options={pages.map((option, optionIndex) => ({
+                  value: String(optionIndex),
+                  label: t.pageOption(option.number, option.recorded, done.includes(option.number)),
+                }))}
+              />
             </div>
             <p className="font-bold">
               {t.progress(done.filter((number) => pages.some((p) => p.number === number)).length, total)}
@@ -531,47 +543,6 @@ function Reader({ material, pages, file, subjectId, subjectName, topicName }: Re
               </label>
               <p id={ids.autoHint}>{t.autoContinueHint}</p>
             </div>
-            {pdf ? (
-              <div role="group" aria-label={t.view} className="flex flex-col gap-2">
-                <p aria-hidden className="text-xl font-bold">
-                  {t.view}
-                </p>
-                <div className="grid grid-cols-2 gap-3">
-                  {(["text", "image"] as const).map((option) => (
-                    <button
-                      key={option}
-                      type="button"
-                      aria-pressed={view === option}
-                      onClick={() => setView(option)}
-                      className={cn(CONTROL, "px-3", view === option && "bg-foreground text-background")}
-                    >
-                      {view === option ? <Check aria-hidden className="size-6" /> : null}
-                      {option === "text" ? t.viewText : t.viewImage}
-                    </button>
-                  ))}
-                </div>
-                <p>{t.viewHint}</p>
-                {view === "image" ? (
-                  <div className="flex flex-col gap-2">
-                    <label htmlFor={ids.zoom} className="text-xl font-bold">
-                      {t.zoom}
-                    </label>
-                    <select
-                      id={ids.zoom}
-                      value={String(zoom)}
-                      onChange={(event) => setZoomText(event.target.value)}
-                      className={FIELD}
-                    >
-                      {ZOOMS.map((option) => (
-                        <option key={option} value={String(option)}>
-                          {t.zoomOption(option)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
             {subjectId ? <AssistantLink subjectId={subjectId} /> : null}
             {material.hasManagedFile === false ? null : <OpenFileButton materialId={materialId} />}
           </section>
@@ -598,15 +569,19 @@ function Reader({ material, pages, file, subjectId, subjectName, topicName }: Re
                 onClick={() => (active ? pause() : play())}
                 aria-disabled={source === "none" || undefined}
                 className={cn(CONTROL, "min-h-20 bg-primary text-2xl text-primary-foreground sm:col-span-2")}
+                {...shortcut("K")}
               >
+                <KeyBadge value="K" />
                 {active ? <Pause aria-hidden className="size-8" /> : <Play aria-hidden className="size-8" />}
                 {active ? t.audio.pause : state.status === "paused" ? t.audio.resume : t.audio.play}
               </button>
-              <button type="button" onClick={() => seek(-1)} aria-disabled={!canSeek || undefined} className={CONTROL}>
+              <button type="button" onClick={() => seek(-1)} aria-disabled={!canSeek || undefined} className={CONTROL} {...shortcut("J")}>
+                <KeyBadge value="J" />
                 <Rewind aria-hidden className="size-6" />
                 {source === "device" ? t.audio.backSentence : t.audio.back}
               </button>
-              <button type="button" onClick={() => seek(1)} aria-disabled={!canSeek || undefined} className={CONTROL}>
+              <button type="button" onClick={() => seek(1)} aria-disabled={!canSeek || undefined} className={CONTROL} {...shortcut("L")}>
+                <KeyBadge value="L" />
                 {source === "device" ? t.audio.forwardSentence : t.audio.forward}
                 <FastForward aria-hidden className="size-6" />
               </button>
@@ -615,7 +590,9 @@ function Reader({ material, pages, file, subjectId, subjectName, topicName }: Re
                 onClick={() => go(index - 1)}
                 aria-disabled={index === 0 || undefined}
                 className={CONTROL}
+                {...shortcut("P")}
               >
+                <KeyBadge value="P" />
                 <ChevronLeft aria-hidden className="size-6" />
                 {t.previousPage}
               </button>
@@ -624,7 +601,9 @@ function Reader({ material, pages, file, subjectId, subjectName, topicName }: Re
                 onClick={() => go(index + 1)}
                 aria-disabled={index === total - 1 || undefined}
                 className={CONTROL}
+                {...shortcut("N")}
               >
+                <KeyBadge value="N" />
                 {t.nextPage}
                 <ChevronRight aria-hidden className="size-6" />
               </button>
@@ -633,11 +612,14 @@ function Reader({ material, pages, file, subjectId, subjectName, topicName }: Re
                 onClick={stop}
                 aria-disabled={state.status === "idle" || undefined}
                 className={CONTROL}
+                {...shortcut("S")}
               >
+                <KeyBadge value="S" />
                 <Square aria-hidden className="size-6" />
                 {t.audio.stop}
               </button>
-              <button type="button" onClick={toggleFinished} className={CONTROL}>
+              <button type="button" onClick={toggleFinished} className={CONTROL} {...shortcut("F")}>
+                <KeyBadge value="F" />
                 {finished ? <Check aria-hidden className="size-6" /> : null}
                 {finished ? t.markedDone : t.markDone}
               </button>
@@ -672,9 +654,53 @@ function Reader({ material, pages, file, subjectId, subjectName, topicName }: Re
             ) : null}
           </div>
 
+          {/* Two ways to see the page: the text taken out of the file, or the file's own page. */}
+          {pdf ? (
+            <div role="group" aria-label={t.view} className={PANEL}>
+              <p aria-hidden className="text-xl font-bold">
+                {t.view}
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {(["text", "image"] as const).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    aria-pressed={view === option}
+                    onClick={() => setView(option)}
+                    className={cn(CONTROL, "px-3", view === option && "bg-foreground text-background")}
+                  >
+                    {view === option ? <Check aria-hidden className="size-6" /> : null}
+                    {option === "text" ? t.viewText : t.viewImage}
+                  </button>
+                ))}
+              </div>
+              <p>{t.viewHint}</p>
+              {view === "image" ? (
+                <div className="flex flex-col gap-2 sm:max-w-xs">
+                  <label htmlFor={ids.zoom} className="text-xl font-bold">
+                    {t.zoom}
+                  </label>
+                  <select
+                    id={ids.zoom}
+                    value={String(zoom)}
+                    onChange={(event) => setZoomText(event.target.value)}
+                    className={FIELD}
+                  >
+                    {ZOOMS.map((option) => (
+                      <option key={option} value={String(option)}>
+                        {t.zoomOption(option)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
           {showImage && pdf ? <PageImage document={pdf} pageNumber={page.number} zoom={zoom} /> : null}
 
-          <section aria-labelledby="reader-text" className="flex flex-col gap-4">
+          {/* With the original file on screen, the text stays for a screen reader only. */}
+          <section aria-labelledby="reader-text" className={cn("flex flex-col gap-4", showImage && "sr-only")}>
             <h3 id="reader-text" className="text-2xl font-extrabold tracking-tight">
               {t.textTitle}
             </h3>
@@ -682,7 +708,7 @@ function Reader({ material, pages, file, subjectId, subjectName, topicName }: Re
               <p className={cn(PANEL, "max-w-prose")}>{textNote}</p>
             ) : (
               <div
-                lang={language === "vi-VN" ? "vi" : "en"}
+                lang={textLanguage === "vi-VN" ? "vi" : "en"}
                 className={cn(READING, "flex max-w-[70ch] flex-col gap-5 break-words")}
               >
                 {blocks.map((block, blockIndex) => (
@@ -712,10 +738,14 @@ function Reader({ material, pages, file, subjectId, subjectName, topicName }: Re
 
       <PageKeys
         keys={[
-          [READER_SHORTCUTS.play, t.keys.play],
-          [READER_SHORTCUTS.pages, t.keys.pages],
-          [READER_SHORTCUTS.stop, t.keys.stop],
+          // Each key is also shown on its button. The older chords (Ctrl+Space, Ctrl+Shift+← →, Esc) still work.
+          ["K", t.keys.play],
+          ["J L", t.keys.seek],
+          ["P N", t.keys.pages],
+          ["S", t.keys.stop],
+          ["F", t.keys.finished],
         ]}
+        navigation={[["Backspace", vi.app.keys.back]]}
       />
     </>
   );

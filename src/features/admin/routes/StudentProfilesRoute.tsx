@@ -1,5 +1,10 @@
+import { ExportExcelButton } from "@/components/workbench/ExportExcelButton";
+import { fetchAllPages } from "@/api/pagination";
+import { useDebouncedSearch, useDebouncedValue } from "@/lib/useDebouncedSearch";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
+import { accountDetailPath } from "@/features/staff/routes/AccountDetailRoute";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { GraduationCap, Pencil, Trash2, UserPlus, UserRound } from "lucide-react";
 import {
   changeEnrollmentStatus,
@@ -105,10 +110,14 @@ export function StudentProfilesRoute() {
   const [major, setMajor] = useState("all");
   const [curriculum, setCurriculum] = useState("all");
   const [enrollment, setEnrollment] = useState("all");
-  const [intake, setIntake] = useState("");
-  const [appliedIntake, setAppliedIntake] = useState("");
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState("");
+  const {
+    query: intake,
+    setQuery: setIntake,
+    search: appliedIntake,
+    searchNow: applyIntake,
+    reset: resetIntake,
+  } = useDebouncedSearch(() => setPage(1));
+  const { query, setQuery, search, searchNow, reset: resetSearch } = useDebouncedSearch(() => setPage(1));
   const [page, setPage] = useState(1);
   const [size, setSize] = useState("10");
   const [creating, setCreating] = useState(false);
@@ -123,20 +132,21 @@ export function StudentProfilesRoute() {
   const [editingAcademic, setEditingAcademic] = useState<StudentProfile | null>(null);
 
   const students = useUserOptions("Student");
+  const studentAccountKeyword = useDebouncedValue(studentAccountSearch.trim());
   const studentCandidates = useQuery({
     queryKey: adminKeys.list("users", [
       "student-profile-candidates",
-      studentAccountSearch,
+      studentAccountKeyword,
     ]),
     queryFn: () =>
       getAdminUsers({
         Role: "Student",
         Status: "Active",
-        SearchTerm: studentAccountSearch.trim(),
+        SearchTerm: studentAccountKeyword,
         PageNumber: 1,
         PageSize: 25,
       }),
-    enabled: creating && studentAccountSearch.trim().length >= 2,
+    enabled: creating && studentAccountKeyword.length >= 2,
   });
   const majors = useMajorOptions();
   // Draft narrows its own curriculum options to the chosen major.
@@ -157,7 +167,35 @@ export function StudentProfilesRoute() {
     EnrollmentStatus: enrollment === "all" ? undefined : enrollment,
     IntakeYear: intakeYear,
   };
+  /** Every profile the search finds, with the other filters applied: all of them, not one page. */
+  const searchProfiles = async () => {
+    // Neither endpoint can find a student by ID: StudentProfiles filters by account
+    // only, and the Users search matches names and emails but not the student code.
+    // So the Student accounts are read here and matched on their code (and name),
+    // together with what the Backend's own search finds, and the profile of each
+    // account found is read with the other filters applied.
+    const words = foldText(search);
+    const [byText, everyone] = await Promise.all([
+      getAdminUsers({ Role: "Student", SearchTerm: search, PageNumber: 1, PageSize: SEARCH_ACCOUNT_LIMIT }),
+      allStudentAccounts(),
+    ]);
+    const matched = new Map<string, AdminUser>();
+    for (const account of everyone) {
+      if (foldText(`${account.userCode ?? ""} ${account.fullName ?? ""}`).includes(words)) {
+        matched.set(account.userId, account);
+      }
+    }
+    for (const account of byText.items) matched.set(account.userId, account);
+    const accounts = { items: [...matched.values()].slice(0, SEARCH_ACCOUNT_LIMIT) };
+    const found = await Promise.all(
+      accounts.items.map((account) =>
+        getStudentProfiles({ ...filters, UserId: account.userId, PageNumber: 1, PageSize: 1 }),
+      ),
+    );
+    return found.flatMap((result) => result.items);
+  };
   const list = useQuery({
+    placeholderData: keepPreviousData,
     queryKey: adminKeys.list("studentProfiles", [
       major,
       curriculum,
@@ -177,30 +215,7 @@ export function StudentProfilesRoute() {
           ...(isStaff ? { SortBy: "-createdAt" } : {}),
         });
       }
-      // Neither endpoint can find a student by ID: StudentProfiles filters by account
-      // only, and the Users search matches names and emails but not the student code.
-      // So the Student accounts are read here and matched on their code (and name),
-      // together with what the Backend's own search finds, and the profile of each
-      // account found is read with the other filters applied.
-      const words = foldText(search);
-      const [byText, everyone] = await Promise.all([
-        getAdminUsers({ Role: "Student", SearchTerm: search, PageNumber: 1, PageSize: SEARCH_ACCOUNT_LIMIT }),
-        allStudentAccounts(),
-      ]);
-      const matched = new Map<string, AdminUser>();
-      for (const account of everyone) {
-        if (foldText(`${account.userCode ?? ""} ${account.fullName ?? ""}`).includes(words)) {
-          matched.set(account.userId, account);
-        }
-      }
-      for (const account of byText.items) matched.set(account.userId, account);
-      const accounts = { items: [...matched.values()].slice(0, SEARCH_ACCOUNT_LIMIT) };
-      const found = await Promise.all(
-        accounts.items.map((account) =>
-          getStudentProfiles({ ...filters, UserId: account.userId, PageNumber: 1, PageSize: 1 }),
-        ),
-      );
-      const items = found.flatMap((result) => result.items);
+      const items = await searchProfiles();
       const pageSize = Number(size);
       return {
         items: items.slice((page - 1) * pageSize, page * pageSize),
@@ -268,10 +283,8 @@ export function StudentProfilesRoute() {
     setMajor("all");
     setCurriculum("all");
     setEnrollment("all");
-    setIntake("");
-    setAppliedIntake("");
-    setQuery("");
-    setSearch("");
+    resetIntake();
+    resetSearch();
     setPage(1);
   };
   const count = (value: string) =>
@@ -338,12 +351,12 @@ export function StudentProfilesRoute() {
         query={query}
         onQueryChange={setQuery}
         onSearch={() => {
-          setSearch(query.trim());
-          setAppliedIntake(intake.trim());
+          searchNow();
+          applyIntake();
           setPage(1);
         }}
         onReset={reset}
-        hint={`Intake year is applied together with the search button. A search shows up to ${SEARCH_ACCOUNT_LIMIT} matching students.`}
+        hint={`Intake year filters as you type, like the search box. A search shows up to ${SEARCH_ACCOUNT_LIMIT} matching students.`}
       >
         <ChoiceField
           label="Major"
@@ -403,6 +416,27 @@ export function StudentProfilesRoute() {
       />
 
       <TablePanel
+        actions={
+          <ExportExcelButton
+            name="student-profiles"
+            sheet="Student profiles"
+            disabled={list.isPending}
+            load={() =>
+              search
+                ? searchProfiles()
+                : fetchAllPages((PageNumber, PageSize) =>
+                    getStudentProfiles({ ...filters, PageNumber, PageSize, ...(isStaff ? { SortBy: "-createdAt" } : {}) }),
+                  ).then((result) => result.items)}
+            columns={[
+              { header: "Student", value: (row) => userLabel(studentRows, row.userId) ?? "Account not in list" },
+              { header: "Major", value: (row) => majorLabel(majorRows, row.majorId) ?? "Not available" },
+              { header: "Curriculum", value: (row) => curriculumLabel(curriculumRows, row.curriculumId) ?? "Not available" },
+              { header: "Intake year", value: (row) => row.intakeYear },
+              { header: "Enrollment", value: (row) => row.enrollmentStatus },
+              { header: "Created", value: (row) => formatDate(row.createdAt) },
+            ]}
+          />
+        }
         heading="All student profiles"
         shown={rows.length}
         total={list.data?.totalCount ?? 0}
@@ -457,6 +491,14 @@ export function StudentProfilesRoute() {
               </TableCell>
               <TableCell>
                 <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" asChild>
+                    <Link
+                      to={accountDetailPath(row.userId)}
+                      aria-label={`Details of ${userLabel(studentRows, row.userId) ?? "this student"}`}
+                    >
+                      Details
+                    </Link>
+                  </Button>
                   <Button
                     variant="outline"
                     aria-label={`Edit academic record of ${userLabel(studentRows, row.userId) ?? "this student"}`}

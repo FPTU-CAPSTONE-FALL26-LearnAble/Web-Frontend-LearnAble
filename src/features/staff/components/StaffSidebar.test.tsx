@@ -92,4 +92,12 @@ describe("StaffSidebar collapsed", () => {
     await person.click(screen.getByRole("button", { name: "Sign out" }));
     expect(onSignOut).toHaveBeenCalledTimes(1);
   });
+
+  it("links to change password from the full sidebar and from the rail", () => {
+    const full = renderSidebar("/staff/dashboard");
+    expect(screen.getByRole("link", { name: "Change password" })).toHaveAttribute("href", "/staff/account/password");
+    full.unmount();
+    renderSidebar("/staff/dashboard", { collapsed: true, onToggleCollapsed: vi.fn() });
+    expect(screen.getByRole("link", { name: "Change password" })).toHaveAttribute("href", "/staff/account/password");
+  });
 });

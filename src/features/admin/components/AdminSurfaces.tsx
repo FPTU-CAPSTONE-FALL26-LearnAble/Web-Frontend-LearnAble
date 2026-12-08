@@ -118,6 +118,7 @@ export function TablePanel({
   onPage,
   onSize,
   tableClassName = "min-w-[1120px]",
+  actions,
   children,
 }: {
   heading: string;
@@ -132,15 +133,20 @@ export function TablePanel({
   onPage: (page: number) => void;
   onSize: (size: string) => void;
   tableClassName?: string;
+  /** Buttons for the whole list, such as Export Excel; shown beside the row count. */
+  actions?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section className="min-w-0 overflow-hidden rounded-2xl border border-border">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-5">
         <h2 className="text-lg font-bold">{heading}</h2>
-        <p role="status" className="text-sm tabular-nums text-muted-foreground">
-          Showing {shown} of {total} {noun}
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="status" className="text-sm tabular-nums text-muted-foreground">
+            Showing {shown} of {total} {noun}
+          </p>
+          {actions}
+        </div>
       </div>
       <ReadState
         pending={read.isPending}

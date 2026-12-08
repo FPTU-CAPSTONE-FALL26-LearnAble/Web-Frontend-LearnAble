@@ -1,3 +1,17 @@
+/** "question 3", "questions 3, 7 and 15 to 22". */
+function enQuestionRanges(ranges: readonly (readonly [number, number])[]): string {
+  const parts = ranges.map(([first, last]) => (first === last ? `${first}` : last === first + 1 ? `${first}, ${last}` : `${first} to ${last}`));
+  const single = ranges.length === 1 && ranges[0][0] === ranges[0][1];
+  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  return `${single ? "question" : "questions"} ${list}`;
+}
+
+/** "Multiple choice" reads as "multiple choice" mid-sentence; "PlantUML" and "Coding (C)" keep their capitals. */
+function typeName(title: string): string {
+  const rest = title.slice(1);
+  return rest === rest.toLowerCase() ? title.toLowerCase() : title;
+}
+
 /** English-only interface copy shared by the web and desktop clients. */
 export const en = {
   app: {
@@ -31,6 +45,12 @@ export const en = {
       inSection: (name: string) => `${name} section`,
       /** Where an item sits in its list. */
       position: (n: number, total: number) => `${n} of ${total}`,
+      /** Alt+A reads the whole page: how long a list is, and where the page ends. */
+      list: (count: number) => `List of ${count} items`,
+      endOfPage: "End of page",
+      /** Said once, at the first key or click on a device that has never used LearnAble. */
+      welcome:
+        "Welcome to LearnAble. This site can read the screen to you. Press T to turn reading aloud on. Press Alt and A to hear the whole page, and G for the audio guide.",
       /** Alt+W: the page, the part of it, and the control the keyboard is on. */
       whereAmI: (page: string, section: string, control: string) =>
         [page, section && `${section} section`, control].filter(Boolean).join(". "),
@@ -107,6 +127,16 @@ export const en = {
       backToMenu: "back to menu",
       moveControls: "next or previous control",
       backToMenuKey: "Alt+H",
+      /** Keys many pages share; each page lists the ones it has. */
+      chooseItem: "open the item with that number",
+      search: "search",
+      back: "go back",
+      markAllRead: "mark all as read",
+      /** Shift+/ folds the key bar away and brings it back. */
+      show: "Show keys",
+      hide: "Hide keys",
+      shown: "Keys shown",
+      hidden: "Keys hidden. Press Shift and slash to show them.",
     },
     /** The language switch; each language's own name is always shown in that language. */
     language: {
@@ -145,6 +175,12 @@ export const en = {
     backShortcut: "Alt+H",
   },
   common: {
+    choice: {
+      search: (label: string) => `Search ${label}`,
+      placeholder: "Type to search",
+      noMatch: (typed: string) => `Nothing matches “${typed}”.`,
+      count: (n: number) => (n === 1 ? "1 option" : `${n} options`),
+    },
     loading: "Loading…",
     retry: "Try again",
     save: "Save",
@@ -253,7 +289,7 @@ export const en = {
       },
       move: {
         title: "Move on a page",
-        text: "To move around a page, press the Down arrow for the next control, and the Up arrow for the previous one. Tab and Shift Tab work too. Press Enter to use the control you are on. Press Alt and W at any time to hear which page and section you are in, and what the page holds.",
+        text: "To move around a page, press the Down arrow for the next control, and the Up arrow for the previous one. Tab and Shift Tab work too. Press Enter to use the control you are on. Press Alt and W at any time to hear which page and section you are in, and what the page holds. Press Alt and A to hear the whole page read from the top, and Control to stop.",
       },
       sounds: {
         title: "Sounds",
@@ -265,7 +301,7 @@ export const en = {
       },
       keys: {
         title: "Keys at the bottom",
-        text: "The bar at the bottom of every page lists its keys in two groups: Change page, and Move on this page. Press G at any time to hear this guide again. Press Enter to finish.",
+        text: "The bar at the bottom of every page lists its keys in two groups: Change page, and Move on this page. Press Shift and slash to hide the bar or show it again. Press G at any time to hear this guide again. Press Enter to finish.",
       },
     },
     cues: {
@@ -279,6 +315,8 @@ export const en = {
     speechOn: "Spoken confirmations are on",
     speechOff: "Spoken confirmations are off",
     toggleSpeech: "Spoken confirmations",
+    /** The header button: short, so the header stays on one line. */
+    speechShort: "Read aloud",
     on: "On",
     off: "Off",
   },
@@ -575,10 +613,38 @@ export const en = {
       controlsNoKeyboard: "You have no keyboard shortcuts of your own. Tab, Shift+Tab, Enter and Space work as usual.",
       controlsGesturesOff: "Hand gestures are off for this exam.",
       controlsSubmitNote: "Submitting always asks you to confirm first.",
+      /** The briefing on the contents screen; types are question titles with counts, in exam order. */
+      briefingQuestions: (total: number, types: readonly { title: string; count: number }[]) => {
+        const head = `This exam has ${total} ${total === 1 ? "question" : "questions"}`;
+        if (types.length === 0) return `${head}.`;
+        if (types.length === 1) return `${head}, all ${typeName(types[0].title)}.`;
+        const parts = types.map(({ title, count }) => `${count} ${typeName(title)}`);
+        return `${head}: ${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}.`;
+      },
+      briefingRules: "You can flag a question to come back to it, and change any answer until you submit.",
+      startFirstQuestion: "Start question 1",
       reviewHeading: "Review your answers",
       unattemptedSummary: (count: number) => `You have ${count} unattempted questions.`,
       reviewBreakdown: (answered: number, flagged: number, unattempted: number, total: number) =>
         `${answered} answered · ${flagged} flagged · ${unattempted} unattempted out of ${total} questions`,
+      /** Review summary, read as sentences: ranges are [first, last] question numbers. */
+      reviewProgress: (answered: number, total: number) =>
+        `You have answered ${answered} of ${total} questions.`,
+      reviewNotAttempted: (ranges: readonly (readonly [number, number])[]) =>
+        ranges.length === 0
+          ? "Every question has an answer."
+          : `Not attempted: ${enQuestionRanges(ranges)}.`,
+      reviewFlagged: (ranges: readonly (readonly [number, number])[]) =>
+        ranges.length === 0
+          ? "No questions are flagged."
+          : `Flagged: ${enQuestionRanges(ranges)}.`,
+      reviewGroupHeading: (label: string, count: number) => `${label} (${count})`,
+      reviewNoneNotAttempted: "You have answered every question.",
+      reviewNoneFlagged: "You have not flagged any questions.",
+      reviewNoneAnswered: "You have not answered any questions yet.",
+      questionNumber: (index: number) => `Question ${index}`,
+      reviewItemLabel: (index: number, title: string, answered: boolean, flagged: boolean) =>
+        `Question ${index}, ${title}, ${answered ? "Answered" : "Not attempted"}${flagged ? ", Flagged" : ""}`,
       startOver: "Start over",
       finishAndSubmit: "Finish & submit",
       filterQuestions: "Filter questions",
@@ -700,6 +766,116 @@ export const en = {
     noAnswer: "No answer",
     referenceAnswer: "Reference answer",
     feedback: "Feedback",
+    /** Self-paced Practice with unlimited retries (features/practice/selfPaced). */
+    selfPaced: {
+      demoNotice:
+        "Demo data. The papers, attempts and scores here are examples and are not saved to your account.",
+      unavailableTitle: "Practice papers are not available here",
+      unavailableBody: "Open Practice from the menu to see the papers you can practise.",
+      catalogHeading: "Practice papers",
+      catalogIntro:
+        "Papers you can practise at any time, as many times as you like. Every attempt is kept separately; trying again never replaces an earlier one.",
+      scheduledHeading: "Scheduled practice sessions",
+      filtersLabel: "Find a practice paper",
+      searchLabel: "Search by paper name or subject code",
+      subjectLabel: "Subject",
+      allSubjects: "All subjects",
+      loadingPapers: "Loading practice papers…",
+      papersFailed: "The practice papers could not be loaded.",
+      empty: "There are no practice papers for you yet. When a lecturer publishes one, it appears here.",
+      noMatch: "No practice paper matches your search. Change the search or the subject.",
+      resultCount: (n: number) => (n === 1 ? "1 paper found" : `${n} papers found`),
+      papersLabel: "Practice papers",
+      untitledPaper: "Practice paper",
+      questions: (n: number) => (n === 1 ? "1 question" : `${n} questions`),
+      marks: (n: number) => (n === 1 ? "1 mark" : `${n} marks`),
+      timed: (minutes: number) => `${minutes} minutes per attempt`,
+      untimed: "No time limit",
+      attemptsDone: (n: number) =>
+        n === 0 ? "Not attempted yet" : n === 1 ? "1 attempt submitted" : `${n} attempts submitted`,
+      inProgress: "Attempt in progress",
+      start: "Start",
+      continueAttempt: "Continue",
+      tryAgain: "Try again",
+      history: "History",
+      details: "Details",
+      opening: "Opening…",
+      openingStatus: "Opening your attempt…",
+      startFailed: "The attempt could not be opened. Choose the button again to retry; no extra attempt is created.",
+      startRefused: (reason: string) => `The attempt could not be opened. ${reason}`,
+      blocked: {
+        NOT_PUBLISHED:
+          "This paper is no longer published, so a new attempt cannot be started. Your earlier attempts are kept.",
+        ACCESS_NOT_ALLOWED: "You are not allowed to start this paper.",
+      } as Record<string, string>,
+      latestScore: (score: number, max: number) => `Latest graded attempt: ${score} of ${max} points`,
+      bestScore: (score: number, max: number) => `Best attempt: ${score} of ${max} points`,
+      serverSaid: (message: string) => `The server said: ${message}`,
+      activeExists:
+        "You already have an attempt in progress for this paper. It has not been replaced: continue it, or submit it before starting again.",
+      pagination: "Pages",
+      page: (page: number, total: number) => `Page ${page} of ${total}`,
+      previousPage: "Previous page",
+      nextPage: "Next page",
+      loadingPaper: "Loading the practice paper…",
+      paperNotFound: "This practice paper does not exist, or is no longer published.",
+      paperForbidden: "You do not have permission to open this practice paper.",
+      paperFailed: "The practice paper could not be loaded.",
+      paperFacts: "About this paper",
+      backToCatalog: "Back to practice papers",
+      backToPaper: "Back to this paper",
+      /** Section names. The audio guide reads them out as the parts of the page. */
+      findHeading: "Find a paper",
+      aboutHeading: "About this paper",
+      actionsHeading: "What you can do",
+      /** Said after the page of the list changes, when focus moves to its first paper. */
+      keys: {
+        search: "search",
+        pages: "next or previous page",
+        openPaper: "open a paper",
+        openAttempt: "open an attempt",
+        choose: "choose an action",
+        back: "go back",
+      },
+      historyHeading: "Attempt history",
+      historyIntro: "Every attempt at this paper, newest first. Each one keeps its own answers and result.",
+      loadingHistory: "Loading your attempts…",
+      historyFailed: "Your attempts could not be loaded.",
+      historyEmpty: "You have not attempted this paper yet.",
+      attemptsLabel: "Attempts",
+      attemptNumber: (n: number) => `Attempt ${n}`,
+      attemptStatus: { Active: "In progress", Submitted: "Submitted", Abandoned: "Abandoned" },
+      abandoned: "This attempt was abandoned, so it was not graded.",
+      startedAt: (date: string) => `Started ${date}`,
+      submittedAt: (date: string) => `Submitted ${date}`,
+      noScoreYet: "No score to show yet",
+      viewResult: "View result",
+      viewResultOf: (n: number) => `View result of attempt ${n}`,
+      continueAttemptOf: (n: number) => `Continue attempt ${n}`,
+      loadingAttempt: "Opening your attempt…",
+      attemptNotFound: "This attempt does not exist, or it is not yours.",
+      attemptForbidden: "You do not have permission to open this attempt.",
+      attemptFailed: "The attempt could not be opened.",
+      closedElsewhere:
+        "This attempt has already been submitted, perhaps in another tab. Nothing more can be saved to it.",
+      resultHeading: (n: number) => `Result of attempt ${n}`,
+      resultTitle: "Attempt result",
+      loadingResult: "Loading the result…",
+      resultNotFound: "This attempt does not exist, or it is not yours, so there is no result to show.",
+      resultForbidden: "You do not have permission to see this attempt.",
+      resultFailed: "The result could not be loaded. This is a loading problem, not your score.",
+      notSubmitted: "This attempt has not been submitted yet, so it has no result.",
+      awaiting: {
+        NotGraded: "This attempt has not been graded yet.",
+        CodingPending: "Your code is still being tested. The score appears here when testing ends.",
+        NeedsManual:
+          "Waiting for your lecturer to grade the written answers. There is no score yet; this is not a score of 0.",
+      } as Record<string, string>,
+      pollingStopped: "This page has stopped checking by itself.",
+      checkAgain: "Check again",
+      checking: "Checking…",
+      reviewHidden: "The question-by-question review is not shown for this paper.",
+    },
   },
   learn: {
     title: "Learn",
@@ -785,10 +961,10 @@ export const en = {
       autoContinue: "Continue to the next page automatically",
       autoContinueHint: "When a page ends, the next page starts by itself.",
       view: "Show the page as",
-      viewText: "Text",
-      viewImage: "Page image",
-      viewHint: "The page image shows figures and layout. A screen reader reads the text.",
-      zoom: "Image size",
+      viewText: "Extracted text",
+      viewImage: "Original file",
+      viewHint: "The original file shows the page as the lecturer made it, with its figures and layout. A screen reader still reads the extracted text.",
+      zoom: "Page size",
       zoomOption: (percent: number) => `${percent}%`,
       imageLabel: (n: number) => `Image of page ${n}`,
       imageLoading: "Drawing the page…",
@@ -805,6 +981,8 @@ export const en = {
         play: "play or pause",
         pages: "previous or next page",
         stop: "stop",
+        seek: "back or forward",
+        finished: "mark as finished",
       },
     },
   },
@@ -814,6 +992,11 @@ export const en = {
     inputLabel: "Your question",
     inputPlaceholder: "Ask about your course material…",
     emptyQuestion: "Type your question first.",
+    webTopicLabel: "Web search topic (optional)",
+    webTopicHint:
+      "A few public keywords, for example: tree data structure. Leave it empty to use your course materials only. Do not type names or personal details.",
+    webTopicInvalid:
+      "Use 3 to 240 characters: letters, numbers and spaces only, and no long numbers.",
     startPrompt: (course: string) => `Ask anything about ${course}.`,
     /** Read after the visible "You" / "Assistant" label of a message heading. */
     questionSuffix: (n: number) => ` — question ${n}`,
@@ -1043,6 +1226,29 @@ export const en = {
     googleNo: "Not linked",
     accessibilityLink: "Change how LearnAble looks and sounds for you",
     retry: "Try again",
+  },
+  changePassword: {
+    title: "Change password",
+    pageTitle: "Change password — LearnAble",
+    intro: "Type the password you use now, then the new one twice. You stay signed in on this device.",
+    link: "Change your password",
+    back: "Back to my profile",
+    current: "Current password",
+    next: "New password",
+    nextHint: "Choose a password you do not use anywhere else.",
+    confirm: "New password again",
+    showPasswords: "Show the passwords",
+    submit: "Change password",
+    submitting: "Changing your password…",
+    currentRequired: "Type your current password.",
+    nextRequired: "Type a new password.",
+    confirmRequired: "Type the new password again.",
+    mismatch: "The two new passwords are not the same.",
+    sameAsCurrent: "The new password must be different from your current password.",
+    errorTitle: "Your password was not changed",
+    refused: "Check your current password and try again.",
+    successTitle: "Password changed",
+    success: "Your password was changed. Use the new password the next time you sign in.",
   },
   progress: {
     title: "Practice progress",

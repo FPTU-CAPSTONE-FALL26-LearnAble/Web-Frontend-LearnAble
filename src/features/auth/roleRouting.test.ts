@@ -26,3 +26,21 @@ describe("student role routing", () => {
     expect(isPathAllowedForRole("student", "/profile")).toBe(true);
   });
 });
+
+describe("change-password routing", () => {
+  it("lets every role open its own change-password page and no other role's", () => {
+    const pages = {
+      student: "/profile/password",
+      lecturer: "/lecturer/profile/password",
+      examiner: "/examiner/profile/password",
+      staff: "/staff/account/password",
+      admin: "/admin/account/password",
+    } as const;
+    for (const [role, path] of Object.entries(pages)) {
+      for (const [other, otherPath] of Object.entries(pages)) {
+        expect(isPathAllowedForRole(role as keyof typeof pages, otherPath)).toBe(role === other);
+      }
+      expect(getRoleDestination(role, path)).toBe(path);
+    }
+  });
+});

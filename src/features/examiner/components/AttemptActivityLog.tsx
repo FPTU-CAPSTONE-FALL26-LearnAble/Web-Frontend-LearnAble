@@ -36,7 +36,7 @@ export function AttemptActivityLog({ attemptId }: { attemptId: string }) {
           <ClipboardList className="size-5 text-primary" aria-hidden />
           <h3 className="font-semibold">Student activity log</h3>
         </div>
-        <Button type="button" size="exam" variant="outline" aria-expanded={open} aria-controls={regionId} onClick={() => setOpen((value) => !value)}>
+        <Button type="button" size="exam-compact" variant="outline" aria-expanded={open} aria-controls={regionId} onClick={() => setOpen((value) => !value)}>
           {open ? "Hide log" : "View log"}
         </Button>
       </div>
@@ -46,7 +46,7 @@ export function AttemptActivityLog({ attemptId }: { attemptId: string }) {
           {activities.isError ? (
             <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">
               <span>The activity log could not be loaded.</span>
-              <Button type="button" size="exam" variant="outline" onClick={() => void activities.refetch()}><RotateCcw aria-hidden />Try again</Button>
+              <Button type="button" size="exam-compact" variant="outline" onClick={() => void activities.refetch()}><RotateCcw aria-hidden />Try again</Button>
             </div>
           ) : null}
           {events && events.totalCount === 0 ? <p className="text-sm text-muted-foreground">No activity has been recorded for this attempt.</p> : null}
@@ -76,8 +76,8 @@ export function AttemptActivityLog({ attemptId }: { attemptId: string }) {
               <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
                 <span>Page {events.pageNumber} of {events.totalPages}</span>
                 <div className="flex gap-2">
-                  <Button type="button" size="exam" variant="outline" disabled={!events.hasPreviousPage} onClick={() => setPage((value) => value - 1)}>Previous</Button>
-                  <Button type="button" size="exam" variant="outline" disabled={!events.hasNextPage} onClick={() => setPage((value) => value + 1)}>Next</Button>
+                  <Button type="button" size="exam-compact" variant="outline" disabled={!events.hasPreviousPage} onClick={() => setPage((value) => value - 1)}>Previous</Button>
+                  <Button type="button" size="exam-compact" variant="outline" disabled={!events.hasNextPage} onClick={() => setPage((value) => value + 1)}>Next</Button>
                 </div>
               </div>
             </>

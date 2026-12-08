@@ -87,13 +87,25 @@ describe("Lecturer workspaces", { timeout: 30000 }, () => {
     await user.click(screen.getByRole("button", { name: "Next" })); await waitFor(() => expect(getMaterials).toHaveBeenLastCalledWith(expect.objectContaining({ PageNumber: 2 })));
     await expectNoAxeViolations(result.container);
   });
+  it("searches materials as the lecturer types: one request for the final keyword, back on page 1", async () => {
+    const user = userEvent.setup(); view(<LearningMaterialsRoute />); await screen.findByText("Architecture Notes");
+    await user.click(screen.getByRole("button", { name: "Next" })); await waitFor(() => expect(getMaterials).toHaveBeenLastCalledWith(expect.objectContaining({ PageNumber: 2 })));
+    const box = screen.getByLabelText("Search materials");
+    await user.type(box, " Notes ");
+    await waitFor(() => expect(getMaterials).toHaveBeenLastCalledWith(expect.objectContaining({ SearchTerm: "Notes", PageNumber: 1 })));
+    const terms = vi.mocked(getMaterials).mock.calls.map(([filters]) => filters?.SearchTerm).filter(Boolean);
+    expect(terms).toEqual(["Notes"]);
+    expect(box).toHaveFocus();
+    await user.clear(box);
+    await waitFor(() => expect(getMaterials).toHaveBeenLastCalledWith(expect.objectContaining({ SearchTerm: "", PageNumber: 1 })));
+  });
   it("filters by server status and resets material filters", async () => {
     const user = userEvent.setup(); view(<LearningMaterialsRoute />); await screen.findByText("Architecture Notes");
     await user.click(screen.getByLabelText("Material status")); await user.click(screen.getByRole("option", { name: "Archived" }));
     await waitFor(() => expect(getMaterials).toHaveBeenLastCalledWith(expect.objectContaining({ Status: "Archived" })));
     await user.click(screen.getByRole("button", { name: "Reset filters" })); await waitFor(() => expect(getMaterials).toHaveBeenLastCalledWith(expect.objectContaining({ Status: undefined })));
   });
-  it("shows file-specific icons and an indeterminate extraction state", async () => {
+  it("shows file-specific icons and the material's own status", async () => {
     vi.mocked(getMaterials).mockResolvedValueOnce({
       items: [{ materialId: "m2", topicId: "t1", title: "Draft lecture", fileName: "lecture.docx", fileSizeBytes: 1024, materialType: "DOCX", status: "Draft", ocrStatus: "Pending", isTtsReady: false }],
       totalCount: 1,
@@ -101,8 +113,9 @@ describe("Lecturer workspaces", { timeout: 30000 }, () => {
     } as Awaited<ReturnType<typeof getMaterials>>);
     const result = view(<LearningMaterialsRoute />);
     expect(await screen.findByText("Draft lecture")).toBeInTheDocument();
-    expect(screen.getByText("Text extraction queued")).toBeInTheDocument();
-    expect(screen.getByRole("progressbar", { name: "Text extraction" })).toHaveAttribute("aria-valuetext", "Pending");
+    // The list shows the material's status only; text extraction progress is in the audio studio.
+    expect(within(screen.getByRole("row", { name: /Draft lecture/ })).getByText("Draft")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
     expect(result.container.querySelector("svg.lucide-file-type-2.text-info-foreground")).toBeInTheDocument();
     expect(screen.queryByText("Manage lecture resources and their processing status.")).not.toBeInTheDocument();
   });

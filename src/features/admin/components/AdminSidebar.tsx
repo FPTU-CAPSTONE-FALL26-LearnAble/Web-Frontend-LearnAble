@@ -5,6 +5,7 @@ import {
   Hand,
   Inbox,
   Keyboard,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Megaphone,
@@ -252,6 +253,16 @@ export function AdminSidebar({
               System administrator
             </p>
           </div>
+          <Button variant="ghost" size="icon" className="size-11" asChild>
+            <NavLink
+              to="/admin/account/password"
+              onClick={onNavigate}
+              aria-label="Change password"
+              title="Change password"
+            >
+              <KeyRound aria-hidden />
+            </NavLink>
+          </Button>
           <Button
             variant="ghost"
             size="icon"

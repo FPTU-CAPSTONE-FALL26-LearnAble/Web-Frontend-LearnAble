@@ -1,13 +1,7 @@
+import { ChoiceSelect } from "@/components/workbench/Fields";
 import { useEffect } from "react";
 import { Card, CardContent, CardHeader } from "@/shared/ui/primitives/card";
 import { Button } from "@/shared/ui/primitives/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/shared/ui/primitives/select";
 import { RadioGroup, RadioGroupItem } from "@/shared/ui/primitives/radio-group";
 import { Label } from "@/shared/ui/primitives/label";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
@@ -112,7 +106,7 @@ export function AccessibilitySettingsRoute() {
     // One centred reading column: heading, intro and both cards share the same width.
     <div className="flex flex-col gap-8">
       <header className="flex flex-col gap-3 border-b-4 border-foreground pb-6">
-        <h1 tabIndex={-1} className="text-5xl font-extrabold tracking-tight">
+        <h1 tabIndex={-1} className="text-5xl font-extrabold tracking-tight md:text-7xl">
           {vi.a11ySettings.title}
         </h1>
         <p className="text-xl">{vi.a11ySettings.intro}</p>
@@ -211,14 +205,20 @@ export function AccessibilitySettingsRoute() {
             {deviceVoices.length > 0 && voices.length === 0 ? <p className="text-warning-foreground">{vi.a11ySettings.noAllowedVoice}</p> : null}
             <div className="flex flex-col gap-2">
               <Label htmlFor="tts-voice-select">{vi.a11ySettings.ttsVoice}</Label>
-              <Select value={selectedVoice?.voiceURI} onValueChange={setVoiceUri}>
-                <SelectTrigger id="tts-voice-select"><SelectValue placeholder={vi.a11ySettings.ttsVoice} /></SelectTrigger>
-                <SelectContent>
-                  {voices.map((voice) => <SelectItem key={voice.voiceURI} value={voice.voiceURI}>{voice.name}</SelectItem>)}
-                  {otherVoices.map((voice) => <SelectItem key={voice.voiceURI} value={voice.voiceURI} disabled>{voice.name} — {vi.a11ySettings.unavailable}</SelectItem>)}
-                  {otherVoices.length === 0 ? <SelectItem value="vi-unavailable" disabled>{vi.a11ySettings.vietnameseUnavailable}</SelectItem> : null}
-                </SelectContent>
-              </Select>
+              <ChoiceSelect
+                id="tts-voice-select"
+                label={vi.a11ySettings.ttsVoice}
+                text={vi.common.choice}
+                className="w-fit"
+                value={selectedVoice?.voiceURI ?? ""}
+                onChange={setVoiceUri}
+                placeholder={vi.a11ySettings.ttsVoice}
+                options={[
+                  ...voices.map((voice) => ({ value: voice.voiceURI, label: voice.name })),
+                  ...otherVoices.map((voice) => ({ value: voice.voiceURI, label: `${voice.name} — ${vi.a11ySettings.unavailable}`, disabled: true })),
+                  ...(otherVoices.length === 0 ? [{ value: "vi-unavailable", label: vi.a11ySettings.vietnameseUnavailable, disabled: true }] : []),
+                ]}
+              />
             </div>
 
             <fieldset className="flex flex-col gap-3">

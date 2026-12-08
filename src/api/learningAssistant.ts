@@ -230,18 +230,30 @@ export async function askAssistant(
   conversationId: string,
   message: string,
   signal?: AbortSignal,
+  /**
+   * A public topic the student typed for a web search. The Backend never
+   * derives one from the question, and searches the web only when it gets one.
+   */
+  webTopic?: string,
 ): Promise<AssistantMessage> {
+  const topic = webTopic?.trim();
   const data = await call(`${BASE}/${id(conversationId)}/messages`, answerSchema, {
     method: "POST",
-    json: { message, stream: false },
+    json: {
+      message,
+      ...(topic ? { searchMode: "web_enabled", publicSearchQuery: topic } : {}),
+      stream: false,
+    },
     signal,
   });
+  const answer = data.answer ?? "";
   return {
     messageId: data.messageId,
     role: "assistant",
-    text: data.answer ?? "",
+    text: answer,
     sources: toSources(data.sources),
-    limitations: data.limitations ?? [],
+    // The Backend also appends each limitation to the answer; say it once, as the reloaded history does.
+    limitations: (data.limitations ?? []).filter((limitation) => !answer.includes(limitation.trim())),
     evidenceStatus: data.evidenceStatus ?? null,
     createdAt: new Date().toISOString(),
   };

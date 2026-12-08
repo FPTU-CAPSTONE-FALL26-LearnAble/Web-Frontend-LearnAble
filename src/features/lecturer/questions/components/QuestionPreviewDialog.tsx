@@ -95,7 +95,7 @@ export function QuestionPreviewDialog({ questionId, course, topic, purpose = "ex
             <QuestionAudioStatus questionId={questionId} />
             {onActivate ? <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
               <p className="text-sm text-muted-foreground">After listening, activate this question to make it available for the paper. The server checks its audio and other requirements.</p>
-              <Button type="button" size="exam" disabled={activating} onClick={onActivate}>{activating ? "Activating…" : "Activate question"}</Button>
+              <Button type="button" size="exam-compact" disabled={activating} onClick={onActivate}>{activating ? "Activating…" : "Activate question"}</Button>
             </div> : null}
           </div>
         ) : null}

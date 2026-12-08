@@ -47,6 +47,14 @@ const practiceGradingSchema = z.object({
 export type PracticeGrading = z.infer<typeof practiceGradingSchema>;
 export const getPracticeGrading = (sessionId: string, attemptId: string) =>
   unwrap(`/lecturer/practice-sessions/${sessionId}/attempts/${attemptId}/grading`, practiceGradingSchema);
+/** Self-paced Practice: an attempt of a practice activity is graded by its own id, with no session in the path. */
+export const getPracticeAttemptGrading = (attemptId: string) =>
+  unwrap(`/lecturer/practice-attempts/${attemptId}/grading`, practiceGradingSchema);
+export const gradePracticeAttemptQuestion = (
+  attemptId: string,
+  questionId: string,
+  input: { expectedRevision: string; score: number; feedback: string | null },
+) => unwrap(`/lecturer/practice-attempts/${attemptId}/grading/${questionId}`, practiceGradingSchema, { method: "PUT", json: input });
 export const gradePracticeQuestion = (
   sessionId: string,
   attemptId: string,

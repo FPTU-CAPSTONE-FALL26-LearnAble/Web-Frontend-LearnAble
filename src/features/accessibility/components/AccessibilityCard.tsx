@@ -79,7 +79,7 @@ export function AccessibilityCard({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented) return;
-      if (event.key.toLowerCase() !== "a") return;
+      if (event.key?.toLowerCase() !== "a") return;
       const target = event.target as HTMLElement | null;
       if (target?.isContentEditable || (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
       if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;

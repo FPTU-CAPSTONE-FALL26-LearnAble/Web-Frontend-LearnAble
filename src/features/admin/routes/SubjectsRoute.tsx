@@ -1,5 +1,9 @@
+import { SubjectsImport } from "../components/CatalogImports";
+import { ExportExcelButton } from "@/components/workbench/ExportExcelButton";
+import { fetchAllPages } from "@/api/pagination";
+import { useDebouncedSearch } from "@/lib/useDebouncedSearch";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { CheckCircle2, LibraryBig, Plus, PowerOff } from "lucide-react";
 import {
   createSubject,
@@ -67,8 +71,7 @@ export function SubjectsRoute() {
   const isStaff = useAuthStore(
     (state) => state.user?.role?.toLowerCase() === "staff",
   );
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState("");
+  const { query, setQuery, search, searchNow, reset: resetSearch } = useDebouncedSearch(() => setPage(1));
   const [department, setDepartment] = useState("all");
   const [active, setActive] = useState("all");
   const [page, setPage] = useState(1);
@@ -83,6 +86,7 @@ export function SubjectsRoute() {
   const departments = useDepartmentOptions();
   const departmentRows = departments.data?.items ?? [];
   const list = useQuery({
+    placeholderData: keepPreviousData,
     queryKey: adminKeys.list("subjects", [
       search,
       department,
@@ -160,8 +164,7 @@ export function SubjectsRoute() {
     else update.mutate();
   };
   const reset = () => {
-    setQuery("");
-    setSearch("");
+    resetSearch();
     setDepartment("all");
     setActive("all");
     setPage(1);
@@ -216,7 +219,7 @@ export function SubjectsRoute() {
         query={query}
         onQueryChange={setQuery}
         onSearch={() => {
-          setSearch(query.trim());
+          searchNow();
           setPage(1);
         }}
         onReset={reset}
@@ -257,6 +260,29 @@ export function SubjectsRoute() {
       />
 
       <TablePanel
+        actions={
+          <>
+          <SubjectsImport />
+          <ExportExcelButton
+            name="subjects"
+            sheet="Subjects"
+            disabled={list.isPending}
+            load={() =>
+              fetchAllPages((PageNumber, PageSize) =>
+                getAdminSubjects({ SearchTerm: search, DepartmentId: department === "all" ? undefined : department, IsActive: active === "all" ? undefined : active === "active", ...(isStaff ? { SortBy: "-createdAt" } : {}), PageNumber, PageSize }),
+              ).then((result) => result.items)}
+            columns={[
+              { header: "Code", value: (row) => row.subjectCode },
+              { header: "Subject name", value: (row) => row.subjectNameEn },
+              { header: "Vietnamese name", value: (row) => row.subjectNameVi },
+              { header: "Description", value: (row) => row.description },
+              { header: "Department", value: (row) => departmentLabel(departmentRows, row.departmentId) ?? "Not assigned" },
+              { header: "Status", value: (row) => row.isActive ? "Active" : "Inactive" },
+              { header: "Last updated", value: (row) => formatDate(row.updatedAt) },
+            ]}
+          />
+          </>
+        }
         heading="All subjects"
         shown={rows.length}
         total={list.data?.totalCount ?? 0}

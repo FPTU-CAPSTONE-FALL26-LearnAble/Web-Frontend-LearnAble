@@ -1,5 +1,5 @@
-import { confirmAction, playCue, speak, type Cue } from "@/lib/a11y/feedback";
-import { pageSections, positionOf, sectionOf, type PageOutline } from "@/lib/a11y/pageOutline";
+import { confirmAction, playCue, speak, speakAll, type Cue } from "@/lib/a11y/feedback";
+import { pageIntro, pageLines, pageSections, positionOf, sectionOf, type PageOutline } from "@/lib/a11y/pageOutline";
 import { asField, describeValue } from "@/lib/a11y/spell";
 import { vi } from "@/shared/strings/vi";
 
@@ -13,9 +13,11 @@ import { vi } from "@/shared/strings/vi";
  * a control does the same ("Hovering over Sign in, button"), in words only.
  *
  * Blind-first orientation, kept short: a page that opens says its name, then
- * its parts ("3 sections: Upcoming, Past, Filters"); moving into another part
- * says that part's name once ("Upcoming section. View details, button, 2 of
- * 5"); and Alt+W says where the student is, at any time.
+ * what it is for and its parts ("3 sections: Upcoming, Past, Filters"); moving
+ * into another part says that part's name once ("Upcoming section. View
+ * details, button, 2 of 5"); Alt+W says where the student is, at any time; and
+ * Alt+A reads the whole page from the top, text as well as controls, the way a
+ * screen reader's "read all" does.
  *
  * Each action plays a short tone (Sounds, on by default) and, when "Read
  * confirmations aloud" is on, says what happened: "Send", "Large, selected",
@@ -85,7 +87,12 @@ export function nameOf(element: Element): string {
       );
     }
   }
-  if (!name && element instanceof HTMLInputElement && element.labels?.length) {
+  // A field is named by its label; a drop-down list is not named by the option it shows.
+  if (
+    !name &&
+    (element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement) &&
+    element.labels?.length
+  ) {
     name = visibleText(element.labels[0]);
   }
   if (!name && element instanceof HTMLInputElement) name = squash(element.value);
@@ -184,6 +191,30 @@ function leavesPage(element: Element): boolean {
 const describeOutline = ({ kind, names, more }: PageOutline) =>
   kind === "sections" ? t.sections(names, more) : t.items(names, more);
 
+/** A control as it is read out: its name and kind, then what a field holds or whether a toggle is on. */
+function describeControl(element: Element): string {
+  const field = asField(element);
+  const value = field && field.value ? describeValue(field) : "";
+  const choice = element instanceof HTMLSelectElement ? squash(element.selectedOptions[0]?.textContent) : "";
+  const on =
+    element.getAttribute("aria-pressed") === "true" ||
+    element.getAttribute("aria-checked") === "true" ||
+    (element instanceof HTMLInputElement && /^(checkbox|radio)$/.test(element.type) && element.checked);
+  const named = t.focused(nameOf(element), kindOf(element));
+  return [on ? t.selected(named) : named, choice || value].filter(Boolean).join(", ");
+}
+
+/** The whole page as spoken lines, in reading order, ending with "End of page". */
+export function readablePage(): string[] {
+  const lines = pageLines(`${CONTROL}, input, select, textarea`).map((line) => {
+    if (line.kind === "heading") return line.level === 2 ? t.inSection(line.text) : line.text;
+    if (line.kind === "list") return t.list(line.count);
+    if (line.kind === "control") return describeControl(line.element);
+    return line.text;
+  });
+  return [...lines.filter(Boolean), t.endOfPage];
+}
+
 /** "Exam schedule — LearnAble" → "Exam schedule". */
 const pageName = (title: string) => squash(title.split(/\s+[—–-]\s+/)[0]);
 
@@ -245,6 +276,13 @@ export function listenForActions(): () => void {
       const here = t.whereAmI(t.opened(pageName(document.title)), section, onControl ? t.focused(nameOf(focused), kindOf(focused)) : "");
       playCue("move");
       speak(outline.names.length ? `${here}. ${describeOutline(outline)}` : here, { force: true, interrupt: true });
+    }
+    // Alt+A, "read all": the whole page from the top, whether or not reading aloud is on.
+    // Ctrl or Esc stops it. `code`, not `key`: on a Mac, Alt+A types "å".
+    if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === "KeyA") {
+      event.preventDefault();
+      playCue("move");
+      speakAll([t.opened(pageName(document.title)), ...readablePage()], { force: true });
     }
   };
   const onFocus = (event: FocusEvent) => {
@@ -320,8 +358,10 @@ export function listenForActions(): () => void {
     window.clearTimeout(outlineTimer);
     outlineTimer = window.setTimeout(() => {
       if (pageName(document.title) !== page) return;
+      // What the page is for, then its parts, by their headings.
       const outline = pageSections();
-      if (outline.names.length) speak(describeOutline(outline));
+      const about = [pageIntro(), outline.names.length ? describeOutline(outline) : ""].filter(Boolean).join(" ");
+      if (about) speak(about);
     }, 900);
   };
   let outlineTimer: number | undefined;

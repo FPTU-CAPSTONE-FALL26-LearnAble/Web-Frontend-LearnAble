@@ -89,6 +89,16 @@ describe("AppLayout sign out", () => {
 });
 
 describe("AppLayout student navigation", () => {
+  it("keeps the row of pages pinned to the top while the page scrolls", async () => {
+    vi.mocked(getUnreadNotificationCount).mockResolvedValue({ unreadCount: 0 });
+    view();
+    const banner = await screen.findByRole("banner");
+    expect(banner).toHaveClass("md:sticky");
+    // The brand row is measured so only the row of pages stays in view.
+    expect(banner.style.getPropertyValue("--brand-row")).toMatch(/px$/);
+    expect(within(banner).getByRole("navigation")).toBeInTheDocument();
+  });
+
   it("links to the exam schedule and marks the current page", async () => {
     vi.mocked(getUnreadNotificationCount).mockResolvedValue({ unreadCount: 0 });
     view();
@@ -126,5 +136,17 @@ describe("AppLayout student navigation", () => {
     expect(within(within_).getByText("next or previous control")).toBeInTheDocument();
     expect(within(within_).getByText("open")).toBeInTheDocument();
     expect(within(within_).queryByText("back to menu")).not.toBeInTheDocument();
+  });
+
+  it("folds the key bar away with ? and brings it back", async () => {
+    vi.mocked(getUnreadNotificationCount).mockResolvedValue({ unreadCount: 0 });
+    localStorage.removeItem("learnable.keyBar");
+    view();
+    const footer = within(screen.getByRole("contentinfo"));
+    expect(footer.getByRole("group", { name: "Keyboard keys" })).toBeVisible();
+    await userEvent.keyboard("?");
+    expect(footer.queryByRole("group", { name: "Keyboard keys" })).not.toBeInTheDocument();
+    await userEvent.click(footer.getByRole("button", { name: "Show keys" }));
+    expect(footer.getByRole("group", { name: "Keyboard keys" })).toBeVisible();
   });
 });

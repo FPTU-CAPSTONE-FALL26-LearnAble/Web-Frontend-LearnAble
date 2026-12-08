@@ -1,3 +1,5 @@
+import { PageKeys } from "@/lib/a11y/PageKeys";
+import { KeyBadge, shortcut, useNumberedItems, usePageShortcuts } from "@/lib/a11y/pageShortcuts";
 import { localDateFormat } from "@/shared/strings/catalog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, CalendarDays, CheckCheck, Mail, MailOpen, type LucideIcon } from "lucide-react";
@@ -79,12 +81,14 @@ export function StudentNotificationsRoute() {
 
   const items = query.data?.items ?? [];
   const unread = items.filter((item) => !item.readAt).length;
+  usePageShortcuts({ m: () => (unread && !readAll.isPending ? readAll.mutate() : undefined) });
+  const numbered = useNumberedItems();
 
   return (
     <div className="flex flex-col gap-8 text-lg">
-      <header className="flex flex-col gap-4 border-b-4 border-foreground pb-6 md:flex-row md:items-end md:justify-between">
+      <header className="flex flex-col items-start gap-4 border-b-4 border-foreground pb-6">
         <div className="flex flex-col gap-3">
-          <h1 tabIndex={-1} className="text-5xl font-extrabold tracking-tight">
+          <h1 tabIndex={-1} className="text-5xl font-extrabold tracking-tight md:text-7xl">
             {t.title}
           </h1>
           <p className="max-w-prose text-xl">{t.intro}</p>
@@ -95,8 +99,10 @@ export function StudentNotificationsRoute() {
             type="button"
             disabled={readAll.isPending}
             onClick={() => readAll.mutate()}
-            className={`${resultButton} gap-2`}
+            aria-keyshortcuts="M"
+            className={`${resultButton} gap-3`}
           >
+            <KeyBadge value="M" />
             <CheckCheck aria-hidden className="size-6" strokeWidth={2.5} />
             {t.markAllRead}
           </button>
@@ -121,7 +127,7 @@ export function StudentNotificationsRoute() {
       ) : null}
 
       {query.data && !items.length ? (
-        <div className="rounded-lg border-4 border-foreground p-6">
+        <div className="rounded-lg border-2 border-border bg-muted p-6">
           <h2 className="text-3xl font-extrabold tracking-tight">{t.empty}</h2>
           <p className="mt-2 text-xl">{t.emptyHint}</p>
         </div>
@@ -131,7 +137,9 @@ export function StudentNotificationsRoute() {
         <>
           <p className="text-xl font-bold">{t.unreadSummary(unread)}</p>
           <ul aria-label={t.listLabel} className="flex flex-col gap-5">
-            {items.map((item) => {
+            {items.map((item, index) => {
+              // The number presses the item's first action: open it, or mark it read when there is nothing to open.
+              const number = index < 9 ? index + 1 : null;
               const target = studentNotificationTarget(item);
               const isSchedule = isScheduleNotification(item);
               const headingId = `notification-${item.notificationId}`;
@@ -139,7 +147,7 @@ export function StudentNotificationsRoute() {
                 <li key={item.notificationId}>
                   <article
                     aria-labelledby={headingId}
-                    className="flex flex-col gap-5 rounded-lg border-4 border-foreground bg-card p-6 md:flex-row md:items-center"
+                    className="flex flex-col gap-5 rounded-lg border-2 border-border bg-muted p-6"
                   >
                     <div className="flex min-w-0 flex-1 flex-col gap-3">
                       <div className="flex flex-wrap gap-3">
@@ -158,7 +166,7 @@ export function StudentNotificationsRoute() {
                       </p>
                     </div>
                     {target || !item.readAt ? (
-                      <div className="flex flex-col gap-3 md:w-72 [&>*]:w-full">
+                      <div className="flex flex-col gap-3 [&>*]:w-full [&>*]:justify-start [&>*]:gap-3">
                         {target ? (
                           <Link
                             to={target}
@@ -167,7 +175,9 @@ export function StudentNotificationsRoute() {
                               if (!item.readAt) read.mutate(item.notificationId);
                             }}
                             className={resultButton}
+                            {...shortcut(number)}
                           >
+                            {number !== null ? <KeyBadge value={number} /> : null}
                             {isSchedule ? t.viewSchedule : t.open}
                           </Link>
                         ) : null}
@@ -178,7 +188,9 @@ export function StudentNotificationsRoute() {
                             aria-label={t.markReadFor(item.title)}
                             onClick={() => read.mutate(item.notificationId)}
                             className={resultButton}
+                            {...shortcut(target ? null : number)}
                           >
+                            {!target && number !== null ? <KeyBadge value={number} /> : null}
                             {t.markRead}
                           </button>
                         ) : null}
@@ -191,6 +203,10 @@ export function StudentNotificationsRoute() {
           </ul>
         </>
       ) : null}
+      <PageKeys
+        keys={unread ? [["M", vi.app.keys.markAllRead]] : []}
+        navigation={numbered ? [["1–9", vi.app.keys.chooseItem]] : []}
+      />
     </div>
   );
 }

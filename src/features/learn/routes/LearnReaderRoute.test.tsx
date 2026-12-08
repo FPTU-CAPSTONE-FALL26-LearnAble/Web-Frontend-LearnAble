@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { getProgress, saveProgress } from "@/features/learn/learnProgress";
 import { openPdf } from "@/features/learn/pdf/pdfDocument";
 import { FakeAudio, fakePdf, installSpeech, material } from "@/features/learn/testing/fakes";
+import { useLocaleStore } from "@/lib/i18n/localeStore";
 import { LiveRegion } from "@/shared/a11y/LiveRegion";
 import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations";
 import { LearnReaderRoute } from "./LearnReaderRoute";
@@ -74,7 +75,10 @@ describe("LearnReaderRoute", () => {
     api.getStudentMaterialFileUrl.mockResolvedValue("https://cdn.example.com/objects.pdf");
     vi.mocked(openPdf).mockReset().mockResolvedValue(fakePdf(TEXT) as never);
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    useLocaleStore.setState({ locale: "en" });
+  });
 
   it("opens the material with its name, its subject, the page as text and no axe violations", async () => {
     view();
@@ -116,7 +120,17 @@ describe("LearnReaderRoute", () => {
     );
   });
 
-  it("reads a Vietnamese page in Vietnamese and marks the sentence being read", async () => {
+  it("reads with the voice of the language the student chose, whatever the page is written in", async () => {
+    // English is chosen: a page with Vietnamese letters is still read with the English voice.
+    saveProgress("material-1", { page: 3, title: "Introduction to objects", pages: 3 });
+    view();
+    await pageHeading("Page 3 of 3");
+    await userEvent.click(player().getByRole("button", { name: "Play" }));
+    expect(speech.spoken[0]).toMatchObject({ text: "Lớp là khuôn mẫu của đối tượng.", lang: "en-US" });
+  });
+
+  it("reads a Vietnamese page in Vietnamese once Tiếng Việt is chosen, and marks the sentence being read", async () => {
+    useLocaleStore.setState({ locale: "vi" });
     saveProgress("material-1", { page: 3, title: "Introduction to objects", pages: 3 });
     view();
     await pageHeading("Page 3 of 3");
@@ -212,6 +226,28 @@ describe("LearnReaderRoute", () => {
     await userEvent.click(player().getByRole("button", { name: "Play" }));
     await vi.waitFor(() => expect(speech.spoken[0]?.text).toBe("A class is a blueprint."));
     expect(player().getByRole("alert")).toHaveTextContent("The audio could not be played.");
+  });
+
+  it("lets the student choose between the extracted text and the original file", async () => {
+    view();
+    expect(await screen.findByText("A class is a blueprint.")).toBeInTheDocument();
+    const choice = within(screen.getByRole("group", { name: "Show the page as" }));
+    const text = choice.getByRole("button", { name: "Extracted text" });
+    const file = choice.getByRole("button", { name: "Original file" });
+    expect(text).toHaveAttribute("aria-pressed", "true");
+    expect(file).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("combobox", { name: "Page size" })).not.toBeInTheDocument();
+
+    await userEvent.click(file);
+    expect(file).toHaveAttribute("aria-pressed", "true");
+    expect(text).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("combobox", { name: "Page size" })).toBeInTheDocument();
+    // The text leaves the screen but stays for a screen reader.
+    expect(screen.getByText("A class is a blueprint.").closest("section")).toHaveClass("sr-only");
+    expect(localStorage.getItem("learnable.learn.view")).toContain("image");
+
+    await userEvent.click(text);
+    expect(screen.getByText("A class is a blueprint.").closest("section")).not.toHaveClass("sr-only");
   });
 
   it("plays recordings of a material that is not a PDF, and says why its text is not shown", async () => {

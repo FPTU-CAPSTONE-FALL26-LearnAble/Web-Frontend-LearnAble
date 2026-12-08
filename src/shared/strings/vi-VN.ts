@@ -1,6 +1,19 @@
 import type { Catalog } from "@/shared/strings/catalog";
 import type { EnStrings } from "@/shared/strings/en";
 
+/** "câu 3, 7 và 15 đến 22". */
+function viQuestionRanges(ranges: readonly (readonly [number, number])[]): string {
+  const parts = ranges.map(([first, last]) => (first === last ? `${first}` : last === first + 1 ? `${first}, ${last}` : `${first} đến ${last}`));
+  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} và ${parts[parts.length - 1]}`;
+  return `câu ${list}`;
+}
+
+/** Same rule as en.ts: "Multiple choice" reads as "multiple choice" mid-sentence; "PlantUML" and "Coding (C)" keep their capitals. */
+function typeName(title: string): string {
+  const rest = title.slice(1);
+  return rest === rest.toLowerCase() ? title.toLowerCase() : title;
+}
+
 /** Vietnamese interface copy, shown only after the student chooses Tiếng Việt. Same shape as `en`. */
 export const viVN: Catalog<EnStrings> = {
   app: {
@@ -27,6 +40,10 @@ export const viVN: Catalog<EnStrings> = {
         `Danh sách ${names.length + more} mục: ${names.join(", ")}${more ? `, và ${more} mục khác` : ""}.`,
       inSection: (name: string) => `Phần ${name}`,
       position: (n: number, total: number) => `${n} trên ${total}`,
+      list: (count: number) => `Danh sách ${count} mục`,
+      endOfPage: "Hết trang",
+      welcome:
+        "Chào mừng bạn đến với LearnAble. Trang web này có thể đọc màn hình cho bạn. Bấm T để bật đọc thành tiếng. Bấm Alt và A để nghe toàn bộ trang, và G để nghe hướng dẫn bằng âm thanh.",
       whereAmI: (page: string, section: string, control: string) =>
         [page, section && `Phần ${section}`, control].filter(Boolean).join(". "),
       typing: {
@@ -99,6 +116,14 @@ export const viVN: Catalog<EnStrings> = {
       backToMenu: "về menu chính",
       moveControls: "điều khiển tiếp theo hoặc trước đó",
       backToMenuKey: "Alt+H",
+      chooseItem: "mở mục mang số đó",
+      search: "tìm kiếm",
+      back: "quay lại",
+      markAllRead: "đánh dấu tất cả đã đọc",
+      show: "Hiện phím tắt",
+      hide: "Ẩn phím tắt",
+      shown: "Đã hiện phím tắt",
+      hidden: "Đã ẩn phím tắt. Bấm Shift và gạch chéo để hiện lại.",
     },
     language: {
       label: "Ngôn ngữ",
@@ -135,6 +160,12 @@ export const viVN: Catalog<EnStrings> = {
     backShortcut: "Alt+H",
   },
   common: {
+    choice: {
+      search: (label: string) => `Tìm ${label}`,
+      placeholder: "Gõ để tìm",
+      noMatch: (typed: string) => `Không có mục nào khớp “${typed}”.`,
+      count: (n: number) => `${n} lựa chọn`,
+    },
     loading: "Đang tải…",
     retry: "Thử lại",
     save: "Lưu",
@@ -242,7 +273,7 @@ export const viVN: Catalog<EnStrings> = {
       },
       move: {
         title: "Di chuyển trong trang",
-        text: "Để di chuyển trong trang, bấm mũi tên xuống để tới điều khiển tiếp theo, mũi tên lên để về điều khiển trước. Phím Tab và Shift Tab cũng dùng được. Bấm Enter để dùng điều khiển đang chọn. Bấm Alt và W bất cứ lúc nào để nghe mình đang ở trang nào, phần nào, và trang có những gì.",
+        text: "Để di chuyển trong trang, bấm mũi tên xuống để tới điều khiển tiếp theo, mũi tên lên để về điều khiển trước. Phím Tab và Shift Tab cũng dùng được. Bấm Enter để dùng điều khiển đang chọn. Bấm Alt và W bất cứ lúc nào để nghe mình đang ở trang nào, phần nào, và trang có những gì. Bấm Alt và A để nghe đọc toàn bộ trang từ đầu, và Control để dừng.",
       },
       sounds: {
         title: "Âm thanh",
@@ -254,7 +285,7 @@ export const viVN: Catalog<EnStrings> = {
       },
       keys: {
         title: "Phím ở cuối trang",
-        text: "Thanh ở cuối mỗi trang liệt kê các phím theo hai nhóm: Chuyển trang, và Di chuyển trong trang. Bấm G bất cứ lúc nào để nghe lại hướng dẫn này. Bấm Enter để hoàn tất.",
+        text: "Thanh ở cuối mỗi trang liệt kê các phím theo hai nhóm: Chuyển trang, và Di chuyển trong trang. Bấm Shift và gạch chéo để ẩn thanh này hoặc hiện lại. Bấm G bất cứ lúc nào để nghe lại hướng dẫn này. Bấm Enter để hoàn tất.",
       },
     },
     cues: {
@@ -268,6 +299,7 @@ export const viVN: Catalog<EnStrings> = {
     speechOn: "Đã bật đọc xác nhận",
     speechOff: "Đã tắt đọc xác nhận",
     toggleSpeech: "Đọc xác nhận",
+    speechShort: "Đọc to",
     on: "Bật",
     off: "Tắt",
   },
@@ -543,10 +575,36 @@ export const viVN: Catalog<EnStrings> = {
       controlsNoKeyboard: "Bạn chưa đặt phím tắt riêng. Tab, Shift+Tab, Enter và Space vẫn hoạt động như bình thường.",
       controlsGesturesOff: "Cử chỉ tay đã tắt cho bài thi này.",
       controlsSubmitNote: "Khi nộp bài, bạn luôn được hỏi xác nhận trước.",
+      briefingQuestions: (total: number, types: readonly { title: string; count: number }[]) => {
+        const head = `Bài thi có ${total} câu`;
+        if (types.length === 0) return `${head}.`;
+        if (types.length === 1) return `${head}, tất cả là ${typeName(types[0].title)}.`;
+        const parts = types.map(({ title, count }) => `${count} câu ${typeName(title)}`);
+        return `${head}: ${parts.slice(0, -1).join(", ")} và ${parts[parts.length - 1]}.`;
+      },
+      briefingRules: "Bạn có thể đánh dấu câu hỏi để quay lại sau, và sửa mọi câu trả lời cho đến khi nộp bài.",
+      startFirstQuestion: "Bắt đầu câu 1",
       reviewHeading: "Xem lại câu trả lời",
       unattemptedSummary: (count: number) => `Bạn còn ${count} câu chưa làm.`,
       reviewBreakdown: (answered: number, flagged: number, unattempted: number, total: number) =>
         `${answered} đã trả lời · ${flagged} đánh dấu · ${unattempted} chưa làm trên tổng ${total} câu`,
+      reviewProgress: (answered: number, total: number) =>
+        `Bạn đã trả lời ${answered} trên ${total} câu.`,
+      reviewNotAttempted: (ranges: readonly (readonly [number, number])[]) =>
+        ranges.length === 0
+          ? "Câu nào cũng đã có câu trả lời."
+          : `Chưa làm: ${viQuestionRanges(ranges)}.`,
+      reviewFlagged: (ranges: readonly (readonly [number, number])[]) =>
+        ranges.length === 0
+          ? "Chưa có câu nào được đánh dấu."
+          : `Đã đánh dấu: ${viQuestionRanges(ranges)}.`,
+      reviewGroupHeading: (label: string, count: number) => `${label} (${count})`,
+      reviewNoneNotAttempted: "Bạn đã trả lời tất cả các câu.",
+      reviewNoneFlagged: "Bạn chưa đánh dấu câu nào.",
+      reviewNoneAnswered: "Bạn chưa trả lời câu nào.",
+      questionNumber: (index: number) => `Câu ${index}`,
+      reviewItemLabel: (index: number, title: string, answered: boolean, flagged: boolean) =>
+        `Câu ${index}, ${title}, ${answered ? "Đã trả lời" : "Chưa làm"}${flagged ? ", Đã đánh dấu" : ""}`,
       startOver: "Làm lại từ đầu",
       finishAndSubmit: "Hoàn tất và nộp bài",
       filterQuestions: "Lọc câu hỏi",
@@ -666,6 +724,110 @@ export const viVN: Catalog<EnStrings> = {
     noAnswer: "Không trả lời",
     referenceAnswer: "Đáp án tham khảo",
     feedback: "Nhận xét",
+    /** Practice tự do, làm lại không giới hạn (features/practice/selfPaced). */
+    selfPaced: {
+      demoNotice:
+        "Dữ liệu minh hoạ. Đề, lượt làm và điểm ở đây chỉ là ví dụ và không được lưu vào tài khoản của bạn.",
+      unavailableTitle: "Không xem được đề luyện tập ở đây",
+      unavailableBody: "Hãy mở mục Luyện tập trong menu để xem các đề bạn có thể luyện.",
+      catalogHeading: "Đề luyện tập",
+      catalogIntro:
+        "Các đề bạn có thể luyện bất cứ lúc nào, bao nhiêu lần tuỳ ý. Mỗi lượt làm được giữ riêng; làm lại không ghi đè lượt trước.",
+      scheduledHeading: "Buổi luyện tập theo lịch",
+      filtersLabel: "Tìm đề luyện tập",
+      searchLabel: "Tìm theo tên đề hoặc mã môn",
+      subjectLabel: "Môn học",
+      allSubjects: "Tất cả môn",
+      loadingPapers: "Đang tải đề luyện tập…",
+      papersFailed: "Không tải được danh sách đề luyện tập.",
+      empty: "Bạn chưa có đề luyện tập nào. Khi giảng viên công bố đề, đề sẽ hiện ở đây.",
+      noMatch: "Không có đề nào khớp. Hãy đổi từ khoá hoặc môn học.",
+      resultCount: (n: number) => `Tìm thấy ${n} đề`,
+      papersLabel: "Đề luyện tập",
+      untitledPaper: "Đề luyện tập",
+      questions: (n: number) => `${n} câu hỏi`,
+      marks: (n: number) => `${n} điểm`,
+      timed: (minutes: number) => `${minutes} phút mỗi lượt`,
+      untimed: "Không giới hạn thời gian",
+      attemptsDone: (n: number) => (n === 0 ? "Chưa làm lần nào" : `Đã nộp ${n} lượt`),
+      inProgress: "Có lượt đang làm dở",
+      start: "Bắt đầu",
+      continueAttempt: "Làm tiếp",
+      tryAgain: "Làm lại",
+      history: "Lịch sử",
+      details: "Chi tiết",
+      opening: "Đang mở…",
+      openingStatus: "Đang mở lượt làm của bạn…",
+      startFailed: "Không mở được lượt làm. Chọn lại nút để thử lại; không có lượt thừa nào được tạo.",
+      startRefused: (reason: string) => `Không mở được lượt làm. ${reason}`,
+      blocked: {
+        NOT_PUBLISHED: "Đề này không còn được công bố nên không thể bắt đầu lượt mới. Các lượt trước của bạn vẫn được giữ.",
+        ACCESS_NOT_ALLOWED: "Bạn không được phép làm đề này.",
+      } as Record<string, string>,
+      latestScore: (score: number, max: number) => `Lượt đã chấm gần nhất: ${score} trên ${max} điểm`,
+      bestScore: (score: number, max: number) => `Lượt cao điểm nhất: ${score} trên ${max} điểm`,
+      serverSaid: (message: string) => `Máy chủ trả lời: ${message}`,
+      activeExists:
+        "Bạn đang có một lượt làm dở cho đề này. Lượt đó không bị thay thế: hãy làm tiếp, hoặc nộp bài trước khi làm lại.",
+      pagination: "Trang",
+      page: (page: number, total: number) => `Trang ${page} trên ${total}`,
+      previousPage: "Trang trước",
+      nextPage: "Trang sau",
+      loadingPaper: "Đang tải đề luyện tập…",
+      paperNotFound: "Đề luyện tập này không tồn tại hoặc không còn được công bố.",
+      paperForbidden: "Bạn không có quyền mở đề luyện tập này.",
+      paperFailed: "Không tải được đề luyện tập.",
+      paperFacts: "Thông tin đề",
+      backToCatalog: "Quay lại danh sách đề",
+      backToPaper: "Quay lại đề này",
+      findHeading: "Tìm đề",
+      aboutHeading: "Thông tin đề này",
+      actionsHeading: "Bạn có thể làm gì",
+      keys: {
+        search: "tìm kiếm",
+        pages: "trang sau hoặc trang trước",
+        openPaper: "mở một đề",
+        openAttempt: "mở một lượt làm",
+        choose: "chọn một thao tác",
+        back: "quay lại",
+      },
+      historyHeading: "Lịch sử làm bài",
+      historyIntro: "Mọi lượt làm của đề này, mới nhất ở trên. Mỗi lượt giữ câu trả lời và kết quả riêng.",
+      loadingHistory: "Đang tải các lượt làm…",
+      historyFailed: "Không tải được các lượt làm.",
+      historyEmpty: "Bạn chưa làm đề này lần nào.",
+      attemptsLabel: "Các lượt làm",
+      attemptNumber: (n: number) => `Lượt ${n}`,
+      attemptStatus: { Active: "Đang làm", Submitted: "Đã nộp", Abandoned: "Đã bỏ" },
+      abandoned: "Lượt làm này đã bị bỏ nên không được chấm.",
+      startedAt: (date: string) => `Bắt đầu ${date}`,
+      submittedAt: (date: string) => `Nộp lúc ${date}`,
+      noScoreYet: "Chưa có điểm để hiển thị",
+      viewResult: "Xem kết quả",
+      viewResultOf: (n: number) => `Xem kết quả lượt ${n}`,
+      continueAttemptOf: (n: number) => `Làm tiếp lượt ${n}`,
+      loadingAttempt: "Đang mở lượt làm…",
+      attemptNotFound: "Lượt làm này không tồn tại hoặc không phải của bạn.",
+      attemptForbidden: "Bạn không có quyền mở lượt làm này.",
+      attemptFailed: "Không mở được lượt làm.",
+      closedElsewhere: "Lượt làm này đã được nộp, có thể ở một tab khác. Không thể lưu thêm vào lượt này.",
+      resultHeading: (n: number) => `Kết quả lượt ${n}`,
+      resultTitle: "Kết quả lượt làm",
+      loadingResult: "Đang tải kết quả…",
+      resultNotFound: "Lượt làm này không tồn tại hoặc không phải của bạn nên không có kết quả.",
+      resultForbidden: "Bạn không có quyền xem lượt làm này.",
+      resultFailed: "Không tải được kết quả. Đây là lỗi tải, không phải điểm của bạn.",
+      notSubmitted: "Lượt làm này chưa được nộp nên chưa có kết quả.",
+      awaiting: {
+        NotGraded: "Lượt làm này chưa được chấm.",
+        CodingPending: "Mã của bạn đang được kiểm thử. Điểm sẽ hiện ở đây khi kiểm thử xong.",
+        NeedsManual: "Đang chờ giảng viên chấm phần tự luận. Chưa có điểm; đây không phải điểm 0.",
+      } as Record<string, string>,
+      pollingStopped: "Trang đã ngừng tự kiểm tra.",
+      checkAgain: "Kiểm tra lại",
+      checking: "Đang kiểm tra…",
+      reviewHidden: "Đề này không hiển thị phần xem lại từng câu.",
+    },
   },
   learn: {
     title: "Học",
@@ -751,10 +913,10 @@ export const viVN: Catalog<EnStrings> = {
       autoContinue: "Tự chuyển sang trang sau",
       autoContinueHint: "Khi hết một trang, trang sau tự bắt đầu.",
       view: "Hiển thị trang dạng",
-      viewText: "Chữ",
-      viewImage: "Hình trang",
-      viewHint: "Hình trang cho thấy hình vẽ và bố cục. Trình đọc màn hình đọc phần chữ.",
-      zoom: "Cỡ hình",
+      viewText: "Văn bản trích xuất",
+      viewImage: "Tệp gốc",
+      viewHint: "Tệp gốc cho thấy trang đúng như giảng viên soạn, có hình vẽ và bố cục. Trình đọc màn hình vẫn đọc phần văn bản trích xuất.",
+      zoom: "Cỡ trang",
       zoomOption: (percent: number) => `${percent}%`,
       imageLabel: (n: number) => `Hình của trang ${n}`,
       imageLoading: "Đang vẽ trang…",
@@ -771,6 +933,8 @@ export const viVN: Catalog<EnStrings> = {
         play: "phát hoặc tạm dừng",
         pages: "trang trước hoặc trang sau",
         stop: "dừng",
+        seek: "lùi hoặc tiến",
+        finished: "đánh dấu đã học xong",
       },
     },
   },
@@ -780,6 +944,11 @@ export const viVN: Catalog<EnStrings> = {
     inputLabel: "Câu hỏi của bạn",
     inputPlaceholder: "Hỏi về tài liệu môn học…",
     emptyQuestion: "Hãy nhập câu hỏi trước.",
+    webTopicLabel: "Chủ đề tìm trên web (không bắt buộc)",
+    webTopicHint:
+      "Vài từ khoá công khai, ví dụ: cấu trúc dữ liệu cây. Để trống nếu chỉ dùng tài liệu môn học. Không nhập tên hoặc thông tin cá nhân.",
+    webTopicInvalid:
+      "Dùng 3 đến 240 ký tự: chỉ chữ, số và dấu cách, không có dãy số dài.",
     startPrompt: (course: string) => `Hỏi bất cứ điều gì về ${course}.`,
     questionSuffix: (n: number) => ` — câu hỏi ${n}`,
     answerSuffix: (n: number, sources: number) => ` — câu trả lời ${n}, ${sources} nguồn`,
@@ -1000,6 +1169,29 @@ export const viVN: Catalog<EnStrings> = {
     googleNo: "Chưa liên kết",
     accessibilityLink: "Thay đổi cách LearnAble hiển thị và đọc cho bạn",
     retry: "Thử lại",
+  },
+  changePassword: {
+    title: "Đổi mật khẩu",
+    pageTitle: "Đổi mật khẩu — LearnAble",
+    intro: "Nhập mật khẩu bạn đang dùng, rồi nhập mật khẩu mới hai lần. Bạn vẫn đăng nhập trên thiết bị này.",
+    link: "Đổi mật khẩu của bạn",
+    back: "Quay lại hồ sơ của tôi",
+    current: "Mật khẩu hiện tại",
+    next: "Mật khẩu mới",
+    nextHint: "Chọn một mật khẩu bạn không dùng ở nơi nào khác.",
+    confirm: "Nhập lại mật khẩu mới",
+    showPasswords: "Hiện các mật khẩu",
+    submit: "Đổi mật khẩu",
+    submitting: "Đang đổi mật khẩu…",
+    currentRequired: "Hãy nhập mật khẩu hiện tại.",
+    nextRequired: "Hãy nhập mật khẩu mới.",
+    confirmRequired: "Hãy nhập lại mật khẩu mới.",
+    mismatch: "Hai mật khẩu mới không giống nhau.",
+    sameAsCurrent: "Mật khẩu mới phải khác mật khẩu hiện tại.",
+    errorTitle: "Mật khẩu của bạn chưa được đổi",
+    refused: "Hãy kiểm tra mật khẩu hiện tại rồi thử lại.",
+    successTitle: "Đã đổi mật khẩu",
+    success: "Mật khẩu của bạn đã được đổi. Hãy dùng mật khẩu mới ở lần đăng nhập sau.",
   },
   progress: {
     title: "Tiến độ luyện tập",

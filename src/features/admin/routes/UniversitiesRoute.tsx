@@ -1,5 +1,8 @@
+import { ExportExcelButton } from "@/components/workbench/ExportExcelButton";
+import { fetchAllPages } from "@/api/pagination";
+import { useDebouncedSearch } from "@/lib/useDebouncedSearch";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Plus, PowerOff, University as UniversityIcon } from "lucide-react";
 import {
   createUniversity,
@@ -67,8 +70,7 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function UniversitiesRoute() {
   useRouteAnnouncer("Universities · LearnAble Admin", "Universities");
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState("");
+  const { query, setQuery, search, searchNow, reset: resetSearch } = useDebouncedSearch(() => setPage(1));
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
   const [size, setSize] = useState("10");
@@ -79,6 +81,7 @@ export function UniversitiesRoute() {
   const [toggling, setToggling] = useState<University | null>(null);
 
   const list = useQuery({
+    placeholderData: keepPreviousData,
     queryKey: adminKeys.list("universities", [search, status, page, size]),
     queryFn: () =>
       getUniversities({
@@ -145,8 +148,7 @@ export function UniversitiesRoute() {
   };
 
   const reset = () => {
-    setQuery("");
-    setSearch("");
+    resetSearch();
     setStatus("all");
     setPage(1);
   };
@@ -204,7 +206,7 @@ export function UniversitiesRoute() {
         query={query}
         onQueryChange={setQuery}
         onSearch={() => {
-          setSearch(query.trim());
+          searchNow();
           setPage(1);
         }}
         onReset={reset}
@@ -224,6 +226,29 @@ export function UniversitiesRoute() {
       </FilterPanel>
 
       <TablePanel
+        actions={
+          <ExportExcelButton
+            name="universities"
+            sheet="Universities"
+            disabled={list.isPending}
+            load={() =>
+              fetchAllPages((PageNumber, PageSize) =>
+                getUniversities({ SearchTerm: search, Status: status === "all" ? undefined : status, PageNumber, PageSize }),
+              ).then((result) => result.items)}
+            columns={[
+              { header: "Code", value: (row) => row.code },
+              { header: "University", value: (row) => row.name },
+              { header: "English name", value: (row) => row.nameEn },
+              { header: "Contact email", value: (row) => row.contactEmail },
+              { header: "Phone", value: (row) => row.phone },
+              { header: "Address", value: (row) => row.address },
+              { header: "Subdomain", value: (row) => row.subdomain },
+              { header: "Email domain", value: (row) => row.emailDomain },
+              { header: "Status", value: (row) => row.status },
+              { header: "Last updated", value: (row) => formatDate(row.updatedAt) },
+            ]}
+          />
+        }
         heading="All universities"
         shown={rows.length}
         total={list.data?.totalCount ?? 0}

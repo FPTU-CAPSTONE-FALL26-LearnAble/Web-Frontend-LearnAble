@@ -1,5 +1,8 @@
+import { ExportExcelButton } from "@/components/workbench/ExportExcelButton";
+import { fetchAllPages } from "@/api/pagination";
+import { useDebouncedSearch } from "@/lib/useDebouncedSearch";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { ArrowRight } from "lucide-react";
 import {
@@ -30,13 +33,13 @@ import {
 /** FR-63 — every registration a university sent from the home page, newest first. */
 export function UniversityRequestsRoute() {
   useRouteAnnouncer("University requests · LearnAble Admin", "University requests");
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState("");
+  const { query, setQuery, search, searchNow, reset: resetSearch } = useDebouncedSearch(() => setPage(1));
   const [status, setStatus] = useState<"all" | ContactStatus>("all");
   const [page, setPage] = useState(1);
   const [size, setSize] = useState("10");
 
   const list = useQuery({
+    placeholderData: keepPreviousData,
     queryKey: adminKeys.list(contactRequestResource, ["list", search, status, page, size]),
     queryFn: () =>
       getContactRequests({
@@ -62,12 +65,11 @@ export function UniversityRequestsRoute() {
         query={query}
         onQueryChange={setQuery}
         onSearch={() => {
-          setSearch(query.trim());
+          searchNow();
           setPage(1);
         }}
         onReset={() => {
-          setQuery("");
-          setSearch("");
+          resetSearch();
           setStatus("all");
           setPage(1);
         }}
@@ -87,6 +89,25 @@ export function UniversityRequestsRoute() {
       </FilterPanel>
 
       <TablePanel
+        actions={
+          <ExportExcelButton
+            name="university-requests"
+            sheet="University requests"
+            disabled={list.isPending}
+            load={() =>
+              fetchAllPages((PageNumber, PageSize) =>
+                getContactRequests({ Search: search || undefined, Status: status === "all" ? undefined : status, PageNumber, PageSize }),
+              ).then((result) => result.items)}
+            columns={[
+              { header: "University", value: (row) => row.universityName },
+              { header: "University code", value: (row) => parseRequestMessage(row.message).universityCode },
+              { header: "Contact person", value: (row) => row.contactName },
+              { header: "Contact email", value: (row) => row.contactEmail },
+              { header: "Sent", value: (row) => formatDate(row.createdAt) },
+              { header: "Status", value: (row) => row.status },
+            ]}
+          />
+        }
         heading="All requests"
         shown={rows.length}
         total={list.data?.totalCount ?? 0}

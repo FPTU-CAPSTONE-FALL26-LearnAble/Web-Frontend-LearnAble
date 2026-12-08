@@ -1,5 +1,5 @@
 import { announce, onAnnounce } from "@/shared/a11y/announcer";
-import { confirmAction, listenForAnnouncements, speak, useFeedbackStore } from "@/lib/a11y/feedback";
+import { confirmAction, listenForAnnouncements, listenForFirstVisit, speak, useFeedbackStore } from "@/lib/a11y/feedback";
 import { useTtsStore } from "@/lib/a11y/ttsStore";
 
 const spoken: SpeechSynthesisUtterance[] = [];
@@ -119,6 +119,34 @@ describe("stop keys", () => {
 });
 
 describe("voice", () => {
+  it("reads with the device's reading voice at a normal speed, not a joke voice, and keeps a saved speed in range", async () => {
+    const samantha = { voiceURI: "Samantha", name: "Samantha", lang: "en-US", default: true };
+    const device = [{ voiceURI: "Albert", name: "Albert", lang: "en-US" }, { voiceURI: "Linh", name: "Linh", lang: "vi-VN" }, samantha];
+    const said: { voice: unknown; lang: string; rate: number; pitch: number }[] = [];
+    class Utterance {
+      voice: unknown = null;
+      lang = "";
+      rate = 1;
+      pitch = 1;
+      constructor(public text: string) {}
+    }
+    vi.stubGlobal("SpeechSynthesisUtterance", Utterance);
+    vi.stubGlobal("speechSynthesis", { getVoices: () => device, cancel: vi.fn(), speak: (u: (typeof said)[number]) => said.push(u) });
+    const { speak } = await import("./feedback");
+
+    useTtsStore.setState({ voiceUri: null, rate: 1 });
+    speak("Welcome", { force: true });
+    // A speed and a voice left over from another session.
+    useTtsStore.setState({ voiceUri: "Albert", rate: 0.1 });
+    speak("Welcome", { force: true });
+    useTtsStore.setState({ voiceUri: null, rate: 9 });
+    speak("Welcome", { force: true });
+
+    expect(said.map((u) => u.voice)).toEqual([samantha, samantha, samantha]);
+    expect(said.map((u) => u.rate)).toEqual([1, 0.5, 2]);
+    expect(said.every((u) => u.pitch === 1 && u.lang === "en-US")).toBe(true);
+  });
+
   it("speaks Vietnamese with a Vietnamese voice once the language is Vietnamese", async () => {
     const { setLocale } = await import("@/shared/strings/catalog");
     const english = { voiceURI: "en", lang: "en-US" };
@@ -163,5 +191,55 @@ describe("staff pages", () => {
     expect(said).toEqual(["Exam schedule page"]);
     window.history.pushState({}, "", "/");
     vi.unstubAllGlobals();
+  });
+});
+
+describe("the first-visit welcome", () => {
+  const said: string[] = [];
+  let stopListening: () => void;
+  beforeEach(() => {
+    said.length = 0;
+    vi.stubGlobal(
+      "SpeechSynthesisUtterance",
+      class {
+        constructor(public text: string) {}
+      },
+    );
+    vi.stubGlobal("speechSynthesis", {
+      getVoices: () => [],
+      cancel: vi.fn(),
+      speak: (utterance: { text: string }) => said.push(utterance.text),
+    });
+    useFeedbackStore.setState({ speak: false, introduced: false });
+    stopListening = listenForFirstVisit(() => "Welcome");
+  });
+  afterEach(() => {
+    stopListening();
+    vi.unstubAllGlobals();
+  });
+  const press = (key: string) => document.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+
+  it("is spoken once, at the first real key, even with reading aloud off", () => {
+    press("Control");
+    expect(said).toEqual([]);
+    press("Tab");
+    press("Tab");
+    expect(said).toEqual(["Welcome"]);
+    expect(useFeedbackStore.getState().introduced).toBe(true);
+  });
+
+  it("stays quiet when the first key is T or G, which speak for themselves", () => {
+    press("t");
+    press("Tab");
+    expect(said).toEqual([]);
+    expect(useFeedbackStore.getState().introduced).toBe(true);
+  });
+
+  it("is not repeated on a device that has heard it", () => {
+    stopListening();
+    useFeedbackStore.setState({ introduced: true });
+    stopListening = listenForFirstVisit(() => "Welcome");
+    document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(said).toEqual([]);
   });
 });

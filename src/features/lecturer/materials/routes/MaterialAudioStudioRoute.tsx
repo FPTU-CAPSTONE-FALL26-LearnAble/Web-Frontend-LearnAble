@@ -596,7 +596,7 @@ export function MaterialAudioStudioRoute() {
           event.target.value = "";
           if (file) repairFile.mutate(file);
         }} />
-        {repairFile.isPending && <p role="status" className="text-sm">Uploading and extracting text�</p>}
+        {repairFile.isPending && <p role="status" className="text-sm">Uploading and extracting text�</p>}
         {repairFile.error && <p role="alert" className="text-sm text-destructive">{describeError(repairFile.error)}</p>}
       </CardContent></Card>}
       {!materialQuery.isPending && !materialQuery.error && !slidesQuery.isPending && !slidesQuery.error && !slides.length && (
@@ -670,7 +670,7 @@ export function MaterialAudioStudioRoute() {
                   />
                   {viewingHistory ? <div className="space-y-3">
                     <p role="status" className="text-xs text-muted-foreground">{historicalAudio && historicalAudio.textSnapshot == null ? "No text snapshot is available for this version. The current narration is not shown as historical text." : "Saved text used to create this audio version. Your current narration edits are kept separately."}</p>
-                    <Button size="exam" variant="outline" onClick={editCurrentNarration}>Edit current narration</Button>
+                    <Button size="exam-compact" variant="outline" onClick={editCurrentNarration}>Edit current narration</Button>
                   </div> : <>
                   <p role="status" className="text-xs text-muted-foreground">{Object.hasOwn(narrationDrafts, selected.slideId) ? "Unsaved changes · generating audio saves this page first." : "Narration text is up to date."}</p>
                   <div className="flex flex-wrap gap-2">
@@ -687,7 +687,7 @@ export function MaterialAudioStudioRoute() {
               <CardHeader><CardTitle className="text-xl font-bold text-primary">Audio versions</CardTitle></CardHeader>
               <CardContent className="space-y-3">
                 {slideHistory.isError ? <p role="alert">Audio history could not be refreshed. {describeError(slideHistory.error)}</p> : null}
-                <Button size="exam" variant="outline" disabled={slideHistory.isFetching} onClick={() => void slideHistory.refetch()}>Refresh audio versions</Button>
+                <Button size="exam-compact" variant="outline" disabled={slideHistory.isFetching} onClick={() => void slideHistory.refetch()}>Refresh audio versions</Button>
                 {selectedAudioVersions.map((audio) => {
                   const trackedJob = jobs.find((job) => job.audioId === audio.audioId) ?? (jobQuery.data?.audioId === audio.audioId ? jobQuery.data : undefined);
                   const jobStatus = trackedJob?.status?.toUpperCase();
@@ -699,7 +699,7 @@ export function MaterialAudioStudioRoute() {
                     <div key={audio.audioId} className="rounded-xl border border-border p-4">
                       <div className="flex flex-wrap items-center gap-3">
                       <div className="mr-auto min-w-0 flex-1">
-                        <Button type="button" size="exam" variant="ghost" className="font-bold" aria-pressed={historicalAudio?.audioId === audio.audioId} onClick={() => viewVersionText(audio)}>Version {audio.version}</Button>
+                        <Button type="button" size="exam-compact" variant="ghost" className="font-bold" aria-pressed={historicalAudio?.audioId === audio.audioId} onClick={() => viewVersionText(audio)}>Version {audio.version}</Button>
                         <p role="status" className={`mt-1 text-sm font-semibold ${displayStatus === "FAILED" ? "text-destructive" : displayStatus === "READY_FOR_REVIEW" || displayStatus === "APPROVED" ? "text-success-foreground" : "text-foreground"}`}>{audioStatusLabel(displayStatus)}{audio.durationSeconds ? ` · ${audio.durationSeconds.toFixed(1)} seconds` : ""}</p>
                       </div>
                       <Button variant="outline" disabled={!(["READY_FOR_REVIEW", "APPROVED"].includes(audio.status ?? "")) || play.isPending} onClick={() => play.mutate({ audio, slideId: selected.slideId })}><Play aria-hidden />Preview</Button>

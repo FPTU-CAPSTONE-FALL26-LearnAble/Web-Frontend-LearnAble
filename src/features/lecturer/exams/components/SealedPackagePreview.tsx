@@ -28,7 +28,7 @@ function LockedScenarioAudio({ paper }: { paper: SealedPaper }) {
   const [wanted, setWanted] = useState(false);
   const audio = useQuery({ queryKey: ["sealed-scenario-audio", paper.versionId], queryFn: () => getSealedScenarioAudio(paper.paperId, paper.versionId), enabled: wanted, retry: false, staleTime: 0, meta: { silent: true } });
   return <div className="flex flex-col gap-2">
-    <Button size="exam" variant="outline" disabled={audio.isFetching} onClick={() => { if (wanted) void audio.refetch(); else setWanted(true); }}><Volume2 aria-hidden />{audio.isFetching ? "Loading…" : wanted ? "Refresh scenario audio" : "Listen to scenario"}</Button>
+    <Button size="exam-compact" variant="outline" disabled={audio.isFetching} onClick={() => { if (wanted) void audio.refetch(); else setWanted(true); }}><Volume2 aria-hidden />{audio.isFetching ? "Loadingï¿½" : wanted ? "Refresh scenario audio" : "Listen to scenario"}</Button>
     {audio.isError ? <p role="alert">{describeError(audio.error)}</p> : null}
     {audio.data?.url ? <audio key={audio.data.url} controls aria-label="Shared scenario audio" src={audio.data.url} className="w-full"><track kind="captions" /></audio> : wanted && audio.isSuccess ? <p role="status">Scenario audio is unavailable for this sealed version.</p> : null}
   </div>;

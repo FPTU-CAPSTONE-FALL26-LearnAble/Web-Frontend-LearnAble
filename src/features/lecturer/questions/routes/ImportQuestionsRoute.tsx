@@ -1,3 +1,4 @@
+import { ChoiceSelect } from "@/components/workbench/Fields";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, CheckCircle2, FileSpreadsheet, Upload } from "lucide-react";
@@ -15,7 +16,6 @@ import { Button } from "@/shared/ui/primitives/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/primitives/card";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
 import { Input } from "@/shared/ui/primitives/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/primitives/select";
 import { toast } from "@/shared/ui/primitives/toast";
 import { assertExcelImportFile } from "@/lib/excelImport";
 
@@ -126,7 +126,7 @@ export function ImportQuestionsRoute() {
   const issues = validation ? [...validation.errors, ...validation.warnings] : [];
   return <div className="space-y-6">
     <Breadcrumb parent="Question Bank" path={bankPath} current="Import questions" currentClassName="text-primary" />
-    <PageHeading title="Import questions"><Button size="xl" variant="outline" asChild><Link to={bankPath}>Back to question bank</Link></Button><QuestionTemplateButton purpose={purpose} subjects={subjects} subjectId={subjectId} examPaperId={examPaperId || undefined} onSubjectChange={changeSubject} disabled={busy} /></PageHeading>
+    <PageHeading title="Import questions"><Button size="exam-compact" variant="outline" asChild><Link to={bankPath}>Back to question bank</Link></Button><QuestionTemplateButton purpose={purpose} subjects={subjects} subjectId={subjectId} examPaperId={examPaperId || undefined} onSubjectChange={changeSubject} disabled={busy} /></PageHeading>
     {error ? <div role="alert" className="flex gap-3 rounded-xl border border-destructive p-4 text-destructive"><AlertCircle className="size-5 shrink-0" aria-hidden /><p className="font-semibold">{error}</p></div> : null}
     {paperMessage ? <div role="status" className="space-y-3 rounded-xl border border-border bg-card p-4"><p className="font-semibold">{paperMessage}</p>{pendingPaper ? <Button disabled={addToPaper.isPending} onClick={() => addToPaper.mutate(pendingPaper)}>{addToPaper.isPending ? "Checking questions…" : "Try adding to paper"}</Button> : null}</div> : null}
     {importedSubjectId ? <AudioGenerationPanel compact filters={{ subjectId: importedSubjectId }} /> : null}
@@ -135,22 +135,32 @@ export function ImportQuestionsRoute() {
         <div className="grid items-start gap-4 md:grid-cols-2">
           <div className="min-w-0 space-y-2">
             <label htmlFor="question-import-subject" className="block text-sm font-semibold">Subject (required)</label>
-            <Select value={subjectId} onValueChange={changeSubject} disabled={busy || academic.subjects.isPending}>
-              <SelectTrigger id="question-import-subject" size="exam" className="w-full" aria-required="true" aria-describedby={file && !hasSubject ? "question-import-next-step" : undefined}>
-                <SelectValue placeholder={academic.subjects.isPending ? "Loading subjects…" : "Select a subject"} />
-              </SelectTrigger>
-              <SelectContent position="popper">
-                {subjects.map((subject) => <SelectItem key={subject.subjectId} value={subject.subjectId}><span className="font-semibold">{subject.subjectCode}</span><span className="text-muted-foreground">{subject.subjectNameEn ?? "Unnamed subject"}</span></SelectItem>)}
-              </SelectContent>
-            </Select>
+            <ChoiceSelect
+              id="question-import-subject"
+              label="Subject"
+              size="exam"
+              aria-required="true"
+              aria-describedby={file && !hasSubject ? "question-import-next-step" : undefined}
+              value={subjectId}
+              onChange={changeSubject}
+              disabled={busy || academic.subjects.isPending}
+              placeholder={academic.subjects.isPending ? "Loading subjects…" : "Select a subject"}
+              options={subjects.map((subject) => ({ value: subject.subjectId, label: `${subject.subjectCode} ${subject.subjectNameEn ?? "Unnamed subject"}` }))}
+            />
             {academic.subjects.isError ? <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive"><span>Subjects could not be loaded.</span><Button type="button" variant="outline" onClick={() => void academic.subjects.refetch()}>Retry subjects</Button></div> : !academic.subjects.isPending && !subjects.length ? <p role="alert" className="text-sm text-destructive">No subjects are available for import.</p> : null}
           </div>
           <div className="min-w-0 space-y-2">
             <label htmlFor="question-import-paper" className="block text-sm font-semibold">Add to a draft paper (optional)</label>
-            <Select value={hasSubject ? examPaperId || "none" : ""} onValueChange={changePaper} disabled={!hasSubject || busy || papersQuery.isPending}>
-              <SelectTrigger id="question-import-paper" size="exam" className="w-full"><SelectValue placeholder={!hasSubject ? "Select a subject first" : papersQuery.isPending ? "Loading draft papers…" : "Import questions only"} /></SelectTrigger>
-              <SelectContent position="popper"><SelectItem value="none">Import questions only</SelectItem>{draftPapers.map((paper) => <SelectItem key={paper.examPaperId} value={paper.examPaperId}>{paper.paperCode || paper.name || "Untitled paper"}</SelectItem>)}</SelectContent>
-            </Select>
+            <ChoiceSelect
+              id="question-import-paper"
+              label="Draft paper"
+              size="exam"
+              value={hasSubject ? examPaperId || "none" : ""}
+              onChange={changePaper}
+              disabled={!hasSubject || busy || papersQuery.isPending}
+              placeholder={!hasSubject ? "Select a subject first" : papersQuery.isPending ? "Loading draft papers…" : "Import questions only"}
+              options={[{ value: "none", label: "Import questions only" }, ...draftPapers.map((paper) => ({ value: paper.examPaperId, label: paper.paperCode || paper.name || "Untitled paper" }))]}
+            />
             {papersQuery.isError ? <p role="alert" className="text-sm text-destructive">Draft papers could not be loaded. You can still import questions without a paper.</p> : null}
           </div>
         </div>
@@ -158,7 +168,7 @@ export function ImportQuestionsRoute() {
         <label htmlFor="question-import-file" className="flex min-h-36 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-border px-6 text-center transition-colors hover:bg-accent focus-within:ring-2 focus-within:ring-ring"><FileSpreadsheet className="size-9 text-primary" aria-hidden /><span className="mt-3 font-bold">Choose a LearnAble Excel workbook</span><span className="mt-1 text-sm text-muted-foreground">Accepted format: XLSX</span><Input id="question-import-file" className="sr-only" type="file" disabled={busy} accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => chooseFile(event.target.files?.[0] ?? null)} /></label>
         {file ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-4"><div className="min-w-0"><p className="truncate font-bold">{file.name}</p><p className="mt-1 text-sm text-muted-foreground">{Math.max(1, Math.round(file.size / 1024))} KB</p></div><Badge variant={validFile ? "outline" : "destructive"}>{!validFile ? "Unsupported file" : !hasSubject ? "Select a subject" : "Ready to validate"}</Badge></div> : null}
         {file && validFile && !hasSubject ? <p id="question-import-next-step" role="status" className="text-sm font-semibold text-warning-foreground">File selected. Choose its subject above to enable validation.</p> : null}
-        <Button size="xl" disabled={!hasSubject || !validFile || busy} aria-describedby={file && !hasSubject ? "question-import-next-step" : undefined} onClick={() => review.mutate()}>{review.isPending ? "Validating…" : "Validate workbook"}</Button>
+        <Button size="exam-compact" disabled={!hasSubject || !validFile || busy} aria-describedby={file && !hasSubject ? "question-import-next-step" : undefined} onClick={() => review.mutate()}>{review.isPending ? "Validating…" : "Validate workbook"}</Button>
 
       </CardContent></Card>
       <aside className="space-y-5" aria-label="Import validation and help">        {validation ? <section className="space-y-4 rounded-xl border border-border bg-card p-5" aria-labelledby="validation-heading"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 id="validation-heading" className="text-lg font-bold text-primary">Validation result</h2><p className="text-sm text-muted-foreground">{validation.validRows} of {validation.totalRows} rows are valid.</p></div><Badge variant={validation.canImport ? "default" : "destructive"}>{validation.canImport ? "Ready to import" : "Needs changes"}</Badge></div>

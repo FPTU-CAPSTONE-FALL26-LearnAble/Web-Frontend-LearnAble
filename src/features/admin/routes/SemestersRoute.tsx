@@ -1,5 +1,9 @@
+import { SemestersImport } from "../components/CatalogImports";
+import { ExportExcelButton } from "@/components/workbench/ExportExcelButton";
+import { fetchAllPages } from "@/api/pagination";
+import { useDebouncedSearch } from "@/lib/useDebouncedSearch";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { CalendarRange, CircleDot, Lock, Plus } from "lucide-react";
 import {
   closeSemester,
@@ -77,11 +81,15 @@ export function SemestersRoute() {
     `Semesters · LearnAble ${isStaff ? "Staff" : "Admin"}`,
     "Semesters",
   );
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState("");
+  const { query, setQuery, search, searchNow, reset: resetSearch } = useDebouncedSearch(() => setPage(1));
   const [status, setStatus] = useState("all");
-  const [year, setYear] = useState("");
-  const [appliedYear, setAppliedYear] = useState("");
+  const {
+    query: year,
+    setQuery: setYear,
+    search: appliedYear,
+    searchNow: applyYear,
+    reset: resetYear,
+  } = useDebouncedSearch(() => setPage(1));
   const [page, setPage] = useState(1);
   const [size, setSize] = useState("10");
   const [creating, setCreating] = useState(false);
@@ -95,6 +103,7 @@ export function SemestersRoute() {
   } | null>(null);
 
   const list = useQuery({
+    placeholderData: keepPreviousData,
     queryKey: adminKeys.list("semesters", [
       search,
       status,
@@ -174,11 +183,9 @@ export function SemestersRoute() {
     else update.mutate();
   };
   const reset = () => {
-    setQuery("");
-    setSearch("");
+    resetSearch();
     setStatus("all");
-    setYear("");
-    setAppliedYear("");
+    resetYear();
     setPage(1);
   };
   const count = (value: string) =>
@@ -238,12 +245,12 @@ export function SemestersRoute() {
         query={query}
         onQueryChange={setQuery}
         onSearch={() => {
-          setSearch(query.trim());
-          setAppliedYear(year.trim());
+          searchNow();
+          applyYear();
           setPage(1);
         }}
         onReset={reset}
-        hint="Academic year is applied together with the search button, for example 2026-2027."
+        hint="Academic year filters as you type, like the search box, for example 2026-2027."
       >
         <ChoiceField
           label="Status"
@@ -261,6 +268,28 @@ export function SemestersRoute() {
       </FilterPanel>
 
       <TablePanel
+        actions={
+          <>
+          <SemestersImport />
+          <ExportExcelButton
+            name="semesters"
+            sheet="Semesters"
+            disabled={list.isPending}
+            load={() =>
+              fetchAllPages((PageNumber, PageSize) =>
+                getAdminSemesters({ SearchTerm: search, Status: status === "all" ? undefined : status, AcademicYear: appliedYear || undefined, PageNumber, PageSize }),
+              ).then((result) => result.items)}
+            columns={[
+              { header: "Code", value: (row) => row.semesterCode },
+              { header: "Semester", value: (row) => row.semesterName },
+              { header: "Academic year", value: (row) => row.academicYear },
+              { header: "Start date", value: (row) => formatDate(row.startDate) },
+              { header: "End date", value: (row) => formatDate(row.endDate) },
+              { header: "Status", value: (row) => row.status },
+            ]}
+          />
+          </>
+        }
         heading="All semesters"
         shown={rows.length}
         total={list.data?.totalCount ?? 0}

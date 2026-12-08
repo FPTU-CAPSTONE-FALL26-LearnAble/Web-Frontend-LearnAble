@@ -58,6 +58,18 @@ describe("learning assistant API", () => {
     ]);
   });
 
+  it("asks for a web search only with the student's public topic, and says each limitation once", async () => {
+    const note = "Web search is unavailable.";
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      reply({ messageId: "m10", answer: `No source was found.\n\n${note}`, evidenceStatus: "insufficient", sources: [], limitations: [note, "Only chapter 2 was indexed."] }),
+    );
+    const answer = await askAssistant("c1", "Tree là gì?", undefined, " tree data structure ");
+    expect(body(fetchMock.mock.calls[0])).toEqual({
+      message: "Tree là gì?", searchMode: "web_enabled", publicSearchQuery: "tree data structure", stream: false,
+    });
+    expect(answer.limitations).toEqual(["Only chapter 2 was indexed."]);
+  });
+
   it("asks a question without streaming and returns the answer with its sources", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       reply({

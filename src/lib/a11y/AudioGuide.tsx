@@ -123,7 +123,7 @@ export function AudioGuide({ area }: { area: GuideArea }) {
         isTyping(event.target)
       )
         return;
-      if (event.key.toLowerCase() !== "g") return;
+      if (event.key?.toLowerCase() !== "g") return;
       if (document.querySelector('[role="dialog"], [role="alertdialog"]'))
         return;
       event.preventDefault();
@@ -176,12 +176,12 @@ export function AudioGuide({ area }: { area: GuideArea }) {
     let handled = true;
     if ((key === " " && !onButton) || key === "ArrowRight") go(index + 1);
     else if (key === "ArrowLeft") go(index - 1);
-    else if (key.toLowerCase() === "r") say(`${copy.title}. ${copy.text}`);
-    else if (key.toLowerCase() === "s") stopOrContinue();
+    else if (key?.toLowerCase() === "r") say(`${copy.title}. ${copy.text}`);
+    else if (key?.toLowerCase() === "s") stopOrContinue();
     else if (key === "Enter" && last && !onButton) close();
     else if (step === "sounds" && /^[1-5]$/.test(key))
       demo(CUES[Number(key) - 1]);
-    else if (step === "speech" && key.toLowerCase() === "t") toggleSpeech();
+    else if (step === "speech" && key?.toLowerCase() === "t") toggleSpeech();
     else handled = false;
     if (handled) event.preventDefault();
   };

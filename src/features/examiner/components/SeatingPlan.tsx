@@ -87,8 +87,8 @@ export function SeatingPlan({ rooms, seatsByRoom, studentName, roomName }: {
           </div>
         ) : <p className="font-semibold text-primary">{roomName(room)}</p>}
         <div role="group" aria-label="Seating view" className="flex items-center gap-1 rounded-lg border border-border p-1">
-          <Button size="exam" variant={view === "diagram" ? "secondary" : "ghost"} aria-pressed={view === "diagram"} onClick={() => setView("diagram")}><LayoutGrid aria-hidden />Diagram</Button>
-          <Button size="exam" variant={view === "list" ? "secondary" : "ghost"} aria-pressed={view === "list"} onClick={() => setView("list")}><List aria-hidden />List</Button>
+          <Button size="exam-compact" variant={view === "diagram" ? "secondary" : "ghost"} aria-pressed={view === "diagram"} onClick={() => setView("diagram")}><LayoutGrid aria-hidden />Diagram</Button>
+          <Button size="exam-compact" variant={view === "list" ? "secondary" : "ghost"} aria-pressed={view === "list"} onClick={() => setView("list")}><List aria-hidden />List</Button>
         </div>
         </div>
       </header>

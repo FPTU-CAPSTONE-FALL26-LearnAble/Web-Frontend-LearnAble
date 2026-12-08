@@ -1,7 +1,7 @@
 import { getStudentPageAudioUrl } from "@/api/studentLearning";
 import { useTtsStore } from "@/lib/a11y/ttsStore";
 import { studentVoicesAndThemes } from "@/lib/a11y/voicesAndThemesPolicy";
-import { resolveVoice } from "@/shared/a11y/voicesAndThemes";
+import { isNoveltyVoice, resolveVoice } from "@/shared/a11y/voicesAndThemes";
 
 /**
  * Reads one page of a material aloud.
@@ -47,7 +47,11 @@ export const canSpeak = () =>
 function voiceFor(language: string): SpeechSynthesisVoice | null {
   const voices = speechSynthesis.getVoices();
   const offered = resolveVoice(studentVoicesAndThemes(), voices, language, useTtsStore.getState().voiceUri).voice;
-  return offered ?? voices.find((voice) => voice.lang.toLowerCase().startsWith(language.slice(0, 2))) ?? null;
+  return (
+    offered ??
+    voices.find((voice) => voice.lang.toLowerCase().startsWith(language.slice(0, 2)) && !isNoveltyVoice(voice)) ??
+    null
+  );
 }
 
 export class Narrator {

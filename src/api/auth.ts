@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ApiFailure, apiMessage, request } from "@/api/client";
+import { ApiFailure, apiMessage, envelopeFailure, request } from "@/api/client";
 import type { AuthTokens } from "@/lib/auth/tokenStore";
 
 /** API-01 — POST /auth/login */
@@ -88,4 +88,26 @@ export async function getCurrentUser(): Promise<User> {
     universityId: response.data.universityId,
     isSuperAdmin: response.data.isSuperAdmin,
   };
+}
+
+/**
+ * POST /auth/change-password — the signed-in user, in any role, replaces their
+ * own password. The Backend documents only "200 OK", so the body is read
+ * loosely: an envelope that reports `success: false` is still a refusal.
+ */
+export async function changePassword(body: {
+  currentPassword: string;
+  newPassword: string;
+}): Promise<void> {
+  const response = await request("/auth/change-password", z.unknown(), {
+    method: "POST",
+    json: body,
+  });
+  if (
+    typeof response === "object" &&
+    response !== null &&
+    (response as { success?: unknown }).success === false
+  ) {
+    throw envelopeFailure(response);
+  }
 }

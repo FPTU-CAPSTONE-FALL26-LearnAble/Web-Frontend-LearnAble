@@ -1,5 +1,10 @@
+import { ExportExcelButton } from "@/components/workbench/ExportExcelButton";
+import { fetchAllPages } from "@/api/pagination";
+import { useDebouncedSearch, useDebouncedValue } from "@/lib/useDebouncedSearch";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
+import { accountDetailPath } from "@/features/staff/routes/AccountDetailRoute";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { BadgeCheck, Building2, Trash2, UserPlus, Users } from "lucide-react";
 import {
   createLecturerProfile,
@@ -70,8 +75,7 @@ export function LecturerProfilesRoute() {
   const isStaff = useAuthStore(
     (state) => state.user?.role?.toLowerCase() === "staff",
   );
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState("");
+  const { query, setQuery, search, searchNow, reset: resetSearch } = useDebouncedSearch(() => setPage(1));
   const [department, setDepartment] = useState("all");
   const [page, setPage] = useState(1);
   const [size, setSize] = useState("10");
@@ -83,20 +87,21 @@ export function LecturerProfilesRoute() {
   const [removing, setRemoving] = useState<LecturerProfile | null>(null);
 
   const lecturers = useUserOptions("Lecturer");
+  const lecturerAccountKeyword = useDebouncedValue(lecturerAccountSearch.trim());
   const lecturerCandidates = useQuery({
     queryKey: adminKeys.list("users", [
       "lecturer-profile-candidates",
-      lecturerAccountSearch,
+      lecturerAccountKeyword,
     ]),
     queryFn: () =>
       getAdminUsers({
         Role: "Lecturer",
         Status: "Active",
-        SearchTerm: lecturerAccountSearch.trim(),
+        SearchTerm: lecturerAccountKeyword,
         PageNumber: 1,
         PageSize: 25,
       }),
-    enabled: creating && lecturerAccountSearch.trim().length >= 2,
+    enabled: creating && lecturerAccountKeyword.length >= 2,
   });
   const departments = useDepartmentOptions();
   const lecturerRows = lecturers.data?.items ?? [];
@@ -104,6 +109,7 @@ export function LecturerProfilesRoute() {
   const departmentRows = departments.data?.items ?? [];
 
   const list = useQuery({
+    placeholderData: keepPreviousData,
     queryKey: adminKeys.list("lecturerProfiles", [
       search,
       department,
@@ -171,8 +177,7 @@ export function LecturerProfilesRoute() {
     else update.mutate();
   };
   const reset = () => {
-    setQuery("");
-    setSearch("");
+    resetSearch();
     setDepartment("all");
     setPage(1);
   };
@@ -243,7 +248,7 @@ export function LecturerProfilesRoute() {
         query={query}
         onQueryChange={setQuery}
         onSearch={() => {
-          setSearch(query.trim());
+          searchNow();
           setPage(1);
         }}
         onReset={reset}
@@ -274,6 +279,25 @@ export function LecturerProfilesRoute() {
       />
 
       <TablePanel
+        actions={
+          <ExportExcelButton
+            name="lecturer-profiles"
+            sheet="Lecturer profiles"
+            disabled={list.isPending}
+            load={() =>
+              fetchAllPages((PageNumber, PageSize) =>
+                getLecturerProfiles({ SearchTerm: search, DepartmentId: department === "all" ? undefined : department, ...(isStaff ? { SortBy: "-createdAt" } : {}), PageNumber, PageSize }),
+              ).then((result) => result.items)}
+            columns={[
+              { header: "Lecturer", value: (row) => userLabel(lecturerRows, row.userId) ?? "Account not in list" },
+              { header: "Bio", value: (row) => row.bio },
+              { header: "Department", value: (row) => departmentLabel(departmentRows, row.departmentId) ?? "Not assigned" },
+              { header: "Academic rank", value: (row) => row.academicRank },
+              { header: "Office", value: (row) => row.officeRoom ?? "Not available" },
+              { header: "Hired", value: (row) => formatDate(row.hireDate) },
+            ]}
+          />
+        }
         heading="All lecturer profiles"
         shown={rows.length}
         total={list.data?.totalCount ?? 0}
@@ -323,6 +347,14 @@ export function LecturerProfilesRoute() {
               </TableCell>
               <TableCell>
                 <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" asChild>
+                    <Link
+                      to={accountDetailPath(row.userId)}
+                      aria-label={`Details of ${userLabel(lecturerRows, row.userId) ?? "this lecturer"}`}
+                    >
+                      Details
+                    </Link>
+                  </Button>
                   <Button
                     variant="outline"
                     onClick={() => {
