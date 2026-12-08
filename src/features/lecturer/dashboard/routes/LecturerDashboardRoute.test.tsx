@@ -365,7 +365,7 @@ describe("LecturerDashboardRoute", () => {
       within(bank).getByText("Which process model is iterative?"),
     ).toBeInTheDocument();
     expect(
-      within(bank).getAllByText("Single · Medium · 8 Nov 2026"),
+      within(bank).getAllByText("Multiple choice · Medium · 8 Nov 2026"),
     ).toHaveLength(2);
     const draftRow = within(bank)
       .getByText("Define coupling and cohesion")

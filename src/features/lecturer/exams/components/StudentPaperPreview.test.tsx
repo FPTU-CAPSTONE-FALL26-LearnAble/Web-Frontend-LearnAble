@@ -10,6 +10,7 @@ function show(question: StudentPreviewQuestion) {
 }
 it("uses the student's Coding workspace with an editor and no choice-answer controls", () => {
   show(base);
+  expect(screen.queryByRole("main")).not.toBeInTheDocument();
   const tab = screen.queryByRole("tab", { name: /Code/ });
   if (tab) fireEvent.click(tab);
   expect(screen.getByRole("textbox", { name: "Code editor, C" })).toHaveValue("int main(void) {}");

@@ -31,7 +31,7 @@ describe("SealedPackagePreview", () => {
     show();
     const list = await screen.findByRole("region", { name: "Paper preview" });
     expect(within(list).getByText("Which sort is stable?")).toBeInTheDocument();
-    expect(within(list).getByText(/90 minutes · 1 questions · 2 points/)).toBeInTheDocument();
+    expect(within(list).getByText(/90 minutes · 1 question · 2 points/)).toBeInTheDocument();
     const text = list.textContent ?? "";
     expect(text.indexOf("Merge Sort")).toBeGreaterThan(-1);
     expect(text.indexOf("Merge Sort")).toBeLessThan(text.indexOf("Quick Sort"));

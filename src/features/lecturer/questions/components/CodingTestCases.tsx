@@ -21,7 +21,7 @@ export function CodingTestCases({ cases, maximum, onChange }: { cases: CodingTes
           <h3 id={`${prefix}-heading`} className="text-base font-bold text-primary">Test cases</h3>
           <p className="mt-1 text-sm text-muted-foreground">{cases.length}/20 cases · {publicCount} public · {cases.length - publicCount} hidden</p>
         </div>
-        <Button type="button" size="xl" variant="outline" disabled={cases.length >= 20} onClick={() => {
+        <Button type="button" size="exam-compact" variant="outline" disabled={cases.length >= 20} onClick={() => {
           const test = { ...createCodingTestCase(), points: String(Math.max(0, Math.round((Number(maximum) - allocated) * 100)) / 100) };
           onChange([...cases.map((item) => ({ ...item, points: displayedCasePoints(item, cases, maximum) })), test]);
           setExpanded(test.id);
@@ -29,7 +29,7 @@ export function CodingTestCases({ cases, maximum, onChange }: { cases: CodingTes
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-muted/40 px-3 py-2">
         <p aria-live="polite" className="text-sm"><span className="text-muted-foreground">Allocated points</span> <strong className="tabular-nums">{Number.isFinite(allocated) ? Number(allocated.toFixed(2)) : "—"} / {maximum || "—"}</strong></p>
-        <Button type="button" size="xl" variant="ghost" disabled={(pointUnits(maximum) ?? 0) < cases.length} onClick={() => onChange(distributeCasePoints(cases, maximum))}>Distribute equally</Button>
+        <Button type="button" size="exam-compact" variant="ghost" disabled={(pointUnits(maximum) ?? 0) < cases.length} onClick={() => onChange(distributeCasePoints(cases, maximum))}>Distribute equally</Button>
       </div>
       <p className="text-sm text-muted-foreground">Set how many points each passed case earns. Keep at least one public and one hidden case.</p>
       {errors.length ? <p role="alert" className="text-sm text-destructive">{errors[0]}</p> : null}
@@ -50,7 +50,7 @@ export function CodingTestCases({ cases, maximum, onChange }: { cases: CodingTes
                 <span className="text-sm text-muted-foreground">{test.isPublic ? "Public" : "Hidden"}</span>
                 <span className="text-sm font-semibold tabular-nums sm:ml-auto">{approximate ? "≈ " : ""}{points || "—"} {Number(points) === 1 ? "point" : "points"}</span>
               </button>
-              <Button type="button" size="icon-xl" variant="ghost" aria-label={`Remove test case ${index + 1}`} disabled={cases.length <= 2} onClick={() => { onChange(cases.filter((item) => item.id !== test.id).map((item) => ({ ...item, points: displayedCasePoints(item, cases, maximum) }))); if (open) setExpanded(null); }}><Trash2 aria-hidden /></Button>
+              <Button type="button" size="icon-exam" variant="ghost" aria-label={`Remove test case ${index + 1}`} disabled={cases.length <= 2} onClick={() => { onChange(cases.filter((item) => item.id !== test.id).map((item) => ({ ...item, points: displayedCasePoints(item, cases, maximum) }))); if (open) setExpanded(null); }}><Trash2 aria-hidden /></Button>
             </div>
             <div id={id} hidden={!open} className="space-y-4 border-t border-border bg-muted/20 p-4">
               {open ? <>

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { examScenarioSchema } from "@/api/assessmentAttempt";
 import { ApiFailure, request } from "@/api/client";
 import { pageSchema } from "@/api/catalog";
 import { fetchAllPages } from "@/api/pagination";
@@ -54,6 +55,7 @@ export const gradingDetailSchema = z.object({
   autoScore: z.number().nullable(), manualScore: z.number().nullable(), totalScore: z.number().nullable(), maxScore: z.number(), revision: z.string(),
   questions: z.array(questionGradeSchema), reviewedAt: z.string().nullable(), reviewedBy: z.string().nullable(), reviewNote: z.string().nullable(),
   requiresMarkingConfirmation: z.boolean().default(false), markingCompletedAt: z.string().nullable().optional(), markingCompletedBy: z.string().nullable().optional(),
+  scenario: examScenarioSchema.nullable().optional(),
 });
 export type ExamGradingDetail = z.infer<typeof gradingDetailSchema>;
 

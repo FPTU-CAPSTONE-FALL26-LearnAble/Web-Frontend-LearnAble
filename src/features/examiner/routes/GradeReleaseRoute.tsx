@@ -123,10 +123,10 @@ export function ResultReview({
           </h2>
         </div>
         <div className="flex flex-wrap gap-2">
-        <Button size="exam" variant="outline" aria-expanded={showLog} aria-controls={`review-log-${attemptId}`} onClick={() => setShowLog((value) => !value)}>
+        <Button size="exam-compact" variant="outline" aria-expanded={showLog} aria-controls={`review-log-${attemptId}`} onClick={() => setShowLog((value) => !value)}>
           <Activity aria-hidden />{showLog ? "Hide log" : "View log"}
         </Button>
-        <Button size="exam" variant="outline" onClick={onClose}>
+        <Button size="exam-compact" variant="outline" onClick={onClose}>
           Close review
         </Button>
         </div>
@@ -142,6 +142,15 @@ export function ResultReview({
       <div id={`review-log-${attemptId}`} hidden={!showLog} className={showLog ? "border-b border-border p-4" : undefined}>
         {showLog ? <AttemptActivityPanel key={attemptId} attemptId={attemptId} /> : null}
       </div>
+      {detail.data.scenario?.content?.trim() || detail.data.scenario?.instructions?.trim() ? (
+        <details className="border-b border-border bg-card px-4 py-2">
+          <summary className="min-h-11 cursor-pointer py-2 text-sm font-bold text-primary">Shared scenario</summary>
+          <div className="space-y-2 border-t border-border pt-3 pb-3 text-sm">
+            {detail.data.scenario.instructions?.trim() ? <p className="whitespace-pre-wrap rounded-lg bg-muted/50 p-3"><strong>Instructions:</strong> {detail.data.scenario.instructions}</p> : null}
+            {detail.data.scenario.content?.trim() ? <p className="whitespace-pre-wrap leading-relaxed">{detail.data.scenario.content}</p> : null}
+          </div>
+        </details>
+      ) : null}
       <div className="divide-y divide-border">
         {shown.map((question) => (
           <ReviewQuestion
@@ -279,8 +288,8 @@ export function GradeReleaseRoute() {
         {scheduleId ? <Link to="/examiner/results" className="mb-3 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-muted-foreground underline-offset-4 hover:underline"><ArrowLeft className="size-4" aria-hidden />Back to grading queue</Link> : null}
         <div className="flex flex-wrap items-center justify-between gap-4">
         {scheduleId ? <GradebookContext key={scheduleId} scheduleId={scheduleId} /> : <h1 className="text-3xl font-extrabold tracking-tight text-primary">Grade review & release</h1>}
-        {scheduleId && data && !gradebook.isError && !data.releasedAt && (canAutoGrade || needsInitialization) ? <Button size="exam" disabled={autoGrade.isPending || release.isPending} onClick={() => autoGrade.mutate()}><Calculator aria-hidden />{autoGrade.isPending ? manualOnly ? "Preparing…" : "Grading…" : manualOnly ? "Prepare manual grading" : "Run automatic grading"}</Button> : null}
-        {sampleAttemptId && questionTypes.isError ? <Button size="exam" variant="outline" onClick={() => void questionTypes.refetch()}>Retry grading checks</Button> : null}
+        {scheduleId && data && !gradebook.isError && !data.releasedAt && (canAutoGrade || needsInitialization) ? <Button size="exam-compact" disabled={autoGrade.isPending || release.isPending} onClick={() => autoGrade.mutate()}><Calculator aria-hidden />{autoGrade.isPending ? manualOnly ? "Preparing…" : "Grading…" : manualOnly ? "Prepare manual grading" : "Run automatic grading"}</Button> : null}
+        {sampleAttemptId && questionTypes.isError ? <Button size="exam-compact" variant="outline" onClick={() => void questionTypes.refetch()}>Retry grading checks</Button> : null}
         </div>
         {!scheduleId ? <p className="text-sm text-muted-foreground">Review completed exams, check outstanding marks and publish results.</p> : null}
       </header>
@@ -421,7 +430,7 @@ export function GradeReleaseRoute() {
             </div> : null}
             <p className="text-sm text-muted-foreground">Review confirmation and publication are completed together.</p>
             <Button
-              size="exam"
+              size="exam-compact"
               aria-describedby={releaseBlockers.length ? "result-release-blockers" : undefined}
               disabled={
                 approvalBlockers(data).length > 0 || (!data.canRelease && !data.blockingReasons.includes("REVIEW_INCOMPLETE")) || autoGrade.isPending ||

@@ -387,6 +387,12 @@ export const en = {
     timeBar: {
       spoken: (minutes: number, total: string) =>
         `Time remaining: about ${minutes} ${minutes === 1 ? "minute" : "minutes"} of ${total}`,
+      duration: (hours: number, minutes: number) => {
+        const h = `${hours} ${hours === 1 ? "hour" : "hours"}`;
+        const m = `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+        if (hours === 0) return m;
+        return minutes === 0 ? h : `${h} ${m}`;
+      },
       runningLow: "Time is running low",
       left: (clock: string) => `${clock} left`,
       of: (clock: string) => `of ${clock}`,
@@ -466,10 +472,12 @@ export const en = {
       emptyResults: "Run your code to test it against the sample tests.",
       runningResults: (n: number) =>
         `Running your code against ${n} sample ${n === 1 ? "test" : "tests"}…`,
+      stillRunning: "Still running sample tests…",
       allPassed: (n: number) => `All ${n} sample ${n === 1 ? "test" : "tests"} passed`,
       somePassed: (passed: number, n: number) => `${passed} of ${n} sample tests passed`,
       firstFailed: (index: number) => `Test ${index} failed.`,
       resultsTab: (summary: string) => `Test results · ${summary}`,
+      passedTabCount: (passed: number, total: number) => `${passed} of ${total} passed`,
       compileErrorTab: "Test results · compile error",
       testName: (n: number) => `Test ${n}`,
       outcome: {
@@ -497,7 +505,7 @@ export const en = {
       resizeProblem: "Resize problem and code",
     },
     plantUml: {
-      kindTitle: "PlantUML diagram",
+      kindTitle: "Diagram (PlantUML)",
       requirements: "Requirements",
       code: "PlantUML code",
       diagram: "Diagram",
@@ -565,7 +573,8 @@ export const en = {
       declined: "You must agree to proctoring to enter this exam. Contact your proctor if you need assistance.",
     },
     player: {
-      candidate: (id: string, name: string) => `${id} - ${name}`,
+      /** Student code, then name; either is left out when missing. */
+      candidate: (code: string, name: string) => [code, name].filter(Boolean).join(" - "),
       connected: "Connected",
       openOptions: "Open options",
       options: "Options",
@@ -620,6 +629,13 @@ export const en = {
       questionOf: (index: number, total: number) => `QUESTION ${index} OF ${total}`,
       essayLabel: "Write your essay",
       responseLabel: "Write your response",
+      wordCount: (count: number) => `${count} ${count === 1 ? "word" : "words"}`,
+      scenario: "Scenario",
+      scenarioHeading: "Shared scenario",
+      scenarioInstructions: "Instructions",
+      openScenario: "Show shared scenario",
+      closeScenario: "Hide shared scenario",
+      scenarioAudioLabel: "Shared scenario audio",
     },
   },
   practice: {
@@ -660,7 +676,8 @@ export const en = {
     timeUp: "Time is up. Your answers are being submitted.",
     questionTypes: {
       Single: "Multiple choice",
-      Multiple: "Multiple response",
+      Multiple: "Multiple choice",
+      Diagram: "Diagram (PlantUML)",
       Essay: "Essay",
       Coding: "Coding",
     },

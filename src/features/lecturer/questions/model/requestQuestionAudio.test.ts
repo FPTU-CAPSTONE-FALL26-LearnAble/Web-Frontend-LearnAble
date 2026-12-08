@@ -16,7 +16,7 @@ beforeEach(() => {
 
 it("sends question audio to the paired Local TTS Agent", async () => {
   expect(await requestQuestionAudio("new-question")).toBe("local");
-  expect(api.generateLocalQuestionAudio).toHaveBeenCalledWith("new-question", { includeOptions: true, force: false });
+  expect(api.generateLocalQuestionAudio).toHaveBeenCalledWith("new-question", { includeOptions: true, force: false, language: "vi" });
   expect(api.queueQuestionAudioGeneration).not.toHaveBeenCalled();
 });
 

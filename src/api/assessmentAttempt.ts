@@ -22,6 +22,15 @@ const playbackSchema = z
   .nullable()
   .optional();
 
+/** `ExamScenarioResponseModel`: shared context (e.g. an SWR case study) for a paper or attempt. */
+export const examScenarioSchema = z.object({
+  content: nullableString,
+  instructions: nullableString,
+  preserveQuestionOrder: z.boolean().optional().default(false),
+  audio: playbackSchema,
+});
+export type ExamScenario = z.infer<typeof examScenarioSchema>;
+
 const imageSchema = z.object({
   imageId: z.string(),
   description: nullableString,
@@ -108,6 +117,7 @@ export type SaveAnswerResult = z.infer<typeof saveAnswerResultSchema>;
 
 /** `ExamQuestionGradeResponseModel`: one question as reviewed after grading. */
 export const questionGradeSchema = z.object({
+  answerFormat: nullableString,
   attemptQuestionId: z.string(),
   position: z.number(),
   questionType: questionTypeSchema,

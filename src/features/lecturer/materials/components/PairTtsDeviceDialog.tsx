@@ -59,12 +59,12 @@ function PairTtsDeviceContent() {
             </DialogDescription>
           </DialogHeader>
           {pairing ? (
-            <div className="space-y-3">
-              <div><Label htmlFor="tts-agent-id">Agent ID</Label><Input size="exam" id="tts-agent-id" readOnly value={pairing.agentId} /></div>
-              <div><Label htmlFor="tts-agent-expiry">Expires at (ISO 8601)</Label><Input size="exam" id="tts-agent-expiry" readOnly value={pairing.expiresAt} /></div>
-              <div><Label htmlFor="tts-device-token">Device token</Label><Input size="exam" id="tts-device-token" type="password" readOnly value={pairing.token} /></div>
+            <div className="flex flex-col gap-5">
+              <div className="flex flex-col gap-2"><Label size="exam" htmlFor="tts-agent-id">Agent ID</Label><Input size="exam" id="tts-agent-id" readOnly value={pairing.agentId} /></div>
+              <div className="flex flex-col gap-2"><Label size="exam" htmlFor="tts-agent-expiry">Pairing expires at</Label><Input size="exam" id="tts-agent-expiry" aria-describedby="tts-expiry-help" readOnly value={pairing.expiresAt} /><p id="tts-expiry-help" className="text-xs text-muted-foreground">ISO 8601 timestamp · paste the complete value into the app.</p></div>
+              <div className="flex flex-col gap-2"><Label size="exam" htmlFor="tts-device-token">Device token</Label><Input size="exam" id="tts-device-token" type="password" readOnly value={pairing.token} /></div>
               <p className="text-sm text-muted-foreground">Paste all three values into Pair Device. Keep your token private. It will be hidden here after you copy it.</p>
-              {pairing.token ? <Button size="exam" onClick={async () => {
+              {pairing.token ? <Button size="exam-compact" onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(pairing.token);
                   setPairing({ ...pairing, token: "" });
@@ -75,10 +75,10 @@ function PairTtsDeviceContent() {
               }}>Copy token once</Button> : <p role="status" className="text-sm text-success-foreground">Token copied. Paste it into the app before closing this dialog.</p>}
             </div>
           ) : (
-            <div className="space-y-3">
-              <div><Label htmlFor="tts-device-name">Device name</Label><Input size="exam" id="tts-device-name" maxLength={100} value={deviceName} onChange={(event) => setDeviceName(event.target.value)} placeholder="e.g. Lecturer laptop" /></div>
+            <div className="flex flex-col gap-5">
+              <div className="flex flex-col gap-2"><Label size="exam" htmlFor="tts-device-name">Device name</Label><Input size="exam" id="tts-device-name" maxLength={100} value={deviceName} onChange={(event) => setDeviceName(event.target.value)} placeholder="e.g. Lecturer laptop" /></div>
               <p className="text-sm text-muted-foreground">The Windows app and this website must connect to the same server to use these pairing details.</p>
-              <Button size="exam" disabled={!deviceName.trim() || !ttsOptions.data?.modelVersion || registerDevice.isPending} onClick={() => registerDevice.mutate()}>
+              <Button size="exam-compact" disabled={!deviceName.trim() || !ttsOptions.data?.modelVersion || registerDevice.isPending} onClick={() => registerDevice.mutate()}>
                 {registerDevice.isPending ? "Registering…" : "Register device"}
               </Button>
               {ttsOptions.error ? <p role="alert" className="text-sm text-destructive">TTS settings could not be loaded. Refresh the page and try again.</p> : null}
@@ -90,7 +90,7 @@ function PairTtsDeviceContent() {
               {activeAgents.map((agent) => (
                 <div key={agent.agentId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
                   <span className="text-sm">{agent.deviceName || "Local TTS device"}</span>
-                  <Button size="exam" variant="outline" disabled={revokeDevice.isPending} onClick={() => revokeDevice.mutate(agent.agentId)}>Disconnect</Button>
+                  <Button size="exam-compact" variant="outline" disabled={revokeDevice.isPending} onClick={() => revokeDevice.mutate(agent.agentId)}>Disconnect</Button>
                 </div>
               ))}
             </section>

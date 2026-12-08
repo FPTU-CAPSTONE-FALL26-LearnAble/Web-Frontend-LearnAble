@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { subjectSnapshot, paperSnapshot } from "@/features/examiner/workflow/draftConcurrency";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ApiFailure } from "@/api/client";
 import { useOperationProgress } from "@/features/examiner/workflow/operationProgress";
@@ -23,6 +24,7 @@ const api = vi.hoisted(() => ({
 }));
 const examApi = vi.hoisted(() => ({
   getExamPaperBank: vi.fn(),
+  getMySealedPapers: vi.fn<() => Promise<Partial<import("@/api/exams").SealedPaper>[]>>(async () => []),
   getExamRooms: vi.fn(),
   getExamSchedules: vi.fn(),
   getShiftPaperSelection: vi.fn(async () => null),
@@ -243,6 +245,22 @@ describe("Examiner routes", () => {
     );
   }
 
+  it("shows the exact sealed version as handed over even when the draft list is stale", async () => {
+    const packages = [{ paperId: "paper-1", versionId: "version-1", versionNumber: 1, questionCount: 5, sealedAt: "2026-12-06T10:35:00Z", publishedToPoolAt: "2026-12-06T10:36:00Z" }];
+    const existing = await examApi.getExamPaperBank();
+    examApi.getExamPaperBank.mockResolvedValue([{ ...existing[0], status: "Draft", questions: [], examSubject: { ...existing[0].examSubject, requiresSealing: true } }]);
+    examApi.getMySealedPapers.mockResolvedValueOnce(packages);
+    renderRoute(<ExamBankRoute />, ["/lecturer/exam-papers"]);
+    const title = await screen.findByText("C Programming Practical Test");
+    const article = title.closest("article")!;
+    await within(article).findByRole("link", { name: "View sealed package" });
+    expect(within(article).getAllByText("Handed over").length).toBeGreaterThan(0);
+    expect(within(article).getByText("5")).toBeInTheDocument();
+    expect(within(article).queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    expect(within(article).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    expect(within(article).queryByRole("link", { name: "Seal package" })).not.toBeInTheDocument();
+  });
+
   it("loads and filters the exam bank from the backend", async () => {
     renderRoute(<ExamBankRoute />);
     expect(await screen.findByText("C Programming Practical Test")).toBeInTheDocument();
@@ -371,8 +389,8 @@ describe("Examiner routes", () => {
       "paper-1",
     ));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Import questions for this paper" })).not.toBeInTheDocument());
-    expect(lecturerApi.generateLocalQuestionAudio).toHaveBeenCalledWith("imported-1", { includeOptions: true, force: false });
-    expect(lecturerApi.generateLocalQuestionAudio).toHaveBeenCalledWith("imported-2", { includeOptions: true, force: false });
+    expect(lecturerApi.generateLocalQuestionAudio).toHaveBeenCalledWith("imported-1", { includeOptions: true, force: false, language: "vi" });
+    expect(lecturerApi.generateLocalQuestionAudio).toHaveBeenCalledWith("imported-2", { includeOptions: true, force: false, language: "vi" });
     expect(lecturerApi.queueQuestionAudioGeneration).not.toHaveBeenCalled();
     expect(lecturerApi.queueMissingSubjectAudioGeneration).not.toHaveBeenCalled();
     expect(examApi.getAvailableExamQuestions.mock.calls.length).toBeGreaterThanOrEqual(2);
@@ -393,16 +411,78 @@ describe("Examiner routes", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Import questions for this paper" })).not.toBeInTheDocument());
     expect(screen.getByRole("combobox", { name: "Filter by import" })).toHaveTextContent("Just imported (1)");
     expect(await screen.findByText("Draw a use case diagram")).toBeInTheDocument();
-    expect(within(screen.getByRole("article")).getByText("PlantUML")).toBeInTheDocument();
+    expect(within(screen.getByRole("article")).getByText("Diagram (PlantUML)")).toBeInTheDocument();
     expect(screen.queryByText("Which process is iterative?", { exact: false })).not.toBeInTheDocument();
     expect(screen.getByText("1 shown · 0 eligible")).toBeInTheDocument();
     expect(await screen.findByText("Audio: Generating · 1/2 segments")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Imported question audio ready" })).toHaveAttribute("aria-valuenow", "0");
-    expect(screen.getByText("Question audio ready: 0/1 · 1 generating")).toBeInTheDocument();
+    expect(screen.getByText("Audio: 0/1 ready · 1 generating")).toBeInTheDocument();
     expect(sessionStorage.getItem("learnable:paper:paper-1:recent-import")).toBe('["imported-1"]');
     lecturerApi.generateLocalQuestionAudio.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Create audio for imported questions" }));
-    await waitFor(() => expect(lecturerApi.generateLocalQuestionAudio).toHaveBeenCalledExactlyOnceWith("imported-1", { includeOptions: true, force: false }));
+    await waitFor(() => expect(lecturerApi.generateLocalQuestionAudio).toHaveBeenCalledExactlyOnceWith("imported-1", { includeOptions: true, force: false, language: "vi" }));
+  });
+
+  it.each(["Missing", "Failed", "Cancelled"])("creates question and scenario audio together when the scenario is %s", async (status) => {
+    examApi.retryExamPaperScenarioAudio.mockClear();
+    examApi.getExamPaperScenarioAudio.mockClear();
+    lecturerApi.generateLocalQuestionAudio.mockClear();
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ examPaperId: "paper-1", subjectId: "subject-1", examTypeId: "type-1", selectedQuestions: [] }));
+    sessionStorage.setItem("learnable:paper:paper-1:recent-import", JSON.stringify(["imported-1"]));
+    examApi.getExamPaper.mockResolvedValue({ examPaperId: "paper-1", scenario: "Equipment rental scenario" });
+    examApi.getExamPaperScenarioAudio.mockResolvedValue({ status, errorCode: null, audio: null });
+    lecturerApi.getQuestionAudioGeneration.mockResolvedValue({ questionId: "imported-1", totalSegments: 1, ready: 0, workerEnabled: true, segments: [{ questionId: "imported-1", optionId: null, generationStatus: "Pending", hasAudio: false, attemptCount: 0 }] });
+    api.getQuestion.mockResolvedValue({ ...question, questionId: "imported-1" });
+    renderRoute(<QuestionSelectionRoute />);
+    await screen.findByText("Equipment rental scenario");
+    await userEvent.setup().click(screen.getByRole("combobox", { name: "Filter by import" }));
+    await userEvent.setup().click(screen.getByRole("option", { name: "Just imported (1)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create audio for imported questions and scenario" }));
+    await waitFor(() => expect(examApi.retryExamPaperScenarioAudio).toHaveBeenCalledExactlyOnceWith("paper-1", { language: "vi" }));
+    expect(lecturerApi.generateLocalQuestionAudio).toHaveBeenCalledWith("imported-1", { includeOptions: true, force: false, language: "vi" });
+    expect(await screen.findByText("Queued")).toBeInTheDocument();
+  });
+
+  it.each(["Pending", "Processing", "Ready"])("does not regenerate scenario audio that is already %s", async (status) => {
+    examApi.retryExamPaperScenarioAudio.mockClear();
+    examApi.getExamPaperScenarioAudio.mockClear();
+    lecturerApi.generateLocalQuestionAudio.mockClear();
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ examPaperId: "paper-1", subjectId: "subject-1", examTypeId: "type-1", selectedQuestions: [] }));
+    sessionStorage.setItem("learnable:paper:paper-1:recent-import", JSON.stringify(["imported-1"]));
+    examApi.getExamPaper.mockResolvedValue({ examPaperId: "paper-1", scenario: "Equipment rental scenario" });
+    examApi.getExamPaperScenarioAudio.mockResolvedValue({ status, errorCode: null, audio: null });
+    lecturerApi.getQuestionAudioGeneration.mockResolvedValue({ questionId: "imported-1", totalSegments: 1, ready: 0, workerEnabled: true, segments: [{ questionId: "imported-1", optionId: null, generationStatus: "Pending", hasAudio: false, attemptCount: 0 }] });
+    api.getQuestion.mockResolvedValue({ ...question, questionId: "imported-1" });
+    renderRoute(<QuestionSelectionRoute />);
+    await screen.findByText("Equipment rental scenario");
+    await userEvent.setup().click(screen.getByRole("combobox", { name: "Filter by import" }));
+    await userEvent.setup().click(screen.getByRole("option", { name: "Just imported (1)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create audio for imported questions and scenario" }));
+    await waitFor(() => expect(examApi.getExamPaperScenarioAudio.mock.calls.length).toBeGreaterThanOrEqual(2));
+    expect(lecturerApi.generateLocalQuestionAudio).toHaveBeenCalledWith("imported-1", { includeOptions: true, force: false, language: "vi" });
+    expect(examApi.retryExamPaperScenarioAudio).not.toHaveBeenCalled();
+  });
+
+  it("can create missing scenario audio after every imported question is ready", async () => {
+    examApi.retryExamPaperScenarioAudio.mockClear();
+    examApi.getExamPaperScenarioAudio.mockClear();
+    lecturerApi.generateLocalQuestionAudio.mockClear();
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ examPaperId: "paper-1", subjectId: "subject-1", examTypeId: "type-1", selectedQuestions: [] }));
+    sessionStorage.setItem("learnable:paper:paper-1:recent-import", JSON.stringify(["imported-1"]));
+    examApi.getExamPaper.mockResolvedValue({ examPaperId: "paper-1", scenario: "Equipment rental scenario" });
+    examApi.getExamPaperScenarioAudio.mockResolvedValue({ status: "Missing", errorCode: null, audio: null });
+    lecturerApi.getQuestionAudioGeneration.mockResolvedValue({ questionId: "imported-1", totalSegments: 1, ready: 1, workerEnabled: true, segments: [{ questionId: "imported-1", optionId: null, generationStatus: "Ready", hasAudio: true, attemptCount: 1 }] });
+    api.getQuestion.mockResolvedValue({ ...question, questionId: "imported-1" });
+    renderRoute(<QuestionSelectionRoute />);
+    await screen.findByText("Equipment rental scenario");
+    await userEvent.setup().click(screen.getByRole("combobox", { name: "Filter by import" }));
+    await userEvent.setup().click(screen.getByRole("option", { name: "Just imported (1)" }));
+    await screen.findByText("Audio: 1/1 ready");
+    const button=screen.getByRole("button", { name: "Create audio for imported questions and scenario" });
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    await waitFor(() => expect(examApi.retryExamPaperScenarioAudio).toHaveBeenCalledWith("paper-1", { language: "vi" }));
+    expect(lecturerApi.generateLocalQuestionAudio).not.toHaveBeenCalled();
   });
 
   it("shows the shared scenario audio job separately and lets the lecturer retry a failed job", async () => {
@@ -419,33 +499,58 @@ describe("Examiner routes", () => {
     expect(within(scenario).getByRole("button", { name: "Collapse" })).toHaveAttribute("aria-expanded", "true");
     expect(within(scenario).getByText("Security guard service management")).not.toHaveClass("max-h-40");
     expect(screen.getByText("Failed")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Create scenario audio" }));
-    await waitFor(() => expect(examApi.retryExamPaperScenarioAudio).toHaveBeenCalledWith("paper-1"));
+    expect(screen.queryByRole("textbox", { name: /voice ID/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Scenario audio language" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Audio language" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate scenario audio" }));
+    await waitFor(() => expect(examApi.retryExamPaperScenarioAudio).toHaveBeenCalledWith("paper-1", { language: "vi" }));
     expect(await screen.findByText("Queued")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Check scenario audio" }));
-    await waitFor(() => expect(examApi.getExamPaperScenarioAudio.mock.calls.length).toBeGreaterThanOrEqual(2));
+    examApi.retryExamPaperScenarioAudio.mockClear();
+    expect(screen.getByRole("button", { name: "Regenerate scenario audio" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh scenario audio status" }));
+    expect(examApi.retryExamPaperScenarioAudio).not.toHaveBeenCalled();
+  });
+
+  it("shows an agent-claimed scenario as generating and refreshes it to ready", async () => {
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ examPaperId: "paper-1", selectedQuestions: [] }));
+    examApi.getExamPaper.mockResolvedValue({ examPaperId: "paper-1", scenario: "Scenario being narrated" });
+    examApi.getExamPaperScenarioAudio.mockResolvedValue({ status: "Processing", jobId: "job-123", audio: null });
+    renderRoute(<QuestionSelectionRoute />);
+    expect(await screen.findByText(/Agent is generating audio/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Regenerate scenario audio" })).toBeDisabled();
+    examApi.getExamPaperScenarioAudio.mockResolvedValue({ status: "Ready", audio: { url: "https://audio.example/scenario.wav" } });
+    fireEvent.click(screen.getByRole("button", { name: "Refresh scenario audio status" }));
+    expect(await screen.findByText("Audio is ready.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Shared scenario audio")).toHaveAttribute("src", "https://audio.example/scenario.wav");
+    expect(screen.getByRole("button", { name: "Regenerate scenario audio" })).toBeEnabled();
   });
 
   it("shows the scenario and explains when completed question audio has not passed backend readiness", async () => {
-    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ examPaperId: "paper-1", examTypeId: "type-1", subjectId: "subject-1", selectedQuestions: [] }));
-    sessionStorage.setItem("learnable:paper:paper-1:recent-import", JSON.stringify(["imported-1"]));
-    examApi.getExamPaper.mockResolvedValue({ examPaperId: "paper-1", scenario: "Security guard service management" });
-    examApi.getAvailableExamQuestions.mockResolvedValue(page([{ ...question, questionId: "imported-1", eligible: false, reasons: ["Question needs audio."], examTypeId: "type-1" }]));
-    api.getQuestion.mockResolvedValue({ ...question, questionId: "imported-1" });
-    lecturerApi.getQuestionAudioGeneration.mockResolvedValue({ questionId: "imported-1", totalSegments: 1, ready: 1, workerEnabled: false, segments: [{ questionId: "imported-1", optionId: null, generationStatus: "Ready", hasAudio: true, attemptCount: 1 }] });
-    renderRoute(<QuestionSelectionRoute />);
-    expect(await screen.findByText("Security guard service management")).toBeInTheDocument();
-    expect(await screen.findByText(/Scenario audio is queued for the backend TTS worker/)).toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole("combobox", { name: "Filter by import" }));
-    await userEvent.setup().click(screen.getByRole("option", { name: "Just imported (1)" }));
-    expect(await screen.findByText("Audio job is ready, but the question bank still reports no attached audio.")).toBeInTheDocument();
-    expect(examApi.getAvailableExamQuestions.mock.calls.length).toBeGreaterThanOrEqual(2);
-    const checkedBefore = examApi.getAvailableExamQuestions.mock.calls.length;
-    examApi.getAvailableExamQuestions.mockResolvedValue(page([{ ...question, questionId: "imported-1", eligible: true, reasons: [], examTypeId: "type-1" }]));
-    fireEvent.click(screen.getByRole("button", { name: "Refresh question eligibility" }));
-    await waitFor(() => expect(examApi.getAvailableExamQuestions.mock.calls.length).toBeGreaterThan(checkedBefore));
-    expect(await screen.findByText("Eligible")).toBeInTheDocument();
-    expect(screen.queryByText("Audio job is ready, but the question bank still reports no attached audio.")).not.toBeInTheDocument();
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ examPaperId: "paper-1", examTypeId: "type-1", subjectId: "subject-1", selectedQuestions: [] }));
+      sessionStorage.setItem("learnable:paper:paper-1:recent-import", JSON.stringify(["imported-1"]));
+      examApi.getExamPaper.mockResolvedValue({ examPaperId: "paper-1", scenario: "Security guard service management" });
+      examApi.getAvailableExamQuestions.mockResolvedValue(page([{ ...question, questionId: "imported-1", eligible: false, reasons: ["Question needs audio."], examTypeId: "type-1" }]));
+      api.getQuestion.mockResolvedValue({ ...question, questionId: "imported-1" });
+      lecturerApi.getQuestionAudioGeneration.mockResolvedValue({ questionId: "imported-1", totalSegments: 1, ready: 1, workerEnabled: false, segments: [{ questionId: "imported-1", optionId: null, generationStatus: "Ready", hasAudio: true, attemptCount: 1 }] });
+      renderRoute(<QuestionSelectionRoute />);
+      expect(await screen.findByText("Security guard service management")).toBeInTheDocument();
+      expect(await screen.findByText(/Waiting for agent/)).toBeInTheDocument();
+      await userEvent.setup().click(screen.getByRole("combobox", { name: "Filter by import" }));
+      await userEvent.setup().click(screen.getByRole("option", { name: "Just imported (1)" }));
+      expect(await screen.findByText("Audio job is ready, but the question bank still reports no attached audio.")).toBeInTheDocument();
+      expect(examApi.getAvailableExamQuestions.mock.calls.length).toBeGreaterThanOrEqual(2);
+      await userEvent.setup().click(screen.getByRole("combobox", { name: "Filter by import" }));
+      await userEvent.setup().click(screen.getByRole("option", { name: "All questions" }));
+      const checkedBefore = examApi.getAvailableExamQuestions.mock.calls.length;
+      examApi.getAvailableExamQuestions.mockResolvedValue(page([{ ...question, questionId: "imported-1", eligible: true, reasons: [], examTypeId: "type-1" }]));
+      expect(screen.queryByRole("button", { name: "Refresh question eligibility" })).not.toBeInTheDocument();
+      await act(async () => { vi.advanceTimersByTime(10_000); });
+      await waitFor(() => expect(examApi.getAvailableExamQuestions.mock.calls.length).toBeGreaterThan(checkedBefore));
+      expect(await screen.findByText("Eligible")).toBeInTheDocument();
+      expect(screen.queryByText("Audio job is ready, but the question bank still reports no attached audio.")).not.toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
   });
 
   it("lets a lecturer review imported audio and ask the backend to activate the question", async () => {
@@ -458,11 +563,58 @@ describe("Examiner routes", () => {
     await userEvent.setup().click(screen.getByRole("combobox", { name: "Filter by import" }));
     await userEvent.setup().click(screen.getByRole("option", { name: "Just imported (1)" }));
     expect(await screen.findByText("Audio: Ready · 1/1 segments")).toBeInTheDocument();
+    expect(screen.getByText("Awaiting activation")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar", { name: "Imported question audio ready" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create audio for imported questions" })).not.toBeInTheDocument();
+    expect(screen.getByText("Audio is ready. Select this question to activate it, or open Preview to review it first.")).toBeInTheDocument();
+    expect(screen.queryByText("Audio job is ready, but the question bank still reports no attached audio.")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Preview question/ }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(await within(dialog).findByRole("button", { name: "Activate question" }));
     await waitFor(() => expect(lecturerApi.setQuestionStatus).toHaveBeenCalledWith("imported-1", "Active"));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  async function showBulkActivation() {
+    lecturerApi.setQuestionStatus.mockClear();
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ examPaperId: "paper-1", examTypeId: "type-1", subjectId: "subject-1", selectedQuestions: [] }));
+    sessionStorage.setItem("learnable:paper:paper-1:recent-import", JSON.stringify(["ready-1", "ready-2", "pending-3"]));
+    examApi.getAvailableExamQuestions.mockResolvedValue(page(["ready-1", "ready-2", "pending-3"].map((id) => ({ ...question, questionId: id, eligible: false, reasons: ["Question must be Active"], examTypeId: "type-1" }))));
+    api.getQuestion.mockImplementation(async (id: string) => ({ ...question, questionId: id, status: "Draft" }));
+    lecturerApi.getQuestionAudioGeneration.mockImplementation(async (id: string) => ({ questionId: id, totalSegments: 1, ready: id === "pending-3" ? 0 : 1, workerEnabled: true, segments: [{ questionId: id, optionId: null, generationStatus: id === "pending-3" ? "Pending" : "Ready", hasAudio: id !== "pending-3", attemptCount: 1 }] }));
+    renderRoute(<QuestionSelectionRoute />);
+    await userEvent.click(screen.getByRole("combobox", { name: "Filter by import" }));
+    await userEvent.click(screen.getByRole("option", { name: "Just imported (3)" }));
+    await screen.findByRole("button", { name: "Select all awaiting activation (2)" });
+  }
+
+  it("selects several ready Draft questions for activation without adding them to the paper", async () => {
+    await showBulkActivation();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select question ready-1 for activation" }));
+    expect(screen.getByRole("button", { name: "Activate selected (1)" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select question ready-2 for activation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Activate selected (2)" }));
+    expect(await screen.findByText("2 activated · 0 failed")).toBeInTheDocument();
+    expect(lecturerApi.setQuestionStatus).toHaveBeenCalledTimes(2);
+    expect(lecturerApi.setQuestionStatus).toHaveBeenCalledWith("ready-1", "Active");
+    expect(lecturerApi.setQuestionStatus).toHaveBeenCalledWith("ready-2", "Active");
+    expect(JSON.parse(sessionStorage.getItem("learnable:examiner:exam-preparation-v2")!).selectedQuestions).toEqual([]);
+  });
+
+  it("selects all ready questions, reports partial activation and retains only failures for retry", async () => {
+    await showBulkActivation();
+    lecturerApi.setQuestionStatus.mockImplementation(async (id: string) => { if (id === "ready-2") throw new Error("Activation refused"); });
+    fireEvent.click(screen.getByRole("button", { name: "Select all awaiting activation (2)" }));
+    expect(screen.getByRole("checkbox", { name: "Select question pending-3" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Activate selected (2)" }));
+    expect(await screen.findByText("1 activated · 1 failed")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Select question ready-2 for activation" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Select question ready-1 for activation" })).not.toBeChecked();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Activate selected (1)" })).toBeEnabled());
+    lecturerApi.setQuestionStatus.mockResolvedValue(undefined);
+    fireEvent.click(screen.getByRole("button", { name: "Activate selected (1)" }));
+    expect(await screen.findByText("1 activated · 0 failed")).toBeInTheDocument();
+    expect(lecturerApi.setQuestionStatus.mock.calls.map((call) => call[0])).toEqual(["ready-1", "ready-2", "ready-2"]);
   });
 
   it("shows how balanced the selected questions are by difficulty and type", async () => {
@@ -566,7 +718,7 @@ describe("Examiner routes", () => {
     examApi.getExamPaperPreview.mockResolvedValue({ examPaperId: "practice-paper-1", version: 1, durationMinutes: 60, totalScore: 10, instructions: "", questions: [], message: null });
     examApi.publishExamPaper.mockResolvedValue({ eTag: "published-etag" });
     renderRoute(<ExamOperationsRoute />);
-    expect(await screen.findByText("Review the practice paper, then publish it for use in a practice session.")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Preview the paper" })).toBeInTheDocument();
     expect(screen.queryByText("Seal & hand over")).not.toBeInTheDocument();
     const publish = await screen.findByRole("button", { name: "Publish paper" });
     await waitFor(() => expect(publish).toBeEnabled());
@@ -630,12 +782,46 @@ describe("Examiner routes", () => {
     expect(screen.queryByDisplayValue("OLD-CODE")).not.toBeInTheDocument();
   });
 
+  it("refreshes revision-only changes safely and stores the paper and parent versions separately", async () => {
+    const subject = { examSubjectId: "exam-subject-1", subjectId: "subject-1", semesterId: "semester-1", examTypeId: "type-1", name: "Exam", durationMinutes: 90, passScore: 5, eTag: "subject-new" };
+    const paper = { examPaperId: "paper-1", examSubjectId: "exam-subject-1", paperCode: "CODE", name: "Paper", eTag: "paper-new" };
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ editingPaper: true, examSubjectId: subject.examSubjectId, examPaperId: paper.examPaperId, subjectId: subject.subjectId, semesterId: subject.semesterId, examTypeId: subject.examTypeId, name: "My edited exam", durationMinutes: 120, passScore: 5, paperCode: "CODE", paperName: "Paper", examSubjectETag: "subject-old", paperETag: "paper-old", savedSubject: subjectSnapshot(subject), savedPaper: paperSnapshot(paper) }));
+    examApi.getExamSubject.mockResolvedValue(subject);
+    examApi.getExamPaper.mockResolvedValue(paper);
+    examApi.updateExamSubject.mockResolvedValue({ ...subject, name: "My edited exam", durationMinutes: 120, eTag: "subject-saved" });
+    examApi.updateExamPaper.mockResolvedValue({ ...paper, eTag: "paper-saved" });
+    renderRoute(<ExamSetupRoute />, ["/?edit=1"]);
+    fireEvent.click(await screen.findByRole("button", { name: "Save changes and review questions" }));
+    await waitFor(() => expect(examApi.updateExamSubject).toHaveBeenCalledWith(subject.examSubjectId, expect.objectContaining({ name: "My edited exam", durationMinutes: 120 }), "subject-new"));
+    await waitFor(() => expect(examApi.updateExamPaper).toHaveBeenCalledWith(paper.examPaperId, expect.anything(), "paper-new"));
+    await waitFor(() => expect(JSON.parse(sessionStorage.getItem("learnable:examiner:exam-preparation-v2") ?? "{}").paperETag).toBe("paper-saved"));
+  });
+
+  it("keeps edits on a real conflict and loads server data only on explicit request", async () => {
+    const subject = { examSubjectId: "exam-subject-1", subjectId: "subject-1", semesterId: "semester-1", examTypeId: "type-1", name: "Changed elsewhere", durationMinutes: 60, passScore: 5, eTag: "subject-new" };
+    const paper = { examPaperId: "paper-1", paperCode: "CODE", name: "Paper", questions: [], eTag: "paper-new" };
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ editingPaper: true, examSubjectId: subject.examSubjectId, examPaperId: paper.examPaperId, subjectId: subject.subjectId, semesterId: subject.semesterId, examTypeId: subject.examTypeId, name: "My unsaved exam", durationMinutes: 120, passScore: 5, paperCode: "CODE", paperName: "Paper", examSubjectETag: "subject-old", paperETag: "paper-old", savedSubject: subjectSnapshot({ ...subject, name: "Original", durationMinutes: 90 }), savedPaper: paperSnapshot(paper) }));
+    examApi.getExamSubject.mockResolvedValue(subject); examApi.getExamPaper.mockResolvedValue(paper);
+    examApi.updateExamSubject.mockClear(); examApi.updateExamPaper.mockClear();
+    renderRoute(<ExamSetupRoute />, ["/?edit=1"]);
+    fireEvent.click(await screen.findByRole("button", { name: "Save changes and review questions" }));
+    await screen.findByRole("button", { name: "Load latest saved data" });
+    expect(screen.getByLabelText("Duration (minutes)")).toHaveValue(120);
+    expect(screen.getByText("Draft update failed")).toBeInTheDocument();
+    expect(examApi.updateExamSubject).not.toHaveBeenCalled(); expect(examApi.updateExamPaper).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Load latest saved data" }));
+    await waitFor(() => expect(screen.getByLabelText("Duration (minutes)")).toHaveValue(60));
+    expect(examApi.updateExamSubject).not.toHaveBeenCalled();
+  });
+
   it("saves changes to an existing Draft with the stored versions instead of creating a new one", async () => {
     sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({
       editingPaper: true, examSubjectId: "exam-subject-1", examSubjectETag: "subject-etag", examPaperId: "paper-1", paperETag: "paper-etag",
       subjectId: "subject-1", semesterId: "semester-1", examTypeId: "type-1", name: "CSD201 FINAL EXAM", durationMinutes: 90, passScore: 5,
       paperCode: "CSD201-FINAL-FA26-01", paperName: "CSD201 Final FA26 Paper 1",
     }));
+    examApi.getExamSubject.mockResolvedValueOnce({ examSubjectId: "exam-subject-1", eTag: "subject-etag" }).mockResolvedValue({ examSubjectId: "exam-subject-1", eTag: "subject-etag-3" });
+    examApi.getExamPaper.mockResolvedValue({ examPaperId: "paper-1", eTag: "paper-etag" });
     examApi.updateExamSubject.mockResolvedValue({ examSubjectId: "exam-subject-1", eTag: "subject-etag-2" });
     examApi.updateExamPaper.mockResolvedValue({ examPaperId: "paper-1", eTag: "paper-etag-2" });
     renderRoute(<ExamSetupRoute />, ["/?edit=1"]);
@@ -647,6 +833,7 @@ describe("Examiner routes", () => {
     await waitFor(() => expect(examApi.updateExamSubject).toHaveBeenCalledWith("exam-subject-1", expect.objectContaining({ durationMinutes: 120, subjectId: "subject-1" }), "subject-etag"));
     await waitFor(() => expect(examApi.updateExamPaper).toHaveBeenCalledWith("paper-1", { paperCode: "CSD201-FINAL-FA26-01", name: "CSD201 Final FA26 Paper 1", scenario: "Library scenario", instructions: "Draw the diagram", preserveQuestionOrder: false }, "paper-etag"));
     expect(examApi.updateExamSubject).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(JSON.parse(sessionStorage.getItem("learnable:examiner:exam-preparation-v2") ?? "{}").examSubjectETag).toBe("subject-etag-3"));
     // The save is reported in the progress tracker too.
     await waitFor(() => expect(useOperationProgress.getState()).toMatchObject({ phase: "done", title: "Saving the draft exam" }));
     expect(useOperationProgress.getState().steps.map((step) => step.status)).toEqual(["done", "done"]);
@@ -1058,7 +1245,7 @@ describe("Examiner routes", () => {
     renderRoute(<QuestionSelectionRoute />);
     await screen.findByText("Which process is iterative?", { exact: false });
     fireEvent.click(screen.getByRole("combobox", { name: "Filter by question type" }));
-    for (const name of ["Multiple choice", "Essay", "PlantUML", "Coding"]) expect(await screen.findByRole("option", { name })).toBeInTheDocument();
+    for (const name of ["Multiple choice", "Essay", "Diagram (PlantUML)", "Coding"]) expect(await screen.findByRole("option", { name })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("option", { name: "Multiple choice" }));
     expect(screen.queryByRole("option", { name: "Single choice" })).not.toBeInTheDocument();
     expect(screen.getByText("Which process is iterative?", { exact: false })).toBeInTheDocument();
@@ -1074,10 +1261,10 @@ describe("Examiner routes", () => {
     await screen.findByText("Select all correct statements");
     expect(examApi.getAvailableExamQuestions).toHaveBeenCalledWith("paper-1", { EligibleOnly: false, PageNumber: 2, PageSize: 100 });
     const filter = async (name: string) => { fireEvent.click(screen.getByRole("combobox", { name: "Filter by question type" })); fireEvent.click(await screen.findByRole("option", { name })); };
-    await filter("PlantUML");
+    await filter("Diagram (PlantUML)");
     expect(screen.getAllByRole("article")).toHaveLength(1);
     expect(screen.getByRole("article")).toHaveTextContent("Draw a class diagram");
-    expect(within(screen.getByRole("article")).getByText("PlantUML")).toBeInTheDocument();
+    expect(within(screen.getByRole("article")).getByText("Diagram (PlantUML)")).toBeInTheDocument();
     await filter("Essay");
     expect(screen.getAllByRole("article")).toHaveLength(1);
     expect(screen.getByRole("article")).toHaveTextContent("Explain a queue");
@@ -1093,9 +1280,9 @@ describe("Examiner routes", () => {
     api.getQuestions.mockResolvedValue(page([diagram]));
     sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ examPaperId: "paper-1", examTypeId: "type-1", subjectId: "subject-1", selectedQuestions: [] }));
     renderRoute(<QuestionSelectionRoute />);
-    await screen.findByText("PlantUML");
+    await screen.findByText("Diagram (PlantUML)");
     fireEvent.click(screen.getByRole("combobox", { name: "Filter by question type" }));
-    fireEvent.click(await screen.findByRole("option", { name: "PlantUML" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Diagram (PlantUML)" }));
     expect(screen.getByRole("article")).toHaveTextContent("Draw an activity diagram");
   });
 

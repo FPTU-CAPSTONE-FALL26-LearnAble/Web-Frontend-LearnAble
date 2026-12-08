@@ -56,7 +56,7 @@ export function SharedShiftRoute() {
   });
   const roomRows = (shift.data?.scheduleIds ?? []).map((id, index) => {
     const room = schedules[index]; const students = roomEnrollments[index]; const people = roomInvigilators[index];
-    return { scheduleId: id, name: room?.data?.roomName ?? `Room ${index + 1}`, status: room?.data?.status,
+    return { scheduleId: id, name: room?.data?.roomName ?? `Room ${index + 1}`, status: room?.data?.status, entryOpensAt: room?.data?.entryOpensAt, entryClosesAt: room?.data?.entryClosesAt,
       students: students?.isSuccess ? students.data.filter((item) => !/cancel/i.test(item.status)).length : null,
       invigilators: people?.isSuccess ? people.data.filter((item) => !/cancel/i.test(item.status)).length : null,
       chief: people?.isSuccess ? people.data.find((item) => item.assignmentRole === "Chief" && !/cancel/i.test(item.status))?.lecturerName : null,
@@ -115,7 +115,7 @@ export function SharedShiftRoute() {
       <div role="alert" className="rounded-xl border border-destructive p-6 text-destructive">
         <p className="font-bold">This shift could not be loaded.</p>
         <p className="mt-1 text-sm">{describeError(shift.error)}</p>
-        <Button size="exam" className="mt-3" variant="outline" onClick={() => void shift.refetch()}>Retry</Button>
+        <Button size="exam-compact" className="mt-3" variant="outline" onClick={() => void shift.refetch()}>Retry</Button>
       </div>
     );
   }
@@ -150,7 +150,7 @@ export function SharedShiftRoute() {
   ];
   return (
     <main className="shared-shift-page space-y-4">
-      <Button size="exam" variant="ghost" asChild><Link to="/examiner/schedule"><ArrowLeft aria-hidden />Back to schedules</Link></Button>
+      <Button size="exam-compact" variant="ghost" asChild><Link to="/examiner/schedule"><ArrowLeft aria-hidden />Back to schedules</Link></Button>
       {isDraft || data.status === "Published" ? <ol aria-label="Shift progress" className="grid grid-cols-2 gap-2 md:grid-cols-4">
         {steps.map((step) => (
           <li key={step.label} className={`flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold ${step.done ? "border-success-border bg-success text-success-foreground" : "border-border text-muted-foreground"}`}>
@@ -173,12 +173,14 @@ export function SharedShiftRoute() {
           </div>
           <dl aria-label="Shift totals" className="grid grid-cols-3 divide-x divide-border overflow-hidden rounded-lg border border-border bg-muted/20">{[["Rooms", data.scheduleIds.length], ["Students", data.scheduleIds.length ? studentTotal : 0], ["Invigilators", data.scheduleIds.length ? invigilatorTotal : 0]].map(([label, value]) => <div key={String(label)} className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 px-3 py-2"><dt className="break-words text-xs font-semibold text-muted-foreground">{label}</dt><dd className="text-base font-bold tabular-nums">{value ?? "Not available"}</dd></div>)}</dl>
           {now.getTime() >= new Date(data.endsAt).getTime() ? <p className="text-xs text-muted-foreground">Scheduled time ended · <strong className="font-semibold">{schedules.every((query) => query.isSuccess) ? `${rooms.filter((room) => room.status === "Closed").length}/${data.scheduleIds.length} rooms closed` : "Room status unavailable"}</strong></p> : null}
-          {canChange ? <div className="flex flex-wrap gap-2 border-t border-border pt-3">{isDraft ? <Button size="exam" variant="outline" asChild><Link to={`/examiner/schedule/new/details?edit=${shiftId}`}>Edit rooms and times</Link></Button> : null}<Button size="exam" variant="outline" onClick={() => setCancelling(true)}>Cancel the shift</Button></div> : null}
-          {canEndEarly ? <Button size="exam" variant="destructive" onClick={() => setEndingEarly(true)}>End entire shift now</Button> : null}
+          {canChange ? <div className="flex flex-wrap gap-2 border-t border-border pt-3">{isDraft ? <Button size="exam-compact" variant="outline" asChild><Link to={`/examiner/schedule/new/details?edit=${shiftId}`}>Edit rooms and times</Link></Button> : null}<Button size="exam-compact" variant="outline" onClick={() => setCancelling(true)}>Cancel the shift</Button></div> : null}
+          {canEndEarly ? <Button size="exam-compact" variant="destructive" onClick={() => setEndingEarly(true)}>End entire shift now</Button> : null}
         </header>
       } />
-      <ShiftImagePanel shift={data} />
-      <ShiftRoomsPanel rooms={roomRows} selectedId={selectedId} onSelect={selectRoom} onRetry={retryRoom} canAdd={hasPackage && isDraft && rooms.length === data.scheduleIds.length && rooms.length > 0} onAdd={addPeople} isDraft={isDraft} />
+      <div className="grid grid-cols-1 overflow-hidden rounded-xl border border-border bg-card lg:grid-cols-2">
+        <div className="min-w-0 border-b border-border lg:border-r lg:border-b-0"><ShiftImagePanel shift={data} embedded /></div>
+        <ShiftRoomsPanel rooms={roomRows} selectedId={selectedId} onSelect={selectRoom} onRetry={retryRoom} canAdd={hasPackage && isDraft && rooms.length === data.scheduleIds.length && rooms.length > 0} onAdd={addPeople} isDraft={isDraft} embedded />
+      </div>
       {selectedId ? <ExamScheduleRoomDetail key={`${shiftId}:${selectedId}`} roomScheduleId={selectedId} embedded /> : null}
       {isDraft && hasPackage ? <section aria-label="Publish shift" className="flex flex-col gap-4 rounded-xl border border-primary/30 bg-primary/5 p-6"><div><h2 className="text-xl font-bold text-primary">Publish this shift</h2><p className="mt-1 text-sm text-muted-foreground">Review the package, rooms, students and invigilators above before publishing.</p></div><div ref={setPublishTarget} /></section> : null}
       <AlertDialog open={cancelling} onOpenChange={(open) => { if (!open && !cancelShift.isPending) setCancelling(false); }}>
@@ -188,15 +190,15 @@ export function SharedShiftRoute() {
             <AlertDialogDescription>The package is released first, then the shift is cancelled. Students and invigilators are released from every room. Cancelled shifts remain in history and cannot be deleted.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel size="exam" disabled={cancelShift.isPending}>Keep the shift</AlertDialogCancel>
-            <AlertDialogAction size="exam" disabled={cancelShift.isPending} onClick={(event) => { event.preventDefault(); cancelShift.mutate(); }}>{cancelShift.isPending ? "Cancelling…" : "Cancel the shift"}</AlertDialogAction>
+            <AlertDialogCancel size="exam-compact" disabled={cancelShift.isPending}>Keep the shift</AlertDialogCancel>
+            <AlertDialogAction size="exam-compact" disabled={cancelShift.isPending} onClick={(event) => { event.preventDefault(); cancelShift.mutate(); }}>{cancelShift.isPending ? "Cancelling…" : "Cancel the shift"}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
       <AlertDialog open={endingEarly} onOpenChange={(open) => { if (!endEarly.isPending) setEndingEarly(open); }}>
         <AlertDialogContent>
           <AlertDialogHeader><AlertDialogTitle>End this entire shift now?</AlertDialogTitle><AlertDialogDescription>All active student attempts will be submitted and every room will close. Students will not be able to continue the exam.</AlertDialogDescription></AlertDialogHeader>
-          <AlertDialogFooter><AlertDialogCancel size="exam" disabled={endEarly.isPending}>Keep exam running</AlertDialogCancel><AlertDialogAction size="exam" variant="destructive" disabled={endEarly.isPending} onClick={(event) => { event.preventDefault(); endEarly.mutate(); }}>{endEarly.isPending ? "Ending exam…" : "End entire shift now"}</AlertDialogAction></AlertDialogFooter>
+          <AlertDialogFooter><AlertDialogCancel size="exam-compact" disabled={endEarly.isPending}>Keep exam running</AlertDialogCancel><AlertDialogAction size="exam-compact" variant="destructive" disabled={endEarly.isPending} onClick={(event) => { event.preventDefault(); endEarly.mutate(); }}>{endEarly.isPending ? "Ending exam…" : "End entire shift now"}</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
     </main>

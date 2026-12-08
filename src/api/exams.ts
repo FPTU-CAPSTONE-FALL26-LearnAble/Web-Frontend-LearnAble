@@ -358,11 +358,16 @@ const scenarioAudioSchema = z.object({
   status: z.enum(["Pending", "Processing", "Ready", "Failed", "Missing", "Cancelled"]),
   errorCode: nullableString,
   audio: z.unknown().nullable().optional(),
+  processingMode: nullableString.optional(),
+  jobId: nullableString.optional(),
+  waitingReason: nullableString.optional(),
+  leaseExpiresAt: nullableString.optional(),
 });
+export type ScenarioAudioInfo = z.infer<typeof scenarioAudioSchema>;
 export const getExamPaperScenarioAudio = (paperId: string) =>
   unwrap(`/exampapers/${paperId}/scenario-audio`, scenarioAudioSchema);
-export const retryExamPaperScenarioAudio = (paperId: string) =>
-  unwrap(`/exampapers/${paperId}/scenario-audio/retry`, scenarioAudioSchema, { method: "POST" });
+export const retryExamPaperScenarioAudio = (paperId: string, input: { language?: "vi" | "en"; voiceId?: string } = {}) =>
+  unwrap(`/exampapers/${paperId}/scenario-audio/retry`, scenarioAudioSchema, { method: "POST", json: { ...input, language: input.language ?? "vi" } });
 
 export const updateExamPaper = (paperId: string, input: { paperCode: string; name: string; scenario?: string; instructions?: string; preserveQuestionOrder?: boolean }, eTag?: string | null) =>
   unwrap(`/exampapers/${paperId}`, examPaperSchema, { method: "PUT", headers: eTag ? { "If-Match": eTag } : undefined, json: input });
@@ -914,7 +919,7 @@ export const getSealedPaperImage = (paperId: string, versionId: string, examQues
 export const getSharedExamShift = (shiftId: string) => unwrap(`/exam-shifts/${shiftId}`, sharedExamShiftSchema);
 
 /** The package attached to a shift, or null while none is attached. */
-export async function getShiftPaperSelection(shiftId: string): Promise<ShiftPaperSelection | null> {
+export async function getShiftPaperSelection(shiftId: string, includeReleased = false): Promise<ShiftPaperSelection | null> {
   try {
     // A shift without a selection may return 200 { success: true, data: null }.
     // unwrap() requires data, so it must not be used for this optional resource.
@@ -922,7 +927,7 @@ export async function getShiftPaperSelection(shiftId: string): Promise<ShiftPape
     if (!response.success) throw new ApiFailure({ kind: "server", status: 200 }, response.message ?? undefined);
     if (response.data == null) return null;
     const selection = shiftPaperSelectionSchema.parse(response.data);
-    return selection.releasedAt ? null : selection;
+    return selection.releasedAt && !includeReleased ? null : selection;
   } catch (error) {
     if (error instanceof ApiFailure && error.detail.kind === "not_found") return null;
     throw error;

@@ -3,6 +3,7 @@ import { useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Lock, MapPin, UserRound } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/shared/ui/primitives/avatar";
+import { useStudentPhoto } from "@/features/shared/profile/useStudentPhoto";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -86,10 +87,11 @@ const initials = (name?: string | null) => {
 };
 
 function StudentPortrait({ student, size = "compact" }: { student: ExamStudent; size?: "compact" | "large" }) {
+  const photo = useStudentPhoto(student.studentId, student.avatarUrl);
   const abbreviation = initials(student.studentName);
   return (
     <Avatar className={`${size === "large" ? "h-24 w-18" : "h-20 w-14"} shrink-0 rounded-md after:rounded-md`}>
-      <AvatarImage className="rounded-md object-cover" src={student.avatarUrl ?? undefined} alt={`ID photo of ${student.studentName ?? "student"}`} />
+      <AvatarImage className="rounded-md object-cover" src={photo} alt={`ID photo of ${student.studentName ?? "student"}`} />
       <AvatarFallback className="rounded-md" aria-label={`ID photo unavailable for ${student.studentName ?? "student"}`}>
         {abbreviation || <UserRound className="size-6" aria-hidden />}
       </AvatarFallback>
@@ -221,9 +223,8 @@ export function AttendanceRoute() {
                               <p className="mt-1 truncate font-mono text-xs text-muted-foreground">{seat.student.studentCode ?? "No student code"}</p>
                             </div>
                           </div>
-                          <div className="mt-3 min-w-0"><AttendanceStatus stage={stage} /></div>
+                          <div className="mt-3 flex min-w-0 flex-wrap items-center justify-between gap-2"><AttendanceStatus stage={stage} />{seat.student.attemptId ? <ReportIncidentButton iconOnly framed compact attemptId={seat.student.attemptId} studentName={seat.student.studentName ?? "This candidate"} /> : null}</div>
                           <CandidateAlertLabel alert={alert} />
-                          {seat.student.attemptId ? <div className="mt-2 flex justify-end"><ReportIncidentButton iconOnly framed attemptId={seat.student.attemptId} studentName={seat.student.studentName ?? "This candidate"} /></div> : null}
                         </div>
                       ) : (
                         <div className="mt-3">
@@ -276,11 +277,11 @@ export function AttendanceRoute() {
                     </div>
                     <div className="mt-3 flex flex-wrap justify-end gap-2">
                       {student.attemptId ? <ReportIncidentButton iconOnly framed attemptId={student.attemptId} studentName={student.studentName ?? "This candidate"} /> : null}
-                      {can.checkIn ? <Button size="exam" variant="success" disabled={attendance.isPending} onClick={() => run("checkIn")}>Check in</Button> : null}
-                      {can.undoCheckIn ? <Button size="exam" variant="outline" disabled={attendance.isPending} onClick={() => run("undoCheckIn")}>Undo check-in</Button> : null}
-                      {can.markAbsent ? <Button size="exam" variant="destructive" disabled={attendance.isPending} onClick={() => run("markAbsent")}>Mark absent</Button> : null}
-                      {can.undoAbsence ? <Button size="exam" variant="outline" disabled={attendance.isPending} onClick={() => run("undoAbsence")}>Undo absence</Button> : null}
-                      {can.checkOut ? <Button size="exam" variant="success" disabled={attendance.isPending} onClick={() => run("checkOut")}>Check out</Button> : null}
+                      {can.checkIn ? <Button size="exam-compact" variant="success" disabled={attendance.isPending} onClick={() => run("checkIn")}>Check in</Button> : null}
+                      {can.undoCheckIn ? <Button size="exam-compact" variant="outline" disabled={attendance.isPending} onClick={() => run("undoCheckIn")}>Undo check-in</Button> : null}
+                      {can.markAbsent ? <Button size="exam-compact" variant="destructive" disabled={attendance.isPending} onClick={() => run("markAbsent")}>Mark absent</Button> : null}
+                      {can.undoAbsence ? <Button size="exam-compact" variant="outline" disabled={attendance.isPending} onClick={() => run("undoAbsence")}>Undo absence</Button> : null}
+                      {can.checkOut ? <Button size="exam-compact" variant="success" disabled={attendance.isPending} onClick={() => run("checkOut")}>Check out</Button> : null}
                     </div>
                   </article>
                 );
@@ -306,7 +307,7 @@ export function AttendanceRoute() {
                       ? "This exam room is closed."
                       : "Attendance follows the current exam status."}
           </p>
-          {status === "Open" ? <Button size="xl" disabled={!canCloseRoom || closeRoom.isPending} onClick={() => setConfirmClose(true)}>{closeRoom.isPending ? "Closing exam room…" : "End exam & close room"}</Button> : null}
+          {status === "Open" ? <Button size="exam-compact" disabled={!canCloseRoom || closeRoom.isPending} onClick={() => setConfirmClose(true)}>{closeRoom.isPending ? "Closing exam room…" : "End exam & close room"}</Button> : null}
         </div>
       </footer>
       <AlertDialog open={confirmClose} onOpenChange={(open) => { if (!closeRoom.isPending) setConfirmClose(open); }}>
@@ -318,8 +319,8 @@ export function AttendanceRoute() {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel size="xl" disabled={closeRoom.isPending}>Keep room open</AlertDialogCancel>
-            <AlertDialogAction size="xl" disabled={!canCloseRoom || closeRoom.isPending} onClick={(event) => { event.preventDefault(); closeRoom.mutate(); }}>
+            <AlertDialogCancel size="exam-compact" disabled={closeRoom.isPending}>Keep room open</AlertDialogCancel>
+            <AlertDialogAction size="exam-compact" disabled={!canCloseRoom || closeRoom.isPending} onClick={(event) => { event.preventDefault(); closeRoom.mutate(); }}>
               {closeRoom.isPending ? "Checking and closing…" : "End exam & close room"}
             </AlertDialogAction>
           </AlertDialogFooter>

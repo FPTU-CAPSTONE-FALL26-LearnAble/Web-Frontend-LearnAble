@@ -19,7 +19,7 @@ const featuredQuestions: PlayerQuestion[] = [
   {
     id: "security",
     kind: "multi",
-    title: "Multiple response",
+    title: "Multiple choice",
     prompt: "What is special about the year 1776?",
     options: [
       "Adam Smith published The Wealth of Nations in 1776.",

@@ -147,7 +147,7 @@ export function AccountProfilePage({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="exam" asChild>
+          <Button variant="outline" size="exam-compact" asChild>
             <Link to={`/${role.toLowerCase()}/profile/password`}>
               <KeyRound aria-hidden />
               Change password
@@ -155,7 +155,7 @@ export function AccountProfilePage({
           </Button>
           <Button
             variant="outline"
-            size="exam"
+            size="exam-compact"
             onClick={refresh}
             disabled={refreshing}
           >

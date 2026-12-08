@@ -2,8 +2,8 @@ import { codingPointErrors } from "./codingPoints";
 export { activeExamTypes } from "@/lib/examTypeLabel";
 
 export const questionTypes = {
-  single: "Single",
-  multiple: "Multiple",
+  single: "Multiple choice",
+  multiple: "Multiple choice",
   essay: "Essay",
   code: "Coding",
 } as const;
@@ -20,6 +20,7 @@ export type ManagedQuestion = {
   subjectName: string;
   topic: string;
   type: "Single" | "Multiple" | "Essay" | "Coding";
+  answerFormat?: string | null;
   difficulty: "Easy" | "Medium" | "Hard";
   score: number;
   status: "Active" | "Draft" | "Archived";

@@ -1,11 +1,11 @@
 /* eslint-disable jsx-a11y/label-has-associated-control -- Radix checkbox labels provide the accessible control name. */
 import { ChoiceSelect } from "@/components/workbench/Fields";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowRight, BookOpenCheck, FileText, Shuffle } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { getSemesters, getSubjects } from "@/api/catalog";
-import { createExamPaper, createExamSubject, getExamTypes, updateExamPaper, updateExamSubject, type CreateExamSubjectInput } from "@/api/exams";
+import { createExamPaper, createExamSubject, getExamSubject, getExamPaper, getExamTypes, updateExamPaper, updateExamSubject, type CreateExamSubjectInput } from "@/api/exams";
 import { useExpiredSession } from "@/features/auth/hooks/useExpiredSession";
 import { activeExamTypes, buildExamTypeOptions, formatExamTypeCode, formatExamTypeName } from "@/lib/examTypeLabel";
 import { PREPARATION_STEPS, practicePreparationSteps, usePreparationPaths } from "@/features/examiner/workflow/preparationPaths";
@@ -22,9 +22,11 @@ import { SubjectSearchSelect } from "@/features/examiner/components/SubjectSearc
 import { fetchAllPages } from "@/api/pagination";
 import { toast } from "@/shared/ui/primitives/toast";
 import { ApiFailure } from "@/api/client";
+import { subjectSnapshot, paperSnapshot, safeDraftETag } from "@/features/examiner/workflow/draftConcurrency";
 
 
 function creationErrorMessage(error: unknown) {
+  if (error instanceof ApiFailure && error.detail.kind === "server" && error.detail.status === 412) return "This draft changed on the server. Your edits are kept. Load the latest saved data, review it, then save again.";
   if (!(error instanceof ApiFailure)) return "The exam could not be created. Please try again.";
   if (error.detail.kind === "network") return "The server could not be reached. Check your connection and try again.";
   if (error.detail.kind === "unauthorized") return "Your session has expired. Sign in again before creating the exam.";
@@ -86,6 +88,7 @@ function PolicyToggle({ icon, title, description, checked, onChange }: {
 
 export function ExamSetupRoute() {
   const navigate = useNavigate();
+  const [conflict, setConflict] = useState(false);
   const paths = usePreparationPaths();
   const { draft, setDraft, reset } = useExamPreparationDraft();
   const [params, setParams] = useSearchParams();
@@ -147,11 +150,15 @@ export function ExamSetupRoute() {
     mutationFn: async () => {
       if (editing) {
         operation.start("Saving the draft exam", ["Updating the exam configuration", "Updating the paper details"]);
-        // Change an existing Draft: the exam rules first, then the paper code and name.
-        const subject = await updateExamSubject(draft.examSubjectId, examSubjectInput(draft), draft.examSubjectETag);
-        setDraft((current) => ({ ...current, examSubjectETag: subject.eTag ?? current.examSubjectETag }));
+        // Validate both resources before writing either. A revision-only change is safe
+        // only when the saved content is unchanged; never overwrite another editor.
+        const [latestSubject, latestPaper] = await Promise.all([getExamSubject(draft.examSubjectId), getExamPaper(draft.examPaperId)]);
+        const subjectETag = safeDraftETag(draft.examSubjectETag, latestSubject.eTag, draft.savedSubject, subjectSnapshot(latestSubject));
+        const paperETag = safeDraftETag(draft.paperETag, latestPaper.eTag, draft.savedPaper, paperSnapshot(latestPaper));
+        const subject = await updateExamSubject(draft.examSubjectId, examSubjectInput(draft), subjectETag);
+        setDraft((current) => ({ ...current, examSubjectETag: subject.eTag ?? "", savedSubject: subjectSnapshot(subject) }));
         operation.step(1);
-        const paper = await updateExamPaper(draft.examPaperId, { paperCode: draft.paperCode.trim(), name: draft.paperName.trim(), scenario: draft.paperScenario.trim(), instructions: draft.paperInstructions.trim(), preserveQuestionOrder: draft.preserveQuestionOrder }, draft.paperETag);
+        const paper = await updateExamPaper(draft.examPaperId, { paperCode: draft.paperCode.trim(), name: draft.paperName.trim(), scenario: draft.paperScenario.trim(), instructions: draft.paperInstructions.trim(), preserveQuestionOrder: draft.preserveQuestionOrder }, paperETag);
         return { examSubjectId: draft.examSubjectId, paper };
       }
       let examSubjectId = draft.examSubjectId;
@@ -159,20 +166,41 @@ export function ExamSetupRoute() {
       if (!examSubjectId) {
         const examSubject = await createExamSubject(examSubjectInput(draft));
         examSubjectId = examSubject.examSubjectId;
-        setDraft((current) => ({ ...current, examSubjectId }));
+        setDraft((current) => ({ ...current, examSubjectId, examSubjectETag: examSubject.eTag ?? "", savedSubject: subjectSnapshot(examSubject) }));
       }
       if (!draft.examSubjectId) operation.step(1);
       const paper = await createExamPaper(examSubjectId, { paperCode: draft.paperCode.trim(), name: draft.paperName.trim(), scenario: draft.paperScenario.trim(), instructions: draft.paperInstructions.trim(), preserveQuestionOrder: draft.preserveQuestionOrder });
       return { examSubjectId, paper };
     },
-    onError: (error) => operation.fail(creationErrorMessage(error)),
-    onSuccess: ({ examSubjectId, paper }) => {
+    onError: (error) => { setConflict(error instanceof ApiFailure && error.detail.kind === "server" && error.detail.status === 412); operation.fail(creationErrorMessage(error)); },
+    onSuccess: async ({ examSubjectId, paper }) => {
       operation.finish(editing ? "The draft exam was updated." : "The draft exam and its paper were created.");
-      setDraft((current) => ({ ...current, examSubjectId, examPaperId: paper.examPaperId, paperETag: paper.eTag ?? "" }));
+      setConflict(false);
+      setDraft((current) => ({ ...current, examSubjectId, examPaperId: paper.examPaperId, paperETag: paper.eTag ?? "", savedPaper: paperSnapshot(paper) }));
+      // Creating/updating a paper can bump its parent subject revision. Only refresh
+      // the token when its saved content still matches our baseline.
+      const refreshedSubject = await getExamSubject(examSubjectId).catch(() => null);
+      if (refreshedSubject) setDraft((current) => current.examSubjectId === examSubjectId && current.savedSubject && JSON.stringify(current.savedSubject) === JSON.stringify(subjectSnapshot(refreshedSubject)) ? { ...current, examSubjectETag: refreshedSubject.eTag ?? "" } : current);
       toast(editing
         ? { title: "Draft exam updated", description: "Continue to review or change the questions of this paper." }
         : { title: "Draft exam created", description: "Continue by selecting questions for the new paper." });
       navigate(paths.questions);
+    },
+  });
+  const reloadLatest = useMutation({
+    mutationFn: () => Promise.all([getExamSubject(draft.examSubjectId), getExamPaper(draft.examPaperId)]),
+    onSuccess: ([subject, paper]) => {
+      setDraft((current) => ({ ...current,
+        subjectId: subject.subjectId, semesterId: subject.semesterId, examTypeId: subject.examTypeId,
+        purpose: subject.purpose === "Practice" ? "Practice" : "Official", name: subject.name ?? "", instructions: subject.instructions ?? "",
+        durationMinutes: subject.durationMinutes, passScore: subject.passScore, shuffleQuestions: subject.shuffleQuestions, shuffleOptions: subject.shuffleOptions,
+        scoringPolicy: subject.scoringPolicy as ExamPreparationDraft["scoringPolicy"], cameraRequired: subject.cameraRequired,
+        cameraUnavailablePolicy: subject.cameraUnavailablePolicy as ExamPreparationDraft["cameraUnavailablePolicy"],
+        paperCode: paper.paperCode ?? "", paperName: paper.name ?? "", paperScenario: paper.scenario ?? "", paperInstructions: paper.instructions ?? "", preserveQuestionOrder: paper.preserveQuestionOrder ?? false,
+        examSubjectETag: subject.eTag ?? "", paperETag: paper.eTag ?? "", savedSubject: subjectSnapshot(subject), savedPaper: paperSnapshot(paper),
+        selectedQuestions: paper.questions.map((question) => ({ questionId: question.questionId, maxScore: question.maxScore ?? 0 })),
+      }));
+      setConflict(false); create.reset();
     },
   });
   const missingFields = [
@@ -207,6 +235,7 @@ export function ExamSetupRoute() {
     <PreparationHeader title={editing ? "Edit draft exam and paper" : draft.purpose === "Practice" ? "Create practice paper" : "Create exam and paper"} />
     <PreparationSteps steps={steps} current={0} />
     {error ? <ApiNotice tone="error">We couldn’t create this exam. Check the required subject, semester, and exam type, then try again.</ApiNotice> : null}
+    {conflict ? <ApiNotice tone="error"><p>Your edits have not been discarded. Loading the latest saved data replaces the form below.</p><Button type="button" variant="outline" disabled={reloadLatest.isPending} onClick={() => reloadLatest.mutate()}>{reloadLatest.isPending ? "Loading…" : "Load latest saved data"}</Button>{reloadLatest.isError ? <p>Could not load the latest draft. Your edits are still kept.</p> : null}</ApiNotice> : null}
     <form className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,.8fr)]" onSubmit={(event) => { event.preventDefault(); if (ready) create.mutate(); }}>
       <section className="space-y-6 rounded-2xl border border-border bg-card p-6">
         <div className="flex items-center gap-3 border-b border-border pb-5"><BookOpenCheck className="size-5 text-primary" aria-hidden /><div><h2 className="text-xl font-semibold">Exam configuration</h2><p className="text-sm text-muted-foreground">Subject, semester, type and assessment policy.</p></div></div>
@@ -257,10 +286,10 @@ export function ExamSetupRoute() {
         <div className="border-t border-border pt-5">
           <p className="text-sm text-muted-foreground">The paper code and name are suggested from the configuration. You can edit either before creating the draft.</p>
           {draft.examSubjectId && !draft.examPaperId && !editing ? <ApiNotice><strong>Exam configuration saved.</strong> The next attempt will create only the Draft Paper.</ApiNotice> : null}
-          <Button className="mt-4 w-full" type="submit" disabled={!ready || pending || create.isPending}>{create.isPending ? (editing ? "Saving changes…" : draft.examSubjectId ? "Creating paper…" : "Creating exam…") : editing ? "Save changes and review questions" : draft.examSubjectId ? "Retry draft paper" : "Create draft and select questions"}<ArrowRight /></Button>
+          <Button className="mt-4 w-full" type="submit" disabled={!ready || pending || create.isPending || conflict}>{create.isPending ? (editing ? "Saving changes…" : draft.examSubjectId ? "Creating paper…" : "Creating exam…") : editing ? "Save changes and review questions" : draft.examSubjectId ? "Retry draft paper" : "Create draft and select questions"}<ArrowRight /></Button>
           {editing ? <Button className="mt-2 w-full" variant="outline" asChild><Link to={paths.bank}>Cancel and go back to the paper bank</Link></Button> : null}
           {!ready ? <div role="status" className="mt-3 rounded-xl border border-warning bg-warning p-3 text-sm text-warning-foreground"><p className="font-semibold">Complete these fields to continue:</p><ul className="mt-1 list-disc pl-5">{missingFields.map((field) => <li key={field}>{field}</li>)}</ul></div> : null}
-          {create.error ? <div role="alert" className="mt-3 rounded-xl border border-destructive p-3 text-sm text-destructive"><p className="font-semibold">Draft creation failed</p><p className="mt-1">{creationErrorMessage(create.error)}</p></div> : null}
+          {create.error ? <div role="alert" className="mt-3 rounded-xl border border-destructive p-3 text-sm text-destructive"><p className="font-semibold">{editing ? "Draft update failed" : "Draft creation failed"}</p><p className="mt-1">{creationErrorMessage(create.error)}</p></div> : null}
         </div>
       </aside>
     </form>

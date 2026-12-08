@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { describeError } from "@/app/providers";
@@ -72,10 +73,30 @@ function LiveAttempt({
       ?.find((session) => session.sessionId === sessionId)
       ?.name?.trim() || t.untitled;
 
+  const scenario = useMemo(() => {
+    const raw = attempt.scenario;
+    if (!raw?.content?.trim() && !raw?.instructions?.trim()) return null;
+    const audioUrl = raw.audio?.url?.trim();
+    return {
+      content: raw.content,
+      instructions: raw.instructions,
+      audio: audioUrl ? (
+        <audio
+          controls
+          preload="none"
+          src={audioUrl}
+          aria-label={vi.exam.player.scenarioAudioLabel}
+          className="w-full"
+        />
+      ) : undefined,
+    };
+  }, [attempt.scenario]);
+
   return (
     <PracticePlayer
       key={attempt.attemptId}
       title={sessionName}
+      scenario={scenario}
       candidate={candidate}
       attemptId={attempt.attemptId}
       storageScope={[candidate.id, attempt.attemptId].filter(Boolean).join(".")}

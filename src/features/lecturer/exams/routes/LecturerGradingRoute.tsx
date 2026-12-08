@@ -105,7 +105,7 @@ export function LecturerGradingRoute() {
   return <main className="space-y-5">
     <header className="flex flex-wrap items-start justify-between gap-4 pb-1">
       <div><h1 className="text-3xl font-extrabold tracking-tight text-primary">Exam grading</h1></div>
-      <Button size="exam" variant="outline" disabled={busy} onClick={() => void assignments.refetch()}>Refresh</Button>
+      <Button size="exam-compact" variant="outline" disabled={busy} onClick={() => void assignments.refetch()}>Refresh</Button>
     </header>
     <div className="grid items-start gap-5 lg:grid-cols-[19rem_minmax(0,1fr)]">
       <aside aria-label="Grading assignments" className="min-w-0 overflow-hidden rounded-xl border border-border bg-card lg:sticky lg:top-4">
@@ -144,12 +144,21 @@ export function LecturerGradingRoute() {
             <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-border px-5 py-4">
               <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2"><p className="text-sm text-muted-foreground">Total <strong className="ml-2 text-xl text-foreground">{detail.data.totalScore ?? "—"}<span className="ml-1 text-sm font-normal text-muted-foreground">/ {detail.data.maxScore}</span></strong></p><span className="text-xs text-muted-foreground">Auto {detail.data.autoScore ?? "—"} · Manual {detail.data.manualScore ?? "—"}</span></div>
               <div className="flex flex-wrap items-center gap-2">
-                {!detail.data.markingCompletedAt ? <Button size="exam" variant="outline" disabled={!changed.length || invalid.length > 0 || busy || detail.isFetching} onClick={() => saveScores.mutate(changed)}><Save aria-hidden />{saveScores.isPending ? "Saving…" : "Save all scores"}</Button> : null}
-                <Button size="exam" variant={detail.data.markingCompletedAt ? "outline" : "default"} disabled={busy || changed.length > 0 || detail.isFetching || (!detail.data.markingCompletedAt && unscored > 0)} onClick={() => completion.mutate(!detail.data!.markingCompletedAt)}>{completion.isPending ? "Saving…" : detail.data.markingCompletedAt ? "Reopen marking" : "Confirm marking complete"}</Button>
+                {!detail.data.markingCompletedAt ? <Button size="exam-compact" variant="outline" disabled={!changed.length || invalid.length > 0 || busy || detail.isFetching} onClick={() => saveScores.mutate(changed)}><Save aria-hidden />{saveScores.isPending ? "Saving…" : "Save all scores"}</Button> : null}
+                <Button size="exam-compact" variant={detail.data.markingCompletedAt ? "outline" : "default"} disabled={busy || changed.length > 0 || detail.isFetching || (!detail.data.markingCompletedAt && unscored > 0)} onClick={() => completion.mutate(!detail.data!.markingCompletedAt)}>{completion.isPending ? "Saving…" : detail.data.markingCompletedAt ? "Reopen marking" : "Confirm marking complete"}</Button>
               </div>
             </div>
             {!detail.data.markingCompletedAt && (saveScores.isPending || changed.length > 0 || !unscored || saveScores.isError) ? <div aria-label="Save all grading changes" className="border-t border-border px-5 py-2 text-xs text-muted-foreground">{saveScores.isPending || changed.length || !unscored ? <p role="status">{saveScores.isPending ? `Saving… ${savedCount} saved` : changed.length ? `${changed.length} unsaved changes` : "All changes saved"}</p> : null}{invalid.length ? <p role="alert" className="py-1 text-destructive">Check scores for question(s) {invalid.map((question) => question.position).join(", ")}.</p> : null}{saveScores.isError ? <p role="alert" className="py-1 text-destructive">{savedCount} saved. Remaining edits are kept. {message(saveScores.error, "Try saving again.")}</p> : null}</div> : null}
           </section>
+            {detail.data.scenario?.content?.trim() || detail.data.scenario?.instructions?.trim() ? (
+              <details open className="rounded-xl border border-border bg-card px-5 py-4">
+                <summary className="min-h-11 cursor-pointer py-2 text-base font-bold text-primary">Shared scenario</summary>
+                <div className="mt-2 space-y-3 border-t border-border pt-3 text-sm">
+                  {detail.data.scenario.instructions?.trim() ? <p className="whitespace-pre-wrap rounded-lg bg-muted/50 p-3"><strong>Instructions:</strong> {detail.data.scenario.instructions}</p> : null}
+                  {detail.data.scenario.content?.trim() ? <p className="whitespace-pre-wrap leading-relaxed">{detail.data.scenario.content}</p> : null}
+                </div>
+              </details>
+            ) : null}
             {!detail.data.markingCompletedAt ? essays.map((question) => <EssayEditor key={attemptId + question.attemptQuestionId} question={question} draft={drafts[`${attemptId}:${question.attemptQuestionId}`] ?? savedDraft(question)} onChange={(draft) => setDrafts((current) => ({ ...current, [`${attemptId}:${question.attemptQuestionId}`]: draft }))} busy={busy} />) : null}
             {codingQuestions.map((question) => <section key={question.attemptQuestionId} aria-label={`Question ${question.position} coding review`} className="space-y-4 rounded-xl border border-border bg-card p-4 sm:p-6">
               <header className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-lg font-bold">Question {question.position} · Coding</h3><Badge variant="outline">{question.score == null ? "Score pending" : `${question.score} / ${question.maxScore} points`}</Badge></header>

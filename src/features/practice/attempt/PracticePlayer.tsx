@@ -13,7 +13,7 @@ import { announce } from "@/shared/a11y/announcer";
 import { vi } from "@/shared/strings/vi";
 import { AssessmentPlayer } from "@/shared/ui/patterns/exam/AssessmentPlayer";
 import { SaveStatus } from "@/shared/ui/patterns/exam/SaveStatus";
-import type { PlayerNavigation } from "@/shared/ui/patterns/exam/assessment-player-types";
+import type { PlayerNavigation, PlayerScenario } from "@/shared/ui/patterns/exam/assessment-player-types";
 import { Button } from "@/shared/ui/primitives/button";
 import {
   Dialog,
@@ -53,6 +53,8 @@ export type PracticePlayerProps = {
   title: string;
   candidate: Candidate;
   attemptId: string;
+  /** Shared context the paper's questions refer to, e.g. a case study. */
+  scenario?: PlayerScenario | null;
   /**
    * Names this player's place and flags in session storage. It must identify
    * the student and the attempt, so neither another student nor another
@@ -88,6 +90,7 @@ export function PracticePlayer({
   title,
   candidate,
   attemptId,
+  scenario,
   storageScope,
   questions: attemptQuestions,
   stored,
@@ -196,6 +199,7 @@ export function PracticePlayer({
         questions={questions}
         answers={answers}
         flagged={flagged}
+        scenario={scenario}
         onAnswerChange={change}
         onToggleFlag={(questionId) =>
           setFlagged((items) =>

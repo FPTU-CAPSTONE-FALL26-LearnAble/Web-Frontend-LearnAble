@@ -22,25 +22,28 @@ export function toStudentPreviewQuestion(question: StudentPreviewQuestion): Play
   const base = { id: question.questionId, prompt: question.content ?? "Question content unavailable" };
   if (question.questionType === "Single" || question.questionType === "Multiple") return {
     ...base, kind: question.questionType === "Multiple" ? "multi" : "single",
-    title: question.questionType === "Multiple" ? "Multiple response" : "Multiple choice",
+    title: "Multiple choice",
     options: question.options.map((option) => ({ id: option.optionId, text: option.content ?? "Answer option" })),
   };
   if (question.questionType === "Essay") return {
-    ...base, kind: "essay", title: question.answerFormat === "PlantUml" ? "PlantUML" : "Essay",
+    ...base, kind: "essay", title: question.answerFormat === "PlantUml" ? "Diagram (PlantUML)" : "Essay",
     prompt: question.maxWords ? `${base.prompt}\n\nMaximum ${question.maxWords} words.` : base.prompt,
     essay: { format: question.answerFormat === "PlantUml" ? "PlantUml" : "Text" },
   };
   if (question.questionType !== "Coding") return null;
   const legacy = legacyCoding(base.prompt);
   const spec = question.coding;
+  const runtimes = Object.keys(spec?.starterCodes ?? {});
+  const runtime = runtimes.find((code) => code.startsWith("c-"));
+  if (runtimes.length && !runtime) return null;
   const sections = [["Input", spec?.inputDescription ?? legacy.inputDescription], ["Output", spec?.outputDescription ?? legacy.outputDescription], ["Constraints", spec?.constraints ?? legacy.constraints]];
   const limits = spec?.cpuSeconds && spec.memoryKb ? `Limits: ${spec.cpuSeconds}s CPU, ${Math.round(spec.memoryKb / 1024)} MB memory.` : "";
   return {
     ...base, kind: "coding", title: "Coding",
     prompt: [questionPromptWithoutGeneratedDetails(base.prompt), ...sections.filter(([, value]) => value).map(([label, value]) => `**${label}**\n\n${value}`), limits].filter(Boolean).join("\n\n"),
     coding: {
-      language: "c", starterCode: spec?.starterCodes?.["c-gcc-9.2"] ?? spec?.starterCode ?? legacy.starterCode,
-      samples: spec?.testCases ? spec.testCases.filter((test) => test.isPublic).map((test) => ({ input: test.input, output: test.expectedOutput }))
+      language: "c", starterCode: (runtime ? spec?.starterCodes?.[runtime] : undefined) ?? spec?.starterCode ?? legacy.starterCode,
+      samples: spec?.testCases?.length ? spec.testCases.filter((test) => test.isPublic).map((test) => ({ input: test.input, output: test.expectedOutput }))
         : spec?.examples ? spec.examples.map((test) => ({ input: test.input, output: test.expectedOutput })) : legacy.samples,
     },
   };

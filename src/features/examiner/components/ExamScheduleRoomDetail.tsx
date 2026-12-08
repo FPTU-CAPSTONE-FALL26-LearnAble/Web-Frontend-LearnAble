@@ -36,7 +36,6 @@ import { ShiftPackagePanel } from "@/features/examiner/components/ShiftPackagePa
 import { requireSelectedPackage } from "@/features/examiner/workflow/packageSelection";
 import { SeatingPlan } from "@/features/examiner/components/SeatingPlan";
 import type { BulkExamSchedulePlan } from "@/api/exams";
-import { ExamStatusLabel } from "@/features/examiner/components/ExamStatusLabel";
 import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
 import { Input } from "@/shared/ui/primitives/input";
@@ -274,7 +273,7 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
   };
 
   if (schedule.isPending) return <p role="status" className="rounded-xl border border-border p-6">Loading exam schedule…</p>;
-  if (schedule.error || !schedule.data) return <div role="alert" className="rounded-xl border border-destructive p-6 text-destructive"><p className="font-bold">This exam schedule could not be loaded.</p><Button size="exam" variant="outline" onClick={() => void schedule.refetch()}>Retry</Button></div>;
+  if (schedule.error || !schedule.data) return <div role="alert" className="rounded-xl border border-destructive p-6 text-destructive"><p className="font-bold">This exam schedule could not be loaded.</p><Button size="exam-compact" variant="outline" onClick={() => void schedule.refetch()}>Retry</Button></div>;
 
   const item = schedule.data;
   const startsInFuture = new Date(item.startsAt) > new Date();
@@ -282,6 +281,9 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
   const canPublish = item.status === "Draft" && roomPackage.isSuccess && !roomPackage.isFetching && (validation.data?.isValid || Boolean(draft && (draft.students?.size ?? 1) > 0 && (draft.invigilators?.size ?? 1) > 0)) && !validation.isFetching && !savePeople.isPending && !importStudents.isPending && !importInvigilators.isPending;
   const look = statusLook[item.status] ?? { label: item.status, className: "border-border bg-muted text-muted-foreground", note: "" };
   const students = enrollments.isError ? [] : (enrollments.data ?? []).filter((student) => !/cancel/i.test(student.status));
+  const activeInvigilators = (invigilators.data ?? []).filter(lecturer => !/cancel/i.test(lecturer.status ?? ""));
+  // Drafts retain deselected candidates for re-selection; published rooms show active assignments only.
+  const visibleInvigilators = item.status === "Draft" ? invigilators.data ?? [] : activeInvigilators;
   const seatByStudent = new Map((seating.data ?? []).map((seat) => [seat.studentId, seat]));
   // Publication checks describe draft readiness, not problems with a running room.
   const problems = item.status === "Draft" ? validation.data?.errors ?? [] : [];
@@ -294,7 +296,7 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
       const enrollment = students.find((student) => student.studentId === seat.studentId);
       return { studentId: seat.studentId, studentName: enrollment?.studentName ?? null, seatId: seat.seatId, seatCode: seat.seatCode ?? null, rowNumber: seat.rowNumber, columnNumber: seat.columnNumber, extraTimeMinutes: enrollment?.extraTimeMinutes ?? 0, accommodationNotes: enrollment?.accommodationNotes ?? null };
     }),
-    invigilators: (invigilators.data ?? []).map((lecturer) => ({ lecturerId: lecturer.lecturerId, lecturerName: lecturer.lecturerName, isChief: lecturer.assignmentRole === "Chief" })),
+    invigilators: activeInvigilators.map((lecturer) => ({ lecturerId: lecturer.lecturerId, lecturerName: lecturer.lecturerName, isChief: lecturer.assignmentRole === "Chief" })),
   };
   const withExtra = students.filter((student) => student.extraTimeMinutes > 0).length;
   const editSection = item.status === "Draft" ? (
@@ -305,13 +307,13 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
             <Label>Entry opens<Input size="exam" type="datetime-local" value={entryOpensAt} onChange={(event) => setEntryOpensAt(event.target.value)} /></Label>
             <Label>Entry closes<Input size="exam" type="datetime-local" value={entryClosesAt} onChange={(event) => setEntryClosesAt(event.target.value)} /></Label>
           </div>
-          <div className="mt-5 flex justify-end"><Button size="exam" disabled={!editShiftId || !entryOpensAt || !entryClosesAt || update.isPending} onClick={() => update.mutate()}>{update.isPending ? "Saving…" : "Save draft changes"}</Button></div>
+          <div className="mt-5 flex justify-end"><Button size="exam-compact" disabled={!editShiftId || !entryOpensAt || !entryClosesAt || update.isPending} onClick={() => update.mutate()}>{update.isPending ? "Saving…" : "Save draft changes"}</Button></div>
         </section>
   ) : null;
   return (
     <section id={embedded ? "selected-room-details" : undefined} aria-label={embedded ? "Selected room details" : "Exam room details"} className="space-y-5">
-      {embedded ? <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3"><div><p className="text-xs font-medium text-muted-foreground">Selected room</p><h2 aria-live="polite" className="text-xl font-semibold text-primary">{item.roomName ?? "Exam room"}</h2><p className="mt-1 text-sm text-muted-foreground">Entry window: {clock(item.entryOpensAt)}–{clock(item.entryClosesAt)}</p></div><ExamStatusLabel status={item.status} /></header> : <header className="space-y-4">
-        <Button size="exam" variant="ghost" asChild><Link to="/examiner/schedule"><ArrowLeft aria-hidden />Back to schedules</Link></Button>
+      {embedded ? null : <header className="space-y-4">
+        <Button size="exam-compact" variant="ghost" asChild><Link to="/examiner/schedule"><ArrowLeft aria-hidden />Back to schedules</Link></Button>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <h1 className="text-3xl font-extrabold tracking-tight text-primary">{item.examName ?? "Exam schedule"}</h1>
@@ -329,7 +331,7 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
         <div className="pb-4"><ScheduleTimeline startsAt={item.startsAt} endsAt={item.endsAt} entryOpensAt={item.entryOpensAt} entryClosesAt={item.entryClosesAt} /></div>
       </details> : null}
 
-      {error ? <p role="alert" className="rounded-xl border border-destructive bg-destructive/10 p-4 text-sm text-destructive">Some room details are temporarily unavailable. <Button size="exam" variant="outline" onClick={() => { void enrollments.refetch(); void invigilators.refetch(); void seating.refetch(); void roomSeats.refetch(); if (validation.isError) void validation.refetch(); }}>Retry room details</Button></p> : null}
+      {error ? <p role="alert" className="rounded-xl border border-destructive bg-destructive/10 p-4 text-sm text-destructive">Some room details are temporarily unavailable. <Button size="exam-compact" variant="outline" onClick={() => { void enrollments.refetch(); void invigilators.refetch(); void seating.refetch(); void roomSeats.refetch(); if (validation.isError) void validation.refetch(); }}>Retry room details</Button></p> : null}
 
       {!embedded ? <ShiftPackagePanel
         shiftId={item.examShiftId}
@@ -352,7 +354,7 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
           </section>
           <dl aria-label="Summary" className="grid grid-cols-3 gap-3 lg:border-l lg:border-border lg:pl-5">
             <StatTile icon={<Users aria-hidden className="size-4" />} label="Students" value={enrollments.isPending ? "…" : String(students.length)} detail={withExtra ? `${withExtra} with extra time` : undefined} />
-            <StatTile icon={<UserRound aria-hidden className="size-4" />} label="Invigilators" value={invigilators.isPending ? "…" : String(invigilators.data?.length ?? 0)} detail={(invigilators.data ?? []).find((lecturer) => lecturer.assignmentRole === "Chief")?.lecturerName ?? undefined} />
+            <StatTile icon={<UserRound aria-hidden className="size-4" />} label="Invigilators" value={invigilators.isPending ? "…" : String(activeInvigilators.length)} detail={activeInvigilators.find((lecturer) => lecturer.assignmentRole === "Chief")?.lecturerName ?? undefined} />
             <StatTile icon={<Armchair aria-hidden className="size-4" />} label="Seats" value={seating.isPending ? "…" : String(seating.data?.length ?? 0)} detail={roomSeats.data ? `of ${roomSeats.data.length} in the room` : undefined} />
           </dl>
           </div>
@@ -376,7 +378,7 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
             <p className="mt-1 text-sm text-muted-foreground">{validation.data?.isValid ? "Students, invigilators, seats and times all pass the checks." : look.note}</p>
           )}
         </div>
-        <Button size="exam" disabled={!canPublish || publish.isPending} onClick={() => publish.mutate()}>{publish.isPending ? "Publishing…" : "Publish schedule"}</Button>
+        <Button size="exam-compact" disabled={!canPublish || publish.isPending} onClick={() => publish.mutate()}>{publish.isPending ? "Publishing…" : "Publish schedule"}</Button>
       </section> : null}
 
       <section aria-label="People" className="grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
@@ -400,7 +402,7 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
                   return (
                     <tr key={student.enrollmentId} className="border-b border-border last:border-0">
                       {item.status === "Draft" ? <td className="pl-5"><label className="flex min-h-11 min-w-11 items-center"><input type="checkbox" aria-label={`Include ${student.studentName ?? student.studentCode ?? "student"}`} checked={selectedStudents?.has(student.studentId) ?? true} disabled={savePeople.isPending || importStudents.isPending || importInvigilators.isPending} onChange={(event) => { const next = new Set(selectedStudents ?? students.map((entry) => entry.studentId)); if (event.target.checked) next.add(student.studentId); else next.delete(student.studentId); saveSelection("students", next); }} className="size-4 accent-primary" /></label></td> : null}
-                      <td className="px-5 py-4"><div className="flex items-center gap-4"><StudentPortrait name={student.studentName} src={student.avatarUrl} /><div className="min-w-0 space-y-1"><p className="font-semibold">{student.studentName ?? "Student"}</p>{student.studentCode ? <p className="text-xs text-muted-foreground">{student.studentCode}</p> : null}{student.extraTimeMinutes > 0 ? <p className="text-xs font-medium text-primary">+{student.extraTimeMinutes} min</p> : null}{student.accommodationNotes ? <p className="max-w-xs break-words text-xs leading-relaxed text-muted-foreground">{student.accommodationNotes}</p> : null}</div></div></td>
+                      <td className="px-5 py-4"><div className="flex items-center gap-4"><StudentPortrait studentId={student.studentId} name={student.studentName} src={student.avatarUrl} /><div className="min-w-0 space-y-1"><p className="font-semibold">{student.studentName ?? "Student"}</p>{student.studentCode ? <p className="text-xs text-muted-foreground">{student.studentCode}</p> : null}{student.extraTimeMinutes > 0 ? <p className="text-xs font-medium text-primary">+{student.extraTimeMinutes} min</p> : null}{student.accommodationNotes ? <p className="max-w-xs break-words text-xs leading-relaxed text-muted-foreground">{student.accommodationNotes}</p> : null}</div></div></td>
                       <td className="px-3 py-3 font-semibold tabular-nums">{seat?.seatCode ?? "—"}</td>
                       <td className="px-5 py-3 text-right"><Badge variant="outline">{attendanceWords[student.status] ?? student.status}</Badge></td>
                     </tr>
@@ -411,11 +413,11 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
           ) : <p className="p-5 text-sm text-muted-foreground">{enrollments.isError ? "Student list unavailable." : enrollments.isPending ? "Loading students…" : "No students assigned."}</p>}
         </div>
         <div className="overflow-hidden rounded-2xl border border-border bg-card">
-          <header className="space-y-3 border-b border-border px-5 py-4"><div className="flex items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-lg font-bold text-primary"><UserRound className="size-5 shrink-0" aria-hidden />Invigilators</h2><span className="text-sm text-muted-foreground">{invigilators.isError ? "Not available" : invigilators.data?.length ?? 0} in total</span></div>{item.status === "Draft" ? <div className="flex flex-wrap gap-2"><Button size="sm" className="min-h-11" type="button" variant="outline" disabled={template.isPending} onClick={() => template.mutate("lecturers")}>Lecturer template</Button><input ref={invigilatorFileRef} className="sr-only" type="file" accept=".xlsx" aria-label="Choose lecturer import file" onChange={(event) => { const file = event.target.files?.[0]; if (file) importInvigilators.mutate(file); }} /><Button size="sm" className="min-h-11" type="button" variant="outline" disabled={importInvigilators.isPending} onClick={() => invigilatorFileRef.current?.click()}><Upload aria-hidden />{importInvigilators.isPending ? "Importing…" : "Import lecturers"}</Button></div> : null}</header>
+          <header className="space-y-3 border-b border-border px-5 py-4"><div className="flex items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-lg font-bold text-primary"><UserRound className="size-5 shrink-0" aria-hidden />Invigilators</h2><span className="text-sm text-muted-foreground">{invigilators.isError ? "Not available" : activeInvigilators.length} in total</span></div>{item.status === "Draft" ? <div className="flex flex-wrap gap-2"><Button size="sm" className="min-h-11" type="button" variant="outline" disabled={template.isPending} onClick={() => template.mutate("lecturers")}>Lecturer template</Button><input ref={invigilatorFileRef} className="sr-only" type="file" accept=".xlsx" aria-label="Choose lecturer import file" onChange={(event) => { const file = event.target.files?.[0]; if (file) importInvigilators.mutate(file); }} /><Button size="sm" className="min-h-11" type="button" variant="outline" disabled={importInvigilators.isPending} onClick={() => invigilatorFileRef.current?.click()}><Upload aria-hidden />{importInvigilators.isPending ? "Importing…" : "Import lecturers"}</Button></div> : null}</header>
           {importInvigilators.isError ? <div role="alert" className="max-h-64 overflow-auto whitespace-pre-line border-b border-destructive p-5 text-sm text-destructive">{importErrorText(importInvigilators.error)}</div> : null}
-          {(invigilators.data ?? []).length ? (
+          {visibleInvigilators.length ? (
             <ul className="divide-y divide-border">
-              {(invigilators.data ?? []).map((lecturer) => (
+              {visibleInvigilators.map((lecturer) => (
                 <li key={lecturer.assignmentId} className="flex items-center gap-3 px-5 py-3 text-sm">
                   {item.status === "Draft" ? <label className="flex min-h-11 min-w-11 items-center"><input type="checkbox" aria-label={`Include ${lecturer.lecturerName ?? "lecturer"}`} checked={selectedInvigilators?.has(lecturer.lecturerId) ?? !/cancel/i.test(lecturer.status ?? "")} disabled={savePeople.isPending || importStudents.isPending || importInvigilators.isPending} onChange={(event) => { const next = new Set(selectedInvigilators ?? (invigilators.data ?? []).filter((entry) => !/cancel/i.test(entry.status ?? "")).map((entry) => entry.lecturerId)); if (event.target.checked) next.add(lecturer.lecturerId); else next.delete(lecturer.lecturerId); saveSelection("invigilators", next); }} className="size-4 accent-primary" /></label> : null}
                   <PersonAvatar name={lecturer.lecturerName} />
@@ -442,7 +444,7 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
       {!embedded ? editSection : null}
 
       {!embedded ? <footer className="flex flex-wrap justify-end gap-3 border-t border-border pt-5">
-        {canCancel ? <Button size="exam" variant="outline" onClick={() => setConfirmAction("cancel")}><XCircle />Cancel schedule</Button> : null}
+        {canCancel ? <Button size="exam-compact" variant="outline" onClick={() => setConfirmAction("cancel")}><XCircle />Cancel schedule</Button> : null}
       </footer> : null}
 
       <AlertDialog open={Boolean(confirmAction)} onOpenChange={(open) => { if (!open && !lifecycle.isPending) setConfirmAction(null); }}>

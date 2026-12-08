@@ -130,7 +130,7 @@ import { useAuthStore } from "@/features/auth/store/authStore";
 /** The practice player shows who is taking the attempt; features do not read the auth store themselves. */
 function usePracticeCandidate() {
   const user = useAuthStore((state) => state.user);
-  return { id: user?.email?.split("@")[0] ?? "", name: user?.fullName ?? "" };
+  return { id: user?.userCode ?? "", name: user?.fullName ?? "" };
 }
 
 function PracticeAttemptPage() {

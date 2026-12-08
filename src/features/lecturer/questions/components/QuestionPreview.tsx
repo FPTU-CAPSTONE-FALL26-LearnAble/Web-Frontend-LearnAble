@@ -1,13 +1,9 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
-  BookOpen,
   Check,
-  Code2,
   Maximize2,
   Minimize2,
   Monitor,
-  Play,
-  RotateCcw,
   Settings2,
 } from "lucide-react";
 import type { QuestionDraft } from "@/features/lecturer/questions/model";
@@ -25,6 +21,8 @@ import type {
   PlayerQuestion as PlayerQuestionData,
 } from "@/shared/ui/patterns/exam/assessment-player-types";
 import { cn } from "@/shared/ui/cn";
+
+import { CodingQuestionPreview } from "./CodingQuestionPreview";
 
 type DisplayMode = ContrastTheme;
 type PreviewProps = {
@@ -48,13 +46,16 @@ const modes: { value: DisplayMode; label: string }[] = CONTRAST_THEMES.map((valu
 const sizes = [100, 150, 175] as const;
 
 /** The lecturer can try the Desktop player without writing a student attempt. */
-export function QuestionPreview({
+export function QuestionPreview(props: PreviewProps) {
+  return props.draft.type === "code" ? <CodingQuestionPreview {...props} draft={props.draft} /> : <StandardQuestionPreview {...props} />;
+}
+
+function StandardQuestionPreview({
   draft,
   images = [],
   audio,
   compact = false,
   reviewUnavailable = false,
-  codingDetails,
 }: PreviewProps) {
   const [answer, setAnswer] = useState<Answer>();
   const [flagged, setFlagged] = useState(false);
@@ -63,19 +64,13 @@ export function QuestionPreview({
   const [optionsOpen, setOptionsOpen] = useState(false);
   const optionsButtonRef = useRef<HTMLButtonElement>(null);
   const [expanded, setExpanded] = useState(false);
-  const [code, setCode] = useState(
-    draft.type === "code" ? draft.starterCode : "",
-  );
-  const [codeTab, setCodeTab] = useState<"problem" | "code">("problem");
-  const starterCode = draft.type === "code" ? draft.starterCode : "";
-  useEffect(() => setCode(starterCode), [starterCode]);
   const warnings = [
     ...questionWarnings(draft, images),
     ...(reviewUnavailable ? ["Question images could not be checked."] : []),
   ];
   const answered = Array.isArray(answer)
     ? answer.length > 0
-    : Boolean(answer) || (draft.type === "code" && code !== draft.starterCode);
+    : Boolean(answer);
   const question: PlayerQuestionData | null =
     draft.type === "single" ||
     draft.type === "multiple" ||
@@ -85,10 +80,8 @@ export function QuestionPreview({
           kind: draft.type === "multiple" ? "multi" : draft.type,
           title:
             draft.type === "essay"
-              ? "Essay"
-              : draft.type === "multiple"
-                ? "Multiple choice"
-                : "Single choice",
+              ? draft.answerFormat === "PlantUml" ? "Diagram (PlantUML)" : "Essay"
+              : "Multiple choice",
           prompt: draft.content || "Your question content will appear here.",
           options:
             draft.type === "single" || draft.type === "multiple"
@@ -266,168 +259,7 @@ export function QuestionPreview({
             className="min-h-0 min-w-0 flex-1 overflow-auto rounded border border-border bg-background px-3 py-5 sm:px-5"
             aria-label="Preview question"
           >
-            {draft.type === "code" ? (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-semibold">
-                    Question 1 / 1 · Coding
-                  </p>
-                  <span className="text-sm text-muted-foreground">
-                    {draft.language || "Select a language"}
-                  </span>
-                </div>
-                <div className="flex gap-1 @min-[700px]/preview:hidden">
-                  <Button
-                    type="button"
-                    variant={codeTab === "problem" ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setCodeTab("problem")}
-                  >
-                    Problem
-                  </Button>
-                  <Button
-                    type="button"
-                    variant={codeTab === "code" ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setCodeTab("code")}
-                  >
-                    Code
-                  </Button>
-                </div>
-                <div className="grid min-w-0 gap-2 @min-[700px]/preview:grid-cols-2">
-                  <section
-                    className={cn(
-                      "min-w-0 rounded border border-border bg-card",
-                      codeTab === "code" && "hidden @min-[700px]/preview:block",
-                    )}
-                    aria-label="Coding problem"
-                  >
-                    <h3 className="flex items-center gap-2 border-b border-border px-3 py-2 font-semibold">
-                      <BookOpen aria-hidden className="size-4" />
-                      Problem
-                    </h3>
-                    <div className="max-h-[31rem] space-y-4 overflow-auto p-4">
-                      {images.map((item, index) =>
-                        item.url ? (
-                          <figure key={item.imageId}>
-                            <img
-                              src={item.url}
-                              alt={item.description || ""}
-                              className="max-h-64 object-contain"
-                            />
-                            <figcaption className="text-sm text-muted-foreground">
-                              Image {index + 1}:{" "}
-                              {item.description ||
-                                "Accessible description missing"}
-                            </figcaption>
-                          </figure>
-                        ) : null,
-                      )}
-                      <h4 className="whitespace-pre-wrap break-words text-xl font-semibold">
-                        {draft.content ||
-                          "Your coding question will appear here."}
-                      </h4>
-                      {(
-                        [
-                          {
-                            label: "Input",
-                            text: codingDetails?.inputDescription,
-                          },
-                          {
-                            label: "Output",
-                            text: codingDetails?.outputDescription,
-                          },
-                          { label: "Constraints", text: draft.constraints },
-                        ] as const
-                      )
-                        .filter((item) => item.text?.trim())
-                        .map((item) => (
-                          <div key={item.label}>
-                            <h5 className="font-semibold">{item.label}</h5>
-                            <p className="whitespace-pre-wrap break-words text-base">
-                              {item.text}
-                            </p>
-                          </div>
-                        ))}
-                      <p className="text-sm text-muted-foreground">
-                        Limits: {codingDetails?.cpuSeconds ?? 2}s CPU ·{" "}
-                        {Math.round((codingDetails?.memoryKb ?? 128000) / 1024)}{" "}
-                        MB memory
-                      </p>
-                      {draft.testCases.filter((test) => test.isPublic).map((test, index) => <div key={test.id}>
-                        <h5 className="font-semibold">Sample {index + 1}</h5>
-                        <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                          {[
-                            { label: "Input", text: test.input },
-                            { label: "Output", text: test.expectedOutput },
-                          ].map((item) => (
-                            <div key={item.label} className="min-w-0">
-                              <p className="text-sm text-muted-foreground">
-                                {item.label}
-                              </p>
-                              <pre className="mt-1 min-h-12 whitespace-pre-wrap break-words rounded border border-border bg-muted/40 p-2 font-mono text-sm">
-                                {item.text || "—"}
-                              </pre>
-                            </div>
-                          ))}
-                        </div>
-                      </div>)}
-                    </div>
-                  </section>
-                  <section
-                    className={cn(
-                      "min-w-0 rounded border border-border bg-card",
-                      codeTab === "problem" &&
-                        "hidden @min-[700px]/preview:block",
-                    )}
-                    aria-label="Coding workspace"
-                  >
-                    <h3 className="flex items-center gap-2 border-b border-border px-3 py-2 font-semibold">
-                      <Code2 aria-hidden className="size-4" />
-                      Code
-                    </h3>
-                    <label htmlFor="lecturer-preview-code" className="sr-only">
-                      Code editor
-                    </label>
-                    <textarea
-                      id="lecturer-preview-code"
-                      spellCheck={false}
-                      value={code}
-                      onChange={(event) => setCode(event.target.value)}
-                      className="min-h-64 w-full resize-y bg-background p-4 font-mono text-base text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    />
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border p-3">
-                      <span className="text-sm text-muted-foreground">
-                        Preview only · {draft.language || "No runtime"}
-                      </span>
-                      <div className="flex gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setCode(draft.starterCode)}
-                        >
-                          <RotateCcw aria-hidden />
-                          Reset
-                        </Button>
-                        <Button type="button" size="sm" disabled>
-                          <Play aria-hidden />
-                          Run
-                        </Button>
-                      </div>
-                    </div>
-                    <div className="border-t border-border p-3">
-                      <h4 className="font-semibold">Results</h4>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        Run results are available in the student app during an
-                        exam.
-                      </p>
-                    </div>
-                  </section>
-                </div>
-                {audio?.question}
-              </div>
-            ) : question ? (
+            {question ? (
               <div className="mx-auto max-w-player space-y-3">
                 <PlayerQuestion
                   question={question}

@@ -75,6 +75,33 @@ export function PracticeResultRoute() {
             {status ? <p>{t.grading(t.gradingStatuses[status] ?? status)}</p> : null}
           </section>
 
+          {result.data.scenario?.content?.trim() || result.data.scenario?.instructions?.trim() ? (
+            <section
+              aria-label={vi.exam.player.scenarioHeading}
+              className="flex flex-col gap-3 rounded-lg border-4 border-foreground bg-card p-6"
+            >
+              <h2 className="text-2xl font-extrabold">{vi.exam.player.scenarioHeading}</h2>
+              {result.data.scenario.audio?.url ? (
+                <audio
+                  controls
+                  preload="none"
+                  src={result.data.scenario.audio.url}
+                  aria-label={vi.exam.player.scenarioAudioLabel}
+                  className="w-full"
+                />
+              ) : null}
+              {result.data.scenario.instructions?.trim() ? (
+                <div className="flex flex-col gap-1 rounded-md border-2 border-border p-3">
+                  <p className="font-extrabold">{vi.exam.player.scenarioInstructions}</p>
+                  <p className="whitespace-pre-wrap">{result.data.scenario.instructions}</p>
+                </div>
+              ) : null}
+              {result.data.scenario.content?.trim() ? (
+                <p className="whitespace-pre-wrap">{result.data.scenario.content}</p>
+              ) : null}
+            </section>
+          ) : null}
+
           {result.data.review.length ? (
             <ol aria-label={t.reviewLabel} className="flex flex-col gap-5">
               {[...result.data.review]
@@ -107,7 +134,7 @@ export function ReviewItem({ grade, number, programs }: { grade: QuestionGrade; 
     <article aria-labelledby={headingId} className="flex flex-col gap-4 rounded-lg border-2 border-border bg-muted p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h2 id={headingId} className="text-2xl font-extrabold">
-          {t.questionHeading(number)} · {t.questionTypes[grade.questionType]}
+          {t.questionHeading(number)} · {grade.questionType === "Essay" && grade.answerFormat === "PlantUml" ? t.questionTypes.Diagram : t.questionTypes[grade.questionType]}
         </h2>
         <p className="text-xl font-bold">{t.points(grade.score, grade.maxScore)}</p>
       </div>

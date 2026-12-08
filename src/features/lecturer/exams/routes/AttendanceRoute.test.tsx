@@ -57,8 +57,9 @@ describe("Lecturer attendance", () => {
     expect(flags).toHaveLength(2);
     for (const flag of flags) {
       expect(flag).toHaveAttribute("data-variant", "outline");
-      expect(flag).toHaveAttribute("data-size", "icon-exam");
     }
+    expect(flags[0]).toHaveAttribute("data-size", "exam-compact");
+    expect(flags[1]).toHaveAttribute("data-size", "icon-exam");
   });
 
   it("marks a student absent during pre-exam attendance", async () => {

@@ -1,3 +1,4 @@
+import { questionCategoryLabel } from "@/features/examiner/workflow/questionCategory";
 import { useQuery } from "@tanstack/react-query";
 import {
   BookOpenText,
@@ -406,7 +407,7 @@ export function LecturerDashboardRoute() {
                         key={question.questionId}
                         title={questionListPrompt(question.content, question.questionType)}
                         meta={[
-                          question.questionType,
+                          questionCategoryLabel(question),
                           question.difficulty,
                           formatShortDate(question.createdAt),
                         ].join(" · ")}

@@ -220,7 +220,7 @@ export function CandidateMonitoringRoute() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Button
-                    size="exam"
+                    size="exam-compact"
                     disabled={
                       !state.data.canExtend ||
                       extend.isPending ||
@@ -233,7 +233,7 @@ export function CandidateMonitoringRoute() {
                     ? "Extending…"
                     : !canAddTime ? "Extra time unavailable" : validMinutes ? `Add ${addedMinutes} minutes` : "Add extra time"}
                   </Button>
-                  <Button size="exam" variant="outline" asChild>
+                  <Button size="exam-compact" variant="outline" asChild>
                     <Link
                       to={
                         roomId

@@ -1,3 +1,4 @@
+import { questionTtsInput } from "@/features/lecturer/questions/model/questionTtsPreferences";
 import { useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AudioLines, RotateCcw } from "lucide-react";
@@ -11,6 +12,7 @@ import {
   type AudioSegment,
 } from "@/api/lecturer";
 import { ApiFailure } from "@/api/client";
+import { describeError } from "@/app/providers";
 import { formatQuestionId } from "@/shared/strings/questionId";
 import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
@@ -145,8 +147,8 @@ export function AudioGenerationPanel({ filters, subjectIds = [], questionProgres
         {questionProgress?.loading || (!data && !byQuestion && loading) ? <span role="status" className="mr-auto text-sm text-muted-foreground">Checking audio…</span> : null}
         {byQuestion && byQuestion.checking > (byQuestion.unavailable ?? 0) ? <span className="mr-auto text-sm text-muted-foreground">Checking {byQuestion.checking - (byQuestion.unavailable ?? 0)}…</span> : null}
         {(byQuestion?.unavailable ?? 0) > 0 ? <span className="mr-auto text-sm text-muted-foreground">Unavailable: {byQuestion?.unavailable}</span> : null}
-        {data && unfinished > 0 ? <Button type="button" variant="outline" size="xl" disabled={!data.workerEnabled || retry.isPending} onClick={() => retry.mutate()}><RotateCcw aria-hidden />{retry.isPending ? "Queueing…" : `Retry audio (${unfinished})`}</Button> : null}
-        {failedToLoad ? <Button type="button" variant="outline" size="xl" onClick={() => { void Promise.all(results.filter((result) => result.isError).map((result) => result.refetch())); }}>Refresh audio</Button> : null}
+        {data && unfinished > 0 ? <Button type="button" variant="outline" size="exam-compact" disabled={!data.workerEnabled || retry.isPending} onClick={() => retry.mutate()}><RotateCcw aria-hidden />{retry.isPending ? "Queueing…" : `Retry audio (${unfinished})`}</Button> : null}
+        {failedToLoad ? <Button type="button" variant="outline" size="exam-compact" onClick={() => { void Promise.all(results.filter((result) => result.isError).map((result) => result.refetch())); }}>Refresh audio</Button> : null}
       </div> : null}
     </section>;
   }
@@ -284,7 +286,7 @@ export function QuestionAudioActions({ questionId }: { questionId: string }) {
     onError: reportQueueFailure,
   });
   const local = useMutation({
-    mutationFn: (force: boolean) => generateLocalQuestionAudio(questionId, { includeOptions: true, force }),
+    mutationFn: (force: boolean) => generateLocalQuestionAudio(questionId, { includeOptions: true, force, ...questionTtsInput() }),
     onSuccess: async (jobs) => {
       setConfirmRegenerate(false);
       toast({
@@ -297,7 +299,7 @@ export function QuestionAudioActions({ questionId }: { questionId: string }) {
       title: "Local TTS could not start",
       description: error instanceof ApiFailure && error.detail.kind === "not_found"
         ? "This Backend does not have the Local TTS question API yet. Use the updated EC2 Backend."
-        : "Check your paired device and question status, then try again.",
+        : describeError(error),
       variant: "error",
     }),
   });
@@ -305,12 +307,13 @@ export function QuestionAudioActions({ questionId }: { questionId: string }) {
   const hasActiveJobs = status.data?.segments.some((segment) => segment.generationStatus === "Pending" || segment.generationStatus === "Processing") ?? false;
   const allReady = Boolean(status.data?.totalSegments && status.data.ready === status.data.totalSegments);
   return (
-    <div className="flex flex-wrap gap-2">
-      <Button type="button" size="exam" disabled={local.isPending || hasActiveJobs || !status.data} onClick={() => { if (hasReadyAudio) setConfirmRegenerate(true); else local.mutate(false); }}>
+    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-muted/30 p-3">
+
+      <Button type="button" size="exam-compact" disabled={local.isPending || hasActiveJobs || !status.data} onClick={() => { if (hasReadyAudio) setConfirmRegenerate(true); else local.mutate(false); }}>
         <AudioLines aria-hidden />
         {local.isPending ? "Queueing Local TTS…" : hasReadyAudio ? "Regenerate with Local TTS" : "Create with Local TTS"}
       </Button>
-      <Button type="button" variant="outline" size="exam" disabled={!status.data?.workerEnabled || allReady || hasActiveJobs || local.isPending || retry.isPending} onClick={() => retry.mutate()}>
+      <Button type="button" variant="outline" size="exam-compact" disabled={!status.data?.workerEnabled || allReady || hasActiveJobs || local.isPending || retry.isPending} onClick={() => retry.mutate()}>
         <RotateCcw aria-hidden />
         {retry.isPending ? "Queueing audio…" : "Retry on server"}
       </Button>

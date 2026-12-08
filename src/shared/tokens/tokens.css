@@ -56,6 +56,7 @@
   --danger-foreground: var(--color-red-900);
   --border: var(--color-slate-300);
   --input: var(--color-slate-200);
+  --input-border: var(--color-neutral-400);
   --checkbox: color-mix(in srgb, var(--foreground) 40%, transparent);
   --color-focus: var(--color-brand-600);
   --ring: var(--color-brand-600);
@@ -104,6 +105,7 @@
 }
 
 @theme inline {
+  --color-input-border: var(--input-border);
   --color-player-accent: var(--player-accent);
   --color-player-accent-foreground: var(--player-accent-foreground);
   --color-player-accent-soft: var(--player-accent-soft);
@@ -151,6 +153,7 @@
   --danger-foreground: var(--color-red-200);
   --border: var(--color-neutral-800);
   --input: var(--color-neutral-800);
+  --input-border: var(--color-neutral-400);
   /* Empty radio and checkbox outlines: 3:1 or more against the page (WCAG 1.4.11). */
   --checkbox: var(--color-neutral-500);
   --color-focus: var(--color-brand-100);
@@ -227,6 +230,7 @@
   --danger-foreground: var(--color-white);
   --border: var(--color-yellow-300);
   --input: var(--color-yellow-300);
+  --input-border: var(--color-yellow-300);
   --checkbox: var(--color-yellow-300);
   --color-focus: var(--color-white);
   --ring: var(--color-white);
@@ -286,6 +290,7 @@
   --danger-foreground: var(--color-red-950);
   --border: var(--color-black);
   --input: var(--color-black);
+  --input-border: var(--color-black);
   --checkbox: var(--color-black);
   --color-focus: var(--color-blue-700);
   --ring: var(--color-blue-700);

@@ -1,3 +1,4 @@
+import { questionTtsInput } from "@/features/lecturer/questions/model/questionTtsPreferences";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -40,7 +41,7 @@ export async function queueMissingAudio(questions: Candidate[], onProgress: (pro
         const audio = await getQuestionAudioGeneration(question.questionId);
         if (audio.totalSegments > 0 && audio.ready >= audio.totalSegments) progress.skipped++;
         else {
-          await generateLocalQuestionAudio(question.questionId, { includeOptions: true, force: false });
+          await generateLocalQuestionAudio(question.questionId, { includeOptions: true, force: false, ...questionTtsInput() });
           progress.requested++;
         }
       }
@@ -110,7 +111,7 @@ export function QueueMissingAudioButton({ loadQuestions, disabled = false, statu
     </div> : null;
   return (
     <>
-      <Button size="exam" className="w-40 sm:w-44" aria-label={busy ? "Requesting audio" : "Create missing audio"} variant="outline" disabled={disabled || busy} onClick={() => setConfirm(true)}>
+      <Button size="exam-compact" aria-label={busy ? "Requesting audio" : "Create missing audio"} variant="outline" disabled={disabled || busy} onClick={() => setConfirm(true)}>
         <AudioLines aria-hidden />
         {busy ? "Creating audio…" : "Create audio"}
       </Button>

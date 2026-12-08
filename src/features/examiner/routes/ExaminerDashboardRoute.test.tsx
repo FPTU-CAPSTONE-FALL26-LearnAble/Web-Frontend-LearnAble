@@ -493,6 +493,17 @@ describe("ExaminerDashboardRoute", () => {
   });
 });
 
+it("keeps a published shift waiting for opening when its start time arrives", async () => {
+  exams.getExamSchedules.mockResolvedValue(page([
+    shift("waiting", "Waiting exam", "2026-11-09T09:30", "2026-11-09T11:00", "Published"),
+  ]));
+  renderDashboard();
+  const shifts = await screen.findByRole("region", { name: "Exam shifts" });
+  expect(await within(shifts).findByText("Waiting for examiner to open")).toBeInTheDocument();
+  expect(within(shifts).getByText("Published")).toBeInTheDocument();
+  expect(within(shifts).queryByText(/In progress/)).not.toBeInTheDocument();
+});
+
 it("distinguishes elapsed exam time from the room's actual status", async () => {
   exams.getExamSchedules.mockResolvedValue(page([
     shift("elapsed", "Elapsed exam", "2026-11-09T07:00", "2026-11-09T08:00", "Open"),

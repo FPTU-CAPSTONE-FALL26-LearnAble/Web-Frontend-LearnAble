@@ -28,3 +28,19 @@ it("recovers public examples and starter code from legacy narrated snapshots", (
 it("does not turn unsupported types into single choice", () => {
   expect(toStudentPreviewQuestion({ ...base, questionType: "Unknown" })).toBeNull();
 });
+it("selects the actual C runtime starter instead of losing the versioned key", () => {
+  const result = toStudentPreviewQuestion({ ...base, questionType: "Coding", coding: {
+    starterCodes: { python3: "print('not C')", "c-gcc-9.2.0": "int main(void) { return 7; }" },
+    examples: [{ input: " 5\n", expectedOutput: " 0\n" }],
+  } });
+  expect(result?.coding?.starterCode).toBe("int main(void) { return 7; }");
+  expect(result?.coding?.samples).toEqual([{ input: " 5\n", output: " 0\n" }]);
+});
+it("does not label Python starter code as a C workspace", () => {
+  expect(toStudentPreviewQuestion({ ...base, questionType: "Coding", coding: { starterCodes: { python3: "print(1)" } } })).toBeNull();
+});
+it("uses public snapshot examples when its test-case collection is empty", () => {
+  expect(toStudentPreviewQuestion({ ...base, questionType: "Coding", coding: {
+    starterCodes: { "c-clang-7.0.1": "int main(void) {}" }, testCases: [], examples: [{ input: "1", expectedOutput: "1" }],
+  } })?.coding?.samples).toEqual([{ input: "1", output: "1" }]);
+});

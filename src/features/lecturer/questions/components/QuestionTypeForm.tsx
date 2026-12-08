@@ -188,15 +188,6 @@ export function QuestionTypeForm({
   if (draft.type === "essay")
     return (
       <div className="space-y-4">
-        <ChoiceField
-          label="Essay answer format"
-          value={draft.answerFormat ?? "Text"}
-          options={[
-            { value: "Text", label: "Text" },
-            { value: "PlantUml", label: "PlantUML diagram" },
-          ]}
-          onChange={(answerFormat) => onChange({ ...draft, answerFormat: answerFormat as "Text" | "PlantUml" })}
-        />
         {draft.answerFormat === "PlantUml" ? (
           <p className="text-sm text-muted-foreground">Students submit PlantUML source text for the diagram. It is saved as text and reviewed by a lecturer.</p>
         ) : null}

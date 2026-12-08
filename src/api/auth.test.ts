@@ -40,6 +40,22 @@ describe("auth API", () => {
     });
   });
 
+  it("keeps the student code when the current-user endpoint returns one", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          success: true,
+          message: "Current user",
+          data: { userId: "student-1", userCode: "SE1234", fullName: "Student One", email: "student1@fpt.edu.vn", role: "Student" },
+          errors: null,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    await expect(getCurrentUser()).resolves.toMatchObject({ id: "student-1", userCode: "SE1234" });
+  });
+
   it("rejects success false and HTTP 401 as unauthorized", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(JSON.stringify({ success: false, message: "No", data: null, errors: [] }), { status: 200, headers: { "Content-Type": "application/json" } })).mockResolvedValueOnce(new Response(null, { status: 401 }));
     await expect(login({ identifier: "user", password: "wrong" })).rejects.toMatchObject({ detail: { kind: "unauthorized" } });

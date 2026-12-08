@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { AssessmentPlayerShell } from "../AssessmentPlayerShell";
 import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations";
 
@@ -20,6 +20,16 @@ describe("AssessmentPlayerShell", () => {
     expect(screen.getByRole("contentinfo")).toHaveTextContent("Steps");
   });
 
+  it("shows only the name while the student code is unknown", () => {
+    render(
+      <AssessmentPlayerShell candidate={{ id: "", name: "Candidate" }}>
+        <main />
+      </AssessmentPlayerShell>,
+    );
+    expect(screen.getByText("Candidate")).toBeInTheDocument();
+    expect(screen.queryByText(/ - Candidate/)).not.toBeInTheDocument();
+  });
+
   it("shows the status line only when given", () => {
     const { rerender } = render(
       <AssessmentPlayerShell candidate={{ id: "C1", name: "Candidate" }}>
@@ -37,6 +47,19 @@ describe("AssessmentPlayerShell", () => {
       </AssessmentPlayerShell>,
     );
     expect(screen.getByText("Connected")).toBeInTheDocument();
+  });
+
+  it("renders a skip link targeting #main that focuses main without hash navigation", () => {
+    render(
+      <AssessmentPlayerShell candidate={{ id: "C1", name: "Candidate" }}>
+        <main id="main">Body</main>
+      </AssessmentPlayerShell>,
+    );
+    const skipLink = screen.getByRole("link", { name: /skip to main/i });
+    expect(skipLink).toHaveAttribute("href", "#main");
+    const clicked = fireEvent.click(skipLink);
+    expect(clicked).toBe(false);
+    expect(screen.getByRole("main")).toHaveFocus();
   });
 
   it("has no axe violations", async () => {

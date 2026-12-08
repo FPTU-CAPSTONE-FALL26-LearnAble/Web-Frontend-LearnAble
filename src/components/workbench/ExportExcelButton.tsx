@@ -24,7 +24,7 @@ export function ExportExcelButton<Row>({
   columns: ExportColumn<Row>[];
   load: () => Promise<Row[]> | Row[];
   disabled?: boolean;
-  size?: "default" | "exam";
+  size?: "default" | "exam" | "exam-compact";
 }) {
   const [busy, setBusy] = useState(false);
   const save = async () => {
