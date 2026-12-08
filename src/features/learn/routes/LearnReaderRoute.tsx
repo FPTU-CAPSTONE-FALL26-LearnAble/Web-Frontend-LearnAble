@@ -543,47 +543,6 @@ function Reader({ material, pages, file, subjectId, subjectName, topicName }: Re
               </label>
               <p id={ids.autoHint}>{t.autoContinueHint}</p>
             </div>
-            {pdf ? (
-              <div role="group" aria-label={t.view} className="flex flex-col gap-2">
-                <p aria-hidden className="text-xl font-bold">
-                  {t.view}
-                </p>
-                <div className="grid grid-cols-2 gap-3">
-                  {(["text", "image"] as const).map((option) => (
-                    <button
-                      key={option}
-                      type="button"
-                      aria-pressed={view === option}
-                      onClick={() => setView(option)}
-                      className={cn(CONTROL, "px-3", view === option && "bg-foreground text-background")}
-                    >
-                      {view === option ? <Check aria-hidden className="size-6" /> : null}
-                      {option === "text" ? t.viewText : t.viewImage}
-                    </button>
-                  ))}
-                </div>
-                <p>{t.viewHint}</p>
-                {view === "image" ? (
-                  <div className="flex flex-col gap-2">
-                    <label htmlFor={ids.zoom} className="text-xl font-bold">
-                      {t.zoom}
-                    </label>
-                    <select
-                      id={ids.zoom}
-                      value={String(zoom)}
-                      onChange={(event) => setZoomText(event.target.value)}
-                      className={FIELD}
-                    >
-                      {ZOOMS.map((option) => (
-                        <option key={option} value={String(option)}>
-                          {t.zoomOption(option)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
             {subjectId ? <AssistantLink subjectId={subjectId} /> : null}
             {material.hasManagedFile === false ? null : <OpenFileButton materialId={materialId} />}
           </section>
@@ -695,9 +654,53 @@ function Reader({ material, pages, file, subjectId, subjectName, topicName }: Re
             ) : null}
           </div>
 
+          {/* Two ways to see the page: the text taken out of the file, or the file's own page. */}
+          {pdf ? (
+            <div role="group" aria-label={t.view} className={PANEL}>
+              <p aria-hidden className="text-xl font-bold">
+                {t.view}
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {(["text", "image"] as const).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    aria-pressed={view === option}
+                    onClick={() => setView(option)}
+                    className={cn(CONTROL, "px-3", view === option && "bg-foreground text-background")}
+                  >
+                    {view === option ? <Check aria-hidden className="size-6" /> : null}
+                    {option === "text" ? t.viewText : t.viewImage}
+                  </button>
+                ))}
+              </div>
+              <p>{t.viewHint}</p>
+              {view === "image" ? (
+                <div className="flex flex-col gap-2 sm:max-w-xs">
+                  <label htmlFor={ids.zoom} className="text-xl font-bold">
+                    {t.zoom}
+                  </label>
+                  <select
+                    id={ids.zoom}
+                    value={String(zoom)}
+                    onChange={(event) => setZoomText(event.target.value)}
+                    className={FIELD}
+                  >
+                    {ZOOMS.map((option) => (
+                      <option key={option} value={String(option)}>
+                        {t.zoomOption(option)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
           {showImage && pdf ? <PageImage document={pdf} pageNumber={page.number} zoom={zoom} /> : null}
 
-          <section aria-labelledby="reader-text" className="flex flex-col gap-4">
+          {/* With the original file on screen, the text stays for a screen reader only. */}
+          <section aria-labelledby="reader-text" className={cn("flex flex-col gap-4", showImage && "sr-only")}>
             <h3 id="reader-text" className="text-2xl font-extrabold tracking-tight">
               {t.textTitle}
             </h3>

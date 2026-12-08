@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, NavLink, Outlet, useNavigate } from "react-router";
 import { AccessibilityCard } from "@/features/accessibility/components/AccessibilityCard";
@@ -95,11 +95,43 @@ export function AppLayout() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [toggleKeys]);
 
+  // The row of pages stays at the top while the page scrolls; the brand row above it scrolls away.
+  const header = useRef<HTMLElement>(null);
+  const brandRow = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const bar = header.current;
+    const brand = brandRow.current;
+    if (!bar || !brand) return undefined;
+    const root = document.documentElement;
+    const measure = () => {
+      // The header sticks this far above the window, which leaves only its second row in view.
+      bar.style.setProperty("--brand-row", `${brand.offsetHeight}px`);
+      // Focus and in-page jumps stop below the pinned row instead of under it.
+      const pinned = getComputedStyle(bar).position === "sticky" ? bar.offsetHeight - brand.offsetHeight : 0;
+      root.style.scrollPaddingTop = pinned ? `${pinned + 8}px` : "";
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    observer.observe(brand);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+      root.style.scrollPaddingTop = "";
+    };
+  }, []);
+
   return (
     <div className="flex min-h-dvh flex-col">
       <SkipLink />
-      <header role="banner" className="border-b-4 border-foreground bg-background">
-        <div className="mx-auto flex max-w-[88rem] flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 sm:px-6 md:px-8">
+      {/* Pinned from a tablet up; on a phone or at high zoom the row wraps and would cover the page. */}
+      <header
+        ref={header}
+        role="banner"
+        className="z-30 border-b-4 border-foreground bg-background md:sticky md:top-[calc(-1*var(--brand-row,0px))]"
+      >
+        <div ref={brandRow} className="mx-auto flex max-w-[88rem] flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 sm:px-6 md:px-8">
           <Link to="/home" className="text-3xl font-extrabold tracking-tight">
             {vi.app.name}
           </Link>

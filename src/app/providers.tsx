@@ -12,7 +12,7 @@ import { ApiFailure } from "@/api/client";
 import { followSessionFromOtherTabs } from "@/features/auth/store/authStore";
 import { listenForActions } from "@/lib/a11y/actionFeedback";
 import { listenForTyping } from "@/lib/a11y/typingEcho";
-import { listenForAnnouncements, listenForStopKeys, playCue, speak } from "@/lib/a11y/feedback";
+import { listenForAnnouncements, listenForFirstVisit, listenForStopKeys, playCue, speak } from "@/lib/a11y/feedback";
 
 /** Mọi lỗi query đều announce — lỗi im lặng là vô hình với sinh viên khiếm thị (§10). */
 export function describeError(error: unknown): string {
@@ -77,6 +77,8 @@ export function Providers({ children }: { children: ReactNode }) {
   // Ctrl or Esc stops the voice at once.
   useEffect(listenForStopKeys, []);
   useEffect(listenForTyping, []);
+  // A device that has never used LearnAble hears, once, that the site can read itself aloud.
+  useEffect(() => listenForFirstVisit(() => vi.app.feedback.welcome), []);
   // Another tab signed in as someone else: this tab follows, without the previous person's data.
   useEffect(() => followSessionFromOtherTabs(() => queryClient.clear()), []);
   return (

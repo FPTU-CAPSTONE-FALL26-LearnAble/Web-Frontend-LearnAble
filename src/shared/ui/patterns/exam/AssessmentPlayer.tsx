@@ -1,14 +1,12 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { BookOpen, Check, Menu } from "lucide-react";
+import { ArrowRight, BookOpen, Check, Menu } from "lucide-react";
 import { Button } from "@/shared/ui/primitives/button";
-import { Tabs, TabsContent } from "@/shared/ui/primitives/tabs";
 import { vi } from "@/shared/strings/vi";
 import {
   answerState,
   type Answer,
   type Answers,
   type CodeRunResult,
-  type PlayerFilter,
   type PlayerNavigation,
   type PlayerQuestion as PlayerQuestionData,
   type PlayerScenario,
@@ -27,7 +25,7 @@ import {
 } from "./AssessmentPlayerOptions";
 import { AssessmentPlayerShell } from "./AssessmentPlayerShell";
 import { PlayerQuestion } from "./PlayerQuestion";
-import { QuestionContentsTable } from "./QuestionContentsTable";
+import { QuestionReviewList } from "./QuestionReviewList";
 import { QuestionNavigatorPanel } from "./QuestionNavigatorPanel";
 import { QuestionStrip, type TestsSummary } from "./QuestionStrip";
 import { QuestionPager } from "./QuestionPager";
@@ -97,9 +95,9 @@ export interface AssessmentPlayerProps {
   onRenderPlantUml?: PlantUmlRenderer;
   /** Shared exam scenario/context (e.g. an SWR case study) that applies across questions. */
   scenario?: PlayerScenario | null;
+  /** Optional host content docked in the right sidebar below the question navigator. */
+  sidebarFooter?: ReactNode;
 }
-
-const filters: PlayerFilter[] = ["all", "unanswered", "flagged"];
 
 /**
  * Full-window assessment player: contents, one question at a time, and review.
@@ -146,6 +144,7 @@ export function AssessmentPlayer({
   onRunCode,
   onRenderPlantUml,
   scenario,
+  sidebarFooter,
 }: AssessmentPlayerProps) {
   const [localNavigation, setLocalNavigation] = useState<PlayerNavigation>({
     questionId: null,
@@ -153,7 +152,7 @@ export function AssessmentPlayer({
     filter: "all",
   });
   const position = navigation ?? localNavigation;
-  const { view, filter } = position;
+  const { view } = position;
   const [showEntryDescription, setShowEntryDescription] = useState(true);
   useEffect(() => {
     if (view !== "contents") setShowEntryDescription(false);
@@ -222,6 +221,8 @@ export function AssessmentPlayer({
   const optionsButtonRef = useRef<HTMLButtonElement>(null);
   const previousPosition = useRef({ view, questionId: current?.id });
   const initialFocus = useRef(true);
+  /** The question opened from the review list, to refocus on the way back. */
+  const reviewReturnId = useRef<string | null>(null);
   useEffect(() => {
     const previous = previousPosition.current;
     previousPosition.current = { view, questionId: current?.id };
@@ -233,6 +234,21 @@ export function AssessmentPlayer({
       previous.questionId === current?.id
     ) {
       return;
+    }
+    // Back on review from a question opened there: land on that question's
+    // row, not the top, so the student keeps their place in the list.
+    // Kept while the student moves between questions; dropped once they
+    // reach review or the contents.
+    const returnTo = reviewReturnId.current;
+    if (view !== "question") reviewReturnId.current = null;
+    if (view === "review" && previous.view === "question" && returnTo) {
+      const row = mainRef.current?.querySelector<HTMLElement>(
+        `[data-review-question="${CSS.escape(returnTo)}"]`,
+      );
+      if (row) {
+        row.focus();
+        return;
+      }
     }
     const heading =
       view === "question"
@@ -246,20 +262,20 @@ export function AssessmentPlayer({
   const answeredCount = questions.filter((question) =>
     answerState(answers[question.id]),
   ).length;
-  const flaggedCount = questions.filter((question) =>
-    flagged.includes(question.id),
-  ).length;
-  const visibleQuestions = useMemo(
-    () =>
-      questions.filter((question) =>
-        filter === "all"
-          ? true
-          : filter === "unanswered"
-            ? !answerState(answers[question.id])
-            : flagged.includes(question.id),
-      ),
-    [answers, filter, flagged, questions],
+  const unattemptedNumbers = questions.flatMap((question, i) =>
+    answerState(answers[question.id]) ? [] : [i + 1],
   );
+  const flaggedNumbers = questions.flatMap((question, i) =>
+    flagged.includes(question.id) ? [i + 1] : [],
+  );
+  // "Multiple choice" ×1, "Multiple response" ×1, in the order they first appear.
+  const questionTypes = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const question of questions) {
+      counts.set(question.title, (counts.get(question.title) ?? 0) + 1);
+    }
+    return [...counts].map(([typeTitle, count]) => ({ title: typeTitle, count }));
+  }, [questions]);
 
   const panelTimer =
     timer ?? (timeLimit ? <ExamTimeBar {...timeLimit} /> : remainingTime);
@@ -270,6 +286,11 @@ export function AssessmentPlayer({
   const goTo = (nextIndex: number) => {
     const question = questions[nextIndex];
     if (question) navigate({ questionId: question.id, view: "question" });
+  };
+
+  const openFromReview = (nextIndex: number) => {
+    reviewReturnId.current = questions[nextIndex]?.id ?? null;
+    goTo(nextIndex);
   };
 
   const navigatorItems = questions.map((question) => ({
@@ -337,11 +358,7 @@ export function AssessmentPlayer({
   ) : null;
 
   return (
-    <Tabs
-      value={filter}
-      onValueChange={(value) => navigate({ filter: value as PlayerFilter })}
-      className="gap-0"
-    >
+    <div className="flex flex-col">
       <AssessmentPlayerShell
         candidate={candidate}
         status={status}
@@ -473,8 +490,10 @@ export function AssessmentPlayer({
                           showEntryDescription ? entryDescription : undefined
                         }
                         answeredCount={answeredCount}
-                        flaggedCount={flaggedCount}
                         questionCount={questions.length}
+                        questionTypes={questionTypes}
+                        unattemptedNumbers={unattemptedNumbers}
+                        flaggedNumbers={flaggedNumbers}
                         view={view}
                         onFinishAndSubmit={onGoToSubmission}
                         interactionLocked={interactionLocked}
@@ -482,18 +501,37 @@ export function AssessmentPlayer({
                       {view === "contents" && activeScenario ? (
                         <ScenarioCard scenario={activeScenario} />
                       ) : null}
-                      {filters.map((tab) => (
-                        <TabsContent key={tab} value={tab} className="mt-5">
-                          <QuestionContentsTable
+                      {view === "review" ? (
+                        <>
+                          <QuestionReviewList
                             questions={questions}
-                            visibleQuestions={visibleQuestions}
                             answers={answers}
                             flagged={flagged}
-                            showFlagColumn={view === "contents"}
-                            onOpenQuestion={goTo}
+                            onOpenQuestion={openFromReview}
                           />
-                        </TabsContent>
-                      ))}
+                          {onGoToSubmission ? (
+                            <div className="mt-8 flex justify-end">
+                              <Button
+                                size="xl"
+                                disabled={interactionLocked}
+                                className="rounded bg-player-accent font-semibold text-player-accent-foreground hover:bg-player-accent/90"
+                                onClick={onGoToSubmission}
+                              >
+                                {vi.exam.player.finishAndSubmit}
+                              </Button>
+                            </div>
+                          ) : null}
+                        </>
+                      ) : questions.length > 0 ? (
+                        <Button
+                          size="xl"
+                          className="mt-6 rounded bg-player-accent font-semibold text-player-accent-foreground hover:bg-player-accent/90"
+                          onClick={() => goTo(0)}
+                        >
+                          {vi.exam.player.startFirstQuestion}
+                          <ArrowRight aria-hidden />
+                        </Button>
+                      ) : null}
                     </section>
                   )}
                 </div>
@@ -511,8 +549,11 @@ export function AssessmentPlayer({
                 />
                 <Button
                   type="button"
+                  variant={view === "review" ? "secondary" : "default"}
                   size="exam"
-                  className="h-auto"
+                  disabled={view === "review"}
+                  aria-current={view === "review" ? "page" : undefined}
+                  className={view === "review" ? "h-auto border-border" : "h-auto"}
                   onClick={() => navigate({ view: "review" })}
                 >
                   <Check aria-hidden />
@@ -538,11 +579,13 @@ export function AssessmentPlayer({
               currentIndex={view === "question" ? index : null}
               onNavigate={goTo}
               onReview={() => navigate({ view: "review" })}
+              reviewActive={view === "review"}
               timer={panelTimer}
+              footer={sidebarFooter}
             />
           )}
         </div>
       </AssessmentPlayerShell>
-    </Tabs>
+    </div>
   );
 }

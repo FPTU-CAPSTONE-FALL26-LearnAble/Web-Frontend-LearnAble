@@ -13,6 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/primitives
 import { Input } from "@/shared/ui/primitives/input";
 import { Label } from "@/shared/ui/primitives/label";
 import { ImportFileError } from "@/lib/excelSheetImport";
+import { StudentPhotoImport } from "../components/StudentPhotoImport";
 import { ACCOUNT_SHEETS, createCombinedAccountTemplate, splitAccountWorkbook } from "../accountImportWorkbook";
 
 function saveFile(file: { blob: Blob; fileName: string | null }, fallback: string) {
@@ -160,5 +161,7 @@ export function AccountImportsRoute({ roles = staffImportRoles, title = "Import 
     {message ? <p role="status" className="rounded-lg border border-border p-3 text-sm">{message}</p> : null}
     {problems.length ? <div role="alert" className="rounded-lg border border-destructive p-3 text-sm text-destructive"><p className="font-medium">These sheets could not be checked:</p><ul className="mt-1 list-disc pl-5">{problems.map((problem) => <li key={problem}>{problem}</li>)}</ul></div> : null}
     {batches.map((entry) => <BatchReview key={entry.batchId} batchId={entry.batchId} label={entry.label} />)}
+    {/* Photos for students who already have an account. Only Staff may change a student's photo. */}
+    {!universitySlot && roles.includes("Student") ? <StudentPhotoImport /> : null}
   </div>;
 }

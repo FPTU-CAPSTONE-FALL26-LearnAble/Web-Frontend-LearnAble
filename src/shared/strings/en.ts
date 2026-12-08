@@ -1,3 +1,17 @@
+/** "question 3", "questions 3, 7 and 15 to 22". */
+function enQuestionRanges(ranges: readonly (readonly [number, number])[]): string {
+  const parts = ranges.map(([first, last]) => (first === last ? `${first}` : last === first + 1 ? `${first}, ${last}` : `${first} to ${last}`));
+  const single = ranges.length === 1 && ranges[0][0] === ranges[0][1];
+  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  return `${single ? "question" : "questions"} ${list}`;
+}
+
+/** "Multiple choice" reads as "multiple choice" mid-sentence; "PlantUML" and "Coding (C)" keep their capitals. */
+function typeName(title: string): string {
+  const rest = title.slice(1);
+  return rest === rest.toLowerCase() ? title.toLowerCase() : title;
+}
+
 /** English-only interface copy shared by the web and desktop clients. */
 export const en = {
   app: {
@@ -31,6 +45,12 @@ export const en = {
       inSection: (name: string) => `${name} section`,
       /** Where an item sits in its list. */
       position: (n: number, total: number) => `${n} of ${total}`,
+      /** Alt+A reads the whole page: how long a list is, and where the page ends. */
+      list: (count: number) => `List of ${count} items`,
+      endOfPage: "End of page",
+      /** Said once, at the first key or click on a device that has never used LearnAble. */
+      welcome:
+        "Welcome to LearnAble. This site can read the screen to you. Press T to turn reading aloud on. Press Alt and A to hear the whole page, and G for the audio guide.",
       /** Alt+W: the page, the part of it, and the control the keyboard is on. */
       whereAmI: (page: string, section: string, control: string) =>
         [page, section && `${section} section`, control].filter(Boolean).join(". "),
@@ -269,7 +289,7 @@ export const en = {
       },
       move: {
         title: "Move on a page",
-        text: "To move around a page, press the Down arrow for the next control, and the Up arrow for the previous one. Tab and Shift Tab work too. Press Enter to use the control you are on. Press Alt and W at any time to hear which page and section you are in, and what the page holds.",
+        text: "To move around a page, press the Down arrow for the next control, and the Up arrow for the previous one. Tab and Shift Tab work too. Press Enter to use the control you are on. Press Alt and W at any time to hear which page and section you are in, and what the page holds. Press Alt and A to hear the whole page read from the top, and Control to stop.",
       },
       sounds: {
         title: "Sounds",
@@ -593,10 +613,38 @@ export const en = {
       controlsNoKeyboard: "You have no keyboard shortcuts of your own. Tab, Shift+Tab, Enter and Space work as usual.",
       controlsGesturesOff: "Hand gestures are off for this exam.",
       controlsSubmitNote: "Submitting always asks you to confirm first.",
+      /** The briefing on the contents screen; types are question titles with counts, in exam order. */
+      briefingQuestions: (total: number, types: readonly { title: string; count: number }[]) => {
+        const head = `This exam has ${total} ${total === 1 ? "question" : "questions"}`;
+        if (types.length === 0) return `${head}.`;
+        if (types.length === 1) return `${head}, all ${typeName(types[0].title)}.`;
+        const parts = types.map(({ title, count }) => `${count} ${typeName(title)}`);
+        return `${head}: ${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}.`;
+      },
+      briefingRules: "You can flag a question to come back to it, and change any answer until you submit.",
+      startFirstQuestion: "Start question 1",
       reviewHeading: "Review your answers",
       unattemptedSummary: (count: number) => `You have ${count} unattempted questions.`,
       reviewBreakdown: (answered: number, flagged: number, unattempted: number, total: number) =>
         `${answered} answered · ${flagged} flagged · ${unattempted} unattempted out of ${total} questions`,
+      /** Review summary, read as sentences: ranges are [first, last] question numbers. */
+      reviewProgress: (answered: number, total: number) =>
+        `You have answered ${answered} of ${total} questions.`,
+      reviewNotAttempted: (ranges: readonly (readonly [number, number])[]) =>
+        ranges.length === 0
+          ? "Every question has an answer."
+          : `Not attempted: ${enQuestionRanges(ranges)}.`,
+      reviewFlagged: (ranges: readonly (readonly [number, number])[]) =>
+        ranges.length === 0
+          ? "No questions are flagged."
+          : `Flagged: ${enQuestionRanges(ranges)}.`,
+      reviewGroupHeading: (label: string, count: number) => `${label} (${count})`,
+      reviewNoneNotAttempted: "You have answered every question.",
+      reviewNoneFlagged: "You have not flagged any questions.",
+      reviewNoneAnswered: "You have not answered any questions yet.",
+      questionNumber: (index: number) => `Question ${index}`,
+      reviewItemLabel: (index: number, title: string, answered: boolean, flagged: boolean) =>
+        `Question ${index}, ${title}, ${answered ? "Answered" : "Not attempted"}${flagged ? ", Flagged" : ""}`,
       startOver: "Start over",
       finishAndSubmit: "Finish & submit",
       filterQuestions: "Filter questions",
@@ -913,10 +961,10 @@ export const en = {
       autoContinue: "Continue to the next page automatically",
       autoContinueHint: "When a page ends, the next page starts by itself.",
       view: "Show the page as",
-      viewText: "Text",
-      viewImage: "Page image",
-      viewHint: "The page image shows figures and layout. A screen reader reads the text.",
-      zoom: "Image size",
+      viewText: "Extracted text",
+      viewImage: "Original file",
+      viewHint: "The original file shows the page as the lecturer made it, with its figures and layout. A screen reader still reads the extracted text.",
+      zoom: "Page size",
       zoomOption: (percent: number) => `${percent}%`,
       imageLabel: (n: number) => `Image of page ${n}`,
       imageLoading: "Drawing the page…",

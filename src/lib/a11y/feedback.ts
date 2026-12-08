@@ -30,6 +30,9 @@ type FeedbackState = {
   speak: boolean;
   sounds: boolean;
   typingEcho: TypingEchoMode;
+  /** The one-time spoken welcome has been given on this device. */
+  introduced: boolean;
+  setIntroduced: (introduced: boolean) => void;
   setSpeak: (speak: boolean) => void;
   setSounds: (sounds: boolean) => void;
   setTypingEcho: (typingEcho: TypingEchoMode) => void;
@@ -41,6 +44,8 @@ export const useFeedbackStore = create<FeedbackState>()(
       speak: false,
       sounds: true,
       typingEcho: "both",
+      introduced: false,
+      setIntroduced: (introduced) => set({ introduced }),
       setSpeak: (speak) => set({ speak }),
       setSounds: (sounds) => set({ sounds }),
       setTypingEcho: (typingEcho) => set({ typingEcho }),
@@ -133,6 +138,8 @@ export const useSpeechStore = create<{ status: "idle" | "speaking" | "stopped" }
 let active: { utterance: SpeechSynthesisUtterance; text: string; at: number } | null = null;
 /** What was left unsaid when the student stopped. */
 let remaining = "";
+/** Messages handed to the voice that it has not started yet (a page read line by line). */
+let waiting: { utterance: SpeechSynthesisUtterance; text: string }[] = [];
 
 /**
  * Reads a message aloud when "Read confirmations aloud" is on. `interrupt`
@@ -146,6 +153,7 @@ export function speak(message: string, { interrupt = false, force = false } = {}
   remaining = "";
   const utterance = new SpeechSynthesisUtterance(message);
   utterance.onstart = () => {
+    waiting = waiting.filter((entry) => entry.utterance !== utterance);
     active = { utterance, text: message, at: 0 };
     useSpeechStore.setState({ status: "speaking" });
   };
@@ -165,15 +173,31 @@ export function speak(message: string, { interrupt = false, force = false } = {}
     utterance.lang = getLocale() === "vi" ? "vi-VN" : "en-US";
   }
   utterance.rate = clampSpeed(studentVoicesAndThemes(), useTtsStore.getState().rate);
-  if (interrupt) speechSynthesis.cancel();
+  if (interrupt) {
+    waiting = [];
+    speechSynthesis.cancel();
+  }
+  waiting.push({ utterance, text: message });
   speechSynthesis.speak(utterance);
+}
+
+/**
+ * Reads several lines one after another, replacing whatever was being read: a
+ * whole page, line by line. Stopping part way keeps the rest for continueSpeaking().
+ */
+export function speakAll(lines: readonly string[], { force = false } = {}): void {
+  lines.forEach((line, index) => speak(line, { force, interrupt: index === 0 }));
 }
 
 /** Stops whatever LearnAble is reading aloud, at once, and remembers where, for continueSpeaking(). */
 export function stopSpeaking(): void {
   if (typeof speechSynthesis === "undefined") return;
-  if (active) remaining = active.text.slice(active.at).trim();
+  // The rest of the line being read, then every line still waiting its turn.
+  remaining = [active ? active.text.slice(active.at).trim() : "", ...(active ? waiting.map((entry) => entry.text) : [])]
+    .filter(Boolean)
+    .join(" ");
   active = null;
+  waiting = [];
   speechSynthesis.cancel();
   useSpeechStore.setState({ status: remaining ? "stopped" : "idle" });
 }
@@ -201,6 +225,37 @@ export function listenForStopKeys(): () => void {
   };
   document.addEventListener("keydown", onKeyDown, true);
   return () => document.removeEventListener("keydown", onKeyDown, true);
+}
+
+/**
+ * The first key or click on a device that has never used LearnAble says, once,
+ * that the site can read itself aloud and which keys do it. Reading aloud is
+ * off until asked for (a screen reader would say everything twice), so without
+ * this a student who cannot see the screen would never learn it is there.
+ * Browsers only let a page speak after a key or a click, hence not on load.
+ * Mount once, near the root.
+ */
+export function listenForFirstVisit(welcome: () => string): () => void {
+  const stop = () => {
+    document.removeEventListener("keydown", greet, true);
+    document.removeEventListener("pointerdown", greet, true);
+  };
+  function greet(event: Event) {
+    const state = useFeedbackStore.getState();
+    if (state.introduced) return stop();
+    if (!onStudentFacingPage()) return;
+    const key = event instanceof KeyboardEvent ? event.key : "";
+    // A modifier on its own is the start of a shortcut, and Ctrl and Esc mean "stop talking".
+    if (/^(Control|Shift|Alt|Meta|Escape)$/.test(key)) return;
+    state.setIntroduced(true);
+    stop();
+    // Already reading aloud, or pressing the very keys the welcome is about, which speak for themselves.
+    if (state.speak || /^[tg]$/i.test(key)) return;
+    speak(welcome(), { force: true });
+  }
+  document.addEventListener("keydown", greet, true);
+  document.addEventListener("pointerdown", greet, true);
+  return stop;
 }
 
 /**

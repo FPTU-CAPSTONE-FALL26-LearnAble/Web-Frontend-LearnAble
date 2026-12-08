@@ -45,6 +45,63 @@ export function pageSections(doc: Document = document, limit = 5): PageOutline {
   return { kind, names: names.slice(0, limit), more: Math.max(0, names.length - limit) };
 }
 
+/** The sentence under the page's title that says what the page is for; "" when it has none. */
+export function pageIntro(doc: Document = document, max = 240): string {
+  const title = mainOf(doc).querySelector("h1");
+  if (!title) return "";
+  const next = title.nextElementSibling;
+  const intro = next?.tagName === "P" ? next : title.closest("header")?.querySelector("p");
+  return intro && !leftOut(intro) ? shorten(textOf(intro), max) : "";
+}
+
+const TEXT = "h1, h2, h3, h4, h5, h6, p, li, dt, dd, th, td, legend, figcaption, [role='status'], [role='alert']";
+
+export type PageLine =
+  | { kind: "heading"; level: number; text: string }
+  | { kind: "text"; text: string }
+  | { kind: "list"; count: number }
+  | { kind: "control"; element: Element };
+
+/**
+ * Everything on the page, top to bottom, the way a screen reader's "read all"
+ * goes through it: headings, text, how long each list is, and every control.
+ * `controls` is the selector of what counts as a control; a control is one
+ * line, whatever it contains (a card that is a link is read as that link).
+ */
+export function pageLines(controls: string, doc: Document = document): PageLine[] {
+  const lines: PageLine[] = [];
+  const any = `${TEXT}, ul, ol, ${controls}`;
+  /** The last control or text taken whole: what it contains has been said with it. */
+  let whole: Element | null = null;
+  for (const element of mainOf(doc).querySelectorAll(any)) {
+    if (leftOut(element) || whole?.contains(element)) continue;
+    // A section that is folded away is not on the page until it is opened.
+    const folded = element.closest("details:not([open])");
+    if (folded && !(element.tagName === "SUMMARY" && element.parentElement === folded)) continue;
+    if (element.matches(controls)) {
+      if (element instanceof HTMLInputElement && element.type === "hidden") continue;
+      lines.push({ kind: "control", element });
+      whole = element;
+      continue;
+    }
+    if (element.tagName === "UL" || element.tagName === "OL") {
+      const count = [...element.children].filter((child) => child.tagName === "LI").length;
+      if (count > 1) lines.push({ kind: "list", count });
+      continue;
+    }
+    // Made of smaller parts: each of them is read in its turn.
+    if (element.querySelector(any)) continue;
+    const text = textOf(element);
+    if (!text) continue;
+    whole = element;
+    const level = /^H[1-6]$/.test(element.tagName) ? Number(element.tagName[1]) : 0;
+    const last = lines[lines.length - 1];
+    if (last && "text" in last && last.text === text) continue;
+    lines.push(level ? { kind: "heading", level, text } : { kind: "text", text });
+  }
+  return lines;
+}
+
 const REGION = [
   "section",
   "aside",
