@@ -1,3 +1,6 @@
+import { ExamRoomsImport } from "@/features/admin/components/CatalogImports";
+import { ExportExcelButton } from "@/components/workbench/ExportExcelButton";
+import { fetchAllPages } from "@/api/pagination";
 import { useState } from "react";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { plural } from "@/components/workbench/dashboardTime";
@@ -292,6 +295,25 @@ export function ExamRoomsRoute() {
         />
       </section>
       <TablePanel
+        actions={
+          <>
+          <ExamRoomsImport universityId={tenantUniversityId} />
+          <ExportExcelButton
+            name="exam-rooms"
+            sheet="Exam rooms"
+            disabled={rooms.isPending}
+            load={() =>
+              fetchAllPages((Page, PageSize) => getExamRooms({ Page, PageSize })).then((result) => result.items)}
+            columns={[
+              { header: "Room code", value: (row) => row.roomCode },
+              { header: "Room name", value: (row) => row.name },
+              { header: "Building", value: (row) => row.building },
+              { header: "Floor", value: (row) => row.floor },
+              { header: "Status", value: (row) => row.isActive ? "Active" : "Inactive" },
+            ]}
+          />
+          </>
+        }
         heading="Exam rooms"
         shown={rows.length}
         total={rooms.data?.totalCount ?? 0}

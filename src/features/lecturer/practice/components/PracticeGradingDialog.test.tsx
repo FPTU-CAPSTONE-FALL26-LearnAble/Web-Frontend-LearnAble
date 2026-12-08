@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { PracticeGradingDialog } from "./PracticeGradingDialog";
 
-const api = vi.hoisted(() => ({ getPracticeGrading: vi.fn(), gradePracticeQuestion: vi.fn() }));
+const api = vi.hoisted(() => ({ getPracticeGrading: vi.fn(), gradePracticeQuestion: vi.fn(), getPracticeAttemptGrading: vi.fn(), gradePracticeAttemptQuestion: vi.fn() }));
 vi.mock("@/api/practiceSessions", () => api);
 Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
 Range.prototype.getBoundingClientRect ??= () => new DOMRect();
@@ -44,4 +44,24 @@ it("shows a Coding answer in a read-only editor and keeps manual Practice gradin
   await user.type(screen.getByLabelText("Score (0–5)"), "4");
   await user.click(screen.getByRole("button", { name: "Save grade" }));
   await waitFor(() => expect(api.gradePracticeQuestion).toHaveBeenCalledWith("session-1", "attempt-1", "question-1", { expectedRevision: "revision-1", score: 4, feedback: null }));
+});
+
+it("grades a self-paced attempt by attempt id when no session is given", async () => {
+  api.getPracticeAttemptGrading.mockResolvedValue({
+    attemptId: "attempt-9", revision: "revision-1", questions: [{
+      attemptQuestionId: "question-1", position: 2, questionType: "Essay", content: "Explain inheritance.",
+      answerText: "A class reuses another.", referenceAnswer: null, gradingCriteria: null, maxScore: 4, score: null, feedback: null,
+    }],
+  });
+  api.gradePracticeAttemptQuestion.mockResolvedValue({ attemptId: "attempt-9", revision: "revision-2", questions: [] });
+  const onGraded = vi.fn();
+  const user = userEvent.setup();
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><PracticeGradingDialog attemptId="attempt-9" studentName="An" onClose={vi.fn()} onGraded={onGraded} /></QueryClientProvider>);
+  expect(await screen.findByText("Explain inheritance.")).toBeInTheDocument();
+  await user.type(screen.getByLabelText("Score (0–4)"), "3");
+  await user.click(screen.getByRole("button", { name: "Save grade" }));
+  await waitFor(() => expect(api.gradePracticeAttemptQuestion).toHaveBeenCalledWith("attempt-9", "question-1", { expectedRevision: "revision-1", score: 3, feedback: null }));
+  await waitFor(() => expect(onGraded).toHaveBeenCalled());
+  expect(api.getPracticeGrading).not.toHaveBeenCalled();
+  expect(api.gradePracticeQuestion).not.toHaveBeenCalled();
 });

@@ -1,4 +1,5 @@
-import { getCurrentUser, login } from "@/api/auth";
+import { changePassword, getCurrentUser, login } from "@/api/auth";
+import { ApiFailure } from "@/api/client";
 
 describe("auth API", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -69,5 +70,32 @@ describe("auth API", () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 500 }));
     await expect(login({ identifier: "LEC0001", password: "123" })).rejects.toMatchObject({ detail: { kind: "server", status: 500 } });
     expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/api\/v1\/auth\/login$/);
+  });
+
+  it("posts the current and new password in the body, never in the URL", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 }));
+    await expect(changePassword({ currentPassword: "old-Secret-1", newPassword: "new-Secret-2" })).resolves.toBeUndefined();
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toMatch(/\/auth\/change-password$/);
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual({ currentPassword: "old-Secret-1", newPassword: "new-Secret-2" });
+  });
+
+  it("treats a 200 envelope with success false as a refusal and keeps its message", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ success: false, message: "Current password is incorrect.", data: null, errors: null }), { status: 200 }),
+    );
+    const failure = await changePassword({ currentPassword: "a", newPassword: "b" }).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(ApiFailure);
+    expect((failure as ApiFailure).serverMessage).toBe("Current password is incorrect.");
+  });
+
+  it("carries the Backend's validation errors on a 400", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ success: false, message: "Validation failed", errors: ["Password must be at least 8 characters."] }), { status: 400 }),
+    );
+    await expect(changePassword({ currentPassword: "a", newPassword: "b" })).rejects.toMatchObject({
+      serverMessage: "Validation failed: Password must be at least 8 characters.",
+    });
   });
 });

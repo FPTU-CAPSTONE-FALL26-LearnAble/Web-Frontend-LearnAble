@@ -6,6 +6,7 @@ import { KeyNavBar, type KeyNavAction } from "@/lib/a11y/KeyNavBar";
 import { SkipLink } from "@/shared/a11y/SkipLink";
 import { cn } from "@/shared/ui/cn";
 import { AudioGuide, AudioGuideButton } from "@/lib/a11y/AudioGuide";
+import { SpeechToggleButton } from "@/lib/a11y/SpeechToggle";
 import { studentLoginCopy } from "@/features/auth/studentLoginCopy";
 import { LanguageSwitch } from "@/lib/i18n/LanguageSwitch";
 
@@ -54,6 +55,7 @@ export function SignInFrame({
           <div className="flex flex-wrap items-center gap-3">
             <LanguageSwitch />
             <AudioGuideButton />
+            <SpeechToggleButton />
             {displayControls}
           </div>
         </div>

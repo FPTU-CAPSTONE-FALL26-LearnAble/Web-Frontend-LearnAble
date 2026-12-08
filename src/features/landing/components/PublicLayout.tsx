@@ -19,6 +19,7 @@ import {
   useDisplayPreferenceScope,
 } from "@/lib/a11y/displayPreferences";
 import { AudioGuide, AudioGuideButton } from "@/lib/a11y/AudioGuide";
+import { SpeechToggleButton } from "@/lib/a11y/SpeechToggle";
 import { LanguageSwitch } from "@/lib/i18n/LanguageSwitch";
 import { KeyNavBar } from "@/lib/a11y/KeyNavBar";
 import { announce } from "@/shared/a11y/announcer";
@@ -34,8 +35,10 @@ import { cn } from "@/shared/ui/cn";
 export function PublicLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
+  const tools = useRef<HTMLDivElement>(null);
   const actions = useRef<HTMLDivElement>(null);
   const pageMenu = useRef<HTMLUListElement>(null);
+  useArrowRow(tools);
   useArrowRow(actions);
   useArrowRow(pageMenu);
   useEffect(() => {
@@ -68,16 +71,20 @@ export function PublicLayout() {
           <div className="public-utility">
             <div>
               <span>{t.utility}</span>
+              {/* The language sits above the brand, so the tools below fit on one row. */}
+              <div ref={tools} className="public-tools">
+                <LanguageSwitch />
+              </div>
             </div>
           </div>
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-4 px-4 py-5 sm:px-6 md:px-8">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-4 px-4 py-5 sm:px-6 md:px-8">
             <Link to="/" aria-label={site.homeLabel} className="shrink-0">
               <BrandIdentity prominent />
             </Link>
             {/* One row of tools: ← and → move between them, each also has its own key. */}
-            <div ref={actions} className="public-actions flex flex-wrap items-center gap-3">
-              <LanguageSwitch />
+            <div ref={actions} className="public-actions flex flex-wrap items-center gap-2">
               <AudioGuideButton />
+              <SpeechToggleButton />
               <Link to="/student/login" aria-keyshortcuts="0" className={cn(cta.base, cta.primary)}>
                 {site.signIn}{" "}
                 <ArrowRight aria-hidden className="size-6" strokeWidth={3} />
@@ -105,7 +112,7 @@ export function PublicLayout() {
             className="public-navigation"
             data-open={menuOpen}
           >
-            <ul ref={pageMenu} className="mx-auto flex max-w-7xl flex-wrap gap-x-2 px-2 sm:px-4 md:px-6">
+            <ul ref={pageMenu} className="mx-auto flex max-w-7xl flex-wrap gap-x-2 px-4 sm:px-6 md:px-8">
               {publicPages.map((page) => (
                 <li key={page.to}>
                   <NavLink
@@ -114,10 +121,10 @@ export function PublicLayout() {
                     end={"end" in page}
                     className={({ isActive }) =>
                       cn(
-                        "public-nav-link relative flex min-h-14 items-center px-3 text-xl font-extrabold underline-offset-8 hover:underline",
-                        // The current page is marked by a thick ink bar, not by colour, in every theme.
-                        isActive &&
-                          "after:absolute after:inset-x-3 after:bottom-0 after:h-1.5 after:bg-foreground",
+                        "public-nav-link relative flex min-h-14 items-center px-4 text-xl font-extrabold underline-offset-8 hover:underline",
+                        // The current page is a filled ink block with the colours swapped:
+                        // a shape, not a hue, so it reads the same in every theme.
+                        isActive && "bg-foreground text-background",
                       )
                     }
                   >

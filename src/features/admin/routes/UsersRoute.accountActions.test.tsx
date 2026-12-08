@@ -22,6 +22,8 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("@/api/admin", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/api/admin")>()), ...api }));
 const photoApi = vi.hoisted(() => ({ getAccountPhoto: vi.fn(), uploadAccountPhoto: vi.fn(), removeAccountPhoto: vi.fn() }));
+const toast = vi.hoisted(() => vi.fn());
+vi.mock("@/shared/ui/primitives/toast", () => ({ toast }));
 vi.mock("@/api/accountPhotos", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/api/accountPhotos")>()), ...photoApi }));
 
 import { UsersRoute } from "./UsersRoute";
@@ -264,5 +266,32 @@ describe("Account actions on the Users screen", () => {
     renderAs("Staff");
     await user.click(within(await rowOf("Student One")).getByRole("button", { name: "Change role" }));
     expect(screen.getByRole("dialog")).toHaveTextContent(/Backend applies its own rules for any linked student or lecturer profile/);
+  });
+
+  it("deactivates and reactivates several selected accounts, one request each", async () => {
+    const user = userEvent.setup();
+    renderAs("Staff");
+    await screen.findByText("Student One");
+    // Staff cannot select Admin or Staff accounts.
+    expect(screen.queryByRole("checkbox", { name: "Select Admin Four" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Select Staff Five" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Select all accounts on this page" }));
+    const bar = screen.getByRole("region", { name: "Selected accounts" });
+    expect(within(bar).getByRole("status")).toHaveTextContent("3 accounts selected");
+    await user.click(within(bar).getByRole("button", { name: "Deactivate 2" }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Deactivate 2 accounts?");
+    expect(dialog).toHaveTextContent("Student One, Lecturer Three");
+    expect(api.deactivateUser).not.toHaveBeenCalled();
+    api.deactivateUser.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("Account is in an active exam."));
+    await user.click(within(dialog).getByRole("button", { name: "Deactivate" }));
+    await waitFor(() => expect(api.deactivateUser.mock.calls).toEqual([["u1"], ["u3"]]));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "1 of 2 accounts deactivated", variant: "error" })));
+    // The account that could not be changed stays selected, with the inactive one.
+    expect(within(screen.getByRole("region", { name: "Selected accounts" })).getByRole("status")).toHaveTextContent("2 accounts selected");
+    await user.click(screen.getByRole("button", { name: "Reactivate 1" }));
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Reactivate" }));
+    await waitFor(() => expect(api.activateUser).toHaveBeenCalledWith("u2", "u2-rev"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "1 account reactivated", variant: "success" })));
   });
 });

@@ -1,5 +1,9 @@
+import { DepartmentsImport } from "../components/CatalogImports";
+import { ExportExcelButton } from "@/components/workbench/ExportExcelButton";
+import { fetchAllPages } from "@/api/pagination";
+import { useDebouncedSearch } from "@/lib/useDebouncedSearch";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Building2, CheckCircle2, Plus, PowerOff } from "lucide-react";
 import {
   createDepartment,
@@ -58,8 +62,7 @@ export function DepartmentsRoute() {
   const isStaff = useAuthStore(
     (state) => state.user?.role?.toLowerCase() === "staff",
   );
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState("");
+  const { query, setQuery, search, searchNow, reset: resetSearch } = useDebouncedSearch(() => setPage(1));
   const [active, setActive] = useState("all");
   const [page, setPage] = useState(1);
   const [size, setSize] = useState("10");
@@ -71,6 +74,7 @@ export function DepartmentsRoute() {
   const scope = useUniversityScope();
 
   const list = useQuery({
+    placeholderData: keepPreviousData,
     queryKey: adminKeys.list("departments", [
       search,
       active,
@@ -142,8 +146,7 @@ export function DepartmentsRoute() {
   };
 
   const reset = () => {
-    setQuery("");
-    setSearch("");
+    resetSearch();
     setActive("all");
     setPage(1);
   };
@@ -197,7 +200,7 @@ export function DepartmentsRoute() {
         query={query}
         onQueryChange={setQuery}
         onSearch={() => {
-          setSearch(query.trim());
+          searchNow();
           setPage(1);
         }}
         onReset={reset}
@@ -218,6 +221,28 @@ export function DepartmentsRoute() {
       </FilterPanel>
 
       <TablePanel
+        actions={
+          <>
+          <DepartmentsImport />
+          <ExportExcelButton
+            name="departments"
+            sheet="Departments"
+            disabled={list.isPending}
+            load={() =>
+              fetchAllPages((PageNumber, PageSize) =>
+                getDepartments({ SearchTerm: search, IsActive: active === "all" ? undefined : active === "active", ...(isStaff ? { SortBy: "-createdAt" } : {}), PageNumber, PageSize }),
+              ).then((result) => result.items)}
+            columns={[
+              { header: "Code", value: (row) => row.departmentCode },
+              { header: "Department", value: (row) => row.departmentName },
+              { header: "Description", value: (row) => row.description },
+              { header: "Status", value: (row) => row.isActive ? "Active" : "Inactive" },
+              { header: "Created", value: (row) => formatDate(row.createdAt) },
+              { header: "Last updated", value: (row) => formatDate(row.updatedAt) },
+            ]}
+          />
+          </>
+        }
         heading="All departments"
         shown={rows.length}
         total={list.data?.totalCount ?? 0}

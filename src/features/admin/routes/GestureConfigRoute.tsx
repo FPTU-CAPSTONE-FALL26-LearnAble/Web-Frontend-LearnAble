@@ -1,3 +1,4 @@
+import { ChoiceSelect } from "@/components/workbench/Fields";
 import { useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleCheck, CircleOff, History, Lock, TriangleAlert } from "lucide-react";
@@ -21,14 +22,6 @@ import { Label } from "@/shared/ui/primitives/label";
 import { RadioGroup, RadioGroupItem } from "@/shared/ui/primitives/radio-group";
 import { Separator } from "@/shared/ui/primitives/separator";
 import { Switch } from "@/shared/ui/primitives/switch";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/shared/ui/primitives/select";
 import {
   Table,
   TableBody,
@@ -523,37 +516,29 @@ export function GestureConfigRoute() {
                   </TableCell>
                   <TableCell className="whitespace-normal">
                     <div className="max-w-80 space-y-1">
-                      <Select
+                      <ChoiceSelect
+                        id={selectId}
+                        label={`Gesture for ${row.action.name}`}
+                        aria-label={`Gesture for ${row.action.name}`}
+                        aria-invalid={!!conflict}
+                        aria-describedby={describedBy || undefined}
+                        className="min-w-48"
                         value={row.gestureCode ?? NO_GESTURE}
                         disabled={disabled}
-                        onValueChange={(value) =>
+                        onChange={(value) =>
                           update(setRowGesture(draft, code, value === NO_GESTURE ? null : value))
                         }
-                      >
-                        <SelectTrigger
-                          id={selectId}
-                          aria-label={`Gesture for ${row.action.name}`}
-                          aria-invalid={!!conflict}
-                          aria-describedby={describedBy || undefined}
-                          className="w-full min-w-48"
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectGroup>
-                            <SelectItem value={NO_GESTURE}>No gesture</SelectItem>
-                            {catalog.data.gestures.map((gesture) => {
-                              const user = usage.get(gesture.code);
-                              const usedElsewhere = user && user !== code;
-                              return (
-                                <SelectItem key={gesture.code} value={gesture.code}>
-                                  {usedElsewhere ? `${gesture.name} — used by ${actionName(user)}` : gesture.name}
-                                </SelectItem>
-                              );
-                            })}
-                          </SelectGroup>
-                        </SelectContent>
-                      </Select>
+                        options={[
+                          { value: NO_GESTURE, label: "No gesture" },
+                          ...catalog.data.gestures.map((gesture) => {
+                            const user = usage.get(gesture.code);
+                            return {
+                              value: gesture.code,
+                              label: user && user !== code ? `${gesture.name} — used by ${actionName(user)}` : gesture.name,
+                            };
+                          }),
+                        ]}
+                      />
                       {selected?.description && (
                         <p id={`${selectId}-how`} className="text-sm text-muted-foreground">
                           {selected.description}

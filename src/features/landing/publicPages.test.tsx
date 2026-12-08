@@ -227,26 +227,32 @@ describe("public site", () => {
     expect(accessibility).toHaveAttribute("aria-keyshortcuts", "A");
     if (accessibility.getAttribute("aria-expanded") === "true") await user.click(accessibility);
 
+    // The language pair is its own short row above the brand.
     english.focus();
     await user.keyboard("{ArrowRight}");
     expect(banner.getByRole("button", { name: "Tiếng Việt" })).toHaveFocus();
     await user.keyboard("{ArrowRight}");
-    expect(banner.getByRole("button", { name: /Audio guide/ })).toHaveFocus();
+    expect(english).toHaveFocus();
+
+    const audioGuide = banner.getByRole("button", { name: /Audio guide/ });
+    audioGuide.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(banner.getByRole("button", { name: /Spoken confirmations/ })).toHaveFocus();
     await user.keyboard("{ArrowRight}");
     expect(banner.getByRole("link", { name: /Sign in/ })).toHaveFocus();
     await user.keyboard("{ArrowRight}");
     expect(accessibility).toHaveFocus();
     await user.keyboard("{Home}");
-    expect(english).toHaveFocus();
+    expect(audioGuide).toHaveFocus();
     await user.keyboard("{ArrowLeft}");
-    expect(english).not.toHaveFocus();
+    expect(audioGuide).not.toHaveFocus();
 
     const menu = within(screen.getByRole("navigation", { name: "Site pages" }));
     menu.getByRole("link", { name: "Home" }).focus();
     await user.keyboard("{ArrowRight}");
     expect(menu.getByRole("link", { name: "The challenge" })).toHaveFocus();
 
-    english.blur();
+    (document.activeElement as HTMLElement | null)?.blur();
     await user.keyboard("a");
     expect(accessibility).toHaveAttribute("aria-expanded", "true");
     await waitFor(() => expect(banner.getByLabelText("Text size")).toHaveFocus());

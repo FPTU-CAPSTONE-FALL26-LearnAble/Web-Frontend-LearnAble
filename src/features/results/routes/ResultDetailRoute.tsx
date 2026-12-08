@@ -1,5 +1,7 @@
+import { PageKeys } from "@/lib/a11y/PageKeys";
+import { usePageShortcuts } from "@/lib/a11y/pageShortcuts";
 import { localDateFormat } from "@/shared/strings/catalog";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { vi } from "@/shared/strings/vi";
 import { useExamResult } from "@/features/results/api/useExamResults";
@@ -33,10 +35,12 @@ export function ResultDetailRoute() {
   const name = schedule?.examName?.trim() || t.title;
 
   useRouteAnnouncer(t.pageTitle, name);
+  const navigate = useNavigate();
+  usePageShortcuts({ Backspace: () => void navigate("/results") });
 
   const heading = (
     <header className="border-b-4 border-foreground pb-6">
-      <h1 tabIndex={-1} className="text-5xl font-extrabold tracking-tight">
+      <h1 tabIndex={-1} className="text-5xl font-extrabold tracking-tight md:text-7xl">
         {name}
       </h1>
     </header>
@@ -65,7 +69,7 @@ export function ResultDetailRoute() {
     <div className="flex flex-col gap-8 text-lg">
       {heading}
 
-      <section aria-label={t.title} className="flex flex-col gap-4 rounded-lg border-4 border-foreground bg-card p-6">
+      <section aria-label={t.title} className="flex flex-col gap-4 rounded-lg border-2 border-border bg-muted p-6">
         {result ? (
           <>
             <ScoreLine result={result} large />
@@ -98,6 +102,7 @@ export function ResultDetailRoute() {
       </section>
 
       <BackLink />
+      <PageKeys keys={[]} navigation={[["Backspace", vi.app.keys.back]]} />
     </div>
   );
 }

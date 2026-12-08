@@ -1,6 +1,8 @@
+import { ChoiceSelect } from "@/components/workbench/Fields";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useDebouncedSearch } from "@/lib/useDebouncedSearch";
 import { getReportableShifts } from "@/features/examiner/reports/reportableShifts";
 import { fetchAllPages } from "@/api/pagination";
 import { ReportShiftPicker } from "@/features/examiner/reports/ReportShiftPicker";
@@ -102,10 +104,13 @@ function IntegrityWorkspace() {
   const [searchParams, setSearchParams] = useSearchParams();
   const scheduleId = searchParams.get("scheduleId")?.trim() ?? "";
   const incidentsOnly = searchParams.get("incident") === "ongoing";
-  const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
   const [selectedAttempt, setSelectedAttempt] = useState("");
+  const { query, setQuery, search, searchNow } = useDebouncedSearch(() => {
+    setPage(1);
+    setSelectedAttempt("");
+  });
   const [evidenceFilter, setEvidenceFilter] = useState("all");
   const [decision, setDecision] = useState("Dismissed");
   const [reason, setReason] = useState("");
@@ -119,6 +124,7 @@ function IntegrityWorkspace() {
       search,
       page,
     ],
+    placeholderData: keepPreviousData,
     queryFn: () => {
       const filters = {
         StudentKeyword: search || undefined,
@@ -264,11 +270,10 @@ function IntegrityWorkspace() {
             <Input
               size="exam"
               id="integrity-student-search"
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setPage(1);
-                setSelectedAttempt("");
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") searchNow();
               }}
               placeholder="Student name or code"
             />
@@ -748,9 +753,12 @@ export function FlaggedSessionsRoute() {
 
 export function ExamReportsRoute() {
   const [selectedReportId, setSelectedReportId] = useState("");
-  const [search, setSearch] = useState("");
   const [studentPage, setStudentPage] = useState(1);
   const [incidentPage, setIncidentPage] = useState(1);
+  const { query, setQuery, search, searchNow, reset: resetSearch } = useDebouncedSearch(() => {
+    setStudentPage(1);
+    setIncidentPage(1);
+  });
   const [isExporting, setIsExporting] = useState(false);
   const reportShifts = useQuery({
     queryKey: ["examiner", "reportable-shifts"],
@@ -786,6 +794,7 @@ export function ExamReportsRoute() {
         Page: studentPage,
         PageSize: 20,
       }),
+    placeholderData: keepPreviousData,
     enabled: Boolean(selectedShift),
   });
   const incidents = useQuery({
@@ -797,6 +806,7 @@ export function ExamReportsRoute() {
         Page: incidentPage,
         PageSize: 20,
       }),
+    placeholderData: keepPreviousData,
     enabled: Boolean(selectedShift),
   });
   const exportReport = async () => {
@@ -826,7 +836,7 @@ export function ExamReportsRoute() {
       <section className="grid gap-4 rounded-xl border border-border bg-card p-5 lg:grid-cols-[minmax(280px,1fr)_minmax(220px,1fr)_auto] lg:items-end">
         <div className="min-w-0 space-y-2 font-semibold">
           <span>Graded shift</span>
-          <ReportShiftPicker shifts={reportShifts.data ?? []} value={selectedReportId} onChange={(value) => { setSelectedReportId(value); setStudentPage(1); setIncidentPage(1); setSearch(""); }} />
+          <ReportShiftPicker shifts={reportShifts.data ?? []} value={selectedReportId} onChange={(value) => { setSelectedReportId(value); setStudentPage(1); setIncidentPage(1); resetSearch(); }} />
         </div>
         <label
           htmlFor="report-student-search"
@@ -836,8 +846,9 @@ export function ExamReportsRoute() {
           <Input
             id="report-student-search"
             size="exam"
-            value={search}
-            onChange={(event) => { setSearch(event.target.value); setStudentPage(1); setIncidentPage(1); }}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => { if (event.key === "Enter") searchNow(); }}
             placeholder="Name or student code"
           />
         </label>
@@ -1139,22 +1150,17 @@ export function AccommodationsRoute() {
       <section className="grid gap-4 rounded-xl border border-border p-5 lg:grid-cols-[minmax(260px,420px)_minmax(240px,1fr)]">
         <div className="space-y-2 text-sm font-semibold">
           <span>Exam schedule</span>
-          <Select value={scheduleId} onValueChange={setScheduleId}>
-            <SelectTrigger aria-label="Exam schedule">
-              <SelectValue placeholder="Select an exam schedule" />
-            </SelectTrigger>
-            <SelectContent>
-              {schedules.data?.items.map((schedule) => (
-                <SelectItem
-                  key={schedule.examScheduleId}
-                  value={schedule.examScheduleId}
-                >
-                  {schedule.examName ?? "Unnamed exam"} ·{" "}
-                  {new Date(schedule.startsAt).toLocaleDateString()}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <ChoiceSelect
+            label="Exam schedule"
+            aria-label="Exam schedule"
+            value={scheduleId}
+            onChange={setScheduleId}
+            placeholder="Select an exam schedule"
+            options={(schedules.data?.items ?? []).map((schedule) => ({
+              value: schedule.examScheduleId,
+              label: `${schedule.examName ?? "Unnamed exam"} · ${new Date(schedule.startsAt).toLocaleDateString()}`,
+            }))}
+          />
         </div>
         <label
           htmlFor="accommodation-search"

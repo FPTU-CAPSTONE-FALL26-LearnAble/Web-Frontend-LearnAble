@@ -126,7 +126,7 @@ export function StudentHomeRoute() {
   return (
     <div className="flex flex-col gap-8 text-lg">
       <header className="border-b-4 border-foreground pb-6">
-        <h1 id="home-menu-title" tabIndex={-1} className="text-5xl font-extrabold tracking-tight">
+        <h1 id="home-menu-title" tabIndex={-1} className="text-5xl font-extrabold tracking-tight md:text-7xl">
           {t.title}
         </h1>
         <p id="home-menu-hint" className="mt-3 max-w-prose text-xl">

@@ -1,3 +1,5 @@
+import { ExportExcelButton } from "@/components/workbench/ExportExcelButton";
+import { useDebouncedSearch } from "@/lib/useDebouncedSearch";
 import { subjectSnapshot, paperSnapshot } from "@/features/examiner/workflow/draftConcurrency";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -189,8 +191,7 @@ export function ExamBankRoute() {
   const navigate = useNavigate();
   const paths = usePreparationPaths();
   const { setDraft: setPreparationDraft } = useExamPreparationDraft();
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState("");
+  const { query, setQuery, search, searchNow, reset: resetSearch } = useDebouncedSearch();
   const [status, setStatus] = useState("all");
   const [subject, setSubject] = useState("all");
   const [examType, setExamType] = useState("all");
@@ -285,7 +286,7 @@ export function ExamBankRoute() {
     { name: "Status", value: status === "all" ? "All statuses" : status, active: status !== "all" },
   ];
   const activeFilterCount = filterSummary.filter(item => item.active).length;
-  const resetFilters = () => { setQuery(""); setSearch(""); setStatus("all"); setSubject("all"); setExamType("all"); setSemester("all"); };
+  const resetFilters = () => { resetSearch(); setStatus("all"); setSubject("all"); setExamType("all"); setSemester("all"); };
   const rows = displayPapers.filter(paper =>
     foldText(`${paper.paperCode ?? ""} ${paper.name ?? ""} ${paper.examSubject.name ?? ""} ${subjectOptions.find(item => item.subjectId === paper.examSubject.subjectId)?.subjectCode ?? ""}`).includes(foldText(search.trim())) &&
     (status === "all" || paper.displayStatus === status) &&
@@ -338,11 +339,26 @@ export function ExamBankRoute() {
         />
       </section>
       <section aria-label="Exam paper search and filters" className="examiner-panel mt-5 space-y-4 p-4">
-        <form className="flex flex-wrap items-center gap-2" onSubmit={event => { event.preventDefault(); setSearch(query.trim()); }}>
+        <form className="flex flex-wrap items-center gap-2" onSubmit={event => { event.preventDefault(); searchNow(); }}>
           <div className="min-w-0 flex-1 basis-60"><Input aria-label="Search exam papers" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search by code, subject, or title" /></div>
           <Button type="submit" size="exam-compact"><Search aria-hidden />Search</Button>
           <Button type="button" size="exam-compact" variant="outline" aria-expanded={!filtersHidden} aria-controls="paper-filter-panel" onClick={toggleFilters}><SlidersHorizontal aria-hidden />{filtersHidden ? "Show filters" : "Hide filters"}{activeFilterCount ? <span aria-label={`${activeFilterCount} active`} className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-bold leading-5 text-primary-foreground">{activeFilterCount}</span> : null}</Button>
           <Button type="button" size="exam-compact" variant="outline" onClick={resetFilters}>Reset filters</Button>
+          <ExportExcelButton
+            size="exam-compact"
+            name="exam-papers"
+            sheet="Exam papers"
+            disabled={bank.isPending}
+            load={() => rows}
+            columns={[
+              { header: "Paper code", value: (row) => row.paperCode },
+              { header: "Title", value: (row) => row.name },
+              { header: "Version", value: (row) => row.version },
+              { header: "Subject", value: (row) => [subjectOptions.find((item) => item.subjectId === row.examSubject.subjectId)?.subjectCode, row.examSubject.name].filter(Boolean).join(" · ") },
+              { header: "Semester", value: (row) => semesterOptions.find((item) => item.value === row.examSubject.semesterId)?.label },
+              { header: "Status", value: (row) => row.status },
+            ]}
+          />
         </form>
         {filtersHidden ? <ul aria-label="Active filters" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">{filterSummary.map(item => <li key={item.name}><span className="text-muted-foreground">{item.name}: </span><strong className={item.active ? "font-semibold text-primary" : "font-medium"}>{item.value}</strong></li>)}</ul> : null}
         <div id="paper-filter-panel" hidden={filtersHidden} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

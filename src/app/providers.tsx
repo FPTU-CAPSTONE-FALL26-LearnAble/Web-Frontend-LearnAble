@@ -9,6 +9,7 @@ import { Toaster, toast } from "@/shared/ui/primitives/toast";
 import { announce } from "@/shared/a11y/announcer";
 import { vi } from "@/shared/strings/vi";
 import { ApiFailure } from "@/api/client";
+import { followSessionFromOtherTabs } from "@/features/auth/store/authStore";
 import { listenForActions } from "@/lib/a11y/actionFeedback";
 import { listenForTyping } from "@/lib/a11y/typingEcho";
 import { listenForAnnouncements, listenForStopKeys, playCue, speak } from "@/lib/a11y/feedback";
@@ -76,6 +77,8 @@ export function Providers({ children }: { children: ReactNode }) {
   // Ctrl or Esc stops the voice at once.
   useEffect(listenForStopKeys, []);
   useEffect(listenForTyping, []);
+  // Another tab signed in as someone else: this tab follows, without the previous person's data.
+  useEffect(() => followSessionFromOtherTabs(() => queryClient.clear()), []);
   return (
     <QueryClientProvider client={queryClient}>
       <LiveRegion />

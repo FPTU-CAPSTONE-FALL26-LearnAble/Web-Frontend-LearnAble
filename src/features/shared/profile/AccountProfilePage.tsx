@@ -3,11 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Building2,
   GraduationCap,
+  KeyRound,
   Mail,
   MapPin,
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
+import { Link } from "react-router";
 import { getCurrentUser } from "@/api/auth";
 import { getDepartment } from "@/api/admin";
 import { getAccountPhoto } from "@/api/accountPhotos";
@@ -144,20 +146,28 @@ export function AccountProfilePage({
             Your account and university information.
           </p>
         </div>
-        <Button
-          variant="outline"
-          size="exam-compact"
-          onClick={refresh}
-          disabled={refreshing}
-        >
-          <RefreshCw
-            aria-hidden
-            className={
-              refreshing ? "animate-spin motion-reduce:animate-none" : undefined
-            }
-          />
-          Refresh details
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="exam-compact" asChild>
+            <Link to={`/${role.toLowerCase()}/profile/password`}>
+              <KeyRound aria-hidden />
+              Change password
+            </Link>
+          </Button>
+          <Button
+            variant="outline"
+            size="exam-compact"
+            onClick={refresh}
+            disabled={refreshing}
+          >
+            <RefreshCw
+              aria-hidden
+              className={
+                refreshing ? "animate-spin motion-reduce:animate-none" : undefined
+              }
+            />
+            Refresh details
+          </Button>
+        </div>
       </header>
       {failed ? (
         <div

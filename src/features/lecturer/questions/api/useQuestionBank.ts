@@ -1,5 +1,5 @@
 import { matchesQuestionCategory } from "@/features/examiner/workflow/questionCategory";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getExamTypes } from "@/api/exams";
 import { getQuestions, getSubjects, getTopics, setQuestionStatus } from "@/api/lecturer";
@@ -74,7 +74,8 @@ export function useQuestionBank(purpose: QuestionPurpose, filters: QuestionBankQ
     onSuccess: () => void refresh(),
     onError: (error) => toast({ title: "Question status could not be changed", description: error instanceof Error ? error.message : "Refresh the question bank and try again." }),
   });
-  const data = useMemo(() => (list.data?.items ?? []).map((question): ManagedQuestion => {
+  type Question = NonNullable<typeof list.data>["items"][number];
+  const toManaged = useCallback((question: Question): ManagedQuestion => {
     const topic = topics.data?.items.find((item) => item.topicId === question.topicId);
     const subject = subjects.data?.items.find((item) => item.subjectId === topic?.subjectId);
     return {
@@ -95,6 +96,10 @@ export function useQuestionBank(purpose: QuestionPurpose, filters: QuestionBankQ
       readiness: question.status === "Active" ? "Ready" : question.status === "Archived" ? "Needs review" : "Draft",
       updatedAt: question.updatedAt ?? question.createdAt,
     };
-  }), [purpose, list.data, subjects.data, topics.data]);
-  return { data, list, refresh, everyQuestion, readEveryQuestion, pageData: questions.data, questions, topics, subjects, examTypes, purposeExamTypes, statusMutation };
+  }, [purpose, subjects.data, topics.data]);
+  const data = useMemo(() => (list.data?.items ?? []).map(toManaged), [list.data, toManaged]);
+  /** Every question matching the filters, across all pages, as the table shows them. For an export. */
+  const readEveryManaged = async () =>
+    (await queryClient.fetchQuery({ queryKey: ["lecturer", "question-bank", "every", purpose, baseQuery], queryFn: readEveryQuestion, staleTime: 30_000 })).items.map(toManaged);
+  return { data, readEveryManaged, list, refresh, everyQuestion, readEveryQuestion, pageData: questions.data, questions, topics, subjects, examTypes, purposeExamTypes, statusMutation };
 }

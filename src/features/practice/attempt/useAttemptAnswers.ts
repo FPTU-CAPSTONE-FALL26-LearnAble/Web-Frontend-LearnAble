@@ -47,7 +47,8 @@ export function useAttemptAnswers({
 }: {
   questions: StudentQuestion[];
   stored: StoredAnswer[];
-  save: (operation: AnswerOperation) => Promise<SaveAnswerResult>;
+  /** Only the accepted revision is read, so any attempt API that confirms a save fits. */
+  save: (operation: AnswerOperation) => Promise<Pick<SaveAnswerResult, "acceptedRevision">>;
 }) {
   const [answers, setAnswers] = useState<Answers>(() => toPlayerAnswers(stored));
   const [saveState, setSaveState] = useState<SaveState>("saved");
@@ -239,20 +240,23 @@ export function useAttemptAnswers({
 /**
  * Time left until `deadlineAt` by the Backend's clock: the offset between
  * `serverNow` and this device is measured once, so a wrong device clock does
- * not change the deadline.
+ * not change the deadline. `null` when the attempt has no deadline: there is
+ * then no countdown, and none is invented.
  */
-export function useRemainingSeconds(deadlineAt: string, serverNow: string) {
+export function useRemainingSeconds(deadlineAt: string | null, serverNow: string) {
   const offset = useMemo(() => Date.parse(serverNow) - Date.now(), [serverNow]);
   const remaining = useCallback(
-    () => Math.max(0, Math.floor((Date.parse(deadlineAt) - (Date.now() + offset)) / 1000)),
+    () =>
+      deadlineAt === null ? null : Math.max(0, Math.floor((Date.parse(deadlineAt) - (Date.now() + offset)) / 1000)),
     [deadlineAt, offset],
   );
   const [seconds, setSeconds] = useState(remaining);
   useEffect(() => {
     setSeconds(remaining());
+    if (deadlineAt === null) return;
     const timer = setInterval(() => setSeconds(remaining()), 1000);
     return () => clearInterval(timer);
-  }, [remaining]);
+  }, [remaining, deadlineAt]);
   return seconds;
 }
 

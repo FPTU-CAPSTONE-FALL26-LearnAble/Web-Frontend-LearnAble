@@ -30,7 +30,7 @@ function match(event: KeyboardEvent): AssistantShortcut | null {
   if (event.key === "Escape" && !event.ctrlKey && !event.altKey && !event.metaKey) return "stop";
   if (!event.ctrlKey || event.altKey || event.metaKey) return null;
   // The physical key, or the letter it types on another keyboard layout.
-  const is = (code: string, key: string) => event.code === code || event.key.toLowerCase() === key;
+  const is = (code: string, key: string) => event.code === code || event.key?.toLowerCase() === key;
   if (event.shiftKey) {
     if (is("KeyE", "e")) return "newConversation";
     if (is("KeyM", "m")) return "toggleMode";

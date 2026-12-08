@@ -1,3 +1,5 @@
+import { PageKeys } from "@/lib/a11y/PageKeys";
+import { KeyBadge, shortcut, useNumberedItems, usePageShortcuts } from "@/lib/a11y/pageShortcuts";
 import { CalendarClock } from "lucide-react";
 import { Link } from "react-router";
 import type { ExamResult } from "@/api/results";
@@ -17,7 +19,7 @@ export function ScoreLine({ result, large = false }: { result: ExamResult; large
   return (
     <>
       {result.score !== null ? (
-        <p className={large ? "text-5xl font-extrabold tracking-tight" : "text-3xl font-extrabold tracking-tight"}>
+        <p className={large ? "text-5xl font-extrabold tracking-tight md:text-7xl" : "text-3xl font-extrabold tracking-tight"}>
           {result.maxScore !== null ? t.score(result.score, result.maxScore) : t.scoreOnly(result.score)}
         </p>
       ) : null}
@@ -36,12 +38,14 @@ export function ScoreLine({ result, large = false }: { result: ExamResult; large
 /** SCR-07 (list) — FR-10: one card per finished exam, with its score once released. */
 export function ResultsListRoute() {
   useRouteAnnouncer(t.pageTitle, t.title);
+  usePageShortcuts();
+  const numbered = useNumberedItems();
   const { schedules, rows } = useExamResults();
 
   return (
     <div className="flex flex-col gap-8 text-lg">
       <header className="flex flex-col gap-3 border-b-4 border-foreground pb-6">
-        <h1 tabIndex={-1} className="text-5xl font-extrabold tracking-tight">
+        <h1 tabIndex={-1} className="text-5xl font-extrabold tracking-tight md:text-7xl">
           {t.title}
         </h1>
         <p className="max-w-prose text-xl">{t.intro}</p>
@@ -58,19 +62,20 @@ export function ResultsListRoute() {
       ) : null}
 
       {schedules.data && rows.length === 0 ? (
-        <p className="rounded-lg border-4 border-foreground p-6 text-xl">{t.noResults}</p>
+        <p className="rounded-lg border-2 border-border bg-muted p-6 text-xl">{t.noResults}</p>
       ) : null}
 
       {rows.length > 0 ? (
         <ul aria-label={t.listLabel} className="flex flex-col gap-5">
-          {rows.map(({ exam, result, isError }) => {
+          {rows.map(({ exam, result, isError }, index) => {
+            const number = index < 9 ? index + 1 : null;
             const { schedule } = exam;
             const name = schedule.examName?.trim() || vi.schedule.untitledExam;
             return (
               <li key={schedule.examScheduleId}>
                 <article
                   aria-label={name}
-                  className="flex flex-col gap-5 rounded-lg border-4 border-foreground bg-card p-6 md:flex-row md:items-center"
+                  className="flex flex-col gap-5 rounded-lg border-2 border-border bg-muted p-6"
                 >
                   <div className="flex min-w-0 flex-1 flex-col gap-3">
                     <h2 className="text-3xl font-extrabold tracking-tight">{name}</h2>
@@ -95,8 +100,10 @@ export function ResultsListRoute() {
                     <Link
                       to={`/results/${schedule.examScheduleId}`}
                       aria-label={t.detailFor(name)}
-                      className={resultButton}
+                      className={`${resultButton} w-full justify-start gap-3`}
+                      {...shortcut(number)}
                     >
+                      {number !== null ? <KeyBadge value={number} /> : null}
                       {t.detail}
                     </Link>
                   ) : null}
@@ -106,6 +113,7 @@ export function ResultsListRoute() {
           })}
         </ul>
       ) : null}
+      <PageKeys keys={[]} navigation={numbered ? [["1–9", vi.app.keys.chooseItem]] : []} />
     </div>
   );
 }

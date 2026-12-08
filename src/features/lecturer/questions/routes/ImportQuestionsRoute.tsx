@@ -1,3 +1,4 @@
+import { ChoiceSelect } from "@/components/workbench/Fields";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, CheckCircle2, FileSpreadsheet, Upload } from "lucide-react";
@@ -15,7 +16,6 @@ import { Button } from "@/shared/ui/primitives/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/primitives/card";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
 import { Input } from "@/shared/ui/primitives/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/primitives/select";
 import { toast } from "@/shared/ui/primitives/toast";
 import { assertExcelImportFile } from "@/lib/excelImport";
 
@@ -135,22 +135,32 @@ export function ImportQuestionsRoute() {
         <div className="grid items-start gap-4 md:grid-cols-2">
           <div className="min-w-0 space-y-2">
             <label htmlFor="question-import-subject" className="block text-sm font-semibold">Subject (required)</label>
-            <Select value={subjectId} onValueChange={changeSubject} disabled={busy || academic.subjects.isPending}>
-              <SelectTrigger id="question-import-subject" size="exam" className="w-full" aria-required="true" aria-describedby={file && !hasSubject ? "question-import-next-step" : undefined}>
-                <SelectValue placeholder={academic.subjects.isPending ? "Loading subjects…" : "Select a subject"} />
-              </SelectTrigger>
-              <SelectContent position="popper">
-                {subjects.map((subject) => <SelectItem key={subject.subjectId} value={subject.subjectId}><span className="font-semibold">{subject.subjectCode}</span><span className="text-muted-foreground">{subject.subjectNameEn ?? "Unnamed subject"}</span></SelectItem>)}
-              </SelectContent>
-            </Select>
+            <ChoiceSelect
+              id="question-import-subject"
+              label="Subject"
+              size="exam"
+              aria-required="true"
+              aria-describedby={file && !hasSubject ? "question-import-next-step" : undefined}
+              value={subjectId}
+              onChange={changeSubject}
+              disabled={busy || academic.subjects.isPending}
+              placeholder={academic.subjects.isPending ? "Loading subjects…" : "Select a subject"}
+              options={subjects.map((subject) => ({ value: subject.subjectId, label: `${subject.subjectCode} ${subject.subjectNameEn ?? "Unnamed subject"}` }))}
+            />
             {academic.subjects.isError ? <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive"><span>Subjects could not be loaded.</span><Button type="button" variant="outline" onClick={() => void academic.subjects.refetch()}>Retry subjects</Button></div> : !academic.subjects.isPending && !subjects.length ? <p role="alert" className="text-sm text-destructive">No subjects are available for import.</p> : null}
           </div>
           <div className="min-w-0 space-y-2">
             <label htmlFor="question-import-paper" className="block text-sm font-semibold">Add to a draft paper (optional)</label>
-            <Select value={hasSubject ? examPaperId || "none" : ""} onValueChange={changePaper} disabled={!hasSubject || busy || papersQuery.isPending}>
-              <SelectTrigger id="question-import-paper" size="exam" className="w-full"><SelectValue placeholder={!hasSubject ? "Select a subject first" : papersQuery.isPending ? "Loading draft papers…" : "Import questions only"} /></SelectTrigger>
-              <SelectContent position="popper"><SelectItem value="none">Import questions only</SelectItem>{draftPapers.map((paper) => <SelectItem key={paper.examPaperId} value={paper.examPaperId}>{paper.paperCode || paper.name || "Untitled paper"}</SelectItem>)}</SelectContent>
-            </Select>
+            <ChoiceSelect
+              id="question-import-paper"
+              label="Draft paper"
+              size="exam"
+              value={hasSubject ? examPaperId || "none" : ""}
+              onChange={changePaper}
+              disabled={!hasSubject || busy || papersQuery.isPending}
+              placeholder={!hasSubject ? "Select a subject first" : papersQuery.isPending ? "Loading draft papers…" : "Import questions only"}
+              options={[{ value: "none", label: "Import questions only" }, ...draftPapers.map((paper) => ({ value: paper.examPaperId, label: paper.paperCode || paper.name || "Untitled paper" }))]}
+            />
             {papersQuery.isError ? <p role="alert" className="text-sm text-destructive">Draft papers could not be loaded. You can still import questions without a paper.</p> : null}
           </div>
         </div>

@@ -1,7 +1,9 @@
 /* eslint-disable jsx-a11y/label-has-associated-control -- Wrapped labels stay associated. */
+import { ExportExcelButton } from "@/components/workbench/ExportExcelButton";
+import { useDebouncedSearch } from "@/lib/useDebouncedSearch";
 import { useState } from "react";
 import { Link } from "react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
   CheckCircle2,
@@ -74,8 +76,7 @@ const defaults = { subject: "all", topic: "all", type: "all", status: "all" };
 export function LearningMaterialsRoute() {
   useRouteAnnouncer("Learning Materials", "Learning Materials");
   const userId = useAuthStore((state) => state.user?.id);
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState("");
+  const { query, setQuery, search, searchNow, reset: resetSearch } = useDebouncedSearch(() => setPage(1));
   const [filters, setFilters] = useState(defaults);
   const [page, setPage] = useState(1);
   const [size, setSize] = useState("10");
@@ -90,6 +91,7 @@ export function LearningMaterialsRoute() {
     filters.subject === "all" ? undefined : filters.subject,
   );
   const data = useQuery({
+    placeholderData: keepPreviousData,
     queryKey: [
       "lecturer",
       "materials",
@@ -196,8 +198,7 @@ export function LearningMaterialsRoute() {
   };
   const reset = () => {
     setFilters(defaults);
-    setQuery("");
-    setSearch("");
+    resetSearch();
     setPage(1);
     setSelected([]);
   };
@@ -278,7 +279,7 @@ export function LearningMaterialsRoute() {
             className="flex flex-wrap gap-2"
             onSubmit={(event) => {
               event.preventDefault();
-              setSearch(query.trim());
+              searchNow();
               setPage(1);
               setSelected([]);
             }}
@@ -303,6 +304,41 @@ export function LearningMaterialsRoute() {
             <Button type="button" variant="outline" onClick={reset}>
               Reset filters
             </Button>
+            <ExportExcelButton
+              name="learning-materials"
+              sheet="Learning materials"
+              disabled={data.isPending || !userId}
+              load={() =>
+                fetchAllPages((PageNumber, PageSize) =>
+                  getMaterials({
+                    UploadedBy: userId,
+                    SearchTerm: search,
+                    TopicId: filters.topic === "all" ? undefined : filters.topic,
+                    MaterialType: filters.type === "all" ? undefined : filters.type,
+                    Status: filters.status === "all" ? undefined : filters.status,
+                    PageNumber,
+                    PageSize,
+                    SortBy: "-uploadedAt",
+                  }),
+                ).then((result) => result.items)
+              }
+              columns={[
+                { header: "Title", value: (row) => row.title },
+                { header: "File name", value: (row) => row.fileName },
+                { header: "Format", value: (row) => row.materialType },
+                { header: "Size", value: (row) => formatFileSize(row.fileSizeBytes) },
+                { header: "Pages", value: (row) => row.pageCount },
+                {
+                  header: "Course",
+                  value: (row) => {
+                    const topic = topics.find((item) => item.topicId === row.topicId);
+                    return subjects.find((item) => item.subjectId === topic?.subjectId)?.subjectCode;
+                  },
+                },
+                { header: "Topic", value: (row) => topics.find((item) => item.topicId === row.topicId)?.topicName },
+                { header: "Status", value: (row) => row.status },
+              ]}
+            />
           </form>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <ChoiceField

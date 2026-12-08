@@ -1,3 +1,5 @@
+import { cn } from "@/shared/ui/cn";
+import { ReadingSelect } from "@/components/ReadingSelect";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Keyboard, MessageSquarePlus, MessageSquareText, Mic, Sparkles, Square } from "lucide-react";
@@ -144,8 +146,8 @@ export function AssistantRoute() {
    * gets the count only, so two voices never talk over each other.
    */
   const askQuestion = useCallback(
-    async (question: string, spokenByCaller = false): Promise<AskOutcome> => {
-      const outcome = await ask(question, ensureConversation);
+    async (question: string, spokenByCaller = false, webTopic?: string): Promise<AskOutcome> => {
+      const outcome = await ask(question, ensureConversation, webTopic);
       if (outcome.status !== "answered") return outcome;
       const { answer } = outcome;
       const ready = t.answerReady(answer.sources.length);
@@ -414,21 +416,21 @@ export function AssistantRoute() {
   return (
     <div className="flex flex-col gap-8 text-lg">
       <header className="flex flex-col gap-3 border-b-4 border-foreground pb-6">
-        <h1 tabIndex={-1} className="text-5xl font-extrabold tracking-tight">
+        <h1 tabIndex={-1} className="text-5xl font-extrabold tracking-tight md:text-7xl">
           {t.title}
         </h1>
         <p className="max-w-prose text-xl">{t.intro}</p>
       </header>
 
       {/* Two parts: what to ask about and how (left), and the conversation itself. */}
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-6">
           {/* The course, a new conversation, and the earlier ones. */}
-          <div className="flex flex-col gap-5 rounded-lg border-4 border-foreground bg-card p-5 text-card-foreground">
+          <div className="flex flex-col gap-5 rounded-lg border-2 border-border bg-muted p-5 text-card-foreground">
             <Button
               ref={newButton}
               size="exam"
-              className={ACTION}
+              className={cn(ACTION, "w-full whitespace-normal")}
               onClick={newConversation}
               aria-keyshortcuts="Control+Shift+E"
             >
@@ -440,27 +442,25 @@ export function AssistantRoute() {
               <label htmlFor="assistant-course" className="text-xl font-bold">
                 {t.historyCourseLabel}
               </label>
-              <select
+              <ReadingSelect
                 id="assistant-course"
-                className={FIELD}
+                label={t.historyCourseLabel}
+                fieldClassName={FIELD}
                 value={courseId ?? ""}
                 disabled={courses.length === 0}
                 aria-describedby="assistant-course-hint"
-                onChange={(event) => {
-                  const next = event.target.value;
+                options={
+                  courses.length === 0
+                    ? [{ value: "", label: t.coursePlaceholder }]
+                    : courses.map((course) => ({ value: course.courseId, label: course.name }))
+                }
+                onChange={(next) => {
                   openConversation(null);
                   setChosenCourseId(next);
                   const name = courses.find((course) => course.courseId === next)?.name;
                   if (name) announce(t.courseChanged(name));
                 }}
-              >
-                {courses.length === 0 ? <option value="">{t.coursePlaceholder}</option> : null}
-                {courses.map((course) => (
-                  <option key={course.courseId} value={course.courseId}>
-                    {course.name}
-                  </option>
-                ))}
-              </select>
+              />
               <p id="assistant-course-hint" className="sr-only">
                 {t.historyCourseHint}
               </p>
@@ -511,7 +511,7 @@ export function AssistantRoute() {
           {/* How to ask: Chat or Voice, and what goes with each. */}
           <section
             aria-labelledby="assistant-options"
-            className="flex flex-col gap-5 rounded-lg border-4 border-foreground bg-card p-5 text-card-foreground"
+            className="flex flex-col gap-5 rounded-lg border-2 border-border bg-muted p-5 text-card-foreground"
           >
             <h2 id="assistant-options" className="text-xl font-bold">
               {t.optionsTitle}
@@ -593,7 +593,7 @@ export function AssistantRoute() {
         {/* The conversation, with the question box (Chat) or the orb (Voice) at its foot. */}
         <section
           aria-labelledby="assistant-conversation"
-          className="flex min-h-[70dvh] min-w-0 flex-col gap-6 rounded-lg border-4 border-foreground bg-card p-5 text-card-foreground"
+          className="flex min-h-[70dvh] min-w-0 flex-col gap-6 rounded-lg border-2 border-border bg-muted p-5 text-card-foreground"
         >
           <div className="flex min-w-0 items-center gap-4 border-b-4 border-foreground pb-4">
             {mode === "chat" ? orb("size-16") : null}
@@ -695,7 +695,7 @@ export function AssistantRoute() {
                 ref={composer}
                 pending={waiting}
                 enabled={!!courseId}
-                onSend={(question) => void askQuestion(question)}
+                onSend={(question, webTopic) => void askQuestion(question, false, webTopic)}
               />
             ) : (
               <div className="flex flex-col items-center gap-5">
