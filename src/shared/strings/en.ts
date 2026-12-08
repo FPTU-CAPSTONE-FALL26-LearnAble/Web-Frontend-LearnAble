@@ -31,6 +31,12 @@ export const en = {
       inSection: (name: string) => `${name} section`,
       /** Where an item sits in its list. */
       position: (n: number, total: number) => `${n} of ${total}`,
+      /** Alt+A reads the whole page: how long a list is, and where the page ends. */
+      list: (count: number) => `List of ${count} items`,
+      endOfPage: "End of page",
+      /** Said once, at the first key or click on a device that has never used LearnAble. */
+      welcome:
+        "Welcome to LearnAble. This site can read the screen to you. Press T to turn reading aloud on. Press Alt and A to hear the whole page, and G for the audio guide.",
       /** Alt+W: the page, the part of it, and the control the keyboard is on. */
       whereAmI: (page: string, section: string, control: string) =>
         [page, section && `${section} section`, control].filter(Boolean).join(". "),
@@ -269,7 +275,7 @@ export const en = {
       },
       move: {
         title: "Move on a page",
-        text: "To move around a page, press the Down arrow for the next control, and the Up arrow for the previous one. Tab and Shift Tab work too. Press Enter to use the control you are on. Press Alt and W at any time to hear which page and section you are in, and what the page holds.",
+        text: "To move around a page, press the Down arrow for the next control, and the Up arrow for the previous one. Tab and Shift Tab work too. Press Enter to use the control you are on. Press Alt and W at any time to hear which page and section you are in, and what the page holds. Press Alt and A to hear the whole page read from the top, and Control to stop.",
       },
       sounds: {
         title: "Sounds",
