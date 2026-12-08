@@ -89,6 +89,16 @@ describe("AppLayout sign out", () => {
 });
 
 describe("AppLayout student navigation", () => {
+  it("keeps the row of pages pinned to the top while the page scrolls", async () => {
+    vi.mocked(getUnreadNotificationCount).mockResolvedValue({ unreadCount: 0 });
+    view();
+    const banner = await screen.findByRole("banner");
+    expect(banner).toHaveClass("md:sticky");
+    // The brand row is measured so only the row of pages stays in view.
+    expect(banner.style.getPropertyValue("--brand-row")).toMatch(/px$/);
+    expect(within(banner).getByRole("navigation")).toBeInTheDocument();
+  });
+
   it("links to the exam schedule and marks the current page", async () => {
     vi.mocked(getUnreadNotificationCount).mockResolvedValue({ unreadCount: 0 });
     view();

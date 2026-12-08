@@ -1,5 +1,5 @@
 import { announce, onAnnounce } from "@/shared/a11y/announcer";
-import { confirmAction, listenForAnnouncements, speak, useFeedbackStore } from "@/lib/a11y/feedback";
+import { confirmAction, listenForAnnouncements, listenForFirstVisit, speak, useFeedbackStore } from "@/lib/a11y/feedback";
 import { useTtsStore } from "@/lib/a11y/ttsStore";
 
 const spoken: SpeechSynthesisUtterance[] = [];
@@ -191,5 +191,55 @@ describe("staff pages", () => {
     expect(said).toEqual(["Exam schedule page"]);
     window.history.pushState({}, "", "/");
     vi.unstubAllGlobals();
+  });
+});
+
+describe("the first-visit welcome", () => {
+  const said: string[] = [];
+  let stopListening: () => void;
+  beforeEach(() => {
+    said.length = 0;
+    vi.stubGlobal(
+      "SpeechSynthesisUtterance",
+      class {
+        constructor(public text: string) {}
+      },
+    );
+    vi.stubGlobal("speechSynthesis", {
+      getVoices: () => [],
+      cancel: vi.fn(),
+      speak: (utterance: { text: string }) => said.push(utterance.text),
+    });
+    useFeedbackStore.setState({ speak: false, introduced: false });
+    stopListening = listenForFirstVisit(() => "Welcome");
+  });
+  afterEach(() => {
+    stopListening();
+    vi.unstubAllGlobals();
+  });
+  const press = (key: string) => document.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+
+  it("is spoken once, at the first real key, even with reading aloud off", () => {
+    press("Control");
+    expect(said).toEqual([]);
+    press("Tab");
+    press("Tab");
+    expect(said).toEqual(["Welcome"]);
+    expect(useFeedbackStore.getState().introduced).toBe(true);
+  });
+
+  it("stays quiet when the first key is T or G, which speak for themselves", () => {
+    press("t");
+    press("Tab");
+    expect(said).toEqual([]);
+    expect(useFeedbackStore.getState().introduced).toBe(true);
+  });
+
+  it("is not repeated on a device that has heard it", () => {
+    stopListening();
+    useFeedbackStore.setState({ introduced: true });
+    stopListening = listenForFirstVisit(() => "Welcome");
+    document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(said).toEqual([]);
   });
 });

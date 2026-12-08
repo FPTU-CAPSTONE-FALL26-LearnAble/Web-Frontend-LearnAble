@@ -40,6 +40,10 @@ export const viVN: Catalog<EnStrings> = {
         `Danh sách ${names.length + more} mục: ${names.join(", ")}${more ? `, và ${more} mục khác` : ""}.`,
       inSection: (name: string) => `Phần ${name}`,
       position: (n: number, total: number) => `${n} trên ${total}`,
+      list: (count: number) => `Danh sách ${count} mục`,
+      endOfPage: "Hết trang",
+      welcome:
+        "Chào mừng bạn đến với LearnAble. Trang web này có thể đọc màn hình cho bạn. Bấm T để bật đọc thành tiếng. Bấm Alt và A để nghe toàn bộ trang, và G để nghe hướng dẫn bằng âm thanh.",
       whereAmI: (page: string, section: string, control: string) =>
         [page, section && `Phần ${section}`, control].filter(Boolean).join(". "),
       typing: {
@@ -269,7 +273,7 @@ export const viVN: Catalog<EnStrings> = {
       },
       move: {
         title: "Di chuyển trong trang",
-        text: "Để di chuyển trong trang, bấm mũi tên xuống để tới điều khiển tiếp theo, mũi tên lên để về điều khiển trước. Phím Tab và Shift Tab cũng dùng được. Bấm Enter để dùng điều khiển đang chọn. Bấm Alt và W bất cứ lúc nào để nghe mình đang ở trang nào, phần nào, và trang có những gì.",
+        text: "Để di chuyển trong trang, bấm mũi tên xuống để tới điều khiển tiếp theo, mũi tên lên để về điều khiển trước. Phím Tab và Shift Tab cũng dùng được. Bấm Enter để dùng điều khiển đang chọn. Bấm Alt và W bất cứ lúc nào để nghe mình đang ở trang nào, phần nào, và trang có những gì. Bấm Alt và A để nghe đọc toàn bộ trang từ đầu, và Control để dừng.",
       },
       sounds: {
         title: "Âm thanh",
@@ -909,10 +913,10 @@ export const viVN: Catalog<EnStrings> = {
       autoContinue: "Tự chuyển sang trang sau",
       autoContinueHint: "Khi hết một trang, trang sau tự bắt đầu.",
       view: "Hiển thị trang dạng",
-      viewText: "Chữ",
-      viewImage: "Hình trang",
-      viewHint: "Hình trang cho thấy hình vẽ và bố cục. Trình đọc màn hình đọc phần chữ.",
-      zoom: "Cỡ hình",
+      viewText: "Văn bản trích xuất",
+      viewImage: "Tệp gốc",
+      viewHint: "Tệp gốc cho thấy trang đúng như giảng viên soạn, có hình vẽ và bố cục. Trình đọc màn hình vẫn đọc phần văn bản trích xuất.",
+      zoom: "Cỡ trang",
       zoomOption: (percent: number) => `${percent}%`,
       imageLabel: (n: number) => `Hình của trang ${n}`,
       imageLoading: "Đang vẽ trang…",

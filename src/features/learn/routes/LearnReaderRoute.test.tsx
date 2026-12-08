@@ -228,6 +228,28 @@ describe("LearnReaderRoute", () => {
     expect(player().getByRole("alert")).toHaveTextContent("The audio could not be played.");
   });
 
+  it("lets the student choose between the extracted text and the original file", async () => {
+    view();
+    expect(await screen.findByText("A class is a blueprint.")).toBeInTheDocument();
+    const choice = within(screen.getByRole("group", { name: "Show the page as" }));
+    const text = choice.getByRole("button", { name: "Extracted text" });
+    const file = choice.getByRole("button", { name: "Original file" });
+    expect(text).toHaveAttribute("aria-pressed", "true");
+    expect(file).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("combobox", { name: "Page size" })).not.toBeInTheDocument();
+
+    await userEvent.click(file);
+    expect(file).toHaveAttribute("aria-pressed", "true");
+    expect(text).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("combobox", { name: "Page size" })).toBeInTheDocument();
+    // The text leaves the screen but stays for a screen reader.
+    expect(screen.getByText("A class is a blueprint.").closest("section")).toHaveClass("sr-only");
+    expect(localStorage.getItem("learnable.learn.view")).toContain("image");
+
+    await userEvent.click(text);
+    expect(screen.getByText("A class is a blueprint.").closest("section")).not.toHaveClass("sr-only");
+  });
+
   it("plays recordings of a material that is not a PDF, and says why its text is not shown", async () => {
     api.getStudentMaterial.mockResolvedValue(material({ materialType: "DOCX", fileName: "objects.docx" }));
     view();

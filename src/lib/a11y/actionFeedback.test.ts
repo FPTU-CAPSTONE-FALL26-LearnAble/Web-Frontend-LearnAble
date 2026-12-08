@@ -274,3 +274,52 @@ it("says a page that is one list as its items, not as sections", () => {
   document.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW", altKey: true, bubbles: true }));
   expect(spoken).toEqual(["Exam results page. List of 2: DBI202 — Midterm Exam, CSD201 — Midterm Exam."]);
 });
+
+it("Alt+A reads the whole page from the top, text and controls, even with reading aloud off", () => {
+  useFeedbackStore.setState({ speak: false });
+  document.title = "Learn — LearnAble";
+  document.body.innerHTML = `
+    <main>
+      <h1>Learn</h1><p>Read and listen to your materials.</p>
+      <label for="subject">Subject</label><select id="subject"><option>All subjects (2)</option></select>
+      <p role="status">2 materials</p>
+      <section><h2>AAL301 — Advanced Algorithms</h2>
+        <ul>
+          <li><a href="/learn/1"><kbd>1</kbd><p>Lecture Material.</p><p>PDF · 40 pages.</p><p>Not started.</p></a></li>
+          <li><a href="/learn/2"><p>Exercises.</p></a></li>
+        </ul>
+      </section>
+      <button aria-pressed="true">Large</button>
+      <details><summary>Past exams</summary><p>Hidden until opened.</p></details>
+      <div role="dialog"><p>Not part of the page.</p></div>
+    </main>
+    <footer><p>Keys</p></footer>`;
+  const key = new KeyboardEvent("keydown", { key: "å", code: "KeyA", altKey: true, bubbles: true, cancelable: true });
+  document.dispatchEvent(key);
+  expect(key.defaultPrevented).toBe(true);
+  expect(spoken).toEqual([
+    "Learn page",
+    "Learn",
+    "Read and listen to your materials.",
+    "Subject, drop-down list, All subjects (2)",
+    "2 materials",
+    "AAL301 — Advanced Algorithms section",
+    "List of 2 items",
+    "Lecture Material. PDF · 40 pages. Not started., link",
+    "Exercises., link",
+    "Large, button, selected",
+    "Past exams, expandable section",
+    "End of page",
+  ]);
+});
+
+it("says what a new page is for, then its parts", async () => {
+  document.title = "Home — LearnAble";
+  stop();
+  stop = listenForActions();
+  document.body.innerHTML = `<main><h1>Learn</h1><p>Read and listen to your materials.</p><h2>Subjects</h2></main>`;
+  document.title = "Learn — LearnAble";
+  await vi.waitFor(() => expect(spoken).toEqual(["Learn page"]));
+  vi.advanceTimersByTime(1000);
+  expect(spoken).toEqual(["Learn page", "Read and listen to your materials. 1 section: Subjects."]);
+});
