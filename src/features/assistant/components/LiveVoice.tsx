@@ -2,6 +2,7 @@ import { Loader, PhoneCall, PhoneOff, TriangleAlert } from "lucide-react";
 import { vi } from "@/shared/strings/vi";
 import { cn } from "@/shared/ui/cn";
 import { Button } from "@/shared/ui/primitives/button";
+import type { VoiceDiagnostic } from "@/features/assistant/hooks/realtimeBridge";
 import type { RealtimeFailure, RealtimeState } from "@/features/assistant/hooks/useRealtimeVoice";
 import { TARGET } from "@/features/assistant/ui";
 
@@ -14,10 +15,13 @@ type Props = {
   failure: RealtimeFailure | null;
   onStart: () => void;
   onStop: () => void;
+  diagnostics?: VoiceDiagnostic[];
+  playbackBlocked?: boolean;
+  onResumeAudio?: () => void;
 };
 
 /** Live voice: one switch to open or end a spoken conversation over WebRTC. */
-export function LiveVoice({ supported, enabled, state, failure, onStart, onStop }: Props) {
+export function LiveVoice({ supported, enabled, state, failure, onStart, onStop, diagnostics = [], playbackBlocked, onResumeAudio }: Props) {
   const active = state !== "idle";
   return (
     <section
@@ -51,6 +55,11 @@ export function LiveVoice({ supported, enabled, state, failure, onStart, onStop 
           {t.failure[failure]}
         </p>
       ) : null}
+      {playbackBlocked ? <div role="alert"><p>{t.playbackBlocked}</p><Button size="exam" variant="outline" onClick={onResumeAudio}>{t.resumeAudio}</Button></div> : null}
+      {diagnostics.length ? <details className="space-y-2 text-sm"><summary className="min-h-11 cursor-pointer py-3 font-semibold">{t.diagnostics}</summary><p>{t.diagnosticsHint}</p><pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-lg border border-border p-3">{diagnostics.map((entry) => `${entry.at} ${entry.event}${entry.detail ? ` · ${entry.detail}` : ""}`).join("\n")}</pre><Button size="exam" variant="outline" onClick={() => {
+        const url = URL.createObjectURL(new Blob([JSON.stringify({ entries: diagnostics }, null, 2)], { type: "application/json" }));
+        const link = document.createElement("a"); link.href = url; link.download = "learnable-voice-debug.json"; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }}>{t.downloadDiagnostics}</Button></details> : null}
       <div>
         {active ? (
           <Button variant="secondary" className={TARGET} onClick={onStop}>

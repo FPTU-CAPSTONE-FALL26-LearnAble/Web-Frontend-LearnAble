@@ -12,6 +12,13 @@ const schedule = (examShiftId: string, status: string, examScheduleId = examShif
 const student = (gradingStatus: string, scoreEligible = true, attemptStatus = "Submitted") => ({ attemptStatus, gradingStatus, scoreEligible, integrityStatus: "None" });
 
 describe("reportable shifts", () => {
+  it("includes a closed all-absent shift only when the server marks its zero results eligible and complete", async () => {
+    exams.getExamSchedules.mockResolvedValue(page([schedule("absent", "Closed")]));
+    reports.getExamReportStudents.mockResolvedValue({ students: page([{ ...student("Complete", true, ""), attemptId: null, gradingStatus: null, participationStatus: "Absent", totalScore: 0 }]) });
+    await expect(getReportableShifts()).resolves.toMatchObject([{ shiftId: "absent" }]);
+    reports.getExamReportStudents.mockResolvedValue({ students: page([{ ...student("Complete", false, ""), attemptId: null, participationStatus: "Absent", totalScore: 0 }]) });
+    await expect(getReportableShifts()).resolves.toEqual([]);
+  });
   beforeEach(() => {
     vi.clearAllMocks();
   });

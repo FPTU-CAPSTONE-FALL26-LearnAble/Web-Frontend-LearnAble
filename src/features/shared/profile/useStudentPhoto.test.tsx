@@ -15,6 +15,21 @@ function show(children: React.ReactNode) {
   return client;
 }
 beforeEach(() => vi.resetAllMocks());
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+it("reuses a still-valid signed URL when a portrait remounts after a minute", async () => {
+  const start = Date.now();
+  getPhoto.mockResolvedValue({ url: "https://photos.example/cached", expiresAt: new Date(start + 300_000).toISOString() });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(<QueryClientProvider client={client}><Portrait /></QueryClientProvider>);
+  await screen.findByText("https://photos.example/cached");
+  view.rerender(<QueryClientProvider client={client}>{null}</QueryClientProvider>);
+  vi.spyOn(Date, "now").mockReturnValue(start + 90_000);
+  view.rerender(<QueryClientProvider client={client}><Portrait /></QueryClientProvider>);
+  await screen.findByText("https://photos.example/cached");
+  await act(async () => { await Promise.resolve(); });
+  expect(getPhoto).toHaveBeenCalledTimes(1);
+  vi.restoreAllMocks();
+});
 it("loads the student photo endpoint and shares a request across seating and attendance", async () => {
   getPhoto.mockResolvedValue({ url: "https://photos.example/id.jpg", expiresAt: null });
   show(<><Portrait /><Portrait /></>);

@@ -29,7 +29,7 @@ function groupGradebooks(entries: RoomGradebook[]) {
     group.summary.submitted += entry.gradebook.submitted;
     group.summary.ungraded += entry.gradebook.ungraded;
     group.summary.needsManual += entry.gradebook.needsManual;
-    group.summary.canRelease = group.summary.canRelease && entry.gradebook.canRelease;
+    group.summary.canRelease = group.summary.canRelease && (entry.gradebook.canApproveAndRelease ?? entry.gradebook.canRelease);
     group.summary.roomCount += 1;
     if (entry.gradebook.releasedAt) group.summary.publishedRooms += 1;
   }
@@ -59,7 +59,7 @@ export function currentSemester<
 export function hasGradingResults(data: ExamGradebook | undefined) {
   return Boolean(
     data &&
-    (data.submitted > 0 || data.releasedAt),
+    (data.registered > 0 || data.submitted > 0 || data.releasedAt),
   );
 }
 
@@ -190,7 +190,7 @@ export function GradingScheduleQueue({
           <div>
             <p className="font-bold">No completed exam results</p>
             <p className="mt-1 text-sm">
-              No submitted or published results were found for the completed exam rooms.
+              No enrolled students or published results were found for the completed exam rooms.
             </p>
           </div>
         </div>

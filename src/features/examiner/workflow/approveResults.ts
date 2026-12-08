@@ -1,6 +1,8 @@
 import { getExamGradebook, getAttemptGrading, reviewAttemptResult, releaseExamResults, type ExamGradebook } from "@/api/grading";
 
-export const approvalBlockers = (book: ExamGradebook) => book.blockingReasons.filter((reason) => reason !== "REVIEW_INCOMPLETE");
+export const approvalBlockers = (book: ExamGradebook) => (book.approveAndReleaseBlockingReasons ?? book.blockingReasons).filter((reason) => reason !== "REVIEW_INCOMPLETE");
+export const canApproveResults = (book: ExamGradebook) => approvalBlockers(book).length === 0 &&
+  (book.canApproveAndRelease ?? (book.canRelease || book.blockingReasons.includes("REVIEW_INCOMPLETE")));
 
 export function approvalBlockerMessages(book: ExamGradebook): string[] {
   if (book.releasedAt) return [];
@@ -13,7 +15,7 @@ export function approvalBlockerMessages(book: ExamGradebook): string[] {
   };
   const blockers = approvalBlockers(book);
   if (blockers.length) return [...new Set(blockers.map((reason) => messages[reason] ?? "Results are not yet eligible for release. Refresh the gradebook; if this continues, contact support."))];
-  if (!book.canRelease && !book.blockingReasons.includes("REVIEW_INCOMPLETE")) return ["Results are not yet eligible for release. Refresh the gradebook; if this continues, contact support."];
+  if (!canApproveResults(book)) return ["Results are not yet eligible for release. Refresh the gradebook; if this continues, contact support."];
   return [];
 }
 
@@ -22,7 +24,7 @@ export async function approveAndReleaseResults(scheduleId: string, progress: (do
   const first = await getExamGradebook(scheduleId);
   if (first.releasedAt) return { submittedResults: first.submitted };
   if (approvalBlockers(first).length) throw new Error("Complete grading, lecturer confirmation and all release checks before approval.");
-  if (!first.canRelease && !first.blockingReasons.includes("REVIEW_INCOMPLETE")) throw new Error("Results are not ready. Refresh the gradebook.");
+  if (!canApproveResults(first)) throw new Error("Results are not ready. Refresh the gradebook.");
   const rows = [...first.results.items];
   for (let page = 2; page <= first.results.totalPages; page++) {
     rows.push(...(await getExamGradebook(scheduleId, page)).results.items);

@@ -4,7 +4,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MaterialAudioStudioRoute } from "./MaterialAudioStudioRoute";
 const api = vi.hoisted(() => ({
- getMaterialTtsSlides: vi.fn(), getMaterialAudioInfo: vi.fn(), getMaterialFileLink: vi.fn(), getMaterialTtsOptions: vi.fn(), getMaterialTtsAgents: vi.fn(), getSlideAudioVersions: vi.fn(),
+ getMaterialPlacement: vi.fn(), getMaterialTtsSlides: vi.fn(), getMaterialAudioInfo: vi.fn(), getMaterialFileLink: vi.fn(), getMaterialTtsOptions: vi.fn(), getMaterialTtsAgents: vi.fn(), getSlideAudioVersions: vi.fn(),
  updateSlideTtsText: vi.fn(), generateSlideAudio: vi.fn(), regenerateSlideAudio: vi.fn(), generateMaterialAudio: vi.fn(), getMaterialTtsJob: vi.fn(), getMaterialTtsBatch: vi.fn(),
  replaceLearningMaterialFile: vi.fn(), approveSlideAudio: vi.fn(), cancelMaterialTtsJob: vi.fn(), getSlideAudioPlayback: vi.fn(),
 }));
@@ -13,6 +13,7 @@ vi.mock("@/api/lecturer", () => ({ replaceLearningMaterialFile: api.replaceLearn
 let pages: { slideId: string; slideNumber: number; originalText: string; ttsText: string; audioVersions: never[] }[];
 beforeEach(() => {
  vi.clearAllMocks(); sessionStorage.clear();
+ api.getMaterialPlacement.mockResolvedValue({ topic: { topicId: "topic-1", topicName: "Trees and hierarchies", subjectId: "subject-1" }, subject: { subjectId: "subject-1", subjectCode: "CSD201", subjectNameEn: "Data Structures and Algorithms" } });
  pages = [1, 2].map((number) => ({ slideId: `page-${number}`, slideNumber: number, originalText: `Original ${number}`, ttsText: `Original ${number}`, audioVersions: [] }));
  api.getMaterialTtsSlides.mockImplementation(async () => pages.map((page) => ({ ...page })));
  api.getMaterialAudioInfo.mockResolvedValue({ title: "Test document", fileName: "test.pdf", materialType: "pdf", status: "Draft" });
@@ -69,23 +70,23 @@ it("shows the saved text of each audio version without overwriting the current d
  expect(screen.queryByRole("button", { name: "View text" })).not.toBeInTheDocument();
  fireEvent.change(await screen.findByRole("textbox", { name: "Editable narration text for Page 1" }), { target: { value: "Unsaved current draft" } });
  await userEvent.click(await screen.findByRole("button", { name: "Version 1" }));
- expect(screen.getByRole("textbox", { name: "Narration text for Page 1, version 1" })).toHaveValue("Original version one");
- expect(screen.getByRole("textbox", { name: "Narration text for Page 1, version 1" })).toHaveAttribute("readonly");
+ expect(screen.getByRole("textbox", { name: "Narration text for Page 1, version 1" })).toHaveTextContent("Original version one");
+ expect(screen.getByRole("textbox", { name: "Narration text for Page 1, version 1" })).toHaveAttribute("aria-readonly", "true");
  expect(screen.queryByRole("button", { name: "Save text" })).not.toBeInTheDocument();
  await userEvent.click(screen.getByRole("button", { name: "Version 2" }));
- expect(screen.getByRole("textbox", { name: "Narration text for Page 1, version 2" })).toHaveValue("Edited version two");
+ expect(screen.getByRole("textbox", { name: "Narration text for Page 1, version 2" })).toHaveTextContent("Edited version two");
  await userEvent.click(within(screen.getByText("Version 1").closest("div.rounded-xl") as HTMLElement).getByRole("button", { name: "Preview" }));
- await waitFor(() => expect(screen.getByRole("textbox", { name: "Narration text for Page 1, version 1" })).toHaveValue("Original version one"));
+ await waitFor(() => expect(screen.getByRole("textbox", { name: "Narration text for Page 1, version 1" })).toHaveTextContent("Original version one"));
  expect(api.getSlideAudioPlayback).toHaveBeenCalledWith("page-1", "v1");
  await userEvent.click(screen.getByRole("button", { name: "Version 3" }));
- expect(screen.getByRole("textbox", { name: "Narration text for Page 1, version 3" })).toHaveValue("");
+ expect(screen.getByRole("textbox", { name: "Narration text for Page 1, version 3" })).toHaveTextContent("");
  expect(screen.getByText(/No text snapshot is available/)).toBeInTheDocument();
  await userEvent.click(screen.getByRole("button", { name: "Edit current narration" }));
  expect(screen.getByRole("textbox", { name: "Editable narration text for Page 1" })).toHaveValue("Unsaved current draft");
  expect(api.updateSlideTtsText).not.toHaveBeenCalled();
  first.unmount(); view();
  await userEvent.click(await screen.findByRole("button", { name: "Version 1" }));
- expect(screen.getByRole("textbox", { name: "Narration text for Page 1, version 1" })).toHaveValue("Original version one");
+ expect(screen.getByRole("textbox", { name: "Narration text for Page 1, version 1" })).toHaveTextContent("Original version one");
 });
 
 it("identifies PPTX slide extraction errors without calling the file a PDF", async () => {
@@ -145,4 +146,29 @@ it("keeps extracted pages open when voice configuration fails", async () => {
  expect(screen.getByRole("button", { name: "Generate all audio" })).toBeDisabled();
  await userEvent.click(screen.getByRole("button", { name: "Retry voice settings" }));
  expect(api.getMaterialTtsOptions.mock.calls.length).toBeGreaterThan(1);
+});
+
+it("shows the assigned course and topic using backend placement", async () => {
+ api.getMaterialAudioInfo.mockResolvedValue({ materialId: "material-1", title: "Tree notes", fileName: "notes.pdf", materialType: "PDF", topicId: "topic-1" });
+ view();
+ const information = await screen.findByRole("region", { name: "Material information" });
+ expect(await within(information).findByText("CSD201 · Data Structures and Algorithms")).toBeInTheDocument();
+ expect(within(information).getByText("Trees and hierarchies")).toBeInTheDocument();
+ expect(api.getMaterialPlacement).toHaveBeenCalledWith("topic-1");
+});
+it("keeps whole-document playback narration in one highlighted surface", async () => {
+ const playMedia = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+ const pauseMedia = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+ api.getMaterialTtsSlides.mockResolvedValue([{ slideId: "page-1", slideNumber: 1, ttsText: "Original one.", audioVersions: [{ audioId: "audio-1", version: 1, textSnapshot: "Original one.", status: "APPROVED", createdAt: "2026-12-08T00:00:00Z" }] }]);
+ api.getSlideAudioVersions.mockResolvedValue([]);
+ api.getSlideAudioPlayback.mockResolvedValue({ url: "https://audio.example/page-1.wav" });
+ view();
+ const play = await screen.findByRole("button", { name: "Play whole document" });
+ await waitFor(() => expect(play).toBeEnabled());
+ await userEvent.click(play);
+ const narration = await screen.findByRole("textbox", { name: "Narration text for Page 1, version 1" });
+ expect(narration).toHaveTextContent("Original one.");
+ expect(screen.getAllByRole("textbox", { name: /narration text/i })).toHaveLength(1);
+ expect(screen.queryByText("Playback reading guide")).not.toBeInTheDocument();
+ playMedia.mockRestore(); pauseMedia.mockRestore();
 });

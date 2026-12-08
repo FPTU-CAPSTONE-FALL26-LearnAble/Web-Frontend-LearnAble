@@ -58,3 +58,16 @@ it("rechecks release blockers after saving reviews", async () => {
   await expect(approveAndReleaseResults("room1", vi.fn())).rejects.toThrow("Reviews were saved");
   expect(api.releaseExamResults).not.toHaveBeenCalled();
 });
+it("respects the explicit backend approval gate even when legacy release is allowed", async () => {
+  api.getExamGradebook.mockResolvedValue(book({ canRelease: true, blockingReasons: [], canApproveAndRelease: false, approveAndReleaseBlockingReasons: ["UNGRADED_ATTEMPTS"] }));
+  await expect(approveAndReleaseResults("room1", vi.fn())).rejects.toThrow();
+  expect(api.releaseExamResults).not.toHaveBeenCalled();
+});
+it("releases server-finalized zero results without inventing or reviewing an attempt", async () => {
+  const zeroBook = book({ submitted: 0, registered: 2, canRelease: true, blockingReasons: [], canApproveAndRelease: true, approveAndReleaseBlockingReasons: [], results: { items: [{ attemptId: null, totalScore: 0, gradingStatus: "Complete", participationStatus: "Absent" }], totalPages: 1 } });
+  api.getExamGradebook.mockResolvedValue(zeroBook);
+  await approveAndReleaseResults("room1", vi.fn());
+  expect(api.getAttemptGrading).not.toHaveBeenCalled();
+  expect(api.reviewAttemptResult).not.toHaveBeenCalled();
+  expect(api.releaseExamResults).toHaveBeenCalledWith("room1", "book-r1");
+});

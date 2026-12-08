@@ -314,6 +314,7 @@ export async function createReportWorkbook(
           "Result",
           "Integrity",
           "Reports",
+          "Participation",
         ],
         students.map((r) => [
           r.studentCode,
@@ -337,9 +338,10 @@ export async function createReportWorkbook(
               : "Failed",
           r.integrityStatus,
           r.reportCount,
+          r.participationStatus,
         ]),
       ),
-      columns: [18, 28, 20, 10, 18, 18, 20, 12, 12, 12, 16, 16, 20, 10].map(
+      columns: [18, 28, 20, 10, 18, 18, 20, 12, 12, 12, 16, 16, 20, 10, 20].map(
         (width) => ({ width }),
       ),
     },

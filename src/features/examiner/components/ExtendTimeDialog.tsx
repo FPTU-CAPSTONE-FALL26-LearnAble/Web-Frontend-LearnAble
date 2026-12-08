@@ -85,8 +85,8 @@ export function ExtendTimeDialog({
       <Tooltip.Provider delayDuration={150}>
         <Tooltip.Root>
           <Tooltip.Trigger asChild>
-            <Button size={iconOnly ? "icon-exam" : "sm"} variant="outline" aria-label="Add time" onClick={() => setOpen(true)}>
-              <Clock3 aria-hidden />{iconOnly ? null : "Add time"}
+            <Button size={iconOnly ? "icon" : "sm"} variant="outline" aria-label="Add time" onClick={() => setOpen(true)}>
+              <Clock3 aria-hidden className="size-3.5" />{iconOnly ? null : "Add time"}
             </Button>
           </Tooltip.Trigger>
           {iconOnly ? <Tooltip.Portal><Tooltip.Content side="top" sideOffset={6} className="z-50 max-w-64 rounded-md bg-foreground px-3 py-2 text-sm text-background shadow-md">Add extra exam time for {studentName}.</Tooltip.Content></Tooltip.Portal> : null}
