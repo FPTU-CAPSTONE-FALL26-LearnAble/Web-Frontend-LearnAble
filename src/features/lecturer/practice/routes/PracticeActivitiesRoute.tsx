@@ -1,8 +1,11 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { ChevronRight, LoaderCircle, Plus, Repeat, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, LoaderCircle, Plus, Repeat, X } from "lucide-react";
 import { describeError } from "@/app/providers";
+import { getSubjects } from "@/api/catalog";
+import { fetchAllPages } from "@/api/pagination";
+import { useAuthStore } from "@/features/auth/store/authStore";
 import { getExamPaperBank } from "@/api/exams";
 import {
   createLecturerPracticeActivity,
@@ -137,9 +140,13 @@ function ActivityFields({ idPrefix, draft, onChange, disabled = false, settingsL
 
 function CreateActivity({ onCreated }: { onCreated: (activity: LecturerPracticeActivity) => Promise<void> }) {
   const [paperId, setPaperId] = useState("");
+  const [subjectId, setSubjectId] = useState("all");
+  const owner = useAuthStore(state => state.user?.id);
+  const subjects = useQuery({ queryKey: ["catalog", "subjects", "schedule-filter"], queryFn: () => fetchAllPages((PageNumber, PageSize) => getSubjects({ PageNumber, PageSize })) });
   const [draft, setDraft] = useState(EMPTY_DRAFT);
   const papers = useQuery({ queryKey: ["exam-paper-bank", "practice-sessions"], queryFn: getExamPaperBank });
-  const practicePapers = useMemo(() => (papers.data ?? []).filter((paper) => paper.status === "Published" && paper.examSubject.purpose === "Practice"), [papers.data]);
+  const practicePapers = useMemo(() => (papers.data ?? []).filter((paper) => paper.status === "Published" && paper.examSubject.purpose === "Practice" && paper.examSubject.status !== "Archived" && !paper.examSubject.cameraRequired && !paper.examSubject.requiresSealing && (!owner || paper.examSubject.createdBy === owner)), [papers.data, owner]);
+  const visiblePapers = practicePapers.filter(paper => subjectId === "all" || paper.examSubject.subjectId === subjectId);
   const create = useMutation({
     mutationFn: () => createLecturerPracticeActivity({ examPaperId: paperId, ...inputOf(draft) }),
     onSuccess: async (activity) => { await onCreated(activity); toast({ title: "Practice activity created", description: "It is a draft. Publish it when students should see it.", variant: "success" }); },
@@ -152,7 +159,8 @@ function CreateActivity({ onCreated }: { onCreated: (activity: LecturerPracticeA
   return <section id="activity-create-form" aria-labelledby="activity-create-title" className="rounded-xl border border-border bg-card p-5">
     <h2 id="activity-create-title" className="mb-4 text-lg font-bold">New activity</h2>
     <form noValidate className="grid items-start gap-4 md:grid-cols-2" onSubmit={submit}>
-      <div className="space-y-2 md:col-span-2"><Label htmlFor="activity-new-paper">Published Practice paper</Label><ChoiceSelect id="activity-new-paper" label="Published Practice paper" size="exam" className="min-w-0" value={paperId} onChange={(value) => { setPaperId(value); if (!draft.name.trim()) { const paper = practicePapers.find((item) => item.examPaperId === value); setDraft({ ...draft, name: paper?.name ?? "" }); } }} disabled={papers.isPending || Boolean(papers.error) || !practicePapers.length} placeholder={papers.isPending ? "Loading papers…" : "Select a paper"} options={practicePapers.map((paper) => ({ value: paper.examPaperId, label: paper.name ?? paper.paperCode ?? "Untitled paper" }))} />{papers.error ? <p role="alert" className="text-sm text-destructive">Papers unavailable. Reload to try again.</p> : papers.isSuccess && !practicePapers.length ? <p className="text-sm text-muted-foreground">Publish a Practice paper first.</p> : null}</div>
+      <div className="space-y-2 md:col-span-2"><Label htmlFor="activity-new-subject">Subject</Label><ChoiceSelect id="activity-new-subject" label="Subject" size="exam" value={subjectId} disabled={subjects.isPending} onChange={(value) => { setSubjectId(value); setPaperId(""); }} options={[{ value: "all", label: "All subjects" }, ...(subjects.data?.items ?? []).map(subject => ({ value: subject.subjectId, label: subject.subjectCode }))]} />{subjects.error ? <p role="alert" className="text-sm text-destructive">Subjects unavailable. <Button type="button" variant="ghost" size="exam-compact" onClick={() => void subjects.refetch()}>Retry subjects</Button></p> : null}</div>
+      <div className="space-y-2 md:col-span-2"><Label htmlFor="activity-new-paper">Published Practice paper</Label><ChoiceSelect id="activity-new-paper" label="Published Practice paper" size="exam" className="min-w-0" value={paperId} onChange={(value) => { setPaperId(value); if (!draft.name.trim()) { const paper = practicePapers.find((item) => item.examPaperId === value); setDraft({ ...draft, name: paper?.name ?? "" }); } }} disabled={papers.isPending || Boolean(papers.error) || !visiblePapers.length} placeholder={papers.isPending ? "Loading papers…" : "Select a paper"} options={visiblePapers.map((paper) => ({ value: paper.examPaperId, label: paper.name ?? paper.paperCode ?? "Untitled paper" }))} />{papers.error ? <p role="alert" className="text-sm text-destructive">Papers unavailable. Reload to try again.</p> : papers.isSuccess && !practicePapers.length ? <p className="text-sm text-muted-foreground">Publish a Practice paper first.</p> : papers.isSuccess && !visiblePapers.length ? <p className="text-sm text-muted-foreground">No published Practice papers for this subject.</p> : null}</div>
       <ActivityFields idPrefix="activity-new" draft={draft} onChange={setDraft} />
       <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4 md:col-span-2">
         {submitted && error ? <p role="alert" className="mr-auto text-sm text-destructive">{error}</p> : null}
@@ -165,7 +173,8 @@ function CreateActivity({ onCreated }: { onCreated: (activity: LecturerPracticeA
 function ActivityDetail({ activityId, onChanged }: { activityId: string; onChanged: (activity: LecturerPracticeActivity) => Promise<void> }) {
   const client = useQueryClient();
   const detail = useQuery({ queryKey: activityKey(activityId), queryFn: () => getLecturerPracticeActivity(activityId) });
-  const attempts = useQuery({ queryKey: [...activityKey(activityId), "attempts"], queryFn: () => listLecturerPracticeActivityAttempts(activityId, 1, 20) });
+  const [attemptPage, setAttemptPage] = useState(1);
+  const attempts = useQuery({ queryKey: [...activityKey(activityId), "attempts", attemptPage], queryFn: () => listLecturerPracticeActivityAttempts(activityId, attemptPage, 20) });
   const activity = detail.data;
   const [grading, setGrading] = useState<{ attemptId: string; studentName: string } | null>(null);
   /** A refused write is usually a stale revision: fetch the current copy so the next try can succeed. */
@@ -191,20 +200,20 @@ function ActivityDetail({ activityId, onChanged }: { activityId: string; onChang
       </div>
     </header>
 
-    <EditActivity key={activity.revision} activity={activity} published={published} hasAttempts={attemptCount > 0} onSaved={onChanged} onRefused={refused("Changes could not be saved")} />
+    <EditActivity key={activity.revision} unavailable={!attempts.isSuccess || publish.isPending} activity={activity} published={published} hasAttempts={attemptCount > 0} onSaved={onChanged} onRefused={refused("Changes could not be saved")} />
 
     <div className="border-t border-border">
       <h3 className="px-5 py-4 font-bold">Attempts <span className="ml-1 text-sm font-normal tabular-nums text-muted-foreground">{attemptCount}</span></h3>
       {attempts.isPending ? <p role="status" className="px-5 pb-5 text-sm text-muted-foreground">Loading attempts…</p> : attempts.error ? <div role="alert" className="px-5 pb-5 text-sm"><p className="text-destructive">Attempts could not be loaded. {describeError(attempts.error)}</p><Button size="exam" variant="outline" className="mt-3" onClick={() => void attempts.refetch()}>Try again</Button></div> : <div className="overflow-x-auto"><table aria-label="Practice attempts" className="w-full text-left text-sm"><thead className="border-y border-border bg-muted/40 text-xs"><tr><th scope="col" className="px-5 py-3 font-bold">Student</th><th scope="col" className="px-3 py-3 font-bold">Attempt</th><th scope="col" className="px-3 py-3 font-bold">Status</th><th scope="col" className="px-3 py-3 font-bold">Submitted</th><th scope="col" className="px-3 py-3 text-right font-bold">Score</th><th scope="col" className="px-5 py-3 text-right font-bold">Action</th></tr></thead><tbody className="divide-y divide-border">
         {attempts.data.items.map((attempt) => <tr key={attempt.attemptId}><td className="px-5 py-3"><strong className="block">{attempt.result.studentName ?? "Student"}</strong><span className="text-xs text-muted-foreground">{attempt.result.studentCode ?? attempt.result.studentId}</span></td><td className="px-3 py-3 tabular-nums">#{attempt.attemptNumber}</td><td className="px-3 py-3">{attempt.status ?? "—"}{attempt.status === "Submitted" && attempt.result.gradingStatus && attempt.result.gradingStatus !== "Complete" ? " · awaiting grading" : ""}</td><td className="whitespace-nowrap px-3 py-3">{attempt.submittedAt ? <time dateTime={attempt.submittedAt}>{dateLabel(attempt.submittedAt)}</time> : "—"}</td><td className="whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums">{attempt.result.totalScore == null ? "—" : `${attempt.result.totalScore} / ${attempt.result.maxScore}`}</td><td className="px-5 py-3 text-right">{attempt.submittedAt ? <Button size="exam" variant="outline" aria-label={`Grade answers: ${attempt.result.studentName ?? attempt.result.studentCode ?? "Student"}, attempt ${attempt.attemptNumber}`} onClick={() => setGrading({ attemptId: attempt.attemptId, studentName: attempt.result.studentName ?? attempt.result.studentCode ?? "Student" })}>Grade answers</Button> : <span className="text-muted-foreground">—</span>}</td></tr>)}
         {!attempts.data.items.length ? <tr><td colSpan={6} className="px-5 py-10 text-center text-muted-foreground">No attempts yet.</td></tr> : null}
-      </tbody></table>{attemptCount > attempts.data.items.length ? <p className="px-5 py-3 text-xs text-muted-foreground">Showing the latest {attempts.data.items.length} of {attemptCount} attempts.</p> : null}</div>}
+      </tbody></table><nav aria-label="Attempt history pagination" className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-5 py-3 text-xs text-muted-foreground"><span>{attemptCount} attempts | Page {attemptPage} / {Math.max(1, Math.ceil(attemptCount / 20))}</span><div className="flex gap-1"><Button type="button" size="icon-exam" variant="outline" aria-label="Previous attempts page" disabled={attempts.isFetching || attemptPage <= 1} onClick={() => setAttemptPage(page => page - 1)}><ChevronLeft aria-hidden /></Button><Button type="button" size="icon-exam" variant="outline" aria-label="Next attempts page" disabled={attempts.isFetching || attemptPage >= Math.ceil(attemptCount / 20)} onClick={() => setAttemptPage(page => page + 1)}><ChevronRight aria-hidden /></Button></div></nav></div>}
     </div>
-    <PracticeGradingDialog attemptId={grading?.attemptId ?? null} studentName={grading?.studentName ?? "Student"} onClose={() => setGrading(null)} onGraded={() => void attempts.refetch()} />
+    <PracticeGradingDialog attemptId={grading?.attemptId ?? null} studentName={grading?.studentName ?? "Student"} onClose={() => setGrading(null)} onGraded={() => void client.invalidateQueries({ queryKey: [...activityKey(activityId), "attempts"] })} />
   </section>;
 }
 
-function EditActivity({ activity, published, hasAttempts, onSaved, onRefused }: { activity: LecturerPracticeActivity; published: boolean; hasAttempts: boolean; onSaved: (activity: LecturerPracticeActivity) => Promise<void>; onRefused: (error: unknown) => void }) {
+function EditActivity({ activity, published, hasAttempts, unavailable, onSaved, onRefused }: { unavailable: boolean; activity: LecturerPracticeActivity; published: boolean; hasAttempts: boolean; onSaved: (activity: LecturerPracticeActivity) => Promise<void>; onRefused: (error: unknown) => void }) {
   const [draft, setDraft] = useState(() => draftOf(activity));
   const [submitted, setSubmitted] = useState(false);
   const save = useMutation({
@@ -217,12 +226,12 @@ function EditActivity({ activity, published, hasAttempts, onSaved, onRefused }: 
   const idPrefix = `activity-${activity.activityId}`;
   const note = published ? "Unpublish this activity to edit it." : hasAttempts ? "Students have attempted this activity, so only its name can change." : null;
 
-  return <form noValidate aria-label="Activity settings" className="grid items-start gap-4 border-t border-border p-5 md:grid-cols-2" onSubmit={(event) => { event.preventDefault(); setSubmitted(true); if (!error && !save.isPending) save.mutate(); }}>
+  return <form noValidate aria-label="Activity settings" className="grid items-start gap-4 border-t border-border p-5 md:grid-cols-2" onSubmit={(event) => { event.preventDefault(); setSubmitted(true); if (!error && !published && !unavailable && !save.isPending) save.mutate(); }}>
     {note ? <p id={`${idPrefix}-note`} className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm md:col-span-2">{note}</p> : null}
-    <ActivityFields idPrefix={idPrefix} draft={draft} onChange={setDraft} disabled={published} settingsLocked={hasAttempts} />
+    <ActivityFields idPrefix={idPrefix} draft={draft} onChange={setDraft} disabled={published || unavailable || save.isPending} settingsLocked={hasAttempts} />
     <div className="flex flex-wrap items-center justify-end gap-3 md:col-span-2">
       {submitted && error ? <p role="alert" className="mr-auto text-sm text-destructive">{error}</p> : null}
-      <Button size="exam" type="submit" variant="outline" disabled={published || !changed || save.isPending}>{save.isPending ? "Saving…" : "Save changes"}</Button>
+      <Button size="exam" type="submit" variant="outline" disabled={published || unavailable || !changed || save.isPending}>{save.isPending ? "Saving…" : "Save changes"}</Button>
     </div>
   </form>;
 }
