@@ -782,6 +782,12 @@ describe("Examiner routes", () => {
     expect(screen.queryByDisplayValue("OLD-CODE")).not.toBeInTheDocument();
   });
 
+  // As in the app, saving leaves the setup page; kept mounted without ?edit=1 it would clear the draft.
+  const editSetup = () => renderRoute(
+    <Routes><Route path="/" element={<ExamSetupRoute />} /><Route path="*" element={null} /></Routes>,
+    ["/?edit=1"],
+  );
+
   it("refreshes revision-only changes safely and stores the paper and parent versions separately", async () => {
     const subject = { examSubjectId: "exam-subject-1", subjectId: "subject-1", semesterId: "semester-1", examTypeId: "type-1", name: "Exam", durationMinutes: 90, passScore: 5, eTag: "subject-new" };
     const paper = { examPaperId: "paper-1", examSubjectId: "exam-subject-1", paperCode: "CODE", name: "Paper", eTag: "paper-new" };
@@ -790,7 +796,7 @@ describe("Examiner routes", () => {
     examApi.getExamPaper.mockResolvedValue(paper);
     examApi.updateExamSubject.mockResolvedValue({ ...subject, name: "My edited exam", durationMinutes: 120, eTag: "subject-saved" });
     examApi.updateExamPaper.mockResolvedValue({ ...paper, eTag: "paper-saved" });
-    renderRoute(<ExamSetupRoute />, ["/?edit=1"]);
+    editSetup();
     fireEvent.click(await screen.findByRole("button", { name: "Save changes and review questions" }));
     await waitFor(() => expect(examApi.updateExamSubject).toHaveBeenCalledWith(subject.examSubjectId, expect.objectContaining({ name: "My edited exam", durationMinutes: 120 }), "subject-new"));
     await waitFor(() => expect(examApi.updateExamPaper).toHaveBeenCalledWith(paper.examPaperId, expect.anything(), "paper-new"));
@@ -824,7 +830,7 @@ describe("Examiner routes", () => {
     examApi.getExamPaper.mockResolvedValue({ examPaperId: "paper-1", eTag: "paper-etag" });
     examApi.updateExamSubject.mockResolvedValue({ examSubjectId: "exam-subject-1", eTag: "subject-etag-2" });
     examApi.updateExamPaper.mockResolvedValue({ examPaperId: "paper-1", eTag: "paper-etag-2" });
-    renderRoute(<ExamSetupRoute />, ["/?edit=1"]);
+    editSetup();
     expect(await screen.findByRole("heading", { name: "Edit draft exam and paper" })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Duration (minutes)"), { target: { value: "120" } });
     fireEvent.change(screen.getByLabelText(/Shared scenario/), { target: { value: "Library scenario" } });
