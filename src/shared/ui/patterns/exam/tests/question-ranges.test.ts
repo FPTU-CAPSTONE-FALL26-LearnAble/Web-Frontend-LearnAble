@@ -28,3 +28,23 @@ describe("review summary copy", () => {
     expect(viVN.exam.player.reviewNotAttempted(toQuestionRanges([3, 15, 16, 17]))).toBe("Chưa làm: câu 3 và 15 đến 17.");
   });
 });
+
+describe("briefing copy", () => {
+  it("counts question types in English", () => {
+    const t = en.exam.player;
+    expect(t.briefingQuestions(1, [{ title: "Multiple choice", count: 1 }])).toBe("This exam has 1 question, all multiple choice.");
+    expect(t.briefingQuestions(3, [{ title: "Multiple choice", count: 2 }, { title: "True / false", count: 1 }]))
+      .toBe("This exam has 3 questions: 2 multiple choice and 1 true / false.");
+  });
+
+  it("counts question types in Vietnamese", () => {
+    expect(viVN.exam.player.briefingQuestions(2, [{ title: "Trắc nghiệm", count: 2 }])).toBe("Bài thi có 2 câu, tất cả là trắc nghiệm.");
+  });
+});
+
+describe("briefing type names", () => {
+  it("keeps names with inner capitals as written", () => {
+    expect(en.exam.player.briefingQuestions(2, [{ title: "Multiple choice", count: 1 }, { title: "PlantUML", count: 1 }]))
+      .toBe("This exam has 2 questions: 1 multiple choice and 1 PlantUML.");
+  });
+});
