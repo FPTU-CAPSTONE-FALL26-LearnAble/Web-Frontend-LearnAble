@@ -2,6 +2,8 @@ import { ExportExcelButton } from "@/components/workbench/ExportExcelButton";
 import { fetchAllPages } from "@/api/pagination";
 import { useDebouncedSearch, useDebouncedValue } from "@/lib/useDebouncedSearch";
 import { useState } from "react";
+import { Link } from "react-router";
+import { accountDetailPath } from "@/features/staff/routes/AccountDetailRoute";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { GraduationCap, Pencil, Trash2, UserPlus, UserRound } from "lucide-react";
 import {
@@ -489,6 +491,14 @@ export function StudentProfilesRoute() {
               </TableCell>
               <TableCell>
                 <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" asChild>
+                    <Link
+                      to={accountDetailPath(row.userId)}
+                      aria-label={`Details of ${userLabel(studentRows, row.userId) ?? "this student"}`}
+                    >
+                      Details
+                    </Link>
+                  </Button>
                   <Button
                     variant="outline"
                     aria-label={`Edit academic record of ${userLabel(studentRows, row.userId) ?? "this student"}`}
