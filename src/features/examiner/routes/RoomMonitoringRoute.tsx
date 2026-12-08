@@ -18,6 +18,7 @@ import {
 import { getRoomSeats, type RoomSeat } from "@/api/admin";
 import { getExamRooms } from "@/api/exams";
 import { getExamMonitoring } from "@/api/examOperations";
+import { StudentPortrait } from "@/features/examiner/components/StudentPortrait";
 import { ExtendTimeDialog } from "@/features/examiner/components/ExtendTimeDialog";
 import { isScheduleMonitorable } from "@/features/examiner/monitoring/liveSchedule";
 import { getMonitoringSchedules } from "@/features/examiner/monitoring/getMonitoringSchedules";
@@ -241,11 +242,11 @@ function ScheduleTelemetry({
               className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5"
             >
               <div className="flex items-center gap-3 rounded-xl bg-secondary p-4 text-secondary-foreground">
-                <Clock3 className="size-5" aria-hidden />
+                <Clock3 className="size-4" aria-hidden />
                 <div><dt className="text-sm font-semibold">Not started</dt><dd className="text-2xl font-bold tabular-nums">{notStarted}</dd></div>
               </div>
               <div className="flex items-center gap-3 rounded-xl bg-success p-4 text-success-foreground">
-                <Wifi className="size-5" aria-hidden />
+                <Wifi className="size-4" aria-hidden />
                 <div>
                   <dt className="text-sm font-semibold">Online</dt>
                   <dd className="text-2xl font-bold tabular-nums">
@@ -256,7 +257,7 @@ function ScheduleTelemetry({
               <div
                 className={`flex items-center gap-3 rounded-xl p-4 ${disconnected ? "bg-warning text-warning-foreground" : "bg-secondary text-secondary-foreground"}`}
               >
-                <WifiOff className="size-5" aria-hidden />
+                <WifiOff className="size-4" aria-hidden />
                 <div>
                   <dt className="text-sm font-semibold">Offline or delayed</dt>
                   <dd className="text-2xl font-bold tabular-nums">
@@ -265,13 +266,13 @@ function ScheduleTelemetry({
                 </div>
               </div>
               <div className="flex items-center gap-3 rounded-xl bg-secondary p-4 text-secondary-foreground">
-                <Clock3 className="size-5" aria-hidden />
+                <Clock3 className="size-4" aria-hidden />
                 <div><dt className="text-sm font-semibold">No heartbeat</dt><dd className="text-2xl font-bold tabular-nums">{unknown}</dd></div>
               </div>
               <div
                 className={`flex items-center gap-3 rounded-xl p-4 ${cameraIssues ? "bg-warning text-warning-foreground" : "bg-secondary text-secondary-foreground"}`}
               >
-                <Camera className="size-5" aria-hidden />
+                <Camera className="size-4" aria-hidden />
                 <div>
                   <dt className="text-sm font-semibold">Camera issues</dt>
                   <dd className="text-2xl font-bold tabular-nums">
@@ -314,16 +315,19 @@ function ScheduleTelemetry({
                       return (
                         <tr
                           key={student.enrollmentId}
-                          className={`border-t border-border ${alert?.className ?? ""}`}
+                          className={`border-t border-border ${monitoringStudentColor(student, alert)}`}
                         >
                           <td className="p-3">
-                            <strong className="block">
+                            <div className="flex items-center gap-3">
+                            <StudentPortrait compact studentId={student.studentId} name={student.studentName} />
+                            <div className="min-w-0"><strong className="block">
                               {student.studentName ?? "Unknown student"}
                             </strong>
                             <span className="font-mono text-sm text-muted-foreground">
                               {student.studentCode ?? student.studentId}
                             </span>
                             <CandidateAlertLabel alert={alert} />
+                            </div></div>
                           </td>
                           <td className="p-3 font-mono">
                             {student.seatCode ?? "—"}
@@ -540,19 +544,12 @@ function CandidateSeat({
   alert?: CandidateAlert;
 }) {
   const connection = candidateConnection(student);
-  const online = connection.kind === "online";
   const cameraIssue = Boolean(student?.attemptId) && /off|denied|unavailable|blocked|failed/i.test(
     student?.cameraStatus ?? "",
   );
   const stateClass = unavailable
     ? "border-dashed border-border bg-muted text-muted-foreground"
-    : alert?.tone !== "neutral" && alert?.className
-      ? alert.className
-    : student && online && !cameraIssue
-      ? "border-success-border bg-success text-success-foreground"
-      : student && connection.kind !== "inactive"
-        ? "border-warning-foreground bg-warning text-warning-foreground"
-        : "border-border bg-background";
+    : monitoringStudentColor(student, alert);
 
   return (
     <article
@@ -570,10 +567,11 @@ function CandidateSeat({
         <p className="mt-auto text-sm">Not usable</p>
       ) : student ? (
         <>
-          <p className="mt-3 font-bold wrap-anywhere">
-            {student.studentName ?? "Unknown student"}
-          </p>
-          <p className="text-xs">{student.studentCode ?? student.studentId}</p>
+          <div className="mt-3 flex items-center gap-3">
+            <StudentPortrait compact studentId={student.studentId} name={student.studentName} />
+            <div className="min-w-0"><p className="font-semibold wrap-anywhere">{student.studentName ?? "Unknown student"}</p>
+            <p className="mt-1 text-xs">{student.studentCode ?? student.studentId}</p></div>
+          </div>
           <CandidateAlertLabel alert={alert} />
           <p className="mt-2 text-xs font-semibold">
             {student.answeredQuestionCount}/{student.totalQuestionCount}{" "}
@@ -603,9 +601,9 @@ function MonitoringActions({ roomId, attemptId, studentName }: { roomId: string;
       <Tooltip.Provider delayDuration={150}>
         <Tooltip.Root>
           <Tooltip.Trigger asChild>
-            <Button size="icon-exam" variant="outline" asChild>
+            <Button size="icon" variant="outline" asChild>
               <Link to={`/examiner/monitoring/${roomId}/candidates/${attemptId}`} aria-label={`View attempt for ${studentName}`}>
-                <Eye aria-hidden />
+                <Eye aria-hidden className="size-3.5" />
               </Link>
             </Button>
           </Tooltip.Trigger>
@@ -618,4 +616,13 @@ function MonitoringActions({ roomId, attemptId, studentName }: { roomId: string;
       </Tooltip.Provider>
     </>
   );
+}
+
+function monitoringStudentColor(student?: MonitoringStudent, alert?: CandidateAlert) {
+  if (alert?.tone !== "neutral" && alert?.className) return alert.className;
+  const connection = candidateConnection(student);
+  const cameraIssue = Boolean(student?.attemptId) && /off|denied|unavailable|blocked|failed/i.test(student?.cameraStatus ?? "");
+  if (student && connection.kind === "online" && !cameraIssue) return "border-success-border bg-success text-success-foreground";
+  if (student && connection.kind !== "inactive") return "border-warning-foreground bg-warning text-warning-foreground";
+  return "border-border bg-background";
 }

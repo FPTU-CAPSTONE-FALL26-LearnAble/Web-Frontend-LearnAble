@@ -63,6 +63,7 @@ import { createQuestionOption, createQuestionWithOptions, deleteQuestionOption, 
 import { ApiFailure } from "@/api/client";
 import { getExamTypes } from "@/api/exams";
 import { QuestionAudioActions, QuestionAudioStatus } from "@/features/lecturer/questions/components/AudioGenerationStatus";
+import { QuestionSequenceAudio } from "@/features/lecturer/questions/components/QuestionSequenceAudio";
 import { QuestionImagesManager } from "@/features/lecturer/questions/components/QuestionImagesManager";
 import { getCodingLanguages, getCodingQuestion, saveCodingQuestion, validateCodingQuestion } from "@/api/coding";
 import { codingConfiguration, loadCodingConfiguration } from "../model/codingConfiguration";
@@ -646,13 +647,11 @@ export function CreateQuestionRoute() {
                   <h3 className="text-sm font-bold">Question audio</h3>
                 </div>
                 {editingId ? <QuestionAudioStatus questionId={editingId} showActions={false} /> : null}
-                {draft.type !== "code" ? (
-                  <div className="space-y-2 border-t border-border pt-3">
-                    <Label htmlFor="question-audio">Or upload MP3</Label>
-                    <Input id="question-audio" type="file" accept="audio/mpeg,.mp3" onChange={(event) => onFile("audio", event.target.files?.[0])} />
-                    {selectedFiles.current.audio ? <p className="text-xs text-muted-foreground">{selectedFiles.current.audio.name} selected for upload.</p> : null}
-                  </div>
-                ) : null}
+                <div className="space-y-2 border-t border-border pt-3">
+                  <Label htmlFor="question-audio">Or upload MP3</Label>
+                  <Input id="question-audio" type="file" accept="audio/mpeg,.mp3" onChange={(event) => onFile("audio", event.target.files?.[0])} />
+                  {selectedFiles.current.audio ? <p className="text-xs text-muted-foreground">{selectedFiles.current.audio.name} selected for upload.</p> : null}
+                </div>
               </div>
             </div>
             {editingId ? <QuestionImagesManager questionId={editingId} /> : <p className="rounded-xl border border-border bg-secondary p-4 text-sm text-muted-foreground">Save the question first, then reopen it to add images and accessible descriptions.</p>}
@@ -719,7 +718,21 @@ export function CreateQuestionRoute() {
           label="Live student review"
           className="studio-pane space-y-6"
         >
-          <QuestionPreview key={draft.type} draft={draft} images={editImages.data?.images ?? []} reviewUnavailable={Boolean(editingId) && (editImages.isError || editImages.isPending)} />
+          <QuestionPreview
+            key={draft.type}
+            draft={draft}
+            images={editImages.data?.images ?? []}
+            reviewUnavailable={Boolean(editingId) && (editImages.isError || editImages.isPending)}
+            audio={editingId && editQuestion.data ? {
+              question: <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm text-muted-foreground">Audio plays the last saved version. Save text or answer changes to regenerate it.</p>
+                  <Button type="button" size="exam-compact" variant="outline" onClick={() => void queryClient.invalidateQueries({ queryKey: ["question-audio-link"] })}>Refresh audio</Button>
+                </div>
+                <QuestionSequenceAudio questionId={editingId} optionIds={draft.type === "single" || draft.type === "multiple" ? editQuestion.data.options.map((option) => option.optionId) : []} />
+              </div>,
+            } : undefined}
+          />
           <section aria-label="Screen reader reading order" className="space-y-2 rounded-xl border border-border p-4">
             <h3 className="text-sm font-bold">How a screen reader reads this</h3>
             <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">

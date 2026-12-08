@@ -11,6 +11,7 @@ import {
   getAssistantConversations,
   startAssistantConversation,
   type AssistantConversation,
+  type AssistantMessage,
 } from "@/api/learningAssistant";
 import { PageKeys } from "@/lib/a11y/PageKeys";
 import { announce } from "@/shared/a11y/announcer";
@@ -259,12 +260,23 @@ export function AssistantRoute() {
         beep("listen");
         announce(t.voice.live.state.live);
       },
+      onAnswer: (question, answer, id) => {
+        void client.cancelQueries({ queryKey: messagesKey(id) }).then(() => {
+          client.setQueryData<AssistantMessage[]>(messagesKey(id), (current) => current?.some((item) => item.messageId === answer.messageId) ? current : [
+            ...(current ?? []),
+            { messageId: `voice-${answer.messageId}`, role: "user", text: question, sources: [], limitations: [], evidenceStatus: null, createdAt: null },
+            answer,
+          ]);
+          void client.invalidateQueries({ queryKey: ["assistant", "conversations"] });
+        });
+        announce(t.answerReady(answer.sources.length));
+      },
       onFailure: (failure) => {
         beep("error");
         announce(t.voice.live.failure[failure], { assertive: true });
       },
     });
-  }, [beep, ensureConversation, startLive, stopAsking, stopAudio, stopListening]);
+  }, [beep, client, ensureConversation, startLive, stopAsking, stopAudio, stopListening]);
 
   const endLiveVoice = useCallback(() => {
     stopLive();
@@ -273,6 +285,10 @@ export function AssistantRoute() {
   }, [client, stopLive]);
 
   const toggleListening = useCallback(() => {
+    if (live.supported) {
+      if (liveState === "idle") startLiveVoice(); else endLiveVoice();
+      return;
+    }
     if (liveState !== "idle") return;
     if (speech.listening) {
       turn.current += 1;
@@ -282,17 +298,17 @@ export function AssistantRoute() {
     } else {
       startListening();
     }
-  }, [liveState, speech.listening, startListening, stopListening]);
+  }, [live.supported, liveState, startLiveVoice, endLiveVoice, speech.listening, startListening, stopListening]);
 
   const changeMode = useCallback(
     (next: Mode) => {
-      if (next === mode || (next === "voice" && !speech.supported)) return;
+      if (next === mode || (next === "voice" && !live.supported && !speech.supported)) return;
       if (isBusy) stopAll();
       setMode(next);
       announce(t.modeChanged(next === "chat" ? t.modeChat : t.modeVoice));
       focusAsk(next);
     },
-    [focusAsk, isBusy, mode, speech.supported, stopAll],
+    [focusAsk, isBusy, mode, live.supported, speech.supported, stopAll],
   );
 
   // ── Conversations ────────────────────────────────────────────────────────
@@ -528,9 +544,9 @@ export function AssistantRoute() {
                     size="exam"
                     className={ACTION}
                     aria-pressed={mode === option}
-                    disabled={option === "voice" && !speech.supported}
+                    disabled={option === "voice" && !live.supported && !speech.supported}
                     aria-describedby={
-                      option === "voice" && !speech.supported ? "assistant-voice-unsupported" : undefined
+                      option === "voice" && !live.supported && !speech.supported ? "assistant-voice-unsupported" : undefined
                     }
                     onClick={() => changeMode(option)}
                   >
@@ -540,7 +556,7 @@ export function AssistantRoute() {
                 );
               })}
             </div>
-            {!speech.supported ? <p id="assistant-voice-unsupported">{t.voiceUnsupported}</p> : null}
+            {!live.supported && !speech.supported ? <p id="assistant-voice-unsupported">{t.voiceUnsupported}</p> : null}
 
             {mode === "chat" ? (
               <div>
@@ -560,12 +576,12 @@ export function AssistantRoute() {
               </div>
             ) : (
               <>
-                <VoiceOptions
+                {!live.supported ? <VoiceOptions
                   handsFree={handsFree}
                   onHandsFreeChange={setHandsFree}
                   language={language}
                   onLanguageChange={setLanguage}
-                />
+                /> : null}
                 <LiveVoice
                   supported={live.supported}
                   enabled={!!courseId}
@@ -573,6 +589,9 @@ export function AssistantRoute() {
                   failure={live.failure}
                   onStart={startLiveVoice}
                   onStop={endLiveVoice}
+                  diagnostics={live.diagnostics}
+                  playbackBlocked={live.playbackBlocked}
+                  onResumeAudio={live.resumeAudio}
                 />
               </>
             )}
@@ -702,12 +721,12 @@ export function AssistantRoute() {
                 {orb("size-48")}
                 <div className="w-full max-w-2xl">
                   <VoicePanel
-                    state={voice}
-                    error={voiceError}
+                    state={liveState === "connecting" ? "waiting" : liveState === "live" ? "listening" : live.failure ? "error" : voice}
+                    error={live.failure ? t.voice.live.failure[live.failure] : voiceError}
                     transcript={transcript}
                     onToggleListening={toggleListening}
                     onStopAll={stopAll}
-                    liveActive={liveState !== "idle"}
+                    liveActive={liveState === "connecting"}
                   />
                 </div>
               </div>

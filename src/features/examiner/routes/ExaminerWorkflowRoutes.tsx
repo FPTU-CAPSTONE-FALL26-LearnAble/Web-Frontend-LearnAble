@@ -1,3 +1,5 @@
+import { ReportIncidentButton } from "@/features/shared/integrity/ReportIncidentButton";
+import { readEvidence, readableEvidenceReason } from "@/features/shared/integrity/evidenceReference";
 import { ChoiceSelect } from "@/components/workbench/Fields";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router";
@@ -112,6 +114,8 @@ function IntegrityWorkspace() {
     setSelectedAttempt("");
   });
   const [evidenceFilter, setEvidenceFilter] = useState("all");
+  const [evidenceLimit, setEvidenceLimit] = useState(30);
+  useEffect(() => setEvidenceLimit(30), [selectedAttempt, evidenceFilter]);
   const [decision, setDecision] = useState("Dismissed");
   const [reason, setReason] = useState("");
   const reviews = useQuery({
@@ -198,19 +202,25 @@ function IntegrityWorkspace() {
       id: event.eventId,
       at: event.createdAt,
       kind: "reports",
+      reportKind: event.reportKind,
+      offset: event.attemptOffsetMs,
+      sequence: 0,
       title: event.eventType ?? event.reportKind ?? "Integrity event",
-      text: event.reason ?? event.reasonCode ?? event.source ?? "No details",
+      text: readableEvidenceReason(event.reason) ?? event.reasonCode ?? event.source ?? "No details",
     })),
     ...(activities.data?.events.items ?? []).map((event) => ({
       id: event.activityId,
       at: event.occurredAt,
       kind: "activities",
+      reportKind: detail.data?.events.items.filter(item => { const ref = readEvidence(item.reason); return ref?.type === "activity" && ref.id === event.activityId; }).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.reportKind,
+      offset: event.attemptOffsetMs,
+      sequence: event.sequenceNumber,
       title: event.eventType ?? "Activity",
       text: `Sequence ${event.sequenceNumber}`,
     })),
   ]
     .filter(
-      (event) => evidenceFilter === "all" || event.kind === evidenceFilter,
+      (event) => evidenceFilter === "all" || (evidenceFilter === "marked" ? Boolean(event.reportKind) : event.kind === evidenceFilter),
     )
     .sort((a, b) => b.at.localeCompare(a.at));
   return (
@@ -597,6 +607,7 @@ function IntegrityWorkspace() {
                       <SelectContent>
                         <SelectItem value="all">All evidence</SelectItem>
                         <SelectItem value="reports">Reports only</SelectItem>
+                        <SelectItem value="marked">Marked evidence</SelectItem>
                         <SelectItem value="activities">
                           Activities only
                         </SelectItem>
@@ -619,10 +630,10 @@ function IntegrityWorkspace() {
                     </div>
                   ) : null}
                   <ol className="mt-3 max-h-96 divide-y divide-border overflow-y-auto">
-                    {timeline.slice(0, 30).map((event) => (
+                    {timeline.slice(0, evidenceLimit).map((event) => (
                       <li
                         key={`${event.kind}-${event.id}`}
-                        className="flex gap-3 py-3"
+                        className={`flex gap-3 rounded-md px-2 py-3 ${event.reportKind === "Observed" ? "bg-destructive/10" : event.reportKind === "Suspected" ? "bg-warning/40" : ""}`}
                       >
                         <span className="mt-0.5 text-muted-foreground">
                           {event.kind === "reports" ? (
@@ -646,7 +657,9 @@ function IntegrityWorkspace() {
                           <p className="mt-1 break-words text-sm text-muted-foreground">
                             {event.text}
                           </p>
+                          {event.reportKind ? <p className={`mt-1 text-xs font-semibold ${event.reportKind === "Observed" ? "text-destructive" : "text-warning-foreground"}`}>{event.reportKind === "Observed" ? "Violation reported" : "Suspected incident"}</p> : null}
                         </div>
+                        {event.kind === "activities" ? <ReportIncidentButton iconOnly framed attemptId={selectedAttempt} studentName={`activity ${event.sequence}`} evidence={{ type: "activity", id: event.id, sequence: event.sequence, attemptOffsetMs: event.offset }} /> : null}
                       </li>
                     ))}
                   </ol>
@@ -658,11 +671,12 @@ function IntegrityWorkspace() {
                     </p>
                   ) : (
                     <p className="mt-2 text-xs text-muted-foreground">
-                      Showing {Math.min(timeline.length, 30)} of{" "}
+                      Showing {Math.min(timeline.length, evidenceLimit)} of{" "}
                       {timeline.length} loaded events, newest first.
                     </p>
                   )}
                 </section>
+                {timeline.length > evidenceLimit ? <Button size="exam-compact" variant="outline" onClick={() => setEvidenceLimit(limit => limit + 30)}>Show more events</Button> : null}
                 {detail.data.status === "PendingReview" ? (
                   <section
                     className="space-y-3 border-t border-border pt-4"

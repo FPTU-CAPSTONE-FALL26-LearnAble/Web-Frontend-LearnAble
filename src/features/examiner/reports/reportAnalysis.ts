@@ -68,9 +68,10 @@ export function reportChartGroups(
   ];
   if (students) {
     for (const student of students) {
-      if (student.attemptStatus !== "Submitted") continue;
+      const finalizedWithoutAttempt = !student.attemptId && !student.attemptStatus && student.scoreEligible;
+      if (student.attemptStatus !== "Submitted" && !finalizedWithoutAttempt) continue;
       grading[
-        student.gradingStatus === "Complete"
+        finalizedWithoutAttempt || student.gradingStatus === "Complete"
           ? 0
           : student.gradingStatus === "NeedsManual"
             ? 1

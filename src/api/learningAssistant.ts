@@ -317,9 +317,8 @@ export type AssistantRealtimeSession = {
  * POST …/realtime/sessions — exchanges the browser's audio SDP offer for the
  * Backend's WebRTC answer (`AssistantRealtimeSessionResponseModel`).
  *
- * This is the signalling step only. The OpenAPI document says each question
- * must then be authorised through a "voice client bridge", which it does not
- * describe, so no screen opens a realtime session yet.
+ * The client data channel bridges ask_course_assistant calls to the current
+ * conversation messages endpoint before requesting a spoken response.
  */
 export async function startAssistantRealtimeSession(
   conversationId: string,

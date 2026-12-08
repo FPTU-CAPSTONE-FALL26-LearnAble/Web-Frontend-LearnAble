@@ -1,0 +1,55 @@
+/* Web-only density contract. Keep canonical/desktop primitives actor-neutral.
+ * Unlayered scoped rules intentionally outrank Tailwind size utilities, so
+ * changing a shared Button's default or merging its styles cannot silently
+ * enlarge these workbenches. Preserve text scaling and 44px hit targets.
+ * Radix portals live outside the shell; scope them only while either shell
+ * is mounted. No body/root variables or rules for other actors are changed.
+ */
+@scope (
+  .lecturer-shell,
+  .examiner-shell,
+  body:has(.lecturer-shell, .examiner-shell) > [data-slot="dialog-content"],
+  body:has(.lecturer-shell, .examiner-shell) > [data-slot="alert-dialog-content"],
+  body:has(.lecturer-shell, .examiner-shell) > [data-slot="sheet-content"],
+  body:has(.lecturer-shell, .examiner-shell) [data-radix-popper-content-wrapper],
+  body:has(.lecturer-shell, .examiner-shell) [data-slot="select-content"]
+) {
+  :scope {
+    --academic-control-height: calc(2.75rem * var(--text-scale, 1));
+    --academic-control-font: calc(0.875rem * var(--text-scale, 1));
+  }
+
+  :is(
+    :is([data-slot="button"], [class~="group/button"]):not([data-size="row"], [data-size="tile"]),
+    [data-slot="select-trigger"],
+    button[role="combobox"],
+    button.inline-flex:not([data-slot]),
+    input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"], [type="range"], [type="color"]),
+    select
+  ) {
+    box-sizing: border-box;
+    block-size: var(--academic-control-height);
+    min-block-size: var(--academic-control-height);
+    max-block-size: none;
+    min-inline-size: var(--academic-control-height);
+    font-size: var(--academic-control-font);
+    line-height: 1.4;
+    padding-block: 0;
+  }
+
+  :is(
+    :is([data-slot="button"], [class~="group/button"]):not([data-size="row"], [data-size="tile"]),
+    [data-slot="select-trigger"],
+    button[role="combobox"],
+    button.inline-flex:not([data-slot])
+  ) {
+    gap: 0.375rem;
+    padding-inline: 0.75rem;
+  }
+
+  :is([data-slot="button"], [class~="group/button"])[data-size^="icon"] {
+    inline-size: var(--academic-control-height);
+    max-inline-size: none;
+    padding-inline: 0;
+  }
+}

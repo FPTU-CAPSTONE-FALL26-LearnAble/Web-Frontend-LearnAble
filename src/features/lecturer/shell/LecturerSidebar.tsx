@@ -10,8 +10,7 @@ import {
   Bell,
   LayoutDashboard,
   LogOut,
-  FlaskConical,
-  Repeat,
+  NotebookPen,
   MonitorCog,
 } from "lucide-react";
 import type { User } from "@/api/auth";
@@ -61,12 +60,11 @@ const examLinks = [
   },
   { label: "Exam Schedule", path: "/lecturer/exams", icon: CalendarDays },
   { label: "Exam Grading", path: "/lecturer/grading", icon: ClipboardCheck },
-  {
-    label: "Practice Sessions",
-    path: "/lecturer/practice-sessions",
-    icon: FlaskConical,
-  },
-  { label: "Self-paced Practice", path: "/lecturer/practice-activities", icon: Repeat },
+];
+
+const practiceLinks = [
+  { label: "Practice Papers", path: "/lecturer/practice-papers", icon: FileStack },
+  { label: "Activities", path: "/lecturer/practice-activities", icon: NotebookPen },
 ];
 
 const navigation = [
@@ -104,7 +102,8 @@ export function LecturerSidebar({
   const pairTarget = { pathname, search: `?${pairParams.toString()}`, hash };
   const practiceActive = activePath.startsWith("/lecturer/questions/practice") || (activePath.startsWith("/lecturer/questions") && new URLSearchParams(search).get("purpose") === "practice");
   const questionActive = activePath.startsWith("/lecturer/questions") && !practiceActive;
-  const examActive = examLinks.some(
+  const practiceSectionActive = practiceLinks.some(({ path }) => activePath.startsWith(path)) || (activePath.startsWith("/lecturer/exam-papers/new") && new URLSearchParams(search).get("purpose") === "practice");
+  const examActive = !practiceSectionActive && examLinks.some(
     ({ path }) => activePath === path || activePath.startsWith(`${path}/`),
   );
   const unreadNotifications = useQuery({
@@ -154,6 +153,8 @@ export function LecturerSidebar({
         : agentState?.registered.length
           ? "Paired · no recent check-in"
           : "Not paired";
+  const [practiceOpen, setPracticeOpen] = useState(practiceSectionActive);
+  useEffect(() => { if (practiceSectionActive) setPracticeOpen(true); }, [practiceSectionActive]);
   const [examsOpen, setExamsOpen] = useState(examActive);
   const [questionsOpen, setQuestionsOpen] = useState(questionActive || practiceActive);
   useEffect(() => {
@@ -203,6 +204,8 @@ export function LecturerSidebar({
           {examLinks.map(({ label, path, icon }) => (
             <SidebarRailLink key={path} to={path} label={label} icon={icon} />
           ))}
+          <SidebarRailDivider />
+          {practiceLinks.map(({ label, path, icon }) => <SidebarRailLink key={path} to={path} label={label} icon={icon} />)}
           <SidebarRailDivider />
           {others.map(({ label, path, icon }) => (
             <SidebarRailLink
@@ -376,6 +379,12 @@ export function LecturerSidebar({
               })}
             </div>
           ) : null}
+        </div>
+        <div>
+          <button type="button" aria-expanded={practiceOpen} aria-controls="lecturer-practice-navigation" onClick={() => setPracticeOpen(open => !open)} className={cn("flex min-h-11 w-full items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-sm font-semibold transition-colors", practiceSectionActive ? "border-sidebar-primary/30 bg-sidebar-accent text-sidebar-accent-foreground" : "border-transparent text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground")}>
+            <NotebookPen className="size-5 shrink-0" aria-hidden /><span className="flex-1">Practice</span><ChevronDown aria-hidden className={cn("size-4 transition-transform motion-reduce:transition-none", practiceOpen && "rotate-180")} />
+          </button>
+          {practiceOpen ? <div id="lecturer-practice-navigation" className="ml-4 mt-0.5 space-y-0.5 border-l border-border pl-2">{practiceLinks.map(({ path, label, icon: Icon }) => <NavLink key={path} to={path} onClick={onNavigate} className={({ isActive }) => cn("flex min-h-11 items-center gap-2 rounded-lg border px-2.5 py-2 text-sm font-semibold transition-colors", isActive ? "border-sidebar-primary/30 bg-sidebar-accent text-sidebar-accent-foreground" : "border-transparent text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground")}><Icon className="size-4 shrink-0" aria-hidden />{label}</NavLink>)}</div> : null}
         </div>
         {navigation.slice(1).map((item) => {
           const Icon = item.icon;

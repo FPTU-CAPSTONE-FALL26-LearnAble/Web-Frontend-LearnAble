@@ -187,7 +187,8 @@ function Status({
 
 type BankPaper = Awaited<ReturnType<typeof getExamPaperBank>>[number];
 
-export function ExamBankRoute() {
+export function ExamBankRoute({ purpose }: { purpose?: "Official" | "Practice" } = {}) {
+  const practice = purpose === "Practice";
   const navigate = useNavigate();
   const paths = usePreparationPaths();
   const { setDraft: setPreparationDraft } = useExamPreparationDraft();
@@ -202,7 +203,7 @@ export function ExamBankRoute() {
   const examTypes = useQuery({ queryKey: ["exam-types"], queryFn: getExamTypes });
   const [view, setView] = useState<"grid" | "list">("grid");
   const [paperToDelete, setPaperToDelete] = useState<BankPaper | null>(null);
-  useRouteAnnouncer("Exam Paper Management", "Exam Paper Management");
+  useRouteAnnouncer(practice ? "Practice Papers" : "Exam Paper Management", practice ? "Practice Papers" : "Exam Paper Management");
   const bank = useQuery({
     queryKey: ["examiner", "exam-paper-bank"],
     queryFn: getExamPaperBank,
@@ -210,8 +211,9 @@ export function ExamBankRoute() {
   const packages = useQuery({
     queryKey: [paths.readOnly ? "examiner" : "lecturer", "sealed-papers"],
     queryFn: paths.readOnly ? getSealedExamPapers : getMySealedPapers,
+    enabled: !practice,
   });
-  const displayPapers = (bank.data ?? []).map(paper => {
+  const displayPapers = (bank.data ?? []).filter(paper => !purpose || (paper.examSubject.purpose ?? "Official") === purpose).map(paper => {
     const sealed = paper.examSubject.requiresSealing ? paperPackageState(paper, packages.data ?? []) : undefined;
     return { ...paper, sealed, displayStatus: sealed ? sealed.publishedToPoolAt ? "Handed over" : "Sealed" : paper.status, questionCount: sealed?.questionCount ?? paper.questions.length };
   });
@@ -219,7 +221,7 @@ export function ExamBankRoute() {
   const publish = useMutation({
     mutationFn: ({ id, eTag }: { id: string; eTag?: string | null }) => publishExamPaper(id, eTag),
     onSuccess: async () => {
-      toast({ title: "Exam paper published", description: "The paper is ready to use in an exam schedule." });
+      toast({ title: practice ? "Practice paper published" : "Exam paper published", description: practice ? "The paper is ready for a practice activity." : "The paper is ready to use in an exam schedule." });
       await bank.refetch();
     },
     onError: () => toast({ title: "Publication failed", description: "Review the paper readiness and try again." }),
@@ -270,7 +272,7 @@ export function ExamBankRoute() {
       pointsPerQuestion: commonScore(paper.questions.map((question) => question.maxScore ?? 0)),
       selectedQuestions: paper.questions.map((question) => ({ questionId: question.questionId, maxScore: question.maxScore ?? 0 })),
     });
-    navigate(`${paths.setup}?edit=1`);
+    navigate(`${paths.setup}?edit=1${subject.purpose === "Practice" ? "&purpose=practice" : ""}`);
   };
   const subjectOptions = [
     { subjectId: "all", subjectCode: "All subjects", subjectNameEn: null },
@@ -297,45 +299,45 @@ export function ExamBankRoute() {
   return (
     <div>
       <PageHeading
-        eyebrow={paths.readOnly ? "Received exam papers" : "Exam Paper Management"}
-        title={paths.readOnly ? "Received Exam Papers" : "Exam Paper Bank"}
-        description={paths.readOnly
+        eyebrow={practice ? "Practice" : paths.readOnly ? "Received exam papers" : "Exam Paper Management"}
+        title={practice ? "Practice Papers" : paths.readOnly ? "Received Exam Papers" : "Exam Paper Bank"}
+        description={practice ? "Manage draft and published practice papers." : paths.readOnly
           ? "Review papers prepared by lecturers and assign published papers to exam schedules. Paper content is read-only for examiners."
           : "Build, review, and prepare secure exam packages for upcoming sessions."}
         actions={paths.readOnly ? undefined :
           <>
             <Button asChild>
-              <Link to={`${paths.setup}?new=1`}>
+              <Link to={`${paths.setup}?new=1${practice ? "&purpose=practice" : ""}`}>
                 <FilePlus2 />
-                Create exam paper
+                {practice ? "Create Practice paper" : "Create exam paper"}
               </Link>
             </Button>
           </>
         }
       />
-      {packages.isError ? <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 p-4 text-sm"><p>Sealed package status could not be verified. Draft editing is paused until it can be checked.</p><Button variant="outline" size="exam-compact" onClick={() => void packages.refetch()}>Retry package status</Button></div> : null}
+      {!practice && packages.isError ? <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 p-4 text-sm"><p>Sealed package status could not be verified. Draft editing is paused until it can be checked.</p><Button variant="outline" size="exam-compact" onClick={() => void packages.refetch()}>Retry package status</Button></div> : null}
       <section aria-label="Exam paper overview" className="grid gap-4 rounded-2xl border border-border bg-card p-4 sm:grid-cols-2 xl:grid-cols-4">
         <Metric
-          label={paths.readOnly ? "Available to schedule" : "Valid exam packages"}
-          value={`${displayPapers.filter((paper) => paper.sealed || paper.status === "Published").length}/${bank.data?.length ?? 0}`}
-          detail="Published papers or verified sealed versions"
+          label={practice ? "Published papers" : paths.readOnly ? "Available to schedule" : "Valid exam packages"}
+          value={`${displayPapers.filter((paper) => paper.sealed || paper.status === "Published").length}/${displayPapers.length}`}
+          detail={practice ? "Ready for practice activities" : "Published papers or verified sealed versions"}
           tone="green"
         />
         <Metric
-          label={paths.readOnly ? "Questions received" : "Secure-browser ready"}
+          label={practice ? "Questions" : paths.readOnly ? "Questions received" : "Secure-browser ready"}
           value={String(displayPapers.reduce((total, paper) => total + paper.questionCount, 0))}
-          detail="Questions assigned"
+          detail={practice ? "Across your practice papers" : "Questions assigned"}
         />
         <Metric
-          label={paths.readOnly ? "Awaiting lecturer" : "In review"}
+          label={practice ? "Draft papers" : paths.readOnly ? "Awaiting lecturer" : "In review"}
           value={String(displayPapers.filter((paper) => !paper.sealed && paper.status === "Draft").length)}
           detail={paths.readOnly ? "Draft papers are not schedulable" : "Draft papers"}
           tone="orange"
         />
         <Metric
-          label={paths.readOnly ? "Total received" : "Encrypted"}
-          value={bank.isPending ? "…" : String(bank.data?.length ?? 0)}
-          detail="Exam papers in this workspace"
+          label={practice ? "All practice papers" : paths.readOnly ? "Total received" : "Encrypted"}
+          value={bank.isPending ? "…" : String(displayPapers.length)}
+          detail={practice ? "Draft and published papers" : "Exam papers in this workspace"}
         />
       </section>
       <section aria-label="Exam paper search and filters" className="examiner-panel mt-5 space-y-4 p-4">
@@ -368,7 +370,7 @@ export function ExamBankRoute() {
           <ChoiceField label="Status" value={status} options={[{value:"all", label:"All statuses"},"Draft","Published","Sealed","Handed over","Archived"]} onChange={setStatus} />
         </div>
         {subjects.isError || semesters.isError || examTypes.isError ? <p role="alert" className="text-sm text-destructive">Some filter options could not be loaded. Search and status filtering remain available.</p> : null}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3"><p role="status" className="text-sm font-semibold">{bank.isPending ? "Loading exam papers…" : `${rows.length} matching exam papers`}</p><div role="group" aria-label="Paper display" className="flex gap-1 rounded-lg border border-border p-1"><Button type="button" size="icon-exam" variant={view === "grid" ? "default" : "ghost"} aria-label="Grid view" aria-pressed={view === "grid"} onClick={() => setView("grid")}><LayoutGrid aria-hidden /></Button><Button type="button" size="icon-exam" variant={view === "list" ? "default" : "ghost"} aria-label="List view" aria-pressed={view === "list"} onClick={() => setView("list")}><List aria-hidden /></Button></div></div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3"><p role="status" className="text-sm font-semibold">{bank.isPending ? "Loading exam papers…" : `${rows.length} matching ${practice ? "practice" : "exam"} papers`}</p><div role="group" aria-label="Paper display" className="flex gap-1 rounded-lg border border-border p-1"><Button type="button" size="icon-exam" variant={view === "grid" ? "default" : "ghost"} aria-label="Grid view" aria-pressed={view === "grid"} onClick={() => setView("grid")}><LayoutGrid aria-hidden /></Button><Button type="button" size="icon-exam" variant={view === "list" ? "default" : "ghost"} aria-label="List view" aria-pressed={view === "list"} onClick={() => setView("list")}><List aria-hidden /></Button></div></div>
       </section>
       <ApiState pending={bank.isPending} error={bank.error} empty={!bank.isPending && rows.length === 0} onRetry={() => void bank.refetch()} />
       <section

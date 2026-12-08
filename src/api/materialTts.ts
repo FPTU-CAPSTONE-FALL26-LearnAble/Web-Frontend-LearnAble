@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { subjectSchema, topicSchema } from "@/api/catalog";
 import { ApiFailure, envelopeFailure, request } from "@/api/client";
 
 const audioSchema = z.object({
@@ -93,6 +94,7 @@ export type MaterialTtsBatch = z.infer<typeof batchSchema>;
 
 const materialInfoSchema = z.object({
   materialId: z.string(),
+  topicId: z.string().nullable().optional(),
   title: z.string().nullable(),
   fileName: z.string().nullable(),
   materialType: z.string().nullable(),
@@ -101,6 +103,12 @@ const materialInfoSchema = z.object({
 
 export const getMaterialAudioInfo = (materialId: string) =>
   unwrap(`/LearningMaterials/${materialId}`, materialInfoSchema);
+
+export async function getMaterialPlacement(topicId: string) {
+  const topic = await unwrap(`/Topics/${encodeURIComponent(topicId)}`, topicSchema);
+  const subject = await unwrap(`/Subjects/${encodeURIComponent(topic.subjectId)}`, subjectSchema);
+  return { topic, subject };
+}
 
 export const getMaterialFileLink = (materialId: string) =>
   unwrap(`/LearningMaterials/${materialId}/file`, linkSchema);
