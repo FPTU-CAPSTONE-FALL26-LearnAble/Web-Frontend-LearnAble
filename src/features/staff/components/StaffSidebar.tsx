@@ -6,6 +6,7 @@ import {
   DoorOpen,
   FileSpreadsheet,
   GraduationCap,
+  KeyRound,
   LayoutDashboard,
   LibraryBig,
   LogOut,
@@ -218,6 +219,7 @@ export function StaffSidebar({
           <Avatar title={user.fullName}>
             <AvatarFallback>{initials}</AvatarFallback>
           </Avatar>
+          <SidebarRailLink to="/staff/account/password" label="Change password" icon={KeyRound} />
           <SidebarRailButton label="Sign out" icon={LogOut} onClick={onSignOut} />
         </div>
       </div>
@@ -260,6 +262,16 @@ export function StaffSidebar({
               Staff workspace
             </p>
           </div>
+          <Button variant="ghost" size="icon" className="size-11" asChild>
+            <NavLink
+              to="/staff/account/password"
+              onClick={onNavigate}
+              aria-label="Change password"
+              title="Change password"
+            >
+              <KeyRound aria-hidden />
+            </NavLink>
+          </Button>
           <Button
             variant="ghost"
             size="icon"

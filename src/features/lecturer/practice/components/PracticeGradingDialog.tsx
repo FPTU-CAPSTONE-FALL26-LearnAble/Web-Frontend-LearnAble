@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { describeError } from "@/app/providers";
-import { getPracticeGrading, gradePracticeQuestion } from "@/api/practiceSessions";
+import { getPracticeAttemptGrading, getPracticeGrading, gradePracticeAttemptQuestion, gradePracticeQuestion } from "@/api/practiceSessions";
 import { CodingQuestionDetails } from "@/features/examiner/components/CodingQuestionDetails";
 import { CodingGradingWorkspace, ReadOnlySubmission } from "@/features/shared/CodingGradingWorkspace";
 import { Button } from "@/shared/ui/primitives/button";
@@ -11,17 +11,21 @@ import { Label } from "@/shared/ui/primitives/label";
 import { Textarea } from "@/shared/ui/primitives/textarea";
 import { toast } from "@/shared/ui/primitives/toast";
 
-type Props = { sessionId: string; attemptId: string | null; studentName: string; onClose: () => void };
+/**
+ * `sessionId` names a scheduled practice session. Leave it out for an attempt of
+ * a self-paced practice activity, which the server grades by attempt id alone.
+ */
+type Props = { sessionId?: string; attemptId: string | null; studentName: string; onClose: () => void; onGraded?: () => void };
 
-export function PracticeGradingDialog({ sessionId, attemptId, studentName, onClose }: Props) {
+export function PracticeGradingDialog({ sessionId, attemptId, studentName, onClose, onGraded }: Props) {
   const client = useQueryClient();
   const [questionId, setQuestionId] = useState("");
   const [score, setScore] = useState("");
   const [feedback, setFeedback] = useState("");
-  const key = ["lecturer", "practice-grading", sessionId, attemptId];
+  const key = ["lecturer", "practice-grading", sessionId ?? "self-paced", attemptId];
   const grading = useQuery({
     queryKey: key,
-    queryFn: () => getPracticeGrading(sessionId, attemptId!),
+    queryFn: () => (sessionId ? getPracticeGrading(sessionId, attemptId!) : getPracticeAttemptGrading(attemptId!)),
     enabled: Boolean(attemptId),
     retry: false,
   });
@@ -36,14 +40,16 @@ export function PracticeGradingDialog({ sessionId, attemptId, studentName, onClo
   const parsedScore = Number(score);
   const validScore = score.trim() !== "" && Number.isFinite(parsedScore) && parsedScore >= 0 && Boolean(selected) && parsedScore <= selected.maxScore;
   const save = useMutation({
-    mutationFn: () => gradePracticeQuestion(sessionId, attemptId!, selected!.attemptQuestionId, {
-      expectedRevision: grading.data!.revision,
-      score: parsedScore,
-      feedback: feedback.trim() || null,
-    }),
+    mutationFn: () => {
+      const input = { expectedRevision: grading.data!.revision, score: parsedScore, feedback: feedback.trim() || null };
+      return sessionId
+        ? gradePracticeQuestion(sessionId, attemptId!, selected!.attemptQuestionId, input)
+        : gradePracticeAttemptQuestion(attemptId!, selected!.attemptQuestionId, input);
+    },
     onSuccess: async (updated) => {
       client.setQueryData(key, updated);
-      await client.invalidateQueries({ queryKey: ["lecturer", "practice-session", sessionId] });
+      if (sessionId) await client.invalidateQueries({ queryKey: ["lecturer", "practice-session", sessionId] });
+      onGraded?.();
       toast({ title: "Grade saved", variant: "success" });
     },
     onError: (error) => toast({ title: "Grade could not be saved", description: describeError(error), variant: "error" }),

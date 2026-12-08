@@ -1,5 +1,7 @@
+import { ExportExcelButton } from "@/components/workbench/ExportExcelButton";
+import { useDebouncedSearch, useDebouncedValue } from "@/lib/useDebouncedSearch";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Megaphone, Plus } from "lucide-react";
 import {
   archiveManagedNotification,
@@ -107,8 +109,7 @@ const audienceText = (row: ManagedNotification) =>
 
 export function SystemAnnouncementsRoute() {
   useRouteAnnouncer("System announcements · LearnAble Admin", "System announcements");
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState("");
+  const { query, setQuery, search, searchNow, reset: resetSearch } = useDebouncedSearch(() => setPage(1));
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
   const [size, setSize] = useState("10");
@@ -131,9 +132,11 @@ export function SystemAnnouncementsRoute() {
   const rows = filtered.slice((page - 1) * Number(size), page * Number(size));
 
   const formOpen = creating || editing !== null;
+  const candidateKeyword = useDebouncedValue(candidateQuery.trim());
   const candidates = useQuery({
-    queryKey: adminKeys.list(resource, ["candidates", candidateQuery]),
-    queryFn: () => getNotificationRecipientCandidates(candidateQuery),
+    queryKey: adminKeys.list(resource, ["candidates", candidateKeyword]),
+    queryFn: () => getNotificationRecipientCandidates(candidateKeyword),
+    placeholderData: keepPreviousData,
     enabled: formOpen && draft.audience === "Users",
   });
 
@@ -204,12 +207,11 @@ export function SystemAnnouncementsRoute() {
         query={query}
         onQueryChange={setQuery}
         onSearch={() => {
-          setSearch(query.trim());
+          searchNow();
           setPage(1);
         }}
         onReset={() => {
-          setQuery("");
-          setSearch("");
+          resetSearch();
           setStatus("all");
           setPage(1);
         }}
@@ -231,6 +233,23 @@ export function SystemAnnouncementsRoute() {
       </FilterPanel>
 
       <TablePanel
+        actions={
+          <ExportExcelButton
+            name="announcements"
+            sheet="Announcements"
+            disabled={list.isPending}
+            load={() => filtered}
+            columns={[
+              { header: "Title", value: (row) => row.title },
+              { header: "Content", value: (row) => row.content },
+              { header: "Type", value: (row) => typeLabel(row.notificationType) },
+              { header: "Recipients", value: (row) => audienceText(row) },
+              { header: "Status", value: (row) => statusText[row.status] ?? row.status },
+              { header: "Published", value: (row) => row.publishedAt ? formatDateTime(row.publishedAt) : "Not yet" },
+              { header: "Expires", value: (row) => row.expiresAt ? formatDateTime(row.expiresAt) : "" },
+            ]}
+          />
+        }
         heading="All announcements"
         shown={rows.length}
         total={filtered.length}

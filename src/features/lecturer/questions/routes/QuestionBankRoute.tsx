@@ -1,3 +1,5 @@
+import { ExportExcelButton } from "@/components/workbench/ExportExcelButton";
+import { useDebouncedSearch } from "@/lib/useDebouncedSearch";
 import { useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "react-router";
@@ -62,8 +64,7 @@ export function QuestionBankRoute({
 }) {
   const title = purpose === "practice" ? "Practice Questions" : "Exam Questions";
   useRouteAnnouncer(title, title);
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState("");
+  const { query, setQuery, search, searchNow, reset: resetSearch } = useDebouncedSearch(() => setPage(1));
   const [filters, setFilters] = useState(defaults);
   const [page, setPage] = useState(1);
   const [size, setSize] = useState("10");
@@ -206,8 +207,7 @@ export function QuestionBankRoute({
   };
   const reset = () => {
     setFilters({ ...defaults, examType: purposeExamTypes[0]?.examTypeId ?? "" });
-    setQuery("");
-    setSearch("");
+    resetSearch();
     setPage(1);
     setSelected([]);
   };
@@ -260,7 +260,7 @@ export function QuestionBankRoute({
             className="flex flex-wrap gap-2"
             onSubmit={(event) => {
               event.preventDefault();
-              setSearch(query.trim());
+              searchNow();
               setPage(1);
               setSelected([]);
             }}
@@ -302,6 +302,26 @@ export function QuestionBankRoute({
             <Button type="button" size="exam" className="w-40" variant="outline" onClick={reset}>
               Reset filters
             </Button>
+            <ExportExcelButton<ManagedQuestion>
+              size="exam"
+              name={purpose === "practice" ? "practice-questions" : "exam-questions"}
+              sheet={title}
+              disabled={bank.list.isPending}
+              load={bank.readEveryManaged}
+              columns={[
+                { header: "Question ID", value: (row) => row.id },
+                { header: "Content", value: (row) => row.content },
+                { header: "Type", value: (row) => row.type },
+                { header: "Difficulty", value: (row) => row.difficulty },
+                { header: "Score", value: (row) => row.score },
+                { header: "Exam type", value: (row) => row.examTypeName },
+                { header: "Course", value: (row) => `${row.subjectCode} · ${row.subjectName}` },
+                { header: "Topic", value: (row) => row.topic },
+                { header: "Status", value: (row) => row.status },
+                { header: "Readiness", value: (row) => row.readiness },
+                { header: "Updated", value: (row) => new Date(row.updatedAt).toLocaleDateString("en-GB") },
+              ]}
+            />
           </form>
           {filtersHidden ? (
             <ul aria-label="Active filters" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">

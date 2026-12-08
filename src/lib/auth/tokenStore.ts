@@ -19,6 +19,8 @@ export interface AuthTokens {
 }
 
 const KEY = "learnable.auth.tokens";
+/** Where the tokens are kept, for code that must tell a per-tab session from a shared one. */
+export const TOKEN_KEY = KEY;
 
 function readTokens(): AuthTokens | null {
   const raw = localStorage.getItem(KEY) ?? sessionStorage.getItem(KEY);

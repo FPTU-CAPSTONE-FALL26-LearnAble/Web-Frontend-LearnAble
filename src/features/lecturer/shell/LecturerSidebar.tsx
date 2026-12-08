@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   LogOut,
   FlaskConical,
+  Repeat,
   MonitorCog,
 } from "lucide-react";
 import type { User } from "@/api/auth";
@@ -65,6 +66,7 @@ const examLinks = [
     path: "/lecturer/practice-sessions",
     icon: FlaskConical,
   },
+  { label: "Self-paced Practice", path: "/lecturer/practice-activities", icon: Repeat },
 ];
 
 const navigation = [

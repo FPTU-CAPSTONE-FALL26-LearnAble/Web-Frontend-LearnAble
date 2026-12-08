@@ -1,8 +1,9 @@
 import { PersonAvatar } from "@/components/workbench/PersonAvatar";
 /* eslint-disable jsx-a11y/label-has-associated-control, shadcn/no-restyle -- Native wrapped labels remain associated; status rows follow existing table surfaces. */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, BellRing, Eye, Pencil, Search, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { useDebouncedValue } from "@/lib/useDebouncedSearch";
 import { archiveManagedNotification, createManagedNotification, deleteManagedNotification, getManagedNotifications, getNotificationRecipientCandidates, getNotificationRecipients, publishManagedNotification, updateManagedNotification, type ManagedNotification, type NotificationWriteInput } from "@/api/notifications";
 import { Button } from "@/shared/ui/primitives/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/primitives/card";
@@ -31,7 +32,8 @@ export function NotificationManagementRoute() {
   const [recipientTarget, setRecipientTarget] = useState<ManagedNotification | null>(null);
   const [destructiveTarget, setDestructiveTarget] = useState<{ action: "delete" | "archive"; notification: ManagedNotification } | null>(null);
   const notifications = useQuery({ queryKey: ["managed-notifications"], queryFn: getManagedNotifications });
-  const candidates = useQuery({ queryKey: ["notification-recipient-candidates", candidateSearch, candidateRole], queryFn: () => getNotificationRecipientCandidates(candidateSearch, candidateRole || undefined), enabled: form.audience.type === "Users" });
+  const candidateKeyword = useDebouncedValue(candidateSearch.trim());
+  const candidates = useQuery({ queryKey: ["notification-recipient-candidates", candidateKeyword, candidateRole], queryFn: () => getNotificationRecipientCandidates(candidateKeyword, candidateRole || undefined), placeholderData: keepPreviousData, enabled: form.audience.type === "Users" });
   const refresh = () => client.invalidateQueries({ queryKey: ["managed-notifications"] });
   const payload = (): NotificationWriteInput => ({
     ...form,

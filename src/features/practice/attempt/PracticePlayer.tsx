@@ -1,0 +1,240 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { describeError } from "@/app/providers";
+import type { AnswerOperation, StoredAnswer, StudentQuestion } from "@/api/assessmentAttempt";
+import { isSupportedCoding, toPlayerQuestions } from "@/features/practice/attempt/playerMapping";
+import { useCodeRuns } from "@/features/practice/attempt/useCodeRuns";
+import {
+  formatRemaining,
+  useAttemptAnswers,
+  useRemainingSeconds,
+} from "@/features/practice/attempt/useAttemptAnswers";
+import { plantUmlRenderer } from "@/lib/plantUml";
+import { announce } from "@/shared/a11y/announcer";
+import { vi } from "@/shared/strings/vi";
+import { AssessmentPlayer } from "@/shared/ui/patterns/exam/AssessmentPlayer";
+import { SaveStatus } from "@/shared/ui/patterns/exam/SaveStatus";
+import type { PlayerNavigation } from "@/shared/ui/patterns/exam/assessment-player-types";
+import { Button } from "@/shared/ui/primitives/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/ui/primitives/dialog";
+
+const t = vi.practice;
+
+/** Who is taking the attempt, as the player's top bar shows it. */
+export type Candidate = { id: string; name: string };
+
+/** Remembers where the student was and what they flagged, for a reload of the same attempt. */
+function useSessionState<T>(key: string, initial: T) {
+  const [value, setValue] = useState<T>(() => {
+    try {
+      const stored = sessionStorage.getItem(key);
+      return stored ? (JSON.parse(stored) as T) : initial;
+    } catch {
+      return initial;
+    }
+  });
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      // Without storage a reload simply starts from the contents.
+    }
+  }, [key, value]);
+  return [value, setValue] as const;
+}
+
+export type PracticePlayerProps = {
+  title: string;
+  candidate: Candidate;
+  attemptId: string;
+  /**
+   * Names this player's place and flags in session storage. It must identify
+   * the student and the attempt, so neither another student nor another
+   * attempt of the same paper picks them up.
+   */
+  storageScope: string;
+  questions: StudentQuestion[];
+  stored: StoredAnswer[];
+  /**
+   * The server's deadline and clock for this attempt. `null` when the attempt
+   * is not timed: no countdown is shown and nothing is submitted by a timer.
+   */
+  deadline: { deadlineAt: string; serverNow: string } | null;
+  /** Saves one answer to this attempt. */
+  save: (operation: AnswerOperation) => Promise<{ acceptedRevision: number }>;
+  /** Submits this attempt with the answers not yet confirmed. Rejects when the submit fails. */
+  submit: (finalAnswers: AnswerOperation[]) => Promise<void>;
+  /** Runs once the submit is accepted: refresh what changed and leave the player. */
+  onSubmitted: () => void | Promise<void>;
+  /** The practice session whose code-run API serves this attempt; `null` when there is none. */
+  codeRunSessionId: string | null;
+  /** A message that replaces the usual ones and locks the player, e.g. the attempt was closed elsewhere. */
+  closedNotice?: ReactNode;
+};
+
+/**
+ * One practice attempt in the same full-window `AssessmentPlayer` as an exam.
+ * Every save, run and submit goes to the attempt this player was opened for;
+ * the host remounts it (`key={attemptId}`) when the attempt changes, so no
+ * answer, flag or pending save crosses from one attempt to another.
+ */
+export function PracticePlayer({
+  title,
+  candidate,
+  attemptId,
+  storageScope,
+  questions: attemptQuestions,
+  stored,
+  deadline,
+  save,
+  submit: submitAttempt,
+  onSubmitted,
+  codeRunSessionId,
+  closedNotice,
+}: PracticePlayerProps) {
+  const questions = useMemo(() => toPlayerQuestions(attemptQuestions), [attemptQuestions]);
+  const byId = useMemo(() => new Map(attemptQuestions.map((q) => [q.attemptQuestionId, q])), [attemptQuestions]);
+  const { answers, change, saveState, saveFailed, finalAnswers, savedRevision } = useAttemptAnswers({
+    questions: attemptQuestions,
+    stored,
+    save,
+  });
+  const runCode = useCodeRuns({
+    sessionId: codeRunSessionId ?? "",
+    attemptId,
+    questions: attemptQuestions,
+    savedRevision,
+  });
+
+  const storageKey = `learnable.practice.${storageScope}`;
+  const [navigation, setNavigation] = useSessionState<PlayerNavigation>(`${storageKey}.position`, {
+    questionId: null,
+    view: "contents",
+    filter: "all",
+  });
+  const [flagged, setFlagged] = useSessionState<string[]>(`${storageKey}.flags`, []);
+  const [showTimer, setShowTimer] = useState(true);
+  const [confirming, setConfirming] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const seconds = useRemainingSeconds(deadline?.deadlineAt ?? null, deadline?.serverNow ?? "");
+  const timeUp = seconds === 0;
+  const closed = Boolean(closedNotice);
+
+  const submit = async () => {
+    if (submitting || closed) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      await submitAttempt(await finalAnswers());
+      announce(t.submitted);
+      try {
+        sessionStorage.removeItem(`${storageKey}.position`);
+        sessionStorage.removeItem(`${storageKey}.flags`);
+      } catch {
+        // Nothing to clean up without storage.
+      }
+      await onSubmitted();
+    } catch (error) {
+      setSubmitError(`${t.submitFailed} ${describeError(error)}`);
+      setSubmitting(false);
+    }
+  };
+
+  // When the time runs out the attempt is handed in with what is on screen.
+  const submittedAtDeadline = useRef(false);
+  useEffect(() => {
+    if (!timeUp || submittedAtDeadline.current) return;
+    submittedAtDeadline.current = true;
+    setConfirming(false);
+    announce(t.timeUp);
+    void submit();
+    // `submit` reads the latest answers through refs; running once at the deadline is the intent.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timeUp]);
+
+  const current = navigation.view === "question" && navigation.questionId ? byId.get(navigation.questionId) : undefined;
+  // A coding question the web editor cannot edit (not C) is shown but not answerable.
+  const unsupportedCoding = current?.questionType === "Coding" && !isSupportedCoding(current);
+  const answered = questions.filter((q) => {
+    const value = answers[q.id];
+    return Array.isArray(value) ? value.length > 0 : Boolean(value);
+  }).length;
+
+  const feedback = closed ? (
+    <div role="alert" className="mx-2 mb-2 rounded border-2 border-foreground px-4 py-3 font-semibold">
+      {closedNotice}
+    </div>
+  ) : submitError ? (
+    <p role="alert" className="mx-2 mb-2 rounded border-2 border-destructive px-4 py-3 font-semibold text-destructive">
+      {submitError}
+    </p>
+  ) : timeUp ? (
+    <p role="alert" className="mx-2 mb-2 rounded border-2 border-foreground px-4 py-3 font-semibold">
+      {t.timeUp}
+    </p>
+  ) : saveFailed ? (
+    <p role="alert" className="mx-2 mb-2 rounded border-2 border-destructive px-4 py-3 font-semibold text-destructive">
+      {t.saveFailed}
+    </p>
+  ) : unsupportedCoding ? (
+    <p className="mx-2 mb-2 rounded border-2 border-foreground px-4 py-3 font-semibold">{t.codingUnsupported}</p>
+  ) : null;
+
+  return (
+    <>
+      <AssessmentPlayer
+        title={title}
+        candidate={candidate}
+        questions={questions}
+        answers={answers}
+        flagged={flagged}
+        onAnswerChange={change}
+        onToggleFlag={(questionId) =>
+          setFlagged((items) =>
+            items.includes(questionId) ? items.filter((id) => id !== questionId) : [...items, questionId],
+          )
+        }
+        navigation={navigation}
+        onNavigationChange={setNavigation}
+        timer={
+          seconds !== null && showTimer ? <span aria-live="off">{t.remaining(formatRemaining(seconds))}</span> : undefined
+        }
+        saveStatus={<SaveStatus state={saveState} />}
+        interactionLocked={submitting || timeUp || closed}
+        enabledSettings={seconds !== null ? ["remainingTime"] : []}
+        onSelectSetting={(setting) => {
+          if (setting === "remainingTime") setShowTimer((shown) => !shown);
+        }}
+        onGoToSubmission={() => setConfirming(true)}
+        onRunCode={codeRunSessionId ? runCode : undefined}
+        onRenderPlantUml={plantUmlRenderer}
+        feedback={feedback}
+        focusOnMount
+      />
+      <Dialog open={confirming && !closed} onOpenChange={(open) => !submitting && setConfirming(open)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t.submitTitle}</DialogTitle>
+            <DialogDescription>{t.submitBody(answered, questions.length)}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="secondary" size="xl" onClick={() => setConfirming(false)} disabled={submitting}>
+              {t.keepWorking}
+            </Button>
+            <Button size="xl" onClick={() => void submit()} disabled={submitting}>
+              {submitting ? t.submitting : t.submit}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

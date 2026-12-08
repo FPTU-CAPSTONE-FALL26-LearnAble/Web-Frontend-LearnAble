@@ -1,5 +1,9 @@
+import { TopicsImport } from "../components/CatalogImports";
+import { ExportExcelButton } from "@/components/workbench/ExportExcelButton";
+import { fetchAllPages } from "@/api/pagination";
+import { useDebouncedSearch } from "@/lib/useDebouncedSearch";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { CheckCircle2, ListTree, Plus, PowerOff } from "lucide-react";
 import {
   createTopic,
@@ -55,8 +59,7 @@ const emptyDraft: Draft = {
 
 export function TopicsRoute() {
   useRouteAnnouncer("Topics · LearnAble Admin", "Topics");
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState("");
+  const { query, setQuery, search, searchNow, reset: resetSearch } = useDebouncedSearch(() => setPage(1));
   const [subject, setSubject] = useState("all");
   const [active, setActive] = useState("all");
   const [page, setPage] = useState(1);
@@ -71,6 +74,7 @@ export function TopicsRoute() {
   const subjectRows = subjects.data?.items ?? [];
 
   const list = useQuery({
+    placeholderData: keepPreviousData,
     queryKey: adminKeys.list("topics", [
       search,
       subject,
@@ -137,8 +141,7 @@ export function TopicsRoute() {
     else update.mutate();
   };
   const reset = () => {
-    setQuery("");
-    setSearch("");
+    resetSearch();
     setSubject("all");
     setActive("all");
     setPage(1);
@@ -202,7 +205,7 @@ export function TopicsRoute() {
         query={query}
         onQueryChange={setQuery}
         onSearch={() => {
-          setSearch(query.trim());
+          searchNow();
           setPage(1);
         }}
         onReset={reset}
@@ -243,6 +246,28 @@ export function TopicsRoute() {
       />
 
       <TablePanel
+        actions={
+          <>
+          <TopicsImport />
+          <ExportExcelButton
+            name="topics"
+            sheet="Topics"
+            disabled={list.isPending}
+            load={() =>
+              fetchAllPages((PageNumber, PageSize) =>
+                getAdminTopics({ SearchTerm: search, SubjectId: subject === "all" ? undefined : subject, IsActive: active === "all" ? undefined : active === "active", PageNumber, PageSize }),
+              ).then((result) => result.items)}
+            columns={[
+              { header: "Code", value: (row) => row.topicCode },
+              { header: "Topic", value: (row) => row.topicName },
+              { header: "Description", value: (row) => row.description },
+              { header: "Subject", value: (row) => subjectLabel(subjectRows, row.subjectId) ?? "Not available" },
+              { header: "Status", value: (row) => row.isActive ? "Active" : "Inactive" },
+              { header: "Last updated", value: (row) => formatDate(row.updatedAt) },
+            ]}
+          />
+          </>
+        }
         heading="All topics"
         shown={rows.length}
         total={list.data?.totalCount ?? 0}

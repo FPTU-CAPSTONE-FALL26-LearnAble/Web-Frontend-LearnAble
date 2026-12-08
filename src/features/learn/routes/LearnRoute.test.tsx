@@ -97,15 +97,19 @@ describe("LearnRoute", () => {
     view();
     const search = await screen.findByRole("searchbox", { name: "Search materials" });
     await userEvent.type(search, "tap hop");
-    expect(screen.getByRole("status")).toHaveTextContent("1 material");
+    // The list waits for the typing to pause, so the count is spoken once, not once a key.
+    expect(screen.getByRole("status")).toHaveTextContent("2 materials");
+    expect(await screen.findByText("1 material")).toHaveRole("status");
+    expect(search).toHaveFocus();
     expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/learn/sets"]);
 
     await userEvent.clear(search);
     await userEvent.type(search, "zzz");
-    expect(screen.getByRole("status")).toHaveTextContent("No materials found");
+    expect(await screen.findByText("No materials found")).toHaveRole("status");
     expect(screen.getByText("No material matches. Try another word or another subject.")).toBeInTheDocument();
 
     await userEvent.clear(search);
+    expect(await screen.findByText("2 materials")).toHaveRole("status");
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Subject" }), "subject-1");
     expect(screen.getByRole("status")).toHaveTextContent("1 material");
     expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(1);

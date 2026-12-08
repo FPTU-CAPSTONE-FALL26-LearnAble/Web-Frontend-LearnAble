@@ -71,7 +71,8 @@ export function ConversationHistory({
               <li
                 key={conversation.conversationId}
                 className={cn(
-                  "flex items-stretch gap-2 rounded-xl border-2",
+                  // Stacked: the title gets the full width, and Delete sits on its own row below it.
+                  "flex flex-col rounded-xl border-2",
                   selected ? "border-foreground bg-muted" : "border-border",
                 )}
               >
@@ -80,24 +81,26 @@ export function ConversationHistory({
                   aria-current={selected ? "true" : undefined}
                   aria-label={t.openConversation(title)}
                   onClick={() => onSelect(conversation.conversationId)}
-                  className="min-h-14 min-w-0 flex-1 rounded-xl px-4 py-2 text-left hover:bg-muted focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  className="min-h-14 w-full rounded-xl px-4 py-3 text-left hover:bg-muted focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
                   <span className="block text-xl font-bold break-words">{title}</span>
-                  <span className="block text-base">
+                  <span className="mt-1 block text-base text-muted-foreground">
                     {selected ? `${t.current} · ` : null}
                     {conversation.updatedAt ? t.lastActive(formatActivity(conversation.updatedAt)) : null}
                   </span>
                 </button>
-                <Button
-                  variant="ghost"
-                  size="exam"
-                  className={cn(ACTION, "self-center")}
-                  aria-label={t.deleteConversationFor(title)}
-                  onClick={() => onDelete(conversation)}
-                >
-                  <Trash2 aria-hidden />
-                  {t.deleteConversation}
-                </Button>
+                <div className="flex justify-end border-t-2 border-border px-2 py-1">
+                  <Button
+                    variant="ghost"
+                    size="exam"
+                    className={ACTION}
+                    aria-label={t.deleteConversationFor(title)}
+                    onClick={() => onDelete(conversation)}
+                  >
+                    <Trash2 aria-hidden />
+                    {t.deleteConversation}
+                  </Button>
+                </div>
               </li>
             );
           })}

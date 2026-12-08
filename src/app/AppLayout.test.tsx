@@ -127,4 +127,16 @@ describe("AppLayout student navigation", () => {
     expect(within(within_).getByText("open")).toBeInTheDocument();
     expect(within(within_).queryByText("back to menu")).not.toBeInTheDocument();
   });
+
+  it("folds the key bar away with ? and brings it back", async () => {
+    vi.mocked(getUnreadNotificationCount).mockResolvedValue({ unreadCount: 0 });
+    localStorage.removeItem("learnable.keyBar");
+    view();
+    const footer = within(screen.getByRole("contentinfo"));
+    expect(footer.getByRole("group", { name: "Keyboard keys" })).toBeVisible();
+    await userEvent.keyboard("?");
+    expect(footer.queryByRole("group", { name: "Keyboard keys" })).not.toBeInTheDocument();
+    await userEvent.click(footer.getByRole("button", { name: "Show keys" }));
+    expect(footer.getByRole("group", { name: "Keyboard keys" })).toBeVisible();
+  });
 });

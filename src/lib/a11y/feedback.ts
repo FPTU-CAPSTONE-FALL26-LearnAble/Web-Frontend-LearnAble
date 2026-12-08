@@ -4,7 +4,7 @@ import { announce, onAnnounce } from "@/shared/a11y/announcer";
 import { onStudentFacingPage } from "@/lib/a11y/area";
 import { useTtsStore } from "@/lib/a11y/ttsStore";
 import { studentVoicesAndThemes } from "@/lib/a11y/voicesAndThemesPolicy";
-import { clampSpeed, resolveVoice } from "@/shared/a11y/voicesAndThemes";
+import { clampSpeed, isNoveltyVoice, resolveVoice } from "@/shared/a11y/voicesAndThemes";
 import { getLocale } from "@/shared/strings/catalog";
 
 /**
@@ -116,8 +116,12 @@ function pickVoice(): SpeechSynthesisVoice | null {
   const speaks = (voice: SpeechSynthesisVoice) => voice.lang.toLowerCase().startsWith(language);
   // Only voices LearnAble offers (UC-62); with none installed, the device's own voice still reads.
   const offered = resolveVoice(studentVoicesAndThemes(), voices, language === "vi" ? "vi-VN" : "en-US", voiceUri).voice;
-  return offered ?? voices.find(speaks) ?? null;
+  // Never a joke or singing voice (macOS "Albert", "Cellos"...): with nothing better, the browser picks for the language.
+  return offered ?? voices.find((voice) => speaks(voice) && !isNoveltyVoice(voice)) ?? null;
 }
+
+// Chrome loads the device's voices in the background: asking early means they are there for the first message.
+if (typeof speechSynthesis !== "undefined") speechSynthesis.getVoices();
 
 /**
  * Whether LearnAble is talking: "stopped" means the student stopped it part

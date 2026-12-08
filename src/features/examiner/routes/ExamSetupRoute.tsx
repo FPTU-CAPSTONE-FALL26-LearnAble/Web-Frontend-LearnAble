@@ -1,4 +1,5 @@
 /* eslint-disable jsx-a11y/label-has-associated-control -- Radix checkbox labels provide the accessible control name. */
+import { ChoiceSelect } from "@/components/workbench/Fields";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowRight, BookOpenCheck, FileText, Shuffle } from "lucide-react";
@@ -215,8 +216,8 @@ export function ExamSetupRoute() {
             <div className="grid gap-5 sm:grid-cols-2">
               <div className="sm:col-span-2"><Field label="Paper purpose"><Select disabled={editing} value={draft.purpose} onValueChange={(value: "Official" | "Practice") => updateConfiguration({ purpose: value, examTypeId: "", cameraRequired: value !== "Practice" })}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Official">Official exam</SelectItem><SelectItem value="Practice">Practice</SelectItem></SelectContent></Select></Field></div>
               <div className="sm:col-span-2"><div className="grid min-w-0 gap-2 text-sm font-semibold"><span>Subject</span><SubjectSearchSelect disabled={editing} value={draft.subjectId} subjects={subjects.data?.items ?? []} onChange={(subjectId) => updateConfiguration({ subjectId })} /></div></div>
-              <Field label="Semester"><Select disabled={editing} value={draft.semesterId} onValueChange={(semesterId) => updateConfiguration({ semesterId })}><SelectTrigger className="w-full"><SelectValue placeholder="Select semester" /></SelectTrigger><SelectContent>{semesters.data?.items.map((item) => <SelectItem key={item.semesterId} value={item.semesterId}>{item.semesterName} · {item.academicYear}</SelectItem>)}</SelectContent></Select></Field>
-              <Field label="Exam type"><Select disabled={editing} value={draft.examTypeId} onValueChange={(examTypeId) => updateConfiguration({ examTypeId })}><SelectTrigger className="w-full"><SelectValue placeholder="Select exam type" /></SelectTrigger><SelectContent>{buildExamTypeOptions(purposeExamTypes).map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent></Select></Field>
+              <Field label="Semester"><ChoiceSelect label="Semester" disabled={editing} value={draft.semesterId} onChange={(semesterId) => updateConfiguration({ semesterId })} placeholder="Select semester" options={(semesters.data?.items ?? []).map((item) => ({ value: item.semesterId, label: `${item.semesterName} · ${item.academicYear}` }))} /></Field>
+              <Field label="Exam type"><ChoiceSelect label="Exam type" disabled={editing} value={draft.examTypeId} onChange={(examTypeId) => updateConfiguration({ examTypeId })} placeholder="Select exam type" options={buildExamTypeOptions(purposeExamTypes)} /></Field>
               {examTypes.isSuccess && purposeExamTypes.length === 0 ? <p role="alert" className="sm:col-span-2 text-sm text-destructive">No active exam type is available. Ask an administrator to enable one.</p> : null}
             </div>
           </div>

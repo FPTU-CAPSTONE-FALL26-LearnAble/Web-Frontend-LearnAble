@@ -1,3 +1,6 @@
+import { ExamTypesImport } from "@/features/admin/components/CatalogImports";
+import { ExportExcelButton } from "@/components/workbench/ExportExcelButton";
+import { useDebouncedSearch } from "@/lib/useDebouncedSearch";
 import { useId, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, ClipboardList, Plus, PowerOff } from "lucide-react";
@@ -78,8 +81,7 @@ export function ExamTypesRoute() {
   useRouteAnnouncer(copy.documentTitle, copy.title);
   const queryClient = useQueryClient();
   const activeId = useId();
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState("");
+  const { query, setQuery, search, searchNow, reset: resetSearch } = useDebouncedSearch(() => setPage(1));
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
   const [size, setSize] = useState("10");
@@ -180,8 +182,7 @@ export function ExamTypesRoute() {
   const fieldError = (...messages: string[]) =>
     errors.find((message) => messages.includes(message));
   const reset = () => {
-    setQuery("");
-    setSearch("");
+    resetSearch();
     setStatus("all");
     setPage(1);
   };
@@ -231,7 +232,7 @@ export function ExamTypesRoute() {
         query={query}
         onQueryChange={setQuery}
         onSearch={() => {
-          setSearch(query.trim());
+          searchNow();
           setPage(1);
         }}
         onReset={reset}
@@ -252,6 +253,23 @@ export function ExamTypesRoute() {
       </FilterPanel>
 
       <TablePanel
+        actions={
+          <>
+          <ExamTypesImport onImported={refreshShared} />
+          <ExportExcelButton
+            name="exam-types"
+            sheet={copy.heading}
+            disabled={list.isPending}
+            load={() => filtered}
+            columns={[
+              { header: copy.columns.code, value: (row) => row.code },
+              { header: copy.columns.name, value: (row) => row.name },
+              { header: copy.columns.description, value: (row) => row.description },
+              { header: copy.columns.status, value: (row) => row.isActive ? copy.active : copy.inactive },
+            ]}
+          />
+          </>
+        }
         heading={copy.heading}
         shown={rows.length}
         total={filtered.length}

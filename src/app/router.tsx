@@ -1,5 +1,5 @@
 import { createBrowserRouter, Navigate, useParams, type RouteObject } from "react-router";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { AppLayout } from "@/app/AppLayout";
 import { LocaleRoot } from "@/app/LocaleRoot";
 import { RequireAuth } from "@/features/auth/components/RequireAuth";
@@ -15,9 +15,15 @@ import { PersonalShortcutsRoute } from "@/features/accessibility/routes/Personal
 import { PracticeListRoute } from "@/features/practice/routes/PracticeListRoute";
 import { PracticeAttemptRoute } from "@/features/practice/routes/PracticeAttemptRoute";
 import { PracticeResultRoute } from "@/features/practice/routes/PracticeResultRoute";
+import { PracticeHistoryRoute, PracticePaperRoute } from "@/features/practice/routes/PracticePaperRoutes";
+import { SelfPacedAttemptRoute } from "@/features/practice/routes/SelfPacedAttemptRoute";
+import { SelfPacedResultRoute } from "@/features/practice/routes/SelfPacedResultRoute";
+import { SelfPacedPracticeProvider } from "@/features/practice/selfPaced/scope";
 import { AssistantRoute } from "@/features/assistant/routes/AssistantRoute";
 import { LearnRoute } from "@/features/learn/routes/LearnRoute";
 import { StudentProfileRoute } from "@/features/profile/routes/StudentProfileRoute";
+import { StudentChangePasswordRoute } from "@/features/profile/routes/StudentChangePasswordRoute";
+import { ChangePasswordRoute } from "@/features/shared/account/ChangePasswordRoute";
 import { LearnReaderRoute } from "@/features/learn/routes/LearnReaderRoute";
 import { ProgressRoute } from "@/features/progress/routes/ProgressRoute";
 import { ResultsListRoute } from "@/features/results/routes/ResultsListRoute";
@@ -39,6 +45,7 @@ import { AccountImportsRoute } from "@/features/staff/routes/AccountImportsRoute
 import { UploadMaterialRoute } from "@/features/lecturer/materials/routes/UploadMaterialRoute";
 import { MaterialAudioStudioRoute } from "@/features/lecturer/materials/routes/MaterialAudioStudioRoute";
 import { PracticeSessionsRoute } from "@/features/lecturer/practice/routes/PracticeSessionsRoute";
+import { PracticeActivitiesRoute } from "@/features/lecturer/practice/routes/PracticeActivitiesRoute";
 import { CodingJobsRoute } from "@/features/shared/CodingJobsRoute";
 import { ExamScheduleRoute } from "@/features/lecturer/exams/routes/ExamScheduleRoute";
 import { SharedShiftRoute } from "@/features/examiner/routes/SharedShiftRoute";
@@ -121,13 +128,27 @@ import { NotificationManagementRoute } from "@/features/notifications/routes/Not
 import { useAuthStore } from "@/features/auth/store/authStore";
 
 /** The practice player shows who is taking the attempt; features do not read the auth store themselves. */
-function PracticeAttemptPage() {
+function usePracticeCandidate() {
   const user = useAuthStore((state) => state.user);
-  return (
-    <PracticeAttemptRoute
-      candidate={{ id: user?.email?.split("@")[0] ?? "", name: user?.fullName ?? "" }}
-    />
-  );
+  return { id: user?.email?.split("@")[0] ?? "", name: user?.fullName ?? "" };
+}
+
+function PracticeAttemptPage() {
+  return <PracticeAttemptRoute candidate={usePracticeCandidate()} />;
+}
+
+/**
+ * Self-paced Practice is scoped to the signed-in student: its cache keys and
+ * the player's drafts start with this id, so another account on the same
+ * device never reads them.
+ */
+function SelfPacedPractice({ children }: { children: ReactNode }) {
+  const studentId = useAuthStore((state) => state.user?.id ?? "");
+  return <SelfPacedPracticeProvider studentId={studentId}>{children}</SelfPacedPracticeProvider>;
+}
+
+function SelfPacedAttemptPage() {
+  return <SelfPacedAttemptRoute candidate={usePracticeCandidate()} />;
 }
 
 /** Students set text size and colours on the sign-in page before typing. */
@@ -237,6 +258,7 @@ const routes: RouteObject[] = [
                 element: <MaterialAudioStudioRoute />,
               },
               { path: "/lecturer/practice-sessions", element: <PracticeSessionsRoute /> },
+              { path: "/lecturer/practice-activities", element: <PracticeActivitiesRoute /> },
               { path: "/lecturer/exams", element: <ExamScheduleRoute /> },
               { path: "/lecturer/exam-papers", element: <ExamBankRoute /> },
               { path: "/lecturer/exam-papers/new/setup", element: <ExamSetupRoute /> },
@@ -250,6 +272,10 @@ const routes: RouteObject[] = [
                 element: <AttendanceRoute />,
               },
               { path: "/lecturer/profile", element: <LecturerProfileRoute /> },
+              {
+                path: "/lecturer/profile/password",
+                element: <ChangePasswordRoute back={{ to: "/lecturer/profile", label: "Back to my profile" }} />,
+              },
               { path: "/lecturer/shortcuts", element: <PersonalShortcutsRoute /> },
               {
                 path: "/lecturer/notifications",
@@ -276,6 +302,7 @@ const routes: RouteObject[] = [
               { path: "/admin/university-requests/:requestId/setup", element: <UniversitySetupRoute /> },
               { path: "/admin/users", element: <UsersRoute /> },
               { path: "/admin/users/import", element: <AdminStaffImportRoute /> },
+              { path: "/admin/account/password", element: <ChangePasswordRoute /> },
               { path: "/admin/monitoring", element: <SystemMonitoringRoute /> },
               { path: "/admin/announcements", element: <SystemAnnouncementsRoute /> },
               { path: "/admin/voice-settings", element: <VoiceSettingsRoute /> },
@@ -311,6 +338,7 @@ const routes: RouteObject[] = [
                 element: <Navigate to="/staff/dashboard" replace />,
               },
               { path: "/staff/dashboard", element: <StaffDashboardRoute /> },
+              { path: "/staff/account/password", element: <ChangePasswordRoute /> },
               { path: "/staff/users", element: <UsersRoute /> },
               { path: "/staff/account-imports", element: <AccountImportsRoute /> },
               {
@@ -349,6 +377,10 @@ const routes: RouteObject[] = [
                 element: <ExaminerDashboardRoute />,
               },
               { path: "/examiner/profile", element: <ExaminerProfileRoute /> },
+              {
+                path: "/examiner/profile/password",
+                element: <ChangePasswordRoute back={{ to: "/examiner/profile", label: "Back to my profile" }} />,
+              },
               { path: "/examiner/sealed-papers", element: <SealedPapersRoute /> },
               { path: "/examiner/schedule/shared/:shiftId", element: <SharedShiftRoute /> },
               {
@@ -408,6 +440,17 @@ const routes: RouteObject[] = [
             path: "/practice/:sessionId",
             element: <PracticeAttemptPage />,
           },
+          // Self-paced Practice: activities a student starts when they like, one address per attempt.
+          {
+            path: "/practice/attempts/:attemptId",
+            element: (
+              <SelfPacedPractice>
+                <SelfPacedAttemptPage />
+              </SelfPacedPractice>
+            ),
+          },
+          { path: "/practice/papers", element: <Navigate to="/practice" replace /> },
+          { path: "/practice/attempts", element: <Navigate to="/practice" replace /> },
           {
             path: "/luyen-tap/:sessionId",
             element: (
@@ -428,11 +471,43 @@ const routes: RouteObject[] = [
               { path: "/exam-schedules/:scheduleId/recording-consent", element: <RecordingConsentRoute /> },
               { path: "/learn", element: <LearnRoute /> },
               { path: "/learn/:materialId", element: <LearnReaderRoute /> },
-              { path: "/practice", element: <PracticeListRoute /> },
+              {
+                path: "/practice",
+                element: (
+                  <SelfPacedPractice>
+                    <PracticeListRoute />
+                  </SelfPacedPractice>
+                ),
+              },
               { path: "/practice/:sessionId/result", element: <PracticeResultRoute /> },
+              {
+                path: "/practice/papers/:practiceId",
+                element: (
+                  <SelfPacedPractice>
+                    <PracticePaperRoute />
+                  </SelfPacedPractice>
+                ),
+              },
+              {
+                path: "/practice/papers/:practiceId/history",
+                element: (
+                  <SelfPacedPractice>
+                    <PracticeHistoryRoute />
+                  </SelfPacedPractice>
+                ),
+              },
+              {
+                path: "/practice/attempts/:attemptId/result",
+                element: (
+                  <SelfPacedPractice>
+                    <SelfPacedResultRoute />
+                  </SelfPacedPractice>
+                ),
+              },
               { path: "/assistant", element: <AssistantRoute /> },
               { path: "/progress", element: <ProgressRoute /> },
               { path: "/profile", element: <StudentProfileRoute /> },
+              { path: "/profile/password", element: <StudentChangePasswordRoute /> },
               { path: "/schedule", element: <ScheduleRoute /> },
               { path: "/notifications", element: <StudentNotificationsRoute /> },
               { path: "/results", element: <ResultsListRoute /> },

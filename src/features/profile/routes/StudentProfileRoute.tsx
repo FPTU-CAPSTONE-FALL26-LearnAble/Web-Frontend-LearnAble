@@ -1,6 +1,8 @@
+import { PageKeys } from "@/lib/a11y/PageKeys";
+import { KeyBadge, shortcut, useNumberedItems, usePageShortcuts } from "@/lib/a11y/pageShortcuts";
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, BookOpen, GraduationCap, Settings, ShieldCheck, UserRound } from "lucide-react";
+import { ArrowRight, BookOpen, GraduationCap, KeyRound, Settings, ShieldCheck, UserRound } from "lucide-react";
 import { Link } from "react-router";
 import { getAccountPhoto } from "@/api/accountPhotos";
 import { getCurriculumSubjects } from "@/api/admin";
@@ -12,7 +14,7 @@ import { localDateFormat } from "@/shared/strings/catalog";
 import { vi } from "@/shared/strings/vi";
 import { cn } from "@/shared/ui/cn";
 
-const SECTION = "flex flex-col gap-5 rounded-lg border-4 border-foreground bg-card p-6";
+const SECTION = "flex flex-col gap-5 rounded-lg border-2 border-border bg-muted p-6";
 const BUTTON =
   "inline-flex min-h-14 w-fit items-center gap-3 rounded-md border-4 border-foreground px-6 text-xl font-extrabold underline-offset-4 hover:underline focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-ring";
 
@@ -41,9 +43,14 @@ const silent = { retry: false, meta: { silent: true } } as const;
  * single column at any text size. Nothing here can be edited: the university
  * keeps these records, and the page says so.
  */
+/** An action on its own line, full width, text on the left. */
+const ROW = "w-full justify-start";
+
 export function StudentProfileRoute() {
   const t = vi.profile;
   useRouteAnnouncer(t.pageTitle, t.title);
+  usePageShortcuts();
+  const numbered = useNumberedItems();
 
   const account = useQuery({ queryKey: ["profile", "account"], queryFn: getMyAccount, ...silent });
   const userId = account.data?.userId;
@@ -102,7 +109,7 @@ export function StudentProfileRoute() {
   return (
     <div className="flex flex-col gap-8 text-lg">
       <header className="flex flex-col gap-3 border-b-4 border-foreground pb-6">
-        <h1 tabIndex={-1} className="text-5xl font-extrabold tracking-tight">
+        <h1 tabIndex={-1} className="text-5xl font-extrabold tracking-tight md:text-7xl">
           {t.title}
         </h1>
         <p className="max-w-prose text-xl">{t.intro}</p>
@@ -130,7 +137,8 @@ export function StudentProfileRoute() {
             </div>
           ) : null}
 
-          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
+          {/* One column, in reading order: who, personal details, studies, account. */}
+          <div className="flex flex-col gap-6">
             {/* Who: the photo and the name a student is known by. */}
             <section aria-labelledby="profile-name" className={cn(SECTION, "items-center text-center")}>
               <div className="flex size-44 items-center justify-center overflow-hidden rounded-lg border-4 border-foreground bg-muted">
@@ -190,7 +198,7 @@ export function StudentProfileRoute() {
                   ) : subjects.data?.length ? (
                     <>
                       <p className="font-bold">{t.subjectsCount(subjects.data.length)}</p>
-                      <ul className="grid gap-2 md:grid-cols-2">
+                      <ul className="flex flex-col gap-2">
                         {subjects.data.map((subject) => (
                           <li key={subject.id} className="flex items-start gap-3 rounded-md border-2 border-border p-3">
                             <BookOpen aria-hidden className="mt-1 size-6 shrink-0" />
@@ -198,7 +206,8 @@ export function StudentProfileRoute() {
                           </li>
                         ))}
                       </ul>
-                      <Link to="/learn" className={BUTTON}>
+                      <Link to="/learn" className={cn(BUTTON, ROW)} {...shortcut(1)}>
+                        <KeyBadge value={1} />
                         {t.openLearn}
                         <ArrowRight aria-hidden className="size-6" />
                       </Link>
@@ -216,7 +225,13 @@ export function StudentProfileRoute() {
                     {account.data.googleLinked == null ? null : account.data.googleLinked ? t.googleYes : t.googleNo}
                   </Detail>
                 </Details>
-                <Link to="/settings/accessibility" className={BUTTON}>
+                <Link to="/profile/password" className={cn(BUTTON, ROW)} {...shortcut(2)}>
+                  <KeyBadge value={2} />
+                  <KeyRound aria-hidden className="size-6" />
+                  {vi.changePassword.link}
+                </Link>
+                <Link to="/settings/accessibility" className={cn(BUTTON, ROW)} {...shortcut(3)}>
+                  <KeyBadge value={3} />
                   <Settings aria-hidden className="size-6" />
                   {t.accessibilityLink}
                 </Link>
@@ -225,6 +240,7 @@ export function StudentProfileRoute() {
           </div>
         </>
       ) : null}
+      <PageKeys keys={[]} navigation={numbered ? [["1–9", vi.app.keys.chooseItem]] : []} />
     </div>
   );
 }
@@ -242,7 +258,7 @@ function Section({ id, title, icon, children }: { id: string; title: string; ico
 }
 
 function Details({ children }: { children: ReactNode }) {
-  return <dl className="grid gap-x-8 gap-y-5 md:grid-cols-2">{children}</dl>;
+  return <dl className="flex flex-col gap-5">{children}</dl>;
 }
 
 function Detail({ term, loading = false, children }: { term: string; loading?: boolean; children: ReactNode }) {

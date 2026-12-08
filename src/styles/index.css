@@ -16,6 +16,8 @@
   --text-4xl: calc(2.25rem * var(--text-scale));
   --text-5xl: calc(3rem * var(--text-scale));
   --text-6xl: calc(3.75rem * var(--text-scale));
+  --text-7xl: calc(4.5rem * var(--text-scale));
+  --text-7xl--line-height: 1.1;
   --container-player: calc(48rem * (1 + (var(--text-scale) - 1) * 0.5));
   --container-navigator: calc(20rem * (1 + (var(--text-scale) - 1) * 0.5));
   /* Coding workspace: split view at or above this width, tabs below. */

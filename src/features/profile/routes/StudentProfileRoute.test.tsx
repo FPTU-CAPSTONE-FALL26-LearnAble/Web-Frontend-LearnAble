@@ -103,7 +103,8 @@ describe("StudentProfileRoute", () => {
     expect(valueOf("Google sign-in")).toHaveTextContent("Not linked");
 
     expect(await screen.findByText("2 subjects")).toBeInTheDocument();
-    const subjects = screen.getByRole("list");
+    // The first list is the subjects; the page's key hints are a list too.
+    const subjects = screen.getAllByRole("list")[0];
     expect(within(subjects).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       "Discrete Mathematics (MAD101)",
       "Object-Oriented Programming (PRO192)",
@@ -159,5 +160,10 @@ describe("StudentProfileRoute", () => {
     expect(alert).toHaveTextContent("Your profile could not be loaded.");
     await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("heading", { level: 2, name: "Nguyễn Văn An" })).toBeInTheDocument();
+  });
+
+  it("links to the change-password page from the account section", async () => {
+    view();
+    expect(await screen.findByRole("link", { name: "Change your password" })).toHaveAttribute("href", "/profile/password");
   });
 });

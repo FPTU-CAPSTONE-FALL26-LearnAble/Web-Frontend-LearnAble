@@ -1,9 +1,11 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, NavLink, Outlet, useNavigate } from "react-router";
 import { AccessibilityCard } from "@/features/accessibility/components/AccessibilityCard";
 import { useKeepVoiceOffered } from "@/features/accessibility/hooks/useKeepVoiceOffered";
 import { AudioGuide, AudioGuideButton } from "@/lib/a11y/AudioGuide";
+import { SpeechToggleButton } from "@/lib/a11y/SpeechToggle";
+import { speak } from "@/lib/a11y/feedback";
 import { LanguageSwitch } from "@/lib/i18n/LanguageSwitch";
 import { getUnreadNotificationCount } from "@/api/notifications";
 import { KeyHints, PAGE_KEYS_SLOT, PAGE_NAV_SLOT } from "@/lib/a11y/PageKeys";
@@ -28,6 +30,15 @@ const navItems = () => [
 ];
 
 /** Layout chung (trừ màn làm bài — màn đó full-screen qua ExamShell). */
+/** One group of the key bar: its name, then its keys; both groups share the name column. */
+const KEY_GROUP = "grid grid-cols-subgrid items-start gap-y-1 sm:col-span-2";
+/** The keys of a group sit in even columns, so every key starts under the one above it. */
+const KEY_LIST = "grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] items-center gap-x-6 gap-y-1";
+const KEYS_SHOWN = "learnable.keyBar";
+const isTyping = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+
 export function AppLayout() {
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
@@ -54,13 +65,35 @@ export function AppLayout() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      if (event.code !== "KeyH" && event.key.toLowerCase() !== "h") return;
+      if (event.code !== "KeyH" && event.key?.toLowerCase() !== "h") return;
       event.preventDefault();
       navigate("/home");
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [navigate]);
+
+  // The key bar can be folded away with Shift+/ and stays that way on the next visit.
+  const [keysShown, setKeysShown] = useState(() => localStorage.getItem(KEYS_SHOWN) !== "hidden");
+  const toggleKeys = useCallback(() => {
+    setKeysShown((shown) => {
+      localStorage.setItem(KEYS_SHOWN, shown ? "hidden" : "shown");
+      speak(shown ? vi.app.keys.hidden : vi.app.keys.shown, { interrupt: true });
+      return !shown;
+    });
+  }, []);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      // Shift+/ by the key pressed, or the ? it types on another layout.
+      const pressed = event.key === "?" || (event.shiftKey && event.code === "Slash");
+      if (!pressed || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
+      if (isTyping(event.target) || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      event.preventDefault();
+      toggleKeys();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [toggleKeys]);
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -71,39 +104,27 @@ export function AppLayout() {
             {vi.app.name}
           </Link>
           <div className="ms-auto flex flex-wrap items-center gap-3">
-            {/* The name opens the student's own profile. */}
-            {user ? (
-              <Link
-                to="/profile"
-                aria-label={`${user.fullName}, ${vi.profile.title}`}
-                className="inline-flex min-h-12 items-center text-lg font-bold underline-offset-4 hover:underline"
-              >
-                {user.fullName}
-              </Link>
-            ) : null}
-            <button
-              type="button"
-              onClick={signOut}
-              className="min-h-12 rounded-md border-2 border-foreground px-4 text-lg font-bold hover:bg-foreground hover:text-background"
-            >
-              {vi.common.logout}
-            </button>
+            {/* Top row: the tools for reading and hearing the page, each with its own key. */}
             <LanguageSwitch />
             <AudioGuideButton />
+            <SpeechToggleButton />
             <AccessibilityCard />
           </div>
         </div>
         {/* The page that is open is marked by a thick bar under its name, not by colour alone. */}
-        <nav aria-label={vi.app.name} className="border-t-2 border-border">
-          <div className="mx-auto flex max-w-[88rem] flex-wrap gap-x-1 px-1 sm:px-3 md:px-5">
+        {/* Second row: the pages on the left, the student's own account on the right. */}
+        <div className="border-t-2 border-border">
+        <div className="mx-auto flex max-w-[88rem] flex-wrap items-center gap-x-6 px-1 sm:px-3 md:px-5">
+        <nav aria-label={vi.app.name} className="min-w-0">
+          <div className="flex flex-wrap gap-x-1">
             {navItems().map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
                 className={({ isActive }) =>
                   cn(
-                    "relative flex min-h-14 items-center gap-2 px-3 text-lg font-bold underline-offset-8 hover:underline",
-                    isActive && "after:absolute after:inset-x-3 after:bottom-0 after:h-1.5 after:rounded-t after:bg-foreground",
+                    "relative flex min-h-14 items-center gap-2 px-3 text-lg font-bold decoration-primary decoration-4 underline-offset-8 hover:underline",
+                    isActive && "after:absolute after:inset-x-3 after:bottom-0 after:h-1.5 after:rounded-t after:bg-primary",
                   )
                 }
               >
@@ -118,6 +139,27 @@ export function AppLayout() {
             ))}
           </div>
         </nav>
+          <div className="ms-auto flex flex-wrap items-center gap-3 px-3 py-1">
+            {/* The name opens the student's own profile. */}
+            {user ? (
+              <Link
+                to="/profile"
+                aria-label={`${user.fullName}, ${vi.profile.title}`}
+                className="inline-flex min-h-12 items-center text-lg font-bold underline decoration-primary decoration-4 underline-offset-4"
+              >
+                {user.fullName}
+              </Link>
+            ) : null}
+            <button
+              type="button"
+              onClick={signOut}
+              className="min-h-12 rounded-md border-2 border-foreground px-4 text-lg font-bold hover:bg-foreground hover:text-background"
+            >
+              {vi.common.logout}
+            </button>
+          </div>
+        </div>
+        </div>
       </header>
       <main
         id="main"
@@ -126,31 +168,44 @@ export function AppLayout() {
         <Outlet context={{ signOut }} />
       </main>
       <AudioGuide area="student" />
-      {/* Always in view. Two labelled groups: keys that open another page, and keys that move within this one. */}
-      <footer
-        role="contentinfo"
-        className="sticky bottom-0 flex flex-wrap items-center gap-x-8 gap-y-2 border-t-2 border-border bg-background px-6 py-3"
-      >
-        <p className="font-bold">{vi.app.name}</p>
-        <div
-          role="group"
-          aria-label={vi.app.keys.barLabel}
-          className="ms-auto grid gap-x-8 gap-y-2 sm:grid-cols-[auto_auto]"
-        >
-          <div role="group" aria-label={vi.app.keys.changePage} className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <p aria-hidden className="font-bold">{vi.app.keys.changePage}:</p>
-            <KeyHints keys={[[vi.app.keys.backToMenuKey, vi.app.keys.backToMenu]]} />
-            <div id={PAGE_NAV_SLOT} />
-          </div>
+      {/*
+        Always in view: a row of keys that open another page, then a row of keys that move within
+        this one, both in the same even columns. Shift+/ (or the button) folds the bar down to that button alone; the
+        groups stay mounted while folded so each page can still fill its slots.
+      */}
+      <footer role="contentinfo" className="sticky bottom-0 border-t-2 border-foreground bg-background px-4 py-1 text-base sm:px-6">
+        <div className="mx-auto flex max-w-[88rem] items-start gap-x-6">
           <div
             role="group"
-            aria-label={vi.app.keys.withinPage}
-            className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:border-s-2 sm:border-border sm:ps-8"
+            aria-label={vi.app.keys.barLabel}
+            hidden={!keysShown}
+            className={cn("min-w-0 flex-1 gap-x-6 gap-y-1 sm:grid-cols-[max-content_minmax(0,1fr)] [&_ul]:contents", keysShown && "grid")}
           >
-            <p aria-hidden className="font-bold">{vi.app.keys.withinPage}:</p>
-            <KeyHints keys={[["↑ ↓", vi.app.keys.moveControls]]} />
-            <div id={PAGE_KEYS_SLOT} />
+            <div role="group" aria-label={vi.app.keys.changePage} className={KEY_GROUP}>
+              <p aria-hidden className="font-bold">{vi.app.keys.changePage}</p>
+              <div className={KEY_LIST}>
+                <KeyHints keys={[[vi.app.keys.backToMenuKey, vi.app.keys.backToMenu]]} />
+                <div id={PAGE_NAV_SLOT} className="contents" />
+              </div>
+            </div>
+            <div role="group" aria-label={vi.app.keys.withinPage} className={cn(KEY_GROUP, "border-t-2 border-border pt-1")}>
+              <p aria-hidden className="font-bold">{vi.app.keys.withinPage}</p>
+              <div className={KEY_LIST}>
+                <KeyHints keys={[["↑ ↓", vi.app.keys.moveControls]]} />
+                <div id={PAGE_KEYS_SLOT} className="contents" />
+              </div>
+            </div>
           </div>
+          <button
+            type="button"
+            aria-expanded={keysShown}
+            aria-keyshortcuts="Shift+/"
+            onClick={toggleKeys}
+            className="ms-auto inline-flex min-h-11 shrink-0 items-center gap-2 font-bold underline-offset-4 hover:underline"
+          >
+            <kbd aria-hidden className="rounded-md border-2 border-current px-2 font-mono font-bold">Shift+/</kbd>
+            {keysShown ? vi.app.keys.hide : vi.app.keys.show}
+          </button>
         </div>
       </footer>
     </div>

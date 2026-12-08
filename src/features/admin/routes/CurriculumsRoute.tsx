@@ -1,5 +1,9 @@
+import { CurriculumsImport } from "../components/CatalogImports";
+import { ExportExcelButton } from "@/components/workbench/ExportExcelButton";
+import { fetchAllPages } from "@/api/pagination";
+import { useDebouncedSearch } from "@/lib/useDebouncedSearch";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Archive, CheckCircle2, ListChecks, Pencil, Plus, ScrollText } from "lucide-react";
 import {
   approveCurriculum,
@@ -78,12 +82,16 @@ export function CurriculumsRoute() {
     (state) => state.user?.role?.toLowerCase() === "staff",
   );
   useRouteAnnouncer("Curriculums · LearnAble Admin", "Curriculums");
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState("");
+  const { query, setQuery, search, searchNow, reset: resetSearch } = useDebouncedSearch(() => setPage(1));
   const [major, setMajor] = useState("all");
   const [status, setStatus] = useState("all");
-  const [intake, setIntake] = useState("");
-  const [appliedIntake, setAppliedIntake] = useState("");
+  const {
+    query: intake,
+    setQuery: setIntake,
+    search: appliedIntake,
+    searchNow: applyIntake,
+    reset: resetIntake,
+  } = useDebouncedSearch(() => setPage(1));
   const [page, setPage] = useState(1);
   const [size, setSize] = useState("10");
   const [creating, setCreating] = useState(false);
@@ -99,6 +107,7 @@ export function CurriculumsRoute() {
   const majors = useMajorOptions();
   const majorRows = majors.data?.items ?? [];
   const list = useQuery({
+    placeholderData: keepPreviousData,
     queryKey: adminKeys.list("curriculums", [
       search,
       major,
@@ -193,12 +202,10 @@ export function CurriculumsRoute() {
     else update.mutate();
   };
   const reset = () => {
-    setQuery("");
-    setSearch("");
+    resetSearch();
     setMajor("all");
     setStatus("all");
-    setIntake("");
-    setAppliedIntake("");
+    resetIntake();
     setPage(1);
   };
   const count = (value: string) =>
@@ -266,12 +273,12 @@ export function CurriculumsRoute() {
         query={query}
         onQueryChange={setQuery}
         onSearch={() => {
-          setSearch(query.trim());
-          setAppliedIntake(intake.trim());
+          searchNow();
+          applyIntake();
           setPage(1);
         }}
         onReset={reset}
-        hint="Intake year is applied together with the search button."
+        hint="Intake year filters as you type, like the search box."
       >
         <ChoiceField
           label="Major"
@@ -315,6 +322,31 @@ export function CurriculumsRoute() {
       />
 
       <TablePanel
+        actions={
+          <>
+          <CurriculumsImport />
+          <ExportExcelButton
+            name="curriculums"
+            sheet="Curriculums"
+            disabled={list.isPending}
+            load={() =>
+              fetchAllPages((PageNumber, PageSize) =>
+                getCurriculums({ SearchTerm: search, MajorId: major === "all" ? undefined : major, Status: status === "all" ? undefined : status, IntakeYear: appliedIntake ? Number(appliedIntake) : undefined, ...(isStaff ? { SortBy: "-createdAt" } : {}), PageNumber, PageSize }),
+              ).then((result) => result.items)}
+            columns={[
+              { header: "Code", value: (row) => row.curriculumCode },
+              { header: "Version", value: (row) => row.version },
+              { header: "Curriculum", value: (row) => row.curriculumName },
+              { header: "Major", value: (row) => majorLabel(majorRows, row.majorId) ?? "Not available" },
+              { header: "Intake year", value: (row) => row.intakeYear },
+              { header: "Effective from", value: (row) => formatDate(row.effectiveFrom) },
+              { header: "Effective to", value: (row) => formatDate(row.effectiveTo) },
+              { header: "Status", value: (row) => row.status },
+              { header: "Approved", value: (row) => row.approvedAt ? formatDate(row.approvedAt) : "" },
+            ]}
+          />
+          </>
+        }
         heading="All curriculums"
         shown={rows.length}
         total={list.data?.totalCount ?? 0}

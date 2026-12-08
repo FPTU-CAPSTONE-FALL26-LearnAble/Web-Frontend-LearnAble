@@ -87,6 +87,18 @@ describe("Lecturer workspaces", { timeout: 30000 }, () => {
     await user.click(screen.getByRole("button", { name: "Next" })); await waitFor(() => expect(getMaterials).toHaveBeenLastCalledWith(expect.objectContaining({ PageNumber: 2 })));
     await expectNoAxeViolations(result.container);
   });
+  it("searches materials as the lecturer types: one request for the final keyword, back on page 1", async () => {
+    const user = userEvent.setup(); view(<LearningMaterialsRoute />); await screen.findByText("Architecture Notes");
+    await user.click(screen.getByRole("button", { name: "Next" })); await waitFor(() => expect(getMaterials).toHaveBeenLastCalledWith(expect.objectContaining({ PageNumber: 2 })));
+    const box = screen.getByLabelText("Search materials");
+    await user.type(box, " Notes ");
+    await waitFor(() => expect(getMaterials).toHaveBeenLastCalledWith(expect.objectContaining({ SearchTerm: "Notes", PageNumber: 1 })));
+    const terms = vi.mocked(getMaterials).mock.calls.map(([filters]) => filters?.SearchTerm).filter(Boolean);
+    expect(terms).toEqual(["Notes"]);
+    expect(box).toHaveFocus();
+    await user.clear(box);
+    await waitFor(() => expect(getMaterials).toHaveBeenLastCalledWith(expect.objectContaining({ SearchTerm: "", PageNumber: 1 })));
+  });
   it("filters by server status and resets material filters", async () => {
     const user = userEvent.setup(); view(<LearningMaterialsRoute />); await screen.findByText("Architecture Notes");
     await user.click(screen.getByLabelText("Material status")); await user.click(screen.getByRole("option", { name: "Archived" }));

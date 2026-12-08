@@ -119,6 +119,34 @@ describe("stop keys", () => {
 });
 
 describe("voice", () => {
+  it("reads with the device's reading voice at a normal speed, not a joke voice, and keeps a saved speed in range", async () => {
+    const samantha = { voiceURI: "Samantha", name: "Samantha", lang: "en-US", default: true };
+    const device = [{ voiceURI: "Albert", name: "Albert", lang: "en-US" }, { voiceURI: "Linh", name: "Linh", lang: "vi-VN" }, samantha];
+    const said: { voice: unknown; lang: string; rate: number; pitch: number }[] = [];
+    class Utterance {
+      voice: unknown = null;
+      lang = "";
+      rate = 1;
+      pitch = 1;
+      constructor(public text: string) {}
+    }
+    vi.stubGlobal("SpeechSynthesisUtterance", Utterance);
+    vi.stubGlobal("speechSynthesis", { getVoices: () => device, cancel: vi.fn(), speak: (u: (typeof said)[number]) => said.push(u) });
+    const { speak } = await import("./feedback");
+
+    useTtsStore.setState({ voiceUri: null, rate: 1 });
+    speak("Welcome", { force: true });
+    // A speed and a voice left over from another session.
+    useTtsStore.setState({ voiceUri: "Albert", rate: 0.1 });
+    speak("Welcome", { force: true });
+    useTtsStore.setState({ voiceUri: null, rate: 9 });
+    speak("Welcome", { force: true });
+
+    expect(said.map((u) => u.voice)).toEqual([samantha, samantha, samantha]);
+    expect(said.map((u) => u.rate)).toEqual([1, 0.5, 2]);
+    expect(said.every((u) => u.pitch === 1 && u.lang === "en-US")).toBe(true);
+  });
+
   it("speaks Vietnamese with a Vietnamese voice once the language is Vietnamese", async () => {
     const { setLocale } = await import("@/shared/strings/catalog");
     const english = { voiceURI: "en", lang: "en-US" };

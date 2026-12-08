@@ -1,3 +1,5 @@
+import { PageKeys } from "@/lib/a11y/PageKeys";
+import { KeyBadge, shortcut, useNumberedItems, usePageShortcuts } from "@/lib/a11y/pageShortcuts";
 import { dateLocale } from "@/shared/strings/catalog";
 import { Link } from "react-router";
 import { describeError } from "@/app/providers";
@@ -22,16 +24,19 @@ const button =
  */
 export function ProgressRoute() {
   useRouteAnnouncer(t.pageTitle, t.title);
+  usePageShortcuts();
+  const numbered = useNumberedItems();
   const progress = usePracticeProgress();
 
   return (
     <div className="flex flex-col gap-8 text-lg">
       <header className="flex flex-col gap-3 border-b-4 border-foreground pb-6">
-        <h1 tabIndex={-1} className="text-5xl font-extrabold tracking-tight">
+        <h1 tabIndex={-1} className="text-5xl font-extrabold tracking-tight md:text-7xl">
           {t.title}
         </h1>
         <p className="max-w-prose text-xl">{t.intro}</p>
       </header>
+      <PageKeys keys={[]} navigation={numbered ? [["1–9", vi.app.keys.chooseItem]] : []} />
 
       {progress.isPending ? <p role="status">{vi.common.loading}</p> : null}
       {progress.error ? (
@@ -69,7 +74,7 @@ function Summary({ summary, failedResults }: { summary: ProgressSummary; failedR
       </section>
 
       {summary.awaitingResults > 0 ? (
-        <p className="rounded-lg border-4 border-foreground p-5 font-semibold">{t.awaiting(summary.awaitingResults)}</p>
+        <p className="rounded-lg border-2 border-border bg-muted p-5 font-semibold">{t.awaiting(summary.awaitingResults)}</p>
       ) : null}
       {failedResults > 0 ? (
         <p role="alert" className="rounded-lg border-4 border-destructive p-5 font-semibold text-destructive">
@@ -78,7 +83,7 @@ function Summary({ summary, failedResults }: { summary: ProgressSummary; failedR
       ) : null}
 
       {summary.byType.length ? (
-        <section aria-labelledby="progress-by-type" className="flex flex-col gap-4 rounded-lg border-4 border-foreground bg-card p-6">
+        <section aria-labelledby="progress-by-type" className="flex flex-col gap-4 rounded-lg border-2 border-border bg-muted p-6">
           <h2 id="progress-by-type" className="text-3xl font-extrabold tracking-tight">
             {t.byTypeLabel}
           </h2>
@@ -107,12 +112,12 @@ function Summary({ summary, failedResults }: { summary: ProgressSummary; failedR
           {t.historyLabel}
         </h2>
         {summary.history.length === 0 ? (
-          <p className="rounded-lg border-4 border-foreground p-6 text-xl">{t.noHistory}</p>
+          <p className="rounded-lg border-2 border-border bg-muted p-6 text-xl">{t.noHistory}</p>
         ) : (
           <ol className="flex flex-col gap-4">
-            {summary.history.map((item) => (
+            {summary.history.map((item, index) => (
               <li key={item.sessionId}>
-                <HistoryCard item={item} />
+                <HistoryCard item={item} number={index < 9 ? index + 1 : null} />
               </li>
             ))}
           </ol>
@@ -124,18 +129,18 @@ function Summary({ summary, failedResults }: { summary: ProgressSummary; failedR
 
 function Stat({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
-    <div className="flex flex-col gap-2 rounded-lg border-4 border-foreground bg-card p-6">
+    <div className="flex flex-col gap-2 rounded-lg border-2 border-border bg-muted p-6">
       <dt className="text-lg font-extrabold tracking-wide uppercase">{label}</dt>
-      <dd className="text-5xl font-extrabold tracking-tight">{value}</dd>
+      <dd className="text-5xl font-extrabold tracking-tight md:text-7xl">{value}</dd>
       {detail ? <dd className="font-semibold">{detail}</dd> : null}
     </div>
   );
 }
 
-function HistoryCard({ item }: { item: HistoryItem }) {
+function HistoryCard({ item, number }: { item: HistoryItem; number: number | null }) {
   const headingId = `history-${item.sessionId}`;
   return (
-    <article aria-labelledby={headingId} className="flex flex-col gap-4 rounded-lg border-4 border-foreground bg-card p-6 md:flex-row md:items-center">
+    <article aria-labelledby={headingId} className="flex flex-col gap-4 rounded-lg border-2 border-border bg-muted p-6">
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <h3 id={headingId} className="text-2xl font-extrabold tracking-tight">
           {item.name ?? vi.practice.untitled}
@@ -152,8 +157,10 @@ function HistoryCard({ item }: { item: HistoryItem }) {
       <Link
         to={`/practice/${encodeURIComponent(item.sessionId)}/result`}
         aria-describedby={headingId}
-        className={button}
+        className={`${button} w-full justify-start gap-3`}
+        {...shortcut(number)}
       >
+        {number !== null ? <KeyBadge value={number} /> : null}
         {t.review}
       </Link>
     </article>

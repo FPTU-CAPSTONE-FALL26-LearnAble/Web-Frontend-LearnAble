@@ -1,3 +1,4 @@
+import { ChoiceSelect } from "@/components/workbench/Fields";
 import { saveRoomPeopleDraft, useRoomPeopleDraft } from "@/features/examiner/workflow/roomPeopleDraft";
 import { useIsMutating } from "@tanstack/react-query";
 import { PersonAvatar } from "@/components/workbench/PersonAvatar";
@@ -40,7 +41,6 @@ import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
 import { Input } from "@/shared/ui/primitives/input";
 import { Label } from "@/shared/ui/primitives/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/primitives/select";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -301,7 +301,7 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
         <section className={embedded ? "space-y-4" : "rounded-xl border border-border p-5"}>
           <div><h2 className="flex items-center gap-2 text-lg font-bold text-primary"><CalendarDays className="size-5 shrink-0" aria-hidden />Edit draft schedule</h2><p className="mt-1 text-sm text-muted-foreground">{embedded ? "Update this room’s entry window before publishing the shift." : "Draft schedules can be edited before publication. Moving to another shift clears its seating allocation."}</p></div>
           <div className={embedded ? "grid gap-4" : "mt-5 grid gap-4 lg:grid-cols-3"}>
-            {!embedded ? <Label>Planned shift<Select disabled={embedded} value={editShiftId} onValueChange={setEditShiftId}><SelectTrigger><SelectValue placeholder="Select a planned shift" /></SelectTrigger><SelectContent>{(shifts.data?.items ?? []).map((shift) => <SelectItem key={shift.examShiftId} value={shift.examShiftId}>{shift.name ?? "Unnamed shift"} · {formatDateTime(shift.startsAt)}</SelectItem>)}</SelectContent></Select></Label> : null}
+            {!embedded ? <Label>Planned shift<ChoiceSelect label="Planned shift" disabled={embedded} value={editShiftId} onChange={setEditShiftId} placeholder="Select a planned shift" options={(shifts.data?.items ?? []).map((shift) => ({ value: shift.examShiftId, label: `${shift.name ?? "Unnamed shift"} · ${formatDateTime(shift.startsAt)}` }))} /></Label> : null}
             <Label>Entry opens<Input size="exam" type="datetime-local" value={entryOpensAt} onChange={(event) => setEntryOpensAt(event.target.value)} /></Label>
             <Label>Entry closes<Input size="exam" type="datetime-local" value={entryClosesAt} onChange={(event) => setEntryClosesAt(event.target.value)} /></Label>
           </div>

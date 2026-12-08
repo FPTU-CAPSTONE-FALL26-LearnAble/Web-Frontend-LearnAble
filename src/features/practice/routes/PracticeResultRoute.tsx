@@ -1,5 +1,7 @@
+import { PageKeys } from "@/lib/a11y/PageKeys";
+import { usePageShortcuts } from "@/lib/a11y/pageShortcuts";
 import { Check, X } from "lucide-react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { describeError } from "@/app/providers";
 import type { QuestionGrade } from "@/api/assessmentAttempt";
 import { usePracticePrograms, usePracticeResult } from "@/features/practice/api/usePracticeSessions";
@@ -12,7 +14,12 @@ import { cn } from "@/shared/ui/cn";
 
 const t = vi.practice;
 
-type Programs = ReturnType<typeof usePracticePrograms>;
+/** The programs saved in the attempt under review, by attempt question id, and how their loading stands. */
+export type Programs = {
+  data?: ReadonlyMap<string, { sourceCode: string; languageCode: string }>;
+  isPending: boolean;
+  isError: boolean;
+};
 
 const backLink =
   "inline-flex min-h-14 w-fit items-center rounded-md border-4 border-foreground px-6 text-xl font-extrabold underline-offset-4 hover:underline";
@@ -26,6 +33,8 @@ const backLink =
 export function PracticeResultRoute() {
   const { sessionId = "" } = useParams<"sessionId">();
   useRouteAnnouncer(vi.exam.pageTitle(t.resultHeading), t.resultHeading);
+  const navigate = useNavigate();
+  usePageShortcuts({ Backspace: () => void navigate("/practice") });
   const result = usePracticeResult(sessionId);
   const hasCoding = result.data?.review.some((grade) => grade.questionType === "Coding") ?? false;
   const programs = usePracticePrograms(sessionId, hasCoding);
@@ -34,14 +43,14 @@ export function PracticeResultRoute() {
   return (
     <div className="flex flex-col gap-8 text-lg">
       <header className="flex flex-col gap-3 border-b-4 border-foreground pb-6">
-        <h1 tabIndex={-1} className="text-5xl font-extrabold tracking-tight">
+        <h1 tabIndex={-1} className="text-5xl font-extrabold tracking-tight md:text-7xl">
           {t.resultHeading}
         </h1>
       </header>
 
       {result.isPending ? <p role="status">{vi.common.loading}</p> : null}
       {result.isError ? (
-        <div className="flex flex-col gap-3 rounded-lg border-4 border-foreground p-6">
+        <div className="flex flex-col gap-3 rounded-lg border-2 border-border bg-muted p-6">
           <p className="text-xl font-bold">{t.resultPending}</p>
           <p>{describeError(result.error)}</p>
         </div>
@@ -49,7 +58,7 @@ export function PracticeResultRoute() {
 
       {result.data ? (
         <>
-          <section aria-label={t.resultHeading} className="flex flex-col gap-3 rounded-lg border-4 border-foreground bg-card p-6">
+          <section aria-label={t.resultHeading} className="flex flex-col gap-3 rounded-lg border-2 border-border bg-muted p-6">
             {result.data.result.totalScore != null ? (
               <p className="text-4xl font-extrabold">
                 {t.totalScore(result.data.result.totalScore, result.data.result.maxScore)}
@@ -83,17 +92,19 @@ export function PracticeResultRoute() {
       <Link to="/practice" className={backLink}>
         {t.backToList}
       </Link>
+      <PageKeys keys={[]} navigation={[["Backspace", vi.app.keys.back]]} />
     </div>
   );
 }
 
-function ReviewItem({ grade, number, programs }: { grade: QuestionGrade; number: number; programs: Programs }) {
+/** One question of a review. `programs` must be those of the attempt being reviewed. */
+export function ReviewItem({ grade, number, programs }: { grade: QuestionGrade; number: number; programs: Programs }) {
   const headingId = `review-${grade.attemptQuestionId}`;
   const options = [...grade.options].sort((a, b) => a.position - b.position);
   const choice = grade.questionType === "Single" || grade.questionType === "Multiple";
   const coding = grade.questionType === "Coding";
   return (
-    <article aria-labelledby={headingId} className="flex flex-col gap-4 rounded-lg border-4 border-foreground bg-card p-6">
+    <article aria-labelledby={headingId} className="flex flex-col gap-4 rounded-lg border-2 border-border bg-muted p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h2 id={headingId} className="text-2xl font-extrabold">
           {t.questionHeading(number)} · {t.questionTypes[grade.questionType]}

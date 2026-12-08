@@ -112,7 +112,7 @@ function UpcomingCard({
     <article
       aria-labelledby={headingId}
       className={cn(
-        "flex flex-col gap-5 rounded-lg border-4 border-foreground bg-card text-card-foreground",
+        "flex flex-col gap-5 rounded-lg border-2 border-border bg-muted text-card-foreground",
         isNext ? "p-6 sm:p-8" : "p-6",
       )}
     >
@@ -155,7 +155,7 @@ function UpcomingCard({
       </p>
 
       {cancelled ? (
-        <p className="rounded-lg border-4 border-foreground p-5 text-2xl font-extrabold">
+        <p className="rounded-lg border-2 border-border bg-muted p-5 text-2xl font-extrabold">
           {t.cancelledNote}
         </p>
       ) : (
@@ -163,7 +163,7 @@ function UpcomingCard({
           className={cn(
             isNext
               ? "flex flex-col rounded-lg border-2 border-foreground p-5"
-              : "grid gap-5 sm:grid-cols-2",
+              : "flex flex-col gap-5",
           )}
         >
           <Fact
@@ -248,7 +248,7 @@ export function ScheduleRoute() {
   return (
     <div className="flex flex-col gap-10 text-lg">
       <header className="flex flex-col gap-3 border-b-4 border-foreground pb-6">
-        <h1 tabIndex={-1} className="text-5xl font-extrabold tracking-tight">
+        <h1 tabIndex={-1} className="text-5xl font-extrabold tracking-tight md:text-7xl">
           {t.title}
         </h1>
         <p className="max-w-prose text-xl">{t.intro}</p>
@@ -273,7 +273,7 @@ export function ScheduleRoute() {
       ) : null}
 
       {groups && !hasExams ? (
-        <div className="flex flex-col gap-2 rounded-lg border-4 border-foreground p-6">
+        <div className="flex flex-col gap-2 rounded-lg border-2 border-border bg-muted p-6">
           <h2 className="text-3xl font-extrabold tracking-tight">{t.empty}</h2>
           <p className="text-xl">{t.emptyHint}</p>
         </div>

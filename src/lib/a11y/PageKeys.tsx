@@ -11,10 +11,10 @@ export type KeyHint = readonly [key: string, label: string];
 
 export function KeyHints({ keys }: { keys: readonly KeyHint[] }) {
   return (
-    <ul className="flex flex-wrap items-center gap-x-6 gap-y-2">
+    <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
       {keys.map(([key, label]) => (
         <li key={label} className="flex items-center gap-2">
-          <kbd className="rounded-md bg-primary px-2 py-1 font-mono font-bold text-primary-foreground">
+          <kbd className="rounded-md bg-primary px-2 font-mono font-bold text-primary-foreground">
             {key}
           </kbd>
           {label}

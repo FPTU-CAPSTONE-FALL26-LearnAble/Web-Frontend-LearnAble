@@ -1,5 +1,8 @@
+import { ExportExcelButton } from "@/components/workbench/ExportExcelButton";
+import { fetchAllPages } from "@/api/pagination";
+import { useDebouncedSearch } from "@/lib/useDebouncedSearch";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import {
   Building2,
@@ -10,6 +13,8 @@ import {
   Users,
 } from "lucide-react";
 import { describeError } from "@/app/providers";
+import { Checkbox } from "@/shared/ui/primitives/checkbox";
+import { toast } from "@/shared/ui/primitives/toast";
 import {
   activateUser,
   changeUserRole,
@@ -177,8 +182,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
   const managedRoles: readonly UserRole[] = isStaff
     ? staffManagedUserRoles
     : adminRoles;
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState("");
+  const { query, setQuery, search, searchNow, reset: resetSearch } = useDebouncedSearch(() => setPage(1));
   const [role, setRole] = useState(fixedRole ?? "all");
   const [status, setStatus] = useState("all");
   const [universityFilter, setUniversityFilter] = useState("all");
@@ -211,6 +215,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
   );
 
   const list = useQuery({
+    placeholderData: keepPreviousData,
     queryKey: adminKeys.list("users", [
       search,
       lockedRole ?? role,
@@ -317,6 +322,57 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
     mutationFn: (row) => activateUser(row.userId, row.revision),
     onSuccess: () => setReactivating(null),
   });
+  /** Staff manage every account of their university except Admin and Staff ones. */
+  const canToggle = (row: AdminUser) =>
+    !(isStaff && (row.role === "Admin" || row.role === "Staff"));
+  const queryClient = useQueryClient();
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [bulk, setBulk] = useState<"deactivate" | "reactivate" | null>(null);
+  const [bulkPending, setBulkPending] = useState(false);
+  // Only rows on screen count, so a selection never reaches an account that is out of sight.
+  const selectable = rows.filter(canToggle);
+  const chosen = selectable.filter((row) => picked.has(row.userId));
+  const chosenActive = chosen.filter((row) => row.status === "Active");
+  const chosenInactive = chosen.filter((row) => row.status !== "Active");
+  const pick = (ids: string[], on: boolean) =>
+    setPicked((old) => {
+      const next = new Set(old);
+      for (const id of ids) {
+        if (on) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  const runBulk = async () => {
+    const turningOff = bulk === "deactivate";
+    const targets = turningOff ? chosenActive : chosenInactive;
+    setBulkPending(true);
+    const done: string[] = [];
+    const failed: string[] = [];
+    // One at a time: each account is its own request and may be refused on its own.
+    for (const row of targets) {
+      try {
+        await (turningOff ? deactivateUser(row.userId) : activateUser(row.userId, row.revision));
+        done.push(row.userId);
+      } catch (error) {
+        failed.push(`${row.fullName}: ${describeError(error)}`);
+      }
+    }
+    for (const name of ["users", "studentProfiles", "lecturerProfiles"]) {
+      void queryClient.invalidateQueries({ queryKey: adminKeys.resource(name) });
+    }
+    pick(done, false);
+    setBulkPending(false);
+    setBulk(null);
+    const verb = turningOff ? "deactivated" : "reactivated";
+    toast({
+      title: failed.length
+        ? `${done.length} of ${targets.length} accounts ${verb}`
+        : `${done.length} account${done.length === 1 ? "" : "s"} ${verb}`,
+      description: failed.length ? `Not changed: ${failed.join(" ")}` : undefined,
+      variant: failed.length ? "error" : "success",
+    });
+  };
   const closeAccountAction = () => {
     setAccountAction(null);
     setActionDraft(emptyActionDraft);
@@ -404,8 +460,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
     else update.mutate();
   };
   const reset = () => {
-    setQuery("");
-    setSearch("");
+    resetSearch();
     setRole(fixedRole ?? "all");
     setStatus("all");
     setUniversityFilter("all");
@@ -510,7 +565,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
         query={query}
         onQueryChange={setQuery}
         onSearch={() => {
-          setSearch(query.trim());
+          searchNow();
           setPage(1);
         }}
         onReset={reset}
@@ -560,7 +615,60 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
         />
       </FilterPanel>
 
+      {chosen.length ? (
+        <section
+          aria-label="Selected accounts"
+          className="flex flex-wrap items-center gap-3 rounded-2xl border border-border p-4"
+        >
+          <p role="status" className="text-sm font-bold">
+            {chosen.length} account{chosen.length === 1 ? "" : "s"} selected
+          </p>
+          <Button
+            variant="outline"
+            disabled={!chosenActive.length}
+            onClick={() => setBulk("deactivate")}
+          >
+            <PowerOff aria-hidden />
+            Deactivate {chosenActive.length}
+          </Button>
+          <Button
+            variant="outline"
+            disabled={!chosenInactive.length}
+            onClick={() => setBulk("reactivate")}
+          >
+            <ShieldCheck aria-hidden />
+            Reactivate {chosenInactive.length}
+          </Button>
+          <Button variant="ghost" onClick={() => setPicked(new Set())}>
+            Clear selection
+          </Button>
+        </section>
+      ) : null}
+
       <TablePanel
+        actions={
+          <ExportExcelButton
+            name={examinerRecords ? "examiner-accounts" : "accounts"}
+            sheet="Accounts"
+            disabled={list.isPending}
+            load={() =>
+              fetchAllPages((PageNumber, PageSize) =>
+                getAdminUsers({ SearchTerm: search, Role: lockedRole ?? (role === "all" ? undefined : role), Status: status === "all" ? undefined : status, UniversityId: isStaff ? scope.universityId : universityFilter === "all" ? undefined : universityFilter, ...(isStaff ? { SortBy: "-createdAt" } : {}), PageNumber, PageSize }),
+              ).then((result) => result.items)}
+            columns={[
+              { header: "User code", value: (row) => row.userCode },
+              { header: "Full name", value: (row) => row.fullName },
+              { header: "Gender", value: (row) => row.gender },
+              { header: "Date of birth", value: (row) => row.dateOfBirth ? formatDate(row.dateOfBirth) : "" },
+              { header: "University", value: (row) => universityLabel(universities.data?.items ?? [], row.universityId) ?? "Not available" },
+              { header: "Email", value: (row) => row.email },
+              { header: "Phone", value: (row) => row.phone },
+              { header: "Role", value: (row) => row.role },
+              { header: "Status", value: (row) => row.status },
+              { header: "Created", value: (row) => formatDate(row.createdAt) },
+            ]}
+          />
+        }
         heading={
           examinerRecords
             ? "All examiner accounts"
@@ -592,6 +700,24 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
       >
         <TableHeader>
           <TableRow>
+            <TableHead>
+              <span className="flex size-11 items-center justify-center">
+                <Checkbox
+                  aria-label="Select all accounts on this page"
+                  disabled={!selectable.length}
+                  checked={
+                    chosen.length === 0
+                      ? false
+                      : chosen.length === selectable.length
+                        ? true
+                        : "indeterminate"
+                  }
+                  onCheckedChange={(value) =>
+                    pick(selectable.map((row) => row.userId), value === true)
+                  }
+                />
+              </span>
+            </TableHead>
             <TableHead>User code</TableHead>
             <TableHead>Account</TableHead>
             <TableHead>University</TableHead>
@@ -605,6 +731,17 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
         <TableBody>
           {rows.map((row) => (
             <TableRow key={row.userId}>
+              <TableCell>
+                {canToggle(row) ? (
+                  <span className="flex size-11 items-center justify-center">
+                    <Checkbox
+                      aria-label={`Select ${row.fullName}`}
+                      checked={picked.has(row.userId)}
+                      onCheckedChange={(value) => pick([row.userId], value === true)}
+                    />
+                  </span>
+                ) : null}
+              </TableCell>
               <TableCell>
                 <span className="font-bold tabular-nums">{row.userCode}</span>
               </TableCell>
@@ -734,7 +871,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
           ))}
           {!rows.length && (
             <EmptyRow
-              columns={adminView ? 7 : 8}
+              columns={adminView ? 8 : 9}
               title={
                 examinerRecords
                   ? "No examiner accounts match your filters."
@@ -997,6 +1134,29 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
         person={photoOf}
         onOpenChange={(open) => {
           if (!open) setPhotoOf(null);
+        }}
+      />
+
+      <ConfirmAction
+        open={bulk !== null}
+        onOpenChange={(open) => {
+          if (!open && !bulkPending) setBulk(null);
+        }}
+        title={
+          bulk === "deactivate"
+            ? `Deactivate ${chosenActive.length} account${chosenActive.length === 1 ? "" : "s"}?`
+            : `Reactivate ${chosenInactive.length} account${chosenInactive.length === 1 ? "" : "s"}?`
+        }
+        description={
+          bulk === "deactivate"
+            ? `${chosenActive.map((row) => row.fullName).join(", ")} will no longer be able to sign in. You can reactivate the accounts later from this list.`
+            : `${chosenInactive.map((row) => row.fullName).join(", ")} will be able to sign in again with their current password.`
+        }
+        confirmLabel={bulk === "deactivate" ? "Deactivate" : "Reactivate"}
+        pendingLabel={bulk === "deactivate" ? "Deactivating…" : "Reactivating…"}
+        pending={bulkPending}
+        onConfirm={() => {
+          if (!bulkPending) void runBulk();
         }}
       />
 
