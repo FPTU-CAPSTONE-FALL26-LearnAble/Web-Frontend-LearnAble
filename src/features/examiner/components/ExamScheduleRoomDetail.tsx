@@ -1,3 +1,4 @@
+import { useListPagination } from "@/components/workbench/useListPagination";
 import { ExamStudentStatus } from "./ExamStudentStatus";
 import { ChoiceSelect } from "@/components/workbench/Fields";
 import { saveRoomPeopleDraft, useRoomPeopleDraft } from "@/features/examiner/workflow/roomPeopleDraft";
@@ -287,6 +288,13 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
     if (kind === "students") setSelectedStudents(selection); else setSelectedInvigilators(selection);
   };
 
+  const students = enrollments.isError ? [] : (enrollments.data ?? []).filter((student) => !/cancel/i.test(student.status));
+  const activeInvigilators = (invigilators.data ?? []).filter(lecturer => !/cancel/i.test(lecturer.status ?? ""));
+  // Drafts retain deselected candidates for re-selection; published rooms show active assignments only.
+  const visibleInvigilators = schedule.data?.status === "Draft" ? invigilators.data ?? [] : activeInvigilators;
+  const studentList = useListPagination(students, scheduleId, "Enrolled student pages");
+  const invigilatorList = useListPagination(visibleInvigilators, scheduleId, "Invigilator pages");
+
   if (schedule.isPending) return <p role="status" className="rounded-xl border border-border p-6">Loading exam schedule…</p>;
   if (schedule.error || !schedule.data) return <div role="alert" className="rounded-xl border border-destructive p-6 text-destructive"><p className="font-bold">This exam schedule could not be loaded.</p><Button size="exam-compact" variant="outline" onClick={() => void schedule.refetch()}>Retry</Button></div>;
 
@@ -295,10 +303,6 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
   const canCancel = startsInFuture && (item.status === "Draft" || item.status === "Published");
   const canPublish = item.status === "Draft" && roomPackage.isSuccess && !roomPackage.isFetching && (validation.data?.isValid || Boolean(draft && (draft.students?.size ?? 1) > 0 && (draft.invigilators?.size ?? 1) > 0)) && !validation.isFetching && !savePeople.isPending && !importStudents.isPending && !importInvigilators.isPending;
   const look = statusLook[item.status] ?? { label: item.status, className: "border-border bg-muted text-muted-foreground", note: "" };
-  const students = enrollments.isError ? [] : (enrollments.data ?? []).filter((student) => !/cancel/i.test(student.status));
-  const activeInvigilators = (invigilators.data ?? []).filter(lecturer => !/cancel/i.test(lecturer.status ?? ""));
-  // Drafts retain deselected candidates for re-selection; published rooms show active assignments only.
-  const visibleInvigilators = item.status === "Draft" ? invigilators.data ?? [] : activeInvigilators;
   const statusByStudent = new Map(students.map(student => [student.studentId, student.status]));
   const seatByStudent = new Map((seating.data ?? []).map((seat) => [seat.studentId, seat]));
   // Publication checks describe draft readiness, not problems with a running room.
@@ -414,7 +418,7 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
               <caption className="sr-only">Students of this schedule, with their seat and status</caption>
               <thead><tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">{item.status === "Draft" ? <th scope="col" className="pl-5"><input type="checkbox" aria-label="Select all students" checked={students.every((student) => selectedStudents?.has(student.studentId) ?? true)} disabled={savePeople.isPending || importStudents.isPending || importInvigilators.isPending} onChange={(event) => saveSelection("students", new Set(event.target.checked ? students.map((student) => student.studentId) : []))} className="size-4 accent-primary" /></th> : null}<th scope="col" className="px-5 py-2 font-semibold">Student</th><th scope="col" className="px-3 py-2 font-semibold">Seat</th><th scope="col" className="px-5 py-2 text-right font-semibold">Status</th></tr></thead>
               <tbody>
-                {students.map((student) => {
+                {studentList.items.map((student) => {
                   const seat = seatByStudent.get(student.studentId);
                   const studentCode = student.studentCode?.trim() || codeByStudent.get(student.studentId);
                   return (
@@ -427,15 +431,16 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
                   );
                 })}
               </tbody>
-            </table></div>
+            </table>
+            {studentList.pagination}</div>
           ) : <p className="p-5 text-sm text-muted-foreground">{enrollments.isError ? "Student list unavailable." : enrollments.isPending ? "Loading students…" : "No students assigned."}</p>}
         </div>
         <div className="overflow-hidden rounded-2xl border border-border bg-card">
           <header className="space-y-3 border-b border-border px-5 py-4"><div className="flex items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-lg font-bold text-primary"><UserRound className="size-5 shrink-0" aria-hidden />Invigilators</h2><span className="text-sm text-muted-foreground">{invigilators.isError ? "Not available" : activeInvigilators.length} in total</span></div>{item.status === "Draft" ? <div className="flex flex-wrap gap-2"><Button size="sm" className="min-h-11" type="button" variant="outline" disabled={template.isPending} onClick={() => template.mutate("lecturers")}>Lecturer template</Button><input ref={invigilatorFileRef} className="sr-only" type="file" accept=".xlsx" aria-label="Choose lecturer import file" onChange={(event) => { const file = event.target.files?.[0]; if (file) importInvigilators.mutate(file); }} /><Button size="sm" className="min-h-11" type="button" variant="outline" disabled={importInvigilators.isPending} onClick={() => invigilatorFileRef.current?.click()}><Upload aria-hidden />{importInvigilators.isPending ? "Importing…" : "Import lecturers"}</Button></div> : null}</header>
           {importInvigilators.isError ? <div role="alert" className="max-h-64 overflow-auto whitespace-pre-line border-b border-destructive p-5 text-sm text-destructive">{importErrorText(importInvigilators.error)}</div> : null}
-          {visibleInvigilators.length ? (
+          {visibleInvigilators.length ? (<>
             <ul className="divide-y divide-border">
-              {visibleInvigilators.map((lecturer) => (
+              {invigilatorList.items.map((lecturer) => (
                 <li key={lecturer.assignmentId} className="flex items-center gap-3 px-5 py-3 text-sm">
                   {item.status === "Draft" ? <label className="flex min-h-11 min-w-11 items-center"><input type="checkbox" aria-label={`Include ${lecturer.lecturerName ?? "lecturer"}`} checked={selectedInvigilators?.has(lecturer.lecturerId) ?? !/cancel/i.test(lecturer.status ?? "")} disabled={savePeople.isPending || importStudents.isPending || importInvigilators.isPending} onChange={(event) => { const next = new Set(selectedInvigilators ?? (invigilators.data ?? []).filter((entry) => !/cancel/i.test(entry.status ?? "")).map((entry) => entry.lecturerId)); if (event.target.checked) next.add(lecturer.lecturerId); else next.delete(lecturer.lecturerId); saveSelection("invigilators", next); }} className="size-4 accent-primary" /></label> : null}
                   <PersonAvatar name={lecturer.lecturerName} />
@@ -444,6 +449,7 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
                 </li>
               ))}
             </ul>
+            {invigilatorList.pagination}</>
           ) : <p className="p-5 text-sm text-muted-foreground">{invigilators.isError ? "Invigilator list unavailable." : invigilators.isPending ? "Loading invigilators…" : "No lecturers assigned."}</p>}
         </div>
       </section>

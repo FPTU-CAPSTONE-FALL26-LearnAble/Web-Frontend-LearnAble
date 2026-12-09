@@ -1,3 +1,4 @@
+import { useListPagination } from "@/components/workbench/useListPagination";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
@@ -163,6 +164,7 @@ function ScheduleTelemetry({
   const signals = useCandidateAlerts(scheduleId);
   const monitoring = signals.monitoring;
   const students = monitoring.data?.students ?? [];
+  const list = useListPagination(students, scheduleId, "Live candidate pages");
   const connected = students.filter((student) =>
     candidateConnection(student).kind === "online",
   ).length;
@@ -304,7 +306,7 @@ function ScheduleTelemetry({
                     </tr>
                   </thead>
                   <tbody>
-                    {students.map((student) => {
+                    {list.items.map((student) => {
                       const connection = candidateConnection(student);
                       const alert = signals.alerts.get(student.studentId);
                       const online = connection.kind === "online";
@@ -396,6 +398,7 @@ function ScheduleTelemetry({
                     })}
                   </tbody>
                 </table>
+                {list.pagination}
               </div>
             )}
           </>

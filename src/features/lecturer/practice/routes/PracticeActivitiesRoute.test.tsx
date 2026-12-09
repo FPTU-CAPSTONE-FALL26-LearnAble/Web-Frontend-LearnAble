@@ -114,7 +114,7 @@ it("leaves only the name editable once students have attempted the activity", as
   expect(screen.getByLabelText("Time limit (minutes)")).toBeDisabled();
 
   grading.getPracticeAttemptGrading.mockResolvedValue({ attemptId: "attempt-1", revision: "r1", questions: [] });
-  fireEvent.click(screen.getByRole("button", { name: "Grade answers: An Nguyen, attempt 2" }));
+  fireEvent.click(screen.getByRole("button", { name: "View answers: An Nguyen, attempt 2" }));
   expect(await screen.findByRole("dialog", { name: "Practice grading" })).toBeInTheDocument();
   await waitFor(() => expect(grading.getPracticeAttemptGrading).toHaveBeenCalledWith("attempt-1"));
 });

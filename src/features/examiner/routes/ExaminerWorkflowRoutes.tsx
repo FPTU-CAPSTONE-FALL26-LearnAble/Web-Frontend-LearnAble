@@ -1,3 +1,4 @@
+import { useListPagination } from "@/components/workbench/useListPagination";
 import { ReportIncidentButton } from "@/features/shared/integrity/ReportIncidentButton";
 import { readEvidence, readableEvidenceReason } from "@/features/shared/integrity/evidenceReference";
 import { ChoiceSelect } from "@/components/workbench/Fields";
@@ -1150,7 +1151,7 @@ export function AccommodationsRoute() {
   const [query, setQuery] = useState("");
   const schedules = useQuery({
     queryKey: ["examiner", "accommodation-schedules"],
-    queryFn: () => getExamSchedules({ PageSize: 100 }),
+    queryFn: () => fetchAllPages((Page, PageSize) => getExamSchedules({ Page, PageSize })),
   });
   const enrollments = useQuery({
     queryKey: ["examiner", "accommodations", scheduleId],
@@ -1162,6 +1163,7 @@ export function AccommodationsRoute() {
       .toLowerCase()
       .includes(query.toLowerCase()),
   );
+  const candidateList = useListPagination(rows, `${scheduleId}:${query}`, "Accommodation pages");
   return (
     <main className="space-y-6">
       <header className="border-b border-border pb-5">
@@ -1253,13 +1255,14 @@ export function AccommodationsRoute() {
               Changes are saved per candidate
             </span>
           </header>
-          {rows.map((enrollment) => (
-            <AccommodationRow
+          {(enrollments.data ?? []).map((enrollment) => (
+            <div key={enrollment.enrollmentId} hidden={!candidateList.items.includes(enrollment)}><AccommodationRow
               key={enrollment.enrollmentId}
               scheduleId={scheduleId}
               enrollment={enrollment}
-            />
+            /></div>
           ))}
+          {candidateList.pagination}
           {rows.length === 0 ? (
             <p className="p-12 text-center text-muted-foreground">
               No candidates match this search.

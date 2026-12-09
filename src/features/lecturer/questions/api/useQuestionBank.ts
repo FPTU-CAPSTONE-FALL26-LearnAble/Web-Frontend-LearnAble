@@ -28,7 +28,7 @@ export function useQuestionBank(purpose: QuestionPurpose, filters: QuestionBankQ
   const purposeExamTypes = activeExamTypes(examTypes.data ?? []);
   const baseQuery = {
     Purpose: purpose === "practice" ? "Practice" : "Official",
-    ExamTypeId: filters.examTypeId,
+    ExamTypeId: filters.examTypeId === "all" ? undefined : filters.examTypeId,
     SearchTerm: filters.search || undefined,
     TopicId: filters.topicId || undefined,
     QuestionType: ["Multiple", "Essay", "Diagram"].includes(filters.questionType) ? undefined : filters.questionType || undefined,
@@ -42,7 +42,7 @@ export function useQuestionBank(purpose: QuestionPurpose, filters: QuestionBankQ
     const items = result.items.filter((question) => matchesQuestionCategory(question, filters.questionType || "all"));
     return { ...result, items, totalCount: items.length, pageSize: items.length };
   };
-  const ready = examTypes.isSuccess && Boolean(filters.examTypeId);
+  const ready = purpose === "practice" || (examTypes.isSuccess && Boolean(filters.examTypeId));
   // The page the lecturer is looking at. It loads first and alone, so the list appears quickly.
   const questions = useQuery({
     queryKey: ["lecturer", "question-bank", purpose, baseQuery, filters.questionType, filters.page, filters.pageSize],

@@ -32,11 +32,11 @@ export type NotificationWriteInput = {
   audience: { type: "Users" | "Roles" | "University" | "System"; userIds: string[]; roles: string[] };
 };
 const notificationTag = (id: string, revision: string) => `"${id.replaceAll("-", "")}-${revision.replaceAll("-", "")}"`;
-export const getMyNotifications = () => unwrap(`/me/notifications${queryString({ Page: 1, PageSize: 50 })}`, pageSchema(inboxNotificationSchema));
+export const getMyNotifications = (page = 1, pageSize = 50) => unwrap(`/me/notifications${queryString({ Page: page, PageSize: pageSize })}`, pageSchema(inboxNotificationSchema));
 export const getUnreadNotificationCount = () => unwrap("/me/notifications/unread-count", z.object({ unreadCount: z.number() }));
 export const markNotificationRead = (id: string) => unwrap(`/me/notifications/${id}/read`, z.object({ updatedCount: z.number() }), { method: "PATCH" });
 export const markAllNotificationsRead = () => unwrap("/me/notifications/read-all", z.object({ updatedCount: z.number() }), { method: "PATCH" });
-export const getManagedNotifications = () => unwrap(`/notifications${queryString({ Page: 1, PageSize: 100 })}`, pageSchema(managedNotificationSchema));
+export const getManagedNotifications = (page = 1, pageSize = 100) => unwrap(`/notifications${queryString({ Page: page, PageSize: pageSize })}`, pageSchema(managedNotificationSchema));
 export const getManagedNotification = (id: string) => unwrap(`/notifications/${id}`, managedNotificationSchema);
 /** Same contract as the manual form, plus the type the Backend reserves for published exam schedules. */
 export type ManagedNotificationCreateInput = Omit<NotificationWriteInput, "notificationType"> & {
@@ -44,7 +44,7 @@ export type ManagedNotificationCreateInput = Omit<NotificationWriteInput, "notif
 };
 export const createManagedNotification = (input: ManagedNotificationCreateInput) => unwrap("/notifications", managedNotificationSchema, { method: "POST", json: input });
 export const updateManagedNotification = (id: string, revision: string, input: NotificationWriteInput) => unwrap(`/notifications/${id}`, managedNotificationSchema, { method: "PUT", headers: { "If-Match": notificationTag(id, revision) }, json: input });
-export const getNotificationRecipientCandidates = (search = "", role?: string) => unwrap(`/notifications/recipient-candidates${queryString({ Page: 1, PageSize: 100, Search: search || undefined, Role: role || undefined })}`, pageSchema(notificationRecipientSchema));
+export const getNotificationRecipientCandidates = (search = "", role?: string, page = 1, pageSize = 100) => unwrap(`/notifications/recipient-candidates${queryString({ Page: page, PageSize: pageSize, Search: search || undefined, Role: role || undefined })}`, pageSchema(notificationRecipientSchema));
 export const publishManagedNotification = (id: string, revision: string) => unwrap(`/notifications/${id}/publish`, z.object({ notification: managedNotificationSchema, recipientCount: z.number() }), { method: "POST", headers: { "If-Match": notificationTag(id, revision) } });
 export const getNotificationRecipients = (id: string, preview: boolean) => fetchAllPages((Page, PageSize) => unwrap(`/notifications/${id}/recipients${preview ? "/preview" : ""}${queryString({ Page, PageSize })}`, pageSchema(notificationRecipientSchema)));
 export const archiveManagedNotification = (id: string, revision: string) => unwrap(`/notifications/${id}/archive`, managedNotificationSchema, { method: "PATCH", headers: { "If-Match": notificationTag(id, revision) } });

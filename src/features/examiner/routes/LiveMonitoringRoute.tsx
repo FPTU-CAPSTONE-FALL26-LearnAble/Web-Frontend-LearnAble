@@ -1,3 +1,4 @@
+import { useListPagination } from "@/components/workbench/useListPagination";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
@@ -37,6 +38,7 @@ export function LiveMonitoringRoute() {
   const active = (schedules.data?.items ?? []).filter((item) =>
     isScheduleMonitorable(item, now),
   );
+  const list = useListPagination(active, "live", "Live room pages");
   const roomById = new Map(
     (rooms.data?.items ?? []).map((room) => [room.examRoomId, room]),
   );
@@ -100,7 +102,7 @@ export function LiveMonitoringRoute() {
           aria-label="Live exam rooms"
           className="overflow-hidden rounded-2xl border border-border bg-card"
         >
-          {active.map((schedule) => {
+          {list.items.map((schedule) => {
             const room = roomById.get(schedule.examRoomId);
             return (
               <article
@@ -173,6 +175,7 @@ export function LiveMonitoringRoute() {
           })}
         </section>
       )}
+      {list.pagination}
     </div>
   );
 }
