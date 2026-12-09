@@ -1,6 +1,5 @@
 import {
   Activity,
-  AudioLines,
   ChevronDown,
   Hand,
   Inbox,
@@ -77,11 +76,7 @@ export const adminNavigation: { dashboard: Item; groups: Group[] } = {
       id: "accessibility",
       icon: Settings2,
       items: [
-        {
-          label: "Voices and themes",
-          path: "/admin/voice-settings",
-          icon: AudioLines,
-        },
+        // "Voices and themes" (/admin/voice-settings) is hidden for now; its page is kept in VoiceSettingsRoute.
         {
           label: "Keyboard shortcuts",
           path: "/admin/exam-shortcuts",

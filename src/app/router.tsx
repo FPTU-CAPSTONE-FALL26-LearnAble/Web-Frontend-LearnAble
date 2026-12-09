@@ -65,7 +65,6 @@ import { UniversityRequestDetailRoute } from "@/features/admin/routes/University
 import { UniversitySetupRoute } from "@/features/admin/routes/UniversitySetupRoute";
 import { SystemMonitoringRoute } from "@/features/admin/routes/SystemMonitoringRoute";
 import { SystemAnnouncementsRoute } from "@/features/admin/routes/SystemAnnouncementsRoute";
-import { VoiceSettingsRoute } from "@/features/admin/routes/VoiceSettingsRoute";
 import { ExamShortcutsRoute } from "@/features/admin/routes/ExamShortcutsRoute";
 import { GestureConfigRoute } from "@/features/admin/routes/GestureConfigRoute";
 import { DepartmentsRoute } from "@/features/admin/routes/DepartmentsRoute";
@@ -306,7 +305,7 @@ const routes: RouteObject[] = [
               { path: "/admin/account/password", element: <ChangePasswordRoute /> },
               { path: "/admin/monitoring", element: <SystemMonitoringRoute /> },
               { path: "/admin/announcements", element: <SystemAnnouncementsRoute /> },
-              { path: "/admin/voice-settings", element: <VoiceSettingsRoute /> },
+              // "Voices and themes" is hidden for now: no menu entry and no route. The page stays in VoiceSettingsRoute.
               {
                 path: "/admin/exam-shortcuts",
                 element: <ExamShortcutsRoute />,

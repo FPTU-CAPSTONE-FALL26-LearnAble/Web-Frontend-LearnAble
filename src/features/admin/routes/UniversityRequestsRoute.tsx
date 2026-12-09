@@ -4,14 +4,16 @@ import { useDebouncedSearch } from "@/lib/useDebouncedSearch";
 import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ListChecks } from "lucide-react";
 import {
   contactStatuses,
   getContactRequests,
   parseRequestMessage,
+  type ContactRequest,
   type ContactStatus,
 } from "@/api/universityContact";
 import { Button } from "@/shared/ui/primitives/button";
+import { Checkbox } from "@/shared/ui/primitives/checkbox";
 import {
   TableBody,
   TableCell,
@@ -23,7 +25,9 @@ import { PageHeading } from "@/components/workbench/Workbench";
 import { ChoiceField } from "@/components/workbench/Fields";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { adminKeys, useExpiredAdminSession } from "../api/useAdminData";
+import { canSetUpInBulk } from "../bulkUniversitySetup";
 import { EmptyRow, FilterPanel, TablePanel, formatDate } from "../components/AdminSurfaces";
+import { BulkSetupDialog } from "../components/BulkSetupDialog";
 import {
   RequestStatusBadge,
   contactRequestResource,
@@ -52,11 +56,25 @@ export function UniversityRequestsRoute() {
   useExpiredAdminSession(list.error);
   const rows = list.data?.items ?? [];
 
+  // Ticked requests are kept whole, so a selection survives a change of page or filter.
+  const [selected, setSelected] = useState<Record<string, ContactRequest>>({});
+  const [settingUp, setSettingUp] = useState(false);
+  const chosen = Object.values(selected);
+  const eligible = rows.filter(canSetUpInBulk);
+  const allTicked = eligible.length > 0 && eligible.every((row) => selected[row.requestId]);
+  const tick = (row: ContactRequest, on: boolean) =>
+    setSelected((old) => {
+      const next = { ...old };
+      if (on) next[row.requestId] = row;
+      else delete next[row.requestId];
+      return next;
+    });
+
   return (
     <div className="space-y-6">
       <PageHeading
         title="University requests"
-        description="Registrations sent from the public home page. Review each one, then set the university up."
+        description="Registrations sent from the public home page. Review each one, then set the university up. To handle several at once, tick them and choose Approve and set up selected."
       />
 
       <FilterPanel
@@ -90,6 +108,11 @@ export function UniversityRequestsRoute() {
 
       <TablePanel
         actions={
+          <>
+          <Button type="button" disabled={!chosen.length} onClick={() => setSettingUp(true)}>
+            <ListChecks aria-hidden />
+            Approve and set up selected ({chosen.length})
+          </Button>
           <ExportExcelButton
             name="university-requests"
             sheet="University requests"
@@ -107,6 +130,7 @@ export function UniversityRequestsRoute() {
               { header: "Status", value: (row) => row.status },
             ]}
           />
+          </>
         }
         heading="All requests"
         shown={rows.length}
@@ -125,6 +149,17 @@ export function UniversityRequestsRoute() {
       >
         <TableHeader>
           <TableRow>
+            <TableHead className="w-14">
+              <div className="flex min-h-11 min-w-11 items-center justify-center">
+                <Checkbox
+                  className="size-5 after:-inset-3"
+                  aria-label="Select every request on this page that can be set up"
+                  checked={allTicked}
+                  disabled={!eligible.length}
+                  onCheckedChange={(value) => eligible.forEach((row) => tick(row, value === true))}
+                />
+              </div>
+            </TableHead>
             <TableHead>University</TableHead>
             <TableHead>Contact person</TableHead>
             <TableHead>Sent</TableHead>
@@ -137,6 +172,21 @@ export function UniversityRequestsRoute() {
             const code = parseRequestMessage(row.message).universityCode;
             return (
               <TableRow key={row.requestId}>
+                <TableCell>
+                  <div className="flex min-h-11 min-w-11 items-center justify-center">
+                    <Checkbox
+                      className="size-5 after:-inset-3"
+                      aria-label={
+                        canSetUpInBulk(row)
+                          ? `Select request from ${row.universityName}`
+                          : `Request from ${row.universityName} cannot be selected: it is closed or its university already exists`
+                      }
+                      checked={Boolean(selected[row.requestId])}
+                      disabled={!canSetUpInBulk(row)}
+                      onCheckedChange={(value) => tick(row, value === true)}
+                    />
+                  </div>
+                </TableCell>
                 <TableCell className="min-w-64 max-w-md whitespace-normal">
                   <p className="font-bold leading-relaxed">{row.universityName}</p>
                   {code && <p className="mt-1 text-xs text-muted-foreground">Code: {code}</p>}
@@ -165,7 +215,7 @@ export function UniversityRequestsRoute() {
           })}
           {!rows.length && (
             <EmptyRow
-              columns={5}
+              columns={6}
               title={search || status !== "all" ? "No requests match your filters." : "No university has sent a request yet."}
               hint={
                 search || status !== "all"
@@ -176,6 +226,16 @@ export function UniversityRequestsRoute() {
           )}
         </TableBody>
       </TablePanel>
+
+      {settingUp && chosen.length > 0 && (
+        <BulkSetupDialog
+          rows={chosen}
+          onClose={(finished) => {
+            setSettingUp(false);
+            if (finished) setSelected({});
+          }}
+        />
+      )}
     </div>
   );
 }
