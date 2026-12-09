@@ -5,9 +5,6 @@ import { describeError } from "@/app/providers";
 import { getAccountPhoto, uploadAccountPhoto } from "@/api/accountPhotos";
 import { getAllStudentUsers } from "@/api/admin";
 import { Button } from "@/shared/ui/primitives/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/primitives/card";
-import { Input } from "@/shared/ui/primitives/input";
-import { Label } from "@/shared/ui/primitives/label";
 import { ImportFileError } from "@/lib/excelSheetImport";
 import { accountPhotoKey } from "./AccountPhotoDialog";
 import { readStudentPhotos, type PhotoRow } from "../studentPhotoImport";
@@ -23,13 +20,13 @@ const outcomeText = (outcome: Outcome) =>
       : `Not uploaded: ${outcome.detail}`;
 
 /**
- * ID photos for students who already have an account, from one ZIP. Each file
- * is named after a student code. Staff check the matches first, then upload;
- * a student who already has a photo gets the new one, and the list says so.
+ * ID photos for students who already have an account, from the ZIP chosen in the
+ * import form when no Excel file goes with it. Each file is named after a student
+ * code. Staff check the matches first, then upload; a student who already has a
+ * photo gets the new one, and the list says so. Remount it (by key) for a new ZIP.
  */
-export function StudentPhotoImport() {
+export function StudentPhotoImport({ zip }: { zip: File }) {
   const queryClient = useQueryClient();
-  const [zip, setZip] = useState<File | null>(null);
   const [rows, setRows] = useState<PhotoRow[] | null>(null);
   const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({});
   const [progress, setProgress] = useState("");
@@ -92,39 +89,17 @@ export function StudentPhotoImport() {
   const busy = check.isPending || upload.isPending;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Import student photos</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <section aria-labelledby="existing-photos-heading" className="space-y-4 rounded-lg border border-border p-4">
+        <h3 id="existing-photos-heading" className="font-semibold">Photos for students who already have an account</h3>
         <p className="text-sm text-muted-foreground">
-          Add ID photos for students who already have an account. Put the photos in one ZIP and name each file after
-          the student code, for example SE123.jpg.
+          No Excel file is chosen, so these photos update existing students. A student who already has a photo gets the
+          new one.
         </p>
-        <div className="space-y-2 sm:max-w-md">
-          <Label htmlFor="student-photos-zip">Photos ZIP</Label>
-          <Input
-            id="student-photos-zip"
-            type="file"
-            accept=".zip,application/zip,application/x-zip-compressed"
-            aria-describedby="student-photos-zip-hint"
-            aria-invalid={Boolean(error)}
-            disabled={busy}
-            onChange={(event) => {
-              setZip(event.target.files?.[0] ?? null);
-              forget();
-            }}
-          />
-          <p id="student-photos-zip-hint" className="text-sm text-muted-foreground">
-            JPEG or PNG, up to 5 MB per photo, 50 MB and 1,000 photos per ZIP. A student who already has a photo gets
-            the new one.
+        {error ? (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
           </p>
-          {error ? (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          ) : null}
-        </div>
+        ) : null}
         <div className="flex flex-wrap gap-3">
           <Button variant="outline" disabled={!zip || busy} onClick={() => zip && check.mutate(zip)}>
             <ImageUp aria-hidden />
@@ -176,7 +151,6 @@ export function StudentPhotoImport() {
             </table>
           </div>
         ) : null}
-      </CardContent>
-    </Card>
+    </section>
   );
 }

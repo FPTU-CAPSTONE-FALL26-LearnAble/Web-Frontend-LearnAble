@@ -132,6 +132,12 @@ describe("LecturerSidebar question bank", () => {
     expect(screen.queryByRole("link", { name: "Practice Questions" })).not.toBeInTheDocument();
   });
 
+  it("opens Topics, where lecturers add and import topics, from Question Manager", () => {
+    renderSidebar("/lecturer/topics");
+    expect(screen.getByRole("button", { name: "Question Manager" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("link", { name: "Topics" })).toHaveAttribute("aria-current", "page");
+  });
+
   it.each(["/lecturer/questions/exam", "/lecturer/questions/practice"])("opens Question Manager automatically at %s", (path) => {
     renderSidebar(path);
     expect(screen.getByRole("button", { name: "Question Manager" })).toHaveAttribute("aria-expanded", "true");

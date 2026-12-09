@@ -57,8 +57,13 @@ const emptyDraft: Draft = {
   description: "",
 };
 
-export function TopicsRoute() {
-  useRouteAnnouncer("Topics · LearnAble Admin", "Topics");
+/**
+ * The topic list. Only Lecturers may create topics (the Backend refuses Staff),
+ * so the New topic form and the Excel import are offered to Lecturers; Staff can
+ * edit topics and switch them on or off.
+ */
+export function TopicsRoute({ canCreate = false }: { canCreate?: boolean } = {}) {
+  useRouteAnnouncer("Topics · LearnAble", "Topics");
   const { query, setQuery, search, searchNow, reset: resetSearch } = useDebouncedSearch(() => setPage(1));
   const [subject, setSubject] = useState("all");
   const [active, setActive] = useState("all");
@@ -152,9 +157,13 @@ export function TopicsRoute() {
     <div className="space-y-6">
       <PageHeading
         title="Topics"
-        description="The smallest unit of the catalogue. Questions and learning materials are filed against a topic."
+        description={
+          canCreate
+            ? "The smallest unit of the catalogue. Questions and learning materials are filed against a topic."
+            : "The smallest unit of the catalogue. Lecturers add topics; here you can edit them and switch them on or off."
+        }
       >
-        <Button
+        {canCreate ? <Button
           disabled={!subjectRows.length}
           onClick={() => {
             setDraft(emptyDraft);
@@ -164,7 +173,7 @@ export function TopicsRoute() {
         >
           <Plus aria-hidden />
           New topic
-        </Button>
+        </Button> : null}
       </PageHeading>
       {!subjects.isPending && !subjects.error && !subjectRows.length && (
         <p
@@ -248,7 +257,7 @@ export function TopicsRoute() {
       <TablePanel
         actions={
           <>
-          <TopicsImport />
+          {canCreate ? <TopicsImport /> : null}
           <ExportExcelButton
             name="topics"
             sheet="Topics"

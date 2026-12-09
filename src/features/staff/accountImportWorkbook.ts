@@ -43,6 +43,39 @@ export const createCombinedAccountTemplate = (): Promise<Blob> =>
     ...ACCOUNT_SHEETS.map(({ sheet, headers }) => ({ sheet, data: [heading(headers)], widths: headers.map(() => 24) })),
   ]);
 
+/**
+ * Writes one account sheet as its own single-role workbook, as the Backend reads it.
+ * Rows listed in `skip` (Excel row numbers, the heading being row 1) are left empty
+ * rather than removed, so every other row keeps the number staff see in their file.
+ */
+async function sheetFile(rows: string[][], sheet: string, headers: readonly string[], skip: ReadonlySet<number> = new Set()): Promise<File> {
+  const body = rows.slice(1);
+  const first = [...(rows[0] ?? [])];
+  while (first.length && !first[first.length - 1]) first.pop();
+  if (first.length !== headers.length || headers.some((header, index) => first[index] !== header)) {
+    throw new ImportFileError(`Sheet "${sheet}": row 1 must hold exactly the template headings (${headers.join(", ")}).`);
+  }
+  if (body.some((cells) => cells.slice(headers.length).some(Boolean))) {
+    throw new ImportFileError(`Sheet "${sheet}": remove the values outside the template columns.`);
+  }
+  const data: Cell[][] = [
+    heading(headers),
+    ...body.map((cells, index) =>
+      headers.map((field, column): Cell => {
+        const raw = skip.has(index + 2) ? "" : (cells[column] ?? "");
+        if (!raw) return null;
+        // The Backend reads IntakeYear as a number and everything else as text.
+        if (field === "IntakeYear" && /^\d+$/.test(raw)) return { value: Number(raw), type: Number };
+        // A real Excel date arrives as a day count.
+        if (DATE_FIELDS.has(field) && /^\d+(\.\d+)?$/.test(raw)) return { value: excelDate(raw) ?? raw, type: String };
+        return { value: raw, type: String };
+      }),
+    ),
+  ];
+  const blob = await writeBook([{ sheet, data, widths: headers.map(() => 24) }]);
+  return new File([blob], `${sheet}.xlsx`, { type: XLSX });
+}
+
 export type AccountImportPart = { role: string; sheet: string; rowCount: number; file: File };
 
 /**
@@ -58,33 +91,48 @@ export async function splitAccountWorkbook(file: Blob): Promise<AccountImportPar
     const body = rows.slice(1);
     const rowCount = body.filter((cells) => cells.some(Boolean)).length;
     if (!rowCount) continue;
-    const first = [...(rows[0] ?? [])];
-    while (first.length && !first[first.length - 1]) first.pop();
-    if (first.length !== headers.length || headers.some((header, index) => first[index] !== header)) {
-      throw new ImportFileError(`Sheet "${sheet}": row 1 must hold exactly the template headings (${headers.join(", ")}).`);
-    }
-    if (body.some((cells) => cells.slice(headers.length).some(Boolean))) {
-      throw new ImportFileError(`Sheet "${sheet}": remove the values outside the template columns.`);
-    }
-    const data: Cell[][] = [
-      heading(headers),
-      ...body.map((cells) =>
-        headers.map((field, index): Cell => {
-          const raw = cells[index] ?? "";
-          if (!raw) return null;
-          // The Backend reads IntakeYear as a number and everything else as text.
-          if (field === "IntakeYear" && /^\d+$/.test(raw)) return { value: Number(raw), type: Number };
-          // A real Excel date arrives as a day count.
-          if (DATE_FIELDS.has(field) && /^\d+(\.\d+)?$/.test(raw)) return { value: excelDate(raw) ?? raw, type: String };
-          return { value: raw, type: String };
-        }),
-      ),
-    ];
-    const blob = await writeBook([{ sheet, data, widths: headers.map(() => 24) }]);
-    parts.push({ role, sheet, rowCount, file: new File([blob], `${sheet}.xlsx`, { type: XLSX }) });
+    const file = await sheetFile(rows, sheet, headers);
+    parts.push({ role, sheet, rowCount, file });
   }
   if (!parts.length) {
     throw new ImportFileError("No account rows were found. Fill the Students, Lecturers or Examiners sheet of the all-roles template.");
   }
   return parts;
+}
+
+/** Roles whose rows can be skipped: their sheet layout is known here. */
+export const canSkipRows = (role: string) => ACCOUNT_SHEETS.some((entry) => entry.role === role);
+
+/**
+ * The Backend commits only an error-free batch. To import the valid rows of a file
+ * that has errors, the rows with errors are emptied out of the role's sheet and the
+ * file is checked again. Photos of skipped students are taken out of the ZIP too:
+ * the Backend refuses a photo that no row matches.
+ */
+export async function withoutRows(
+  source: Blob,
+  role: string,
+  rowNumbers: readonly number[],
+  photos?: Blob | null,
+): Promise<{ file: File; photos: File | null; skippedCodes: string[] }> {
+  const entry = ACCOUNT_SHEETS.find((candidate) => candidate.role === role);
+  if (!entry) throw new ImportFileError(`Rows cannot be skipped for ${role} imports.`);
+  const sheets = await readWorkbookSheets(await readFileBytes(source));
+  const rows = sheets.find((candidate) => candidate.name === entry.sheet)?.rows;
+  if (!rows) throw new ImportFileError(`The file has no "${entry.sheet}" sheet.`);
+  const skip = new Set(rowNumbers);
+  const codeColumn = entry.headers.indexOf("UserCode");
+  const skippedCodes = [...skip].map((row) => rows[row - 1]?.[codeColumn]?.trim() ?? "").filter(Boolean);
+  const file = await sheetFile(rows, entry.sheet, entry.headers, skip);
+  if (!photos) return { file, photos: null, skippedCodes };
+  const { unzipSync, zipSync } = await import("fflate");
+  const skippedPhoto = new Set(skippedCodes.map((code) => code.toLowerCase()));
+  const kept = Object.fromEntries(
+    Object.entries(unzipSync(new Uint8Array(await readFileBytes(photos)))).filter(([name]) => {
+      const base = name.split("/").pop() ?? name;
+      return !skippedPhoto.has(base.replace(/\.[^.]+$/, "").toLowerCase());
+    }),
+  );
+  const zipped = zipSync(kept);
+  return { file, photos: new File([zipped], "photos.zip", { type: "application/zip" }), skippedCodes };
 }
