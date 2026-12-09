@@ -60,6 +60,9 @@ async function errorMessage(res: Response): Promise<string | undefined> {
 
 const BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
 
+/** The full address of an API path, for links the browser opens itself, such as a download. */
+export const apiUrl = (path: string) => `${BASE_URL}${path}`;
+
 /** Fired on `window` when the session can no longer be renewed; the auth guard signs the user out. */
 export const SESSION_EXPIRED_EVENT = "learnable:session-expired";
 

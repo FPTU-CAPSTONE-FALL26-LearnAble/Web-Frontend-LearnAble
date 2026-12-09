@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   LogOut,
   Megaphone,
+  MonitorDown,
   Network,
   Settings2,
   University,
@@ -69,6 +70,7 @@ export const adminNavigation: { dashboard: Item; groups: Group[] } = {
       items: [
         { label: "System monitoring", path: "/admin/monitoring", icon: Activity },
         { label: "System announcements", path: "/admin/announcements", icon: Megaphone },
+        { label: "Exam app", path: "/admin/exam-app", icon: MonitorDown },
       ],
     },
     {
