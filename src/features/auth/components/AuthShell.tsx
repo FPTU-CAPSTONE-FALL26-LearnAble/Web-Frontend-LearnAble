@@ -1,3 +1,9 @@
+/**
+ * Google sign-in is not connected yet, so its buttons are hidden on the
+ * sign-in and recovery pages. Set to true once identity integration works.
+ */
+export const GOOGLE_SIGN_IN_ENABLED: boolean = false;
+
 /** The Google mark on the "continue with Google" buttons. */
 export function GoogleIcon() {
   return (
