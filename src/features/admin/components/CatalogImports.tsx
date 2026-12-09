@@ -7,8 +7,6 @@ import {
   createMajor,
   createSemester,
   createSubject,
-  createTopic,
-  getAdminSubjects,
   getDepartments,
   getMajors,
   type CreateCurriculumBody,
@@ -16,7 +14,6 @@ import {
   type CreateMajorBody,
   type CreateSemesterBody,
   type CreateSubjectBody,
-  type CreateTopicBody,
   type ExamRoomBody,
   type ExamTypeBody,
 } from "@/api/admin";
@@ -137,36 +134,6 @@ export function SubjectsImport() {
         };
       }}
       create={createSubject}
-      onImported={refresh}
-    />
-  );
-}
-
-const loadSubjects = async () =>
-  byCode((await fetchAllPages((PageNumber, PageSize) => getAdminSubjects({ PageNumber, PageSize }))).items, (row) => row.subjectCode);
-
-export function TopicsImport() {
-  const refresh = useRefresh("topics");
-  return (
-    <ImportExcelButton<CreateTopicBody, Awaited<ReturnType<typeof loadSubjects>>>
-      name="topics"
-      sheet="Topics"
-      noun="topic"
-      columns={[
-        { header: "Subject code", key: "subject", required: true, note: "Code of a subject that already exists.", example: "PRF192" },
-        { header: "Code", key: "code", required: true, note: "Topic code, unique within its subject.", example: "T01" },
-        { header: "Topic", key: "name", required: true, note: "Topic name.", example: "Loops" },
-        description,
-      ]}
-      identify={{ label: "Subject and code", of: (values) => [values.subject, values.code].filter(Boolean).join(" · ") }}
-      prepare={loadSubjects}
-      toBody={(values, subjects) => {
-        const owner = subjects(values.subject);
-        return owner
-          ? { body: { subjectId: owner.subjectId, topicCode: values.code, topicName: values.name, description: values.description || null } }
-          : { errors: [`No subject has the code "${values.subject}".`] };
-      }}
-      create={createTopic}
       onImported={refresh}
     />
   );
