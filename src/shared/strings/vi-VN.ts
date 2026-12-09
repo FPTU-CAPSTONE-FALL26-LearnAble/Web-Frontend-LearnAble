@@ -1067,13 +1067,6 @@ export const viVN: Catalog<EnStrings> = {
     sourceSlide: (slide: number) => `slide ${slide}`,
     untitledSource: "Nguồn không có tên",
     opensInNewTab: "mở trong thẻ mới",
-    listen: "Nghe",
-    listenTo: (index: number) => `Nghe câu trả lời ${index}`,
-    stopAudio: "Dừng",
-    stopAudioFor: (index: number) => `Dừng phát câu trả lời ${index}`,
-    audioLoading: "Đang chuẩn bị âm thanh…",
-    audioError: "Không phát được âm thanh. Câu trả lời vẫn hiện dạng chữ.",
-    audioUnavailable: "Giọng đọc hiện chưa khả dụng. Câu trả lời vẫn hiện dạng chữ.",
     askError: "Không trả lời được câu hỏi.",
     retry: "Thử lại",
     voice: {
