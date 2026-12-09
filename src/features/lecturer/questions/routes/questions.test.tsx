@@ -15,7 +15,7 @@ import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { bankQuestions, courses } from "@/features/lecturer/questions/data/fixtures";
 import { getExamTypes } from "@/api/exams";
-import { saveCodingQuestion } from "@/api/coding";
+import { getCodingQuestion, saveCodingQuestion } from "@/api/coding";
 // Every row asks for its own audio state, so under a busy full run the page needs longer than one second.
 configure({ asyncUtilTimeout: 4000 });
 const lecturerApi = vi.hoisted(() => ({
@@ -145,6 +145,8 @@ function view(element: React.ReactNode, entry = "/") {
 }
 beforeEach(() => {
   localStorage.clear();
+  lecturerApi.getQuestionAudio.mockReset().mockRejectedValue(new Error("Audio not available"));
+  lecturerApi.getQuestionOptionAudio.mockReset().mockRejectedValue(new Error("Audio not available"));
   lecturerApi.getQuestion.mockResolvedValue({
     questionId: "edit-1",
     examTypeId: "exam-type-final",
@@ -170,6 +172,21 @@ beforeAll(() => {
   HTMLElement.prototype.scrollIntoView = () => {};
 });
 describe("Lecturer questions", { timeout: 20000 }, () => {
+  it.each(["Single", "Multiple", "Essay", "PlantUml", "Coding"])("plays saved audio when editing a %s question", async (kind) => {
+    lecturerApi.getQuestion.mockResolvedValue({ questionId: "edit-1", examTypeId: kind === "Coding" || kind === "PlantUml" ? "exam-type-pe" : "exam-type-final", topicId: bankQuestions[0].topic, content: "Saved question with audio", questionType: kind === "PlantUml" ? "Essay" : kind, answerFormat: kind === "PlantUml" ? "PlantUml" : "Text", defaultScore: 5, difficulty: "Medium", status: "Draft", options: kind === "Single" || kind === "Multiple" ? [{ optionId: "answer-a", content: "Answer A", isCorrect: true, displayOrder: 1 }] : [] });
+    vi.mocked(getCodingQuestion).mockResolvedValue({ starterCodes: { "c-gcc-12": "int main() {}" }, inputDescription: "Read numbers", outputDescription: "Print numbers", testCases: [] } as never);
+    lecturerApi.getQuestionAudio.mockResolvedValue({ url: "https://audio.test/saved-question.mp3", expiresAt: "2099-01-01T00:00:00Z", audio: {} });
+    view(<CreateQuestionRoute />, "/?purpose=exam&edit=edit-1");
+    expect(await screen.findByLabelText("Question and all answer options")).toHaveAttribute("src", "https://audio.test/saved-question.mp3");
+    expect(screen.getByText(/Audio plays the last saved version/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Or upload MP3")).toBeInTheDocument();
+    if (kind === "Single" || kind === "Multiple") await waitFor(() => expect(lecturerApi.getQuestionOptionAudio).toHaveBeenCalledWith("answer-a"));
+    if (kind === "Single") {
+      lecturerApi.getQuestionAudio.mockResolvedValue({ url: "https://audio.test/regenerated.mp3", expiresAt: "2099-01-01T00:00:00Z", audio: {} });
+      await userEvent.click(screen.getByRole("button", { name: "Refresh audio" }));
+      await waitFor(() => expect(screen.getByLabelText("Question and all answer options")).toHaveAttribute("src", "https://audio.test/regenerated.mp3"));
+    }
+  });
   it("offers Desktop-compatible C for exam coding questions", async () => {
     localStorage.setItem(draftKey("question-test", "exam"), JSON.stringify(createDraft("code")));
     const user = userEvent.setup();

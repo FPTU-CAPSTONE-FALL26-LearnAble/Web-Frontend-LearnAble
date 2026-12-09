@@ -237,6 +237,7 @@ export const en = {
   },
   forgotPassword: {
     title: "Forgot your password?",
+    intro: "Choose your account type and enter your university email.",
     pageTitle: "Password recovery — LearnAble",
     backToLogin: "Back to sign in",
     roleLabel: "Your account type",
@@ -992,11 +993,9 @@ export const en = {
     inputLabel: "Your question",
     inputPlaceholder: "Ask about your course material…",
     emptyQuestion: "Type your question first.",
-    webTopicLabel: "Web search topic (optional)",
-    webTopicHint:
-      "A few public keywords, for example: tree data structure. Leave it empty to use your course materials only. Do not type names or personal details.",
-    webTopicInvalid:
-      "Use 3 to 240 characters: letters, numbers and spaces only, and no long numbers.",
+    searchWebLabel: "Also search the web when the course materials are not enough",
+    searchWebHint:
+      "Your course materials are always searched first. Only when they have no source does the assistant search the web, using public keywords from your question.",
     startPrompt: (course: string) => `Ask anything about ${course}.`,
     /** Read after the visible "You" / "Assistant" label of a message heading. */
     questionSuffix: (n: number) => ` — question ${n}`,
@@ -1073,6 +1072,13 @@ export const en = {
     deleteConfirm: "Delete conversation",
     deleted: "Conversation deleted",
     deleteError: "The conversation could not be deleted. Try again.",
+    deleteAll: "Delete all conversations",
+    deleteAllTitle: "Delete all your conversations?",
+    deleteAllDescription:
+      "Every conversation with the assistant, in all of your courses, will be removed with its messages. This cannot be undone.",
+    deleteAllConfirm: "Delete all",
+    deletedAll: "All conversations deleted",
+    deleteAllError: "The conversations could not be deleted. Try again.",
     newTitle: "New conversation",
     newDescription: "A conversation covers one course. Choose it before you ask.",
     courseLabel: "Course",
@@ -1124,6 +1130,7 @@ export const en = {
     stopAudioFor: (index: number) => `Stop playing answer ${index}`,
     audioLoading: "Preparing audio…",
     audioError: "The audio could not be played. The answer is still shown as text.",
+    audioUnavailable: "Voice playback is not available right now. The answer is still shown as text.",
     askError: "The question could not be answered.",
     retry: "Try again",
     voice: {
@@ -1151,7 +1158,7 @@ export const en = {
       stoppedAll: "Stopped",
       live: {
         heading: "Live voice (experimental)",
-        hint: "Talk with the assistant without pressing a button for each question. Answers are spoken only; use Start speaking or Chat mode to get the sources in writing.",
+        hint: "Talk with the assistant without pressing a button for each question. Course answers and sources also appear in the conversation.",
         unsupported: "Live voice needs a microphone connection that this browser does not provide.",
         start: "Start live voice",
         end: "End live voice",
@@ -1160,11 +1167,16 @@ export const en = {
           live: "Live voice is on. Speak at any time.",
         },
         ended: "Live voice ended",
+        diagnostics: "Connection diagnostics",
+        diagnosticsHint: "Technical events only. Tokens, audio, questions, answers, and raw SDP are omitted.",
+        downloadDiagnostics: "Download debug log",
+        playbackBlocked: "The browser blocked audio playback. Press Play audio to listen.",
+        resumeAudio: "Play audio",
         failure: {
           unsupported: "Live voice needs a microphone connection that this browser does not provide.",
           denied: "Microphone access was refused. Allow it in the browser settings, or use Chat mode.",
-          failed: "Live voice could not start. Use Start speaking or Chat mode instead.",
-          lost: "The live voice connection was lost. Start it again, or use Start speaking.",
+          failed: "Live voice could not start. Check the connection diagnostics or use Chat mode.",
+          lost: "The live voice connection was lost. Start it again, or use Chat mode.",
         },
       },
     },

@@ -1,3 +1,5 @@
+@import "../../shared/academic-controls.css";
+
 .examiner-shell [data-slot="card"],
 .examiner-shell :where(section, article, aside, fieldset, details, form, dl, ul, ol, div, p, label, li)[class~="border"][class*="rounded"]:not([class~="rounded-full"]) {
   border-width: 2px;

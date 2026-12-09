@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   getAttemptIntegrity: vi.fn(),
   getAttemptActivities: vi.fn(),
   resolveAttemptIntegrity: vi.fn(),
+  reportAttemptIntegrity: vi.fn(),
   getAttemptRecordings: vi.fn(),
   getProctoringPlayback: vi.fn(),
 }));
@@ -84,12 +85,13 @@ describe("Integrity review", () => {
     })));
   });
 
-  it("keeps the old flagged sessions link working", async () => {
+  it("opens Flagged Sessions on every review still pending, not only ongoing signal incidents", async () => {
     renderRoute("/examiner/flags?scheduleId=schedule-1");
     await waitFor(() => expect(api.getScheduleIntegrityReviews).toHaveBeenCalledWith(
       "schedule-1",
-      expect.objectContaining({ IncidentStatus: "Ongoing" }),
+      expect.objectContaining({ Status: "PendingReview", IncidentStatus: undefined }),
     ));
+    expect(screen.getByRole("combobox", { name: "Review status" })).toHaveTextContent("Pending review");
   });
 
   it("offers only decisions supported by the BE", async () => {
@@ -155,6 +157,16 @@ describe("Integrity review", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Refresh review" })).not.toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "Save decision" }));
     await waitFor(() => expect(api.resolveAttemptIntegrity).toHaveBeenLastCalledWith("attempt-1", "revision-2", { decision: "Dismissed", reason: "Recording checked" }));
+  });
+
+  it("restores a saved mark on the exact activity after reload", async () => {
+    api.getAttemptIntegrity.mockResolvedValue({ attemptId: "attempt-1", status: "PendingReview", revision: "r", events: { totalCount: 1, items: [{ eventId: "mark", eventType: "Reported", reportKind: "Observed", reason: "[Activity id=activity-1 sequence=5]\nPhone visible", createdAt: "2026-12-06T02:02:00Z" }] }, signalIncidents: [] });
+    api.getAttemptActivities.mockResolvedValue({ events: { totalCount: 1, items: [{ activityId: "activity-1", occurredAt: "2026-12-06T02:01:00Z", eventType: "ANSWER_CHANGED", sequenceNumber: 5 }] } });
+    renderRoute();
+    fireEvent.click(await screen.findByRole("button", { name: /Student One/ }));
+    const activity = (await screen.findByText("Answer changed", { selector: "strong" })).closest("li")!;
+    expect(activity).toHaveTextContent("Violation reported");
+    expect(screen.getByRole("button", { name: "Report incident for activity 5" })).toBeInTheDocument();
   });
 
 });

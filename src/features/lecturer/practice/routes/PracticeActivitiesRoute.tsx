@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { ChevronLeft, ChevronRight, LoaderCircle, Plus, Repeat, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, LoaderCircle, Plus, Repeat, X, Settings2, NotebookPen, ClipboardList } from "lucide-react";
 import { describeError } from "@/app/providers";
 import { getSubjects } from "@/api/catalog";
 import { fetchAllPages } from "@/api/pagination";
@@ -92,8 +92,8 @@ export function PracticeActivitiesRoute() {
   return <div className="space-y-5">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h1 className="text-3xl font-extrabold tracking-tight text-primary">Self-paced practice</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Publish a Practice paper for students to attempt at any time, as often as they like.</p>
+        <h1 className="text-3xl font-extrabold tracking-tight text-primary">Practice</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Publish activities and review student attempts.</p>
       </div>
       <div className="flex flex-wrap gap-2">
         <Button size="exam" variant="outline" asChild><Link to="/lecturer/exam-papers/new/setup?purpose=practice&new=1">Create Practice paper</Link></Button>
@@ -101,9 +101,8 @@ export function PracticeActivitiesRoute() {
       </div>
     </header>
 
-    {creating ? <CreateActivity onCreated={async (activity) => { setCreating(false); setSelectedId(activity.activityId); await accept(activity); }} /> : null}
 
-    <div className="grid items-start gap-5 lg:grid-cols-[20rem_minmax(0,1fr)]">
+    <div className="grid items-start gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
       <section aria-labelledby="activity-list-title" className="min-w-0 overflow-hidden rounded-xl border border-border bg-card">
         <header className="flex items-center justify-between gap-2 px-4 pt-4"><h2 id="activity-list-title" className="font-bold">Activities</h2><span className="text-sm tabular-nums text-muted-foreground">{activities.data?.totalCount ?? 0}</span></header>
         <div className="m-3"><Label htmlFor="activity-search" className="sr-only">Search activities</Label><Input size="exam" id="activity-search" type="search" placeholder="Search activities" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
@@ -122,7 +121,7 @@ export function PracticeActivitiesRoute() {
         </nav> : null}
       </section>
 
-      {selectedId ? <ActivityDetail key={selectedId} activityId={selectedId} onChanged={accept} /> : <section className="flex min-h-72 flex-col items-center justify-center rounded-xl border border-dashed border-border px-6 py-12 text-center"><Repeat className="size-8 text-muted-foreground" aria-hidden /><h2 className="mt-4 text-lg font-bold">Select an activity</h2><p className="mt-1 text-sm text-muted-foreground">Or create one to get started.</p></section>}
+      {creating ? <CreateActivity onCreated={async activity => { setCreating(false); setSelectedId(activity.activityId); await accept(activity); }} /> : selectedId ? <ActivityDetail key={selectedId} activityId={selectedId} onChanged={accept} /> : <section className="flex min-h-52 flex-col items-center justify-center rounded-xl border border-dashed border-border px-6 py-8 text-center"><Repeat className="size-8 text-muted-foreground" aria-hidden /><h2 className="mt-4 text-lg font-bold">Select an activity</h2><p className="mt-1 text-sm text-muted-foreground">Or create one to get started.</p></section>}
     </div>
   </div>;
 }
@@ -131,10 +130,10 @@ export function PracticeActivitiesRoute() {
 function ActivityFields({ idPrefix, draft, onChange, disabled = false, settingsLocked = false }: { idPrefix: string; draft: Draft; onChange: (draft: Draft) => void; disabled?: boolean; settingsLocked?: boolean }) {
   const locked = disabled || settingsLocked;
   return <>
-    <div className="space-y-2"><Label htmlFor={`${idPrefix}-name`}>Activity name</Label><Input size="exam" id={`${idPrefix}-name`} required maxLength={250} disabled={disabled} value={draft.name} onChange={(event) => onChange({ ...draft, name: event.target.value })} /></div>
-    <div className="space-y-2"><Label htmlFor={`${idPrefix}-duration`}>Time limit (minutes)</Label><Input size="exam" id={`${idPrefix}-duration`} type="number" inputMode="numeric" min={1} max={1440} step={1} disabled={locked} aria-describedby={`${idPrefix}-duration-hint`} value={draft.duration} onChange={(event) => onChange({ ...draft, duration: event.target.value })} /><p id={`${idPrefix}-duration-hint`} className="text-xs text-muted-foreground">Optional. Leave empty for no time limit.</p></div>
-    <div className="space-y-2"><Label htmlFor={`${idPrefix}-access`}>Who can practise</Label><Select value={draft.accessScope} disabled={locked} onValueChange={(value) => onChange({ ...draft, accessScope: value as PracticeAccessScope })}><SelectTrigger id={`${idPrefix}-access`} size="exam" className="w-full min-w-0"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Curriculum">Students whose curriculum has this subject</SelectItem><SelectItem value="University">Every student of the university</SelectItem></SelectContent></Select></div>
-    <div className="flex min-h-11 items-center gap-2"><Checkbox id={`${idPrefix}-answers`} checked={draft.showAnswers} disabled={locked} onCheckedChange={(value) => onChange({ ...draft, showAnswers: value === true })} /><Label htmlFor={`${idPrefix}-answers`} className="cursor-pointer">Show correct answers after each attempt</Label></div>
+    <div className="space-y-2 md:col-span-6"><Label htmlFor={`${idPrefix}-name`}>Activity name</Label><Input size="exam" id={`${idPrefix}-name`} required maxLength={250} disabled={disabled} value={draft.name} onChange={(event) => onChange({ ...draft, name: event.target.value })} /></div>
+    <div className="space-y-2 md:col-span-2"><Label htmlFor={`${idPrefix}-duration`}>Time limit</Label><Input aria-label="Time limit (minutes)" size="exam" id={`${idPrefix}-duration`} type="number" inputMode="numeric" min={1} max={1440} step={1} disabled={locked} placeholder="No limit" title="Leave empty for no time limit" value={draft.duration} onChange={(event) => onChange({ ...draft, duration: event.target.value })} /></div>
+    <div className="space-y-2 md:col-span-4"><Label htmlFor={`${idPrefix}-access`}>Who can practise</Label><Select value={draft.accessScope} disabled={locked} onValueChange={(value) => onChange({ ...draft, accessScope: value as PracticeAccessScope })}><SelectTrigger id={`${idPrefix}-access`} size="exam" className="w-full min-w-0"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Curriculum">Curriculum students</SelectItem><SelectItem value="University">All university students</SelectItem></SelectContent></Select></div>
+    <div className="flex min-h-11 items-center gap-2 md:col-span-8"><Checkbox id={`${idPrefix}-answers`} checked={draft.showAnswers} disabled={locked} onCheckedChange={(value) => onChange({ ...draft, showAnswers: value === true })} /><Label htmlFor={`${idPrefix}-answers`} className="cursor-pointer">Show answers after submission</Label></div>
   </>;
 }
 
@@ -156,13 +155,13 @@ function CreateActivity({ onCreated }: { onCreated: (activity: LecturerPracticeA
   const error = !paperId ? "Select a published Practice paper." : draftError(draft);
   const submit = (event: FormEvent) => { event.preventDefault(); setSubmitted(true); if (!error && !create.isPending) create.mutate(); };
 
-  return <section id="activity-create-form" aria-labelledby="activity-create-title" className="rounded-xl border border-border bg-card p-5">
-    <h2 id="activity-create-title" className="mb-4 text-lg font-bold">New activity</h2>
-    <form noValidate className="grid items-start gap-4 md:grid-cols-2" onSubmit={submit}>
-      <div className="space-y-2 md:col-span-2"><Label htmlFor="activity-new-subject">Subject</Label><ChoiceSelect id="activity-new-subject" label="Subject" size="exam" value={subjectId} disabled={subjects.isPending} onChange={(value) => { setSubjectId(value); setPaperId(""); }} options={[{ value: "all", label: "All subjects" }, ...(subjects.data?.items ?? []).map(subject => ({ value: subject.subjectId, label: subject.subjectCode }))]} />{subjects.error ? <p role="alert" className="text-sm text-destructive">Subjects unavailable. <Button type="button" variant="ghost" size="exam-compact" onClick={() => void subjects.refetch()}>Retry subjects</Button></p> : null}</div>
-      <div className="space-y-2 md:col-span-2"><Label htmlFor="activity-new-paper">Published Practice paper</Label><ChoiceSelect id="activity-new-paper" label="Published Practice paper" size="exam" className="min-w-0" value={paperId} onChange={(value) => { setPaperId(value); if (!draft.name.trim()) { const paper = practicePapers.find((item) => item.examPaperId === value); setDraft({ ...draft, name: paper?.name ?? "" }); } }} disabled={papers.isPending || Boolean(papers.error) || !visiblePapers.length} placeholder={papers.isPending ? "Loading papers…" : "Select a paper"} options={visiblePapers.map((paper) => ({ value: paper.examPaperId, label: paper.name ?? paper.paperCode ?? "Untitled paper" }))} />{papers.error ? <p role="alert" className="text-sm text-destructive">Papers unavailable. Reload to try again.</p> : papers.isSuccess && !practicePapers.length ? <p className="text-sm text-muted-foreground">Publish a Practice paper first.</p> : papers.isSuccess && !visiblePapers.length ? <p className="text-sm text-muted-foreground">No published Practice papers for this subject.</p> : null}</div>
+  return <section id="activity-create-form" aria-labelledby="activity-create-title" className="rounded-xl border border-border bg-card p-4">
+    <h2 id="activity-create-title" className="mb-4 flex items-center gap-2 font-semibold text-primary"><NotebookPen className="size-4" aria-hidden />New activity</h2>
+    <form noValidate className="grid items-start gap-4 md:grid-cols-12" onSubmit={submit}>
+      <div className="space-y-2 md:col-span-4"><Label htmlFor="activity-new-subject">Subject</Label><ChoiceSelect id="activity-new-subject" label="Subject" size="exam" value={subjectId} disabled={subjects.isPending} onChange={(value) => { setSubjectId(value); setPaperId(""); }} options={[{ value: "all", label: "All subjects" }, ...(subjects.data?.items ?? []).map(subject => ({ value: subject.subjectId, label: subject.subjectCode }))]} />{subjects.error ? <p role="alert" className="text-sm text-destructive">Subjects unavailable. <Button type="button" variant="ghost" size="exam-compact" onClick={() => void subjects.refetch()}>Retry subjects</Button></p> : null}</div>
+      <div className="space-y-2 md:col-span-8"><Label htmlFor="activity-new-paper">Published Practice paper</Label><ChoiceSelect id="activity-new-paper" label="Published Practice paper" size="exam" className="min-w-0" value={paperId} onChange={(value) => { setPaperId(value); if (!draft.name.trim()) { const paper = practicePapers.find((item) => item.examPaperId === value); setDraft({ ...draft, name: paper?.name ?? "" }); } }} disabled={papers.isPending || Boolean(papers.error) || !visiblePapers.length} placeholder={papers.isPending ? "Loading papers…" : "Select a paper"} options={visiblePapers.map((paper) => ({ value: paper.examPaperId, label: paper.name ?? paper.paperCode ?? "Untitled paper" }))} />{papers.error ? <p role="alert" className="text-sm text-destructive">Papers unavailable. Reload to try again.</p> : papers.isSuccess && !practicePapers.length ? <p className="text-sm text-muted-foreground">Publish a Practice paper first.</p> : papers.isSuccess && !visiblePapers.length ? <p className="text-sm text-muted-foreground">No published Practice papers for this subject.</p> : null}</div>
       <ActivityFields idPrefix="activity-new" draft={draft} onChange={setDraft} />
-      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4 md:col-span-2">
+      <div className="flex flex-wrap items-center justify-end gap-3 md:col-span-4">
         {submitted && error ? <p role="alert" className="mr-auto text-sm text-destructive">{error}</p> : null}
         <Button size="exam" type="submit" disabled={create.isPending}>{create.isPending ? <LoaderCircle className="animate-spin" aria-hidden /> : <Plus aria-hidden />}Create activity</Button>
       </div>
@@ -191,8 +190,8 @@ function ActivityDetail({ activityId, onChanged }: { activityId: string; onChang
   const published = activity.status === "Published";
   const attemptCount = attempts.data?.totalCount ?? 0;
   return <section aria-label="Activity details" className="min-w-0 overflow-hidden rounded-xl border border-border bg-card">
-    <header className="flex flex-wrap items-start justify-between gap-3 p-5">
-      <div className="min-w-0"><h2 className="break-words text-xl font-bold">{activity.name ?? "Practice activity"}</h2><p className="mt-1 text-sm text-muted-foreground">{activity.subjectCode ?? "No subject"} · {activity.questionCount} questions · {activity.maxScore} marks · {durationLabel(activity.durationMinutes)}</p></div>
+    <header className="flex flex-wrap items-start justify-between gap-3 p-4">
+      <div className="min-w-0"><h2 className="break-words text-lg font-semibold">{activity.name ?? "Practice activity"}</h2><p className="mt-1 text-sm text-muted-foreground">{activity.subjectCode ?? "No subject"} · {activity.questionCount} questions · {activity.maxScore} marks · {durationLabel(activity.durationMinutes)}</p></div>
       <div className="flex flex-wrap items-center gap-3"><ActivityStatus status={activity.status} />
         {published
           ? <Button size="exam" variant="outline" disabled={publish.isPending} onClick={() => publish.mutate(false)}>{publish.isPending ? "Unpublishing…" : "Unpublish"}</Button>
@@ -200,13 +199,16 @@ function ActivityDetail({ activityId, onChanged }: { activityId: string; onChang
       </div>
     </header>
 
-    <EditActivity key={activity.revision} unavailable={!attempts.isSuccess || publish.isPending} activity={activity} published={published} hasAttempts={attemptCount > 0} onSaved={onChanged} onRefused={refused("Changes could not be saved")} />
+    <details key={`${activity.activityId}:${published}`} open={!published} className="border-t border-border">
+      <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-4 py-3 text-sm font-semibold text-primary"><Settings2 className="size-4" aria-hidden />Activity settings<span className="ml-auto text-xs font-normal text-muted-foreground">{published ? "Read-only while published" : "Name, time limit and access"}</span></summary>
+      <EditActivity key={activity.revision} unavailable={!attempts.isSuccess || publish.isPending} activity={activity} published={published} hasAttempts={attemptCount > 0} onSaved={onChanged} onRefused={refused("Changes could not be saved")} />
+    </details>
 
     <div className="border-t border-border">
-      <h3 className="px-5 py-4 font-bold">Attempts <span className="ml-1 text-sm font-normal tabular-nums text-muted-foreground">{attemptCount}</span></h3>
+      <h3 className="flex items-center gap-2 px-4 py-3 text-sm font-semibold text-primary"><ClipboardList className="size-4" aria-hidden />Attempts <span className="ml-1 text-sm font-normal tabular-nums text-muted-foreground">{attemptCount}</span></h3>
       {attempts.isPending ? <p role="status" className="px-5 pb-5 text-sm text-muted-foreground">Loading attempts…</p> : attempts.error ? <div role="alert" className="px-5 pb-5 text-sm"><p className="text-destructive">Attempts could not be loaded. {describeError(attempts.error)}</p><Button size="exam" variant="outline" className="mt-3" onClick={() => void attempts.refetch()}>Try again</Button></div> : <div className="overflow-x-auto"><table aria-label="Practice attempts" className="w-full text-left text-sm"><thead className="border-y border-border bg-muted/40 text-xs"><tr><th scope="col" className="px-5 py-3 font-bold">Student</th><th scope="col" className="px-3 py-3 font-bold">Attempt</th><th scope="col" className="px-3 py-3 font-bold">Status</th><th scope="col" className="px-3 py-3 font-bold">Submitted</th><th scope="col" className="px-3 py-3 text-right font-bold">Score</th><th scope="col" className="px-5 py-3 text-right font-bold">Action</th></tr></thead><tbody className="divide-y divide-border">
         {attempts.data.items.map((attempt) => <tr key={attempt.attemptId}><td className="px-5 py-3"><strong className="block">{attempt.result.studentName ?? "Student"}</strong><span className="text-xs text-muted-foreground">{attempt.result.studentCode ?? attempt.result.studentId}</span></td><td className="px-3 py-3 tabular-nums">#{attempt.attemptNumber}</td><td className="px-3 py-3">{attempt.status ?? "—"}{attempt.status === "Submitted" && attempt.result.gradingStatus && attempt.result.gradingStatus !== "Complete" ? " · awaiting grading" : ""}</td><td className="whitespace-nowrap px-3 py-3">{attempt.submittedAt ? <time dateTime={attempt.submittedAt}>{dateLabel(attempt.submittedAt)}</time> : "—"}</td><td className="whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums">{attempt.result.totalScore == null ? "—" : `${attempt.result.totalScore} / ${attempt.result.maxScore}`}</td><td className="px-5 py-3 text-right">{attempt.submittedAt ? <Button size="exam" variant="outline" aria-label={`Grade answers: ${attempt.result.studentName ?? attempt.result.studentCode ?? "Student"}, attempt ${attempt.attemptNumber}`} onClick={() => setGrading({ attemptId: attempt.attemptId, studentName: attempt.result.studentName ?? attempt.result.studentCode ?? "Student" })}>Grade answers</Button> : <span className="text-muted-foreground">—</span>}</td></tr>)}
-        {!attempts.data.items.length ? <tr><td colSpan={6} className="px-5 py-10 text-center text-muted-foreground">No attempts yet.</td></tr> : null}
+        {!attempts.data.items.length ? <tr><td colSpan={6} className="px-5 py-6 text-center text-muted-foreground">No attempts yet.</td></tr> : null}
       </tbody></table><nav aria-label="Attempt history pagination" className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-5 py-3 text-xs text-muted-foreground"><span>{attemptCount} attempts | Page {attemptPage} / {Math.max(1, Math.ceil(attemptCount / 20))}</span><div className="flex gap-1"><Button type="button" size="icon-exam" variant="outline" aria-label="Previous attempts page" disabled={attempts.isFetching || attemptPage <= 1} onClick={() => setAttemptPage(page => page - 1)}><ChevronLeft aria-hidden /></Button><Button type="button" size="icon-exam" variant="outline" aria-label="Next attempts page" disabled={attempts.isFetching || attemptPage >= Math.ceil(attemptCount / 20)} onClick={() => setAttemptPage(page => page + 1)}><ChevronRight aria-hidden /></Button></div></nav></div>}
     </div>
     <PracticeGradingDialog attemptId={grading?.attemptId ?? null} studentName={grading?.studentName ?? "Student"} onClose={() => setGrading(null)} onGraded={() => void client.invalidateQueries({ queryKey: [...activityKey(activityId), "attempts"] })} />
@@ -226,10 +228,10 @@ function EditActivity({ activity, published, hasAttempts, unavailable, onSaved, 
   const idPrefix = `activity-${activity.activityId}`;
   const note = published ? "Unpublish this activity to edit it." : hasAttempts ? "Students have attempted this activity, so only its name can change." : null;
 
-  return <form noValidate aria-label="Activity settings" className="grid items-start gap-4 border-t border-border p-5 md:grid-cols-2" onSubmit={(event) => { event.preventDefault(); setSubmitted(true); if (!error && !published && !unavailable && !save.isPending) save.mutate(); }}>
-    {note ? <p id={`${idPrefix}-note`} className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm md:col-span-2">{note}</p> : null}
+  return <form noValidate aria-label="Activity settings" className="grid items-start gap-4 border-t border-border p-4 md:grid-cols-12" onSubmit={(event) => { event.preventDefault(); setSubmitted(true); if (!error && !published && !unavailable && !save.isPending) save.mutate(); }}>
+    {note ? <p id={`${idPrefix}-note`} className="rounded-lg bg-muted/40 px-3 py-2 text-xs md:col-span-12">{note}</p> : null}
     <ActivityFields idPrefix={idPrefix} draft={draft} onChange={setDraft} disabled={published || unavailable || save.isPending} settingsLocked={hasAttempts} />
-    <div className="flex flex-wrap items-center justify-end gap-3 md:col-span-2">
+    <div className="flex flex-wrap items-center justify-end gap-3 md:col-span-4">
       {submitted && error ? <p role="alert" className="mr-auto text-sm text-destructive">{error}</p> : null}
       <Button size="exam" type="submit" variant="outline" disabled={published || unavailable || !changed || save.isPending}>{save.isPending ? "Saving…" : "Save changes"}</Button>
     </div>

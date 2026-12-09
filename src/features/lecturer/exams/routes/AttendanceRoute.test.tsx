@@ -3,6 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { AttendanceRoute } from "./AttendanceRoute";
+import { getAccountPhoto } from "@/api/accountPhotos";
+
+vi.mock("@/api/accountPhotos", () => ({ getAccountPhoto: vi.fn(async () => null) }));
 
 const exams = vi.hoisted(() => ({
   getExamSeatMap: vi.fn(),
@@ -43,6 +46,28 @@ beforeAll(() => {
 beforeEach(() => vi.clearAllMocks());
 
 describe("Lecturer attendance", () => {
+  it("keeps the same portrait images and signed URL when a student checks in", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getAccountPhoto).mockResolvedValueOnce({ url: "https://photos.example/student.jpg", expiresAt: new Date(Date.now() + 300_000).toISOString() });
+    const candidate = student("1", "An");
+    load("Published", [candidate]);
+    await waitFor(() => expect(screen.getAllByRole("img", { name: "An" })).toHaveLength(2));
+    const portraits = screen.getAllByRole("img", { name: "An" });
+    const room = await exams.getExamSeatMap();
+    exams.checkInStudent.mockImplementationOnce(async () => {
+      const updated = { ...candidate, attendanceStatus: "Present" };
+      exams.getExamStudents.mockResolvedValue({ items: [updated], totalCount: 1 });
+      exams.getExamSeatMap.mockResolvedValue({ ...room, seats: room.seats.map((seat: object) => ({ ...seat, student: updated })) });
+      return {};
+    });
+    const list = screen.getByRole("region", { name: "Live student list" });
+    await user.click(within(list).getByRole("button", { name: "Check in" }));
+    await within(list).findByRole("button", { name: "Undo check-in" });
+    expect(screen.getAllByRole("img", { name: "An" })).toEqual(portraits);
+    portraits.forEach((portrait) => expect(portrait).toHaveAttribute("src", "https://photos.example/student.jpg"));
+    expect(getAccountPhoto).toHaveBeenCalledTimes(1);
+  });
+
   it("checks a student in before the exam opens", async () => {
     const user = userEvent.setup();
     load("Published", [student("1", "An")]);

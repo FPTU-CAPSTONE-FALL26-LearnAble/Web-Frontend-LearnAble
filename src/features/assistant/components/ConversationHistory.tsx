@@ -25,9 +25,11 @@ type Props = {
   selectedId: string | null;
   onSelect: (conversationId: string) => void;
   onDelete: (conversation: AssistantConversation) => void;
+  /** Asks to delete every conversation, in every course. */
+  onDeleteAll: () => void;
 };
 
-/** Earlier conversations of the chosen course: reopen one, or delete one. */
+/** Earlier conversations of the chosen course: reopen one, delete one, or delete them all. */
 export function ConversationHistory({
   conversations,
   courses,
@@ -39,6 +41,7 @@ export function ConversationHistory({
   selectedId,
   onSelect,
   onDelete,
+  onDeleteAll,
 }: Props) {
   return (
     <nav aria-label={t.historyLabel} className="flex flex-col gap-3">
@@ -105,6 +108,15 @@ export function ConversationHistory({
             );
           })}
         </ul>
+      ) : null}
+
+      {conversations && conversations.length > 0 ? (
+        <div>
+          <Button variant="outline-strong" size="exam" className={ACTION} onClick={onDeleteAll}>
+            <Trash2 aria-hidden />
+            {t.deleteAll}
+          </Button>
+        </div>
       ) : null}
     </nav>
   );

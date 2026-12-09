@@ -45,7 +45,6 @@ import { AccountImportsRoute } from "@/features/staff/routes/AccountImportsRoute
 import { AccountDetailRoute } from "@/features/staff/routes/AccountDetailRoute";
 import { UploadMaterialRoute } from "@/features/lecturer/materials/routes/UploadMaterialRoute";
 import { MaterialAudioStudioRoute } from "@/features/lecturer/materials/routes/MaterialAudioStudioRoute";
-import { PracticeSessionsRoute } from "@/features/lecturer/practice/routes/PracticeSessionsRoute";
 import { PracticeActivitiesRoute } from "@/features/lecturer/practice/routes/PracticeActivitiesRoute";
 import { CodingJobsRoute } from "@/features/shared/CodingJobsRoute";
 import { ExamScheduleRoute } from "@/features/lecturer/exams/routes/ExamScheduleRoute";
@@ -65,7 +64,6 @@ import { UniversityRequestDetailRoute } from "@/features/admin/routes/University
 import { UniversitySetupRoute } from "@/features/admin/routes/UniversitySetupRoute";
 import { SystemMonitoringRoute } from "@/features/admin/routes/SystemMonitoringRoute";
 import { SystemAnnouncementsRoute } from "@/features/admin/routes/SystemAnnouncementsRoute";
-import { VoiceSettingsRoute } from "@/features/admin/routes/VoiceSettingsRoute";
 import { ExamShortcutsRoute } from "@/features/admin/routes/ExamShortcutsRoute";
 import { GestureConfigRoute } from "@/features/admin/routes/GestureConfigRoute";
 import { DepartmentsRoute } from "@/features/admin/routes/DepartmentsRoute";
@@ -258,10 +256,11 @@ const routes: RouteObject[] = [
                 path: "/lecturer/materials/:materialId/audio",
                 element: <MaterialAudioStudioRoute />,
               },
-              { path: "/lecturer/practice-sessions", element: <PracticeSessionsRoute /> },
+              { path: "/lecturer/practice-sessions", element: <Navigate to="/lecturer/practice-activities" replace /> },
               { path: "/lecturer/practice-activities", element: <PracticeActivitiesRoute /> },
               { path: "/lecturer/exams", element: <ExamScheduleRoute /> },
-              { path: "/lecturer/exam-papers", element: <ExamBankRoute /> },
+              { path: "/lecturer/exam-papers", element: <ExamBankRoute key="official" purpose="Official" /> },
+              { path: "/lecturer/practice-papers", element: <ExamBankRoute key="practice" purpose="Practice" /> },
               { path: "/lecturer/exam-papers/new/setup", element: <ExamSetupRoute /> },
               { path: "/lecturer/exam-papers/new/questions", element: <QuestionSelectionRoute /> },
               { path: "/lecturer/exam-papers/new/operations", element: <ExamOperationsRoute /> },
@@ -306,7 +305,7 @@ const routes: RouteObject[] = [
               { path: "/admin/account/password", element: <ChangePasswordRoute /> },
               { path: "/admin/monitoring", element: <SystemMonitoringRoute /> },
               { path: "/admin/announcements", element: <SystemAnnouncementsRoute /> },
-              { path: "/admin/voice-settings", element: <VoiceSettingsRoute /> },
+              // "Voices and themes" is hidden for now: no menu entry and no route. The page stays in VoiceSettingsRoute.
               {
                 path: "/admin/exam-shortcuts",
                 element: <ExamShortcutsRoute />,

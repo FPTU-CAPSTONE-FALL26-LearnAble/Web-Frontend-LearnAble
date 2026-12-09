@@ -163,7 +163,7 @@ export const getAttemptIntegrity = (attemptId: string, page = 1, pageSize = 100)
   unwrap(`/exam-attempts/${attemptId}/integrity${queryString({ Page: page, PageSize: pageSize })}`, integrityReviewSchema);
 
 export const reportAttemptIntegrity = (attemptId: string, input: {
-  operationId: string; reportKind: "Suspected" | "Observed"; reason: string;
+  operationId: string; reportKind: "Suspected" | "Observed"; reason: string; attemptOffsetMs?: number;
 }) => unwrap(`/exam-attempts/${attemptId}/integrity/reports`, integrityReviewSchema, {
   method: "POST", json: input,
 });

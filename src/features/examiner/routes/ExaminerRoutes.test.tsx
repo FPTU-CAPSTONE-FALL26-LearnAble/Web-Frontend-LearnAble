@@ -245,6 +245,21 @@ describe("Examiner routes", () => {
     );
   }
 
+  it("separates Practice drafts and published papers from official papers", async () => {
+    const [paper] = await examApi.getExamPaperBank();
+    examApi.getExamPaperBank.mockResolvedValue([
+      { ...paper, examPaperId: "practice-draft", name: "Practice draft paper", status: "Draft", examSubject: { ...paper.examSubject, purpose: "Practice", requiresSealing: false } },
+      { ...paper, examPaperId: "practice-published", name: "Practice published paper", status: "Published", examSubject: { ...paper.examSubject, purpose: "Practice", requiresSealing: false } },
+      { ...paper, examPaperId: "official", name: "Official-only paper", examSubject: { ...paper.examSubject, purpose: "Official" } },
+    ]);
+    renderRoute(<ExamBankRoute purpose="Practice" />);
+    expect(await screen.findByText("Practice draft paper")).toBeInTheDocument();
+    expect(screen.getByText("Practice published paper")).toBeInTheDocument();
+    expect(screen.queryByText("Official-only paper")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Practice Papers" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Create Practice paper" })).toHaveAttribute("href", expect.stringContaining("purpose=practice"));
+  });
+
   it("shows the exact sealed version as handed over even when the draft list is stale", async () => {
     const packages = [{ paperId: "paper-1", versionId: "version-1", versionNumber: 1, questionCount: 5, sealedAt: "2026-12-06T10:35:00Z", publishedToPoolAt: "2026-12-06T10:36:00Z" }];
     const existing = await examApi.getExamPaperBank();
@@ -647,16 +662,18 @@ describe("Examiner routes", () => {
       paperCode: "SWR302-OLD", paperName: "Previous SWR paper", paperScenario: "Old scenario", selectedQuestions: [{questionId: "old-question", maxScore: 5}],
     }));
     renderRoute(<ExamSetupRoute />, [entry]);
-    await waitFor(() => expect(screen.getByLabelText("Paper code")).toHaveValue(""));
-    expect(screen.getByLabelText("Paper name")).toHaveValue("");
-    expect(screen.getByLabelText("Exam name")).toHaveValue("");
+    const practice = entry.includes("practice");
+    if (practice) fireEvent.click(await screen.findByText("Advanced settings"));
+    await waitFor(() => expect(screen.getByLabelText(practice ? "Practice code" : "Paper code")).toHaveValue(""));
+    if (!practice) expect(screen.getByLabelText(practice ? "Practice title" : "Paper name")).toHaveValue("");
+    expect(screen.getByLabelText(practice ? "Practice title" : "Exam name")).toHaveValue("");
     expect(JSON.parse(sessionStorage.getItem("learnable:examiner:exam-preparation-v2") ?? "{}")).toMatchObject({
       purpose: entry.includes("practice") ? "Practice" : "Official", examSubjectId: "", examPaperId: "", paperETag: "", paperScenario: "", selectedQuestions: [],
     });
-    fireEvent.change(screen.getByLabelText("Paper code"), {target:{value:"NEW-CODE"}});
-    fireEvent.change(screen.getByLabelText("Paper name"), {target:{value:"New paper"}});
-    expect(screen.getByLabelText("Paper code")).toHaveValue("NEW-CODE");
-    expect(screen.getByLabelText("Paper name")).toHaveValue("New paper");
+    fireEvent.change(screen.getByLabelText(practice ? "Practice code" : "Paper code"), {target:{value:"NEW-CODE"}});
+    fireEvent.change(screen.getByLabelText(practice ? "Practice title" : "Paper name"), {target:{value:"New paper"}});
+    expect(screen.getByLabelText(practice ? "Practice code" : "Paper code")).toHaveValue("NEW-CODE");
+    expect(screen.getByLabelText(practice ? "Practice title" : "Paper name")).toHaveValue("New paper");
   });
 
   it("keeps the in-progress paper when returning to setup without a new action", async () => {
@@ -694,7 +711,7 @@ describe("Examiner routes", () => {
     renderRoute(<ExamSetupRoute />);
     expect(await screen.findByRole("heading", { name: "Create practice paper" })).toBeInTheDocument();
     expect(screen.getByLabelText("Paper purpose")).toHaveTextContent("Practice");
-    fireEvent.click(screen.getByRole("button", { name: "Create draft and select questions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create practice and select questions" }));
     await waitFor(() => expect(examApi.createExamSubject).toHaveBeenCalledWith(expect.objectContaining({
       purpose: "Practice", examTypeId: "type-1", cameraRequired: false,
     })));

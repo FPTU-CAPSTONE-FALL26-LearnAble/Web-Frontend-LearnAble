@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiFailure } from "@/api/client";
 import { getAssistantMessageAudio } from "@/api/learningAssistant";
+
+/** The Backend's speech service is switched off or down, as opposed to one file failing to play. */
+const isUnavailable = (error: unknown) =>
+  error instanceof ApiFailure && error.detail.kind === "server" && error.detail.status === 503;
 
 /**
  * Plays the Backend's audio for one answer at a time. The audio of a message is
@@ -10,9 +15,13 @@ export function useMessageAudio(conversationId: string | null) {
   const element = useRef<HTMLAudioElement | null>(null);
   const settle = useRef<((finished: boolean) => void) | null>(null);
   const request = useRef(0);
+  /** The message whose audio last failed, readable straight after `play` resolves. */
+  const failed = useRef<string | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [failedId, setFailedId] = useState<string | null>(null);
+  /** The failure was the speech service itself, so trying again now will not help. */
+  const [unavailable, setUnavailable] = useState(false);
 
   const stop = useCallback(() => {
     request.current += 1;
@@ -30,7 +39,9 @@ export function useMessageAudio(conversationId: string | null) {
       if (!conversationId) return false;
       stop();
       const mine = ++request.current;
+      failed.current = null;
       setFailedId(null);
+      setUnavailable(false);
       setLoadingId(messageId);
       try {
         let url = cache.current.get(messageId);
@@ -54,13 +65,18 @@ export function useMessageAudio(conversationId: string | null) {
           settle.current = null;
           element.current = null;
           setPlayingId(null);
-          if (!completed && audio.error) setFailedId(messageId);
+          if (!completed && audio.error) {
+            failed.current = messageId;
+            setFailedId(messageId);
+          }
         }
         return completed;
-      } catch {
+      } catch (error) {
         if (mine === request.current) {
           setLoadingId(null);
           setPlayingId(null);
+          failed.current = messageId;
+          setUnavailable(isUnavailable(error));
           setFailedId(messageId);
         }
         return false;
@@ -80,5 +96,8 @@ export function useMessageAudio(conversationId: string | null) {
     };
   }, [conversationId, stop]);
 
-  return { play, stop, playingId, loadingId, failedId };
+  /** True when that message's audio failed, as opposed to being stopped. */
+  const didFail = useCallback((messageId: string) => failed.current === messageId, []);
+
+  return { play, stop, playingId, loadingId, failedId, unavailable, didFail };
 }

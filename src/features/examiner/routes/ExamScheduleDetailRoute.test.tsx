@@ -4,6 +4,8 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ExamScheduleRoomDetail as ExamScheduleDetailRoute } from "../components/ExamScheduleRoomDetail";
 import { useRoomPeopleDraft } from "../workflow/roomPeopleDraft";
+const roster = vi.hoisted(() => ({ getExamGradebook: vi.fn() }));
+vi.mock("@/api/grading", () => roster);
 
 const exams = vi.hoisted(() => ({
   getExamSchedule: vi.fn(), getExamEnrollments: vi.fn(), getExamInvigilators: vi.fn(), getExamSeating: vi.fn(),
@@ -42,6 +44,7 @@ function show() {
 beforeEach(() => {
   useRoomPeopleDraft.setState({ rooms: {} });
   vi.clearAllMocks();
+  roster.getExamGradebook.mockResolvedValue({ results: { items: [{ studentId: "s1", userCode: "SE1234" }, { studentId: "s2", userCode: "SE1235" }], pageNumber: 1, pageSize: 100, totalCount: 2, totalPages: 1, hasNextPage: false, hasPreviousPage: false } });
   exams.getExamEnrollments.mockResolvedValue([
     { enrollmentId: "e1", examScheduleId: "sch-1", studentId: "s1", studentName: "Tran Quoc Toan", extraTimeMinutes: 15, accommodationNotes: null, registeredAt: "2026-11-01", status: "Registered" },
     { enrollmentId: "e2", examScheduleId: "sch-1", studentId: "s2", studentName: "Ronal Do", extraTimeMinutes: 0, accommodationNotes: null, registeredAt: "2026-11-01", status: "Registered" },
@@ -262,4 +265,44 @@ it("shows a recoverable error when the room seat map cannot be loaded", async ()
   show();
   fireEvent.click(await screen.findByRole("button", { name: "Retry room details" }));
   expect(await screen.findByLabelText("Seat A3, free")).toBeInTheDocument();
+});
+
+it("shows student codes when enrollments omit them, matched by student ID", async () => {
+  roster.getExamGradebook.mockResolvedValue({ results: { items: [{ studentId: "s2", userCode: "SE1235" }, { studentId: "s1", userCode: "SE1234" }], pageNumber: 1, pageSize: 100, totalCount: 2, totalPages: 1, hasNextPage: false, hasPreviousPage: false } });
+  exams.getExamSchedule.mockResolvedValue(schedule("Published"));
+  show();
+  const code = await screen.findByText("SE1234");
+  expect(code.closest("tr")).toHaveTextContent("Tran Quoc Toan");
+  expect(screen.getByText("SE1235").closest("tr")).toHaveTextContent("Ronal Do");
+});
+
+it("reads later code pages and keeps the enrollment code when supplied", async () => {
+  exams.getExamEnrollments.mockResolvedValue([
+    { enrollmentId: "e1", studentId: "s1", studentName: "Student One", studentCode: "SE-DIRECT", status: "Registered", extraTimeMinutes: 0 },
+    { enrollmentId: "e2", studentId: "s2", studentName: "Student Two", status: "Registered", extraTimeMinutes: 0 },
+  ]);
+  roster.getExamGradebook.mockImplementation(async (_schedule, page) => ({ results: { items: page === 1 ? [{ studentId: "s1", userCode: "SE-OTHER" }] : [{ studentId: "s2", userCode: "SE-PAGE2" }], pageNumber: page, pageSize: 100, totalCount: 101, totalPages: 2, hasNextPage: page === 1, hasPreviousPage: page > 1 } }));
+  exams.getExamSchedule.mockResolvedValue(schedule("Published"));
+  show();
+  expect(await screen.findByText("SE-PAGE2")).toBeInTheDocument();
+  expect(screen.getByText("SE-DIRECT")).toBeInTheDocument();
+  expect(screen.queryByText("SE-OTHER")).not.toBeInTheDocument();
+  expect(roster.getExamGradebook).toHaveBeenCalledWith("sch-1", 2, 100);
+});
+it("does not fetch gradebook data when all enrollment codes are present", async () => {
+  exams.getExamEnrollments.mockResolvedValue([{ enrollmentId: "e1", studentId: "s1", studentName: "Student One", studentCode: "SE-DIRECT", status: "Registered", extraTimeMinutes: 0 }]);
+  exams.getExamSchedule.mockResolvedValue(schedule("Published"));
+  show();
+  expect(await screen.findByText("SE-DIRECT")).toBeInTheDocument();
+  expect(roster.getExamGradebook).not.toHaveBeenCalled();
+});
+it("keeps the roster visible when code lookup fails and offers retry", async () => {
+  roster.getExamGradebook.mockRejectedValueOnce(new Error("offline"));
+  exams.getExamSchedule.mockResolvedValue(schedule("Published"));
+  show();
+  const retry = await screen.findByRole("button", { name: "Retry student codes" });
+  expect(screen.getByText("Tran Quoc Toan")).toBeVisible();
+  expect(screen.queryByText("s1")).not.toBeInTheDocument();
+  fireEvent.click(retry);
+  expect(await screen.findByText("SE1234")).toBeInTheDocument();
 });

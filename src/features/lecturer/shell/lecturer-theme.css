@@ -1,3 +1,5 @@
+@import "../../shared/academic-controls.css";
+
 .lecturer-shell ::selection {
   color: var(--primary-foreground);
   background: var(--primary);

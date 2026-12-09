@@ -13,7 +13,8 @@ import { queryString } from "@/api/catalog";
  *   GET    /me/learning-assistant/conversations/{id}/messages         ?PageNumber&PageSize
  *   POST   /me/learning-assistant/conversations/{id}/messages         body: AskAssistantRequestModel
  *   POST   /me/learning-assistant/conversations/{id}/messages/{messageId}/audio
- *   DELETE /me/learning-assistant/conversations/{id}
+ *   DELETE /me/learning-assistant/conversations/{id}                  204 No Content
+ *   DELETE /me/learning-assistant/conversations                       every conversation, in every course
  *   POST   /me/learning-assistant/conversations/{id}/realtime/sessions  body: StartAssistantRealtimeRequestModel
  *
  * Only the answer to a question (`AssistantAnswerResponseModel`) has a declared
@@ -140,21 +141,41 @@ export async function getAssistantConversations(courseId: string): Promise<Assis
     .map((row) => ({ ...row, courseId: row.courseId ?? courseId }));
 }
 
-/** POST /me/learning-assistant/conversations — a conversation is fixed to one course. */
-export async function startAssistantConversation(courseId: string): Promise<AssistantConversation> {
+/**
+ * POST /me/learning-assistant/conversations — a conversation is fixed to one
+ * course and one language. The language decides the Backend's own wording and
+ * the language live voice speaks; left out, the Backend uses Vietnamese.
+ */
+export async function startAssistantConversation(
+  courseId: string,
+  language: "vi" | "en" = "vi",
+): Promise<AssistantConversation> {
   const conversation = toConversation(
-    await call(BASE, conversationSchema, { method: "POST", json: { courseId } }),
+    await call(BASE, conversationSchema, { method: "POST", json: { courseId, language } }),
   );
   if (!conversation) throw envelopeFailure({ message: null });
   return { ...conversation, courseId: conversation.courseId ?? courseId };
 }
 
-/** DELETE /me/learning-assistant/conversations/{id} — the envelope carries no data. */
+/**
+ * DELETE /me/learning-assistant/conversations/{id}. The Backend answers
+ * 204 No Content, so an empty body is success; an envelope is read if one comes.
+ */
 export async function deleteAssistantConversation(conversationId: string): Promise<void> {
-  const response = await request(`${BASE}/${id(conversationId)}`, envelope(z.unknown()), {
+  const response = await request(`${BASE}/${id(conversationId)}`, envelope(z.unknown()).nullable(), {
     method: "DELETE",
   });
-  if (!response.success) throw envelopeFailure(response);
+  if (response && !response.success) throw envelopeFailure(response);
+}
+
+/**
+ * DELETE /me/learning-assistant/conversations — every conversation this
+ * student has, in every course. The response is undeclared; an empty body is
+ * success, as it is for one conversation.
+ */
+export async function deleteAllAssistantConversations(): Promise<void> {
+  const response = await request(BASE, envelope(z.unknown()).nullable(), { method: "DELETE" });
+  if (response && !response.success) throw envelopeFailure(response);
 }
 
 // ── Messages ───────────────────────────────────────────────────────────────
@@ -231,19 +252,23 @@ export async function askAssistant(
   message: string,
   signal?: AbortSignal,
   /**
-   * A public topic the student typed for a web search. The Backend never
-   * derives one from the question, and searches the web only when it gets one.
+   * The student allowed a web search. The Backend still searches the course
+   * materials first, and goes to the web only when they lack sources, with a
+   * public topic it takes from the question itself.
    */
-  webTopic?: string,
+  searchWeb = false,
 ): Promise<AssistantMessage> {
-  const topic = webTopic?.trim();
+  return postQuestion(conversationId, { message, searchMode: searchWeb ? "web_enabled" : "course_only" }, signal);
+}
+
+async function postQuestion(
+  conversationId: string,
+  body: { message: string; searchMode: "course_only" | "web_enabled" },
+  signal?: AbortSignal,
+): Promise<AssistantMessage> {
   const data = await call(`${BASE}/${id(conversationId)}/messages`, answerSchema, {
     method: "POST",
-    json: {
-      message,
-      ...(topic ? { searchMode: "web_enabled", publicSearchQuery: topic } : {}),
-      stream: false,
-    },
+    json: { ...body, stream: false },
     signal,
   });
   const answer = data.answer ?? "";
@@ -317,9 +342,8 @@ export type AssistantRealtimeSession = {
  * POST …/realtime/sessions — exchanges the browser's audio SDP offer for the
  * Backend's WebRTC answer (`AssistantRealtimeSessionResponseModel`).
  *
- * This is the signalling step only. The OpenAPI document says each question
- * must then be authorised through a "voice client bridge", which it does not
- * describe, so no screen opens a realtime session yet.
+ * The client data channel bridges ask_course_assistant calls to the current
+ * conversation messages endpoint before requesting a spoken response.
  */
 export async function startAssistantRealtimeSession(
   conversationId: string,

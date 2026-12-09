@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowRight, BookOpenCheck, FileText, Shuffle } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { getSemesters, getSubjects } from "@/api/catalog";
+import { getQuestions, getSemesters, getSubjects } from "@/api/catalog";
 import { createExamPaper, createExamSubject, getExamSubject, getExamPaper, getExamTypes, updateExamPaper, updateExamSubject, type CreateExamSubjectInput } from "@/api/exams";
 import { useExpiredSession } from "@/features/auth/hooks/useExpiredSession";
 import { activeExamTypes, buildExamTypeOptions, formatExamTypeCode, formatExamTypeName } from "@/lib/examTypeLabel";
@@ -25,11 +25,11 @@ import { ApiFailure } from "@/api/client";
 import { subjectSnapshot, paperSnapshot, safeDraftETag } from "@/features/examiner/workflow/draftConcurrency";
 
 
-function creationErrorMessage(error: unknown) {
+function creationErrorMessage(error: unknown, practice = false) {
   if (error instanceof ApiFailure && error.detail.kind === "server" && error.detail.status === 412) return "This draft changed on the server. Your edits are kept. Load the latest saved data, review it, then save again.";
-  if (!(error instanceof ApiFailure)) return "The exam could not be created. Please try again.";
+  if (!(error instanceof ApiFailure)) return practice ? "The practice paper could not be created. Please try again." : "The exam could not be created. Please try again.";
   if (error.detail.kind === "network") return "The server could not be reached. Check your connection and try again.";
-  if (error.detail.kind === "unauthorized") return "Your session has expired. Sign in again before creating the exam.";
+  if (error.detail.kind === "unauthorized") return "Your session has expired. Sign in again before creating the paper.";
   if (error.detail.kind === "not_found") return "Backend returned 404: one of the selected academic records no longer exists.";
   if (error.detail.kind === "parse") return "The Backend response could not be read. Please report this response-format issue.";
   const details = [error.detail.message, ...(error.detail.errors ?? [])].filter(Boolean).join(" ");
@@ -95,7 +95,8 @@ export function ExamSetupRoute() {
   const subjects = useQuery({ queryKey: ["catalog", "subjects"], queryFn: () => fetchAllPages((PageNumber, PageSize) => getSubjects({ PageNumber, PageSize })) });
   const semesters = useQuery({ queryKey: ["catalog", "semesters"], queryFn: () => getSemesters() });
   const examTypes = useQuery({ queryKey: ["exam-types"], queryFn: getExamTypes });
-  const lastAutomaticPaper = useRef({ code: "", name: "" });
+  const practice = draft.purpose === "Practice";
+  const practiceQuestions = useQuery({ queryKey: ["practice-question-sources", draft.subjectId], queryFn: () => fetchAllPages((PageNumber, PageSize) => getQuestions({ Purpose: "Practice", SubjectId: draft.subjectId, PageNumber, PageSize })), enabled: practice && Boolean(draft.subjectId) });
   const selectedSubject = subjects.data?.items.find((item) => item.subjectId === draft.subjectId);
   const selectedSemester = semesters.data?.items.find((item) => item.semesterId === draft.semesterId);
   const selectedExamType = examTypes.data?.find((item) => item.examTypeId === draft.examTypeId);
@@ -107,7 +108,6 @@ export function ExamSetupRoute() {
   useEffect(() => {
     if (!startingNew) return;
     const practice = params.get("purpose") === "practice";
-    lastAutomaticPaper.current = { code: "", name: "" };
     setDraft({ ...emptyExamPreparation, purpose: practice ? "Practice" : "Official", cameraRequired: !practice });
     const next = new URLSearchParams(params);
     next.delete("new");
@@ -119,37 +119,53 @@ export function ExamSetupRoute() {
     requestedPurposeApplied.current = true;
     if (draft.purpose !== "Practice") setDraft({ ...emptyExamPreparation, purpose: "Practice", cameraRequired: false });
   }, [draft.purpose, params, setDraft, wantsEdit, startingNew]);
-  const purposeExamTypes = activeExamTypes(examTypes.data ?? []);
+  const activeTypes = activeExamTypes(examTypes.data ?? []);
+  const sourceIds = new Set(practiceQuestions.data?.items.map(question => question.examTypeId));
+  const purposeExamTypes = practice && !editing && practiceQuestions.isSuccess && sourceIds.size ? activeTypes.filter(type => sourceIds.has(type.examTypeId)) : activeTypes;
+  const sourceCodes = purposeExamTypes.map(type => formatExamTypeCode(type));
+  const sourceOptions = buildExamTypeOptions(purposeExamTypes).map((option, index) => practice ? {
+    ...option, label: `${sourceCodes[index]} question bank${sourceCodes.filter(code => code === sourceCodes[index]).length > 1 ? ` (${option.label})` : ""}`,
+  } : option);
+  useEffect(() => {
+    if (!practice || editing || startingNew || !draft.subjectId || !practiceQuestions.isSuccess || purposeExamTypes.length !== 1 || draft.examTypeId) return;
+    setDraft(current => ({ ...current, examTypeId: purposeExamTypes[0].examTypeId }));
+  }, [practice, editing, startingNew, draft.subjectId, draft.examTypeId, practiceQuestions.isSuccess, purposeExamTypes, setDraft]);
   const steps = draft.purpose === "Practice" ? practicePreparationSteps : PREPARATION_STEPS;
   useEffect(() => {
     if (draft.editingPaper && !wantsEdit && !startingNew) reset();
   }, [draft.editingPaper, wantsEdit, startingNew, reset]);
   useEffect(() => {
     // An existing paper keeps its own code and name; only a new paper gets suggestions.
-    if (startingNew || editing || !selectedSubject || !selectedSemester || !selectedExamType) return;
+    if (startingNew || editing || !selectedSubject || (!practice && (!selectedSemester || !selectedExamType))) return;
     // The Backend marks non-production records, such as "Final (development)" with code DEV_FINAL.
     // A paper code and name are read by people, so they use the cleaned-up wording.
-    const code = `${selectedSubject.subjectCode}-${formatExamTypeCode(selectedExamType)}-${selectedSemester.semesterCode}-01`.toUpperCase();
-    const name = `${selectedSubject.subjectCode} ${formatExamTypeName(selectedExamType)} ${selectedSemester.semesterCode} Paper 1`;
+    const code = practice ? `${selectedSubject.subjectCode}-PRAC-01`.toUpperCase() : `${selectedSubject.subjectCode}-${formatExamTypeCode(selectedExamType!)}-${selectedSemester!.semesterCode}-01`.toUpperCase();
+    const name = practice ? `${selectedSubject.subjectCode} Practice 1` : `${selectedSubject.subjectCode} ${formatExamTypeName(selectedExamType!)} ${selectedSemester!.semesterCode} Paper 1`;
     // Drafts saved by earlier versions hold the raw wording; replace those too, but never a value the person typed.
-    const oldCode = `${selectedSubject.subjectCode}-${selectedExamType.code ?? "EXAM"}-${selectedSemester.semesterCode}-01`.toUpperCase();
-    const oldName = `${selectedSubject.subjectCode} ${selectedExamType.name ?? "Exam"} ${selectedSemester.semesterCode} Paper 1`;
+    const oldCode = `${selectedSubject.subjectCode}-${selectedExamType?.code ?? "EXAM"}-${selectedSemester?.semesterCode}-01`.toUpperCase();
+    const oldName = `${selectedSubject.subjectCode} ${selectedExamType?.name ?? "Exam"} ${selectedSemester?.semesterCode} Paper 1`;
     setDraft((current) => {
-      const codeIsAutomatic = !current.paperCode.trim() || current.paperCode === lastAutomaticPaper.current.code || current.paperCode === oldCode;
-      const nameIsAutomatic = !current.paperName.trim() || current.paperName === lastAutomaticPaper.current.name || current.paperName === oldName;
+      const previousPaper = current.automaticPaper ?? { code: "", name: "", title: "" };
+      const previousTitle = previousPaper.title;
+      const codeIsAutomatic = !current.paperCode.trim() || current.paperCode === previousPaper.code || current.paperCode === oldCode;
+      const nameIsAutomatic = !current.paperName.trim() || current.paperName === previousPaper.name || current.paperName === oldName;
       const nextCode = codeIsAutomatic ? code : current.paperCode;
-      const nextName = nameIsAutomatic ? name : current.paperName;
-      lastAutomaticPaper.current = { code, name };
-      return nextCode === current.paperCode && nextName === current.paperName
+      const titleIsAutomatic = !current.name.trim() || current.name === previousTitle;
+      const nextName = nameIsAutomatic ? practice && !titleIsAutomatic ? current.name : name : current.paperName;
+      const replacingAutomaticTitle = Boolean(previousTitle) && current.name === previousTitle;
+      const nextTitle = practice && titleIsAutomatic ? name : !practice && replacingAutomaticTitle ? `${selectedSubject.subjectCode} ${formatExamTypeName(selectedExamType!)}` : current.name;
+      const automaticPaper = { code, name, title: practice ? name : `${selectedSubject.subjectCode} ${formatExamTypeName(selectedExamType!)}` };
+      const sameSuggestion = previousPaper.code === code && previousPaper.name === name && previousTitle === automaticPaper.title;
+      return nextCode === current.paperCode && nextName === current.paperName && nextTitle === current.name && sameSuggestion
         ? current
-        : { ...current, paperCode: nextCode, paperName: nextName };
+        : { ...current, name: nextTitle, paperCode: nextCode, paperName: nextName, automaticPaper };
     });
-  }, [startingNew, editing, selectedSubject, selectedSemester, selectedExamType, setDraft]);
+  }, [startingNew, editing, practice, selectedSubject, selectedSemester, selectedExamType, setDraft]);
   useExpiredSession(subjects.error || semesters.error || examTypes.error);
   const create = useMutation({
     mutationFn: async () => {
       if (editing) {
-        operation.start("Saving the draft exam", ["Updating the exam configuration", "Updating the paper details"]);
+        operation.start(practice ? "Saving the practice draft" : "Saving the draft exam", ["Updating the exam configuration", "Updating the paper details"]);
         // Validate both resources before writing either. A revision-only change is safe
         // only when the saved content is unchanged; never overwrite another editor.
         const [latestSubject, latestPaper] = await Promise.all([getExamSubject(draft.examSubjectId), getExamPaper(draft.examPaperId)]);
@@ -162,7 +178,7 @@ export function ExamSetupRoute() {
         return { examSubjectId: draft.examSubjectId, paper };
       }
       let examSubjectId = draft.examSubjectId;
-      operation.start("Creating the draft exam", examSubjectId ? ["Creating the draft paper"] : ["Saving the exam configuration", "Creating the draft paper"]);
+      operation.start(practice ? "Creating the practice draft" : "Creating the draft exam", examSubjectId ? ["Creating the draft paper"] : ["Saving the exam configuration", "Creating the draft paper"]);
       if (!examSubjectId) {
         const examSubject = await createExamSubject(examSubjectInput(draft));
         examSubjectId = examSubject.examSubjectId;
@@ -172,9 +188,9 @@ export function ExamSetupRoute() {
       const paper = await createExamPaper(examSubjectId, { paperCode: draft.paperCode.trim(), name: draft.paperName.trim(), scenario: draft.paperScenario.trim(), instructions: draft.paperInstructions.trim(), preserveQuestionOrder: draft.preserveQuestionOrder });
       return { examSubjectId, paper };
     },
-    onError: (error) => { setConflict(error instanceof ApiFailure && error.detail.kind === "server" && error.detail.status === 412); operation.fail(creationErrorMessage(error)); },
+    onError: (error) => { setConflict(error instanceof ApiFailure && error.detail.kind === "server" && error.detail.status === 412); operation.fail(creationErrorMessage(error, practice)); },
     onSuccess: async ({ examSubjectId, paper }) => {
-      operation.finish(editing ? "The draft exam was updated." : "The draft exam and its paper were created.");
+      operation.finish(practice ? editing ? "The practice draft was updated." : "The practice draft was created." : editing ? "The draft exam was updated." : "The draft exam and its paper were created.");
       setConflict(false);
       setDraft((current) => ({ ...current, examSubjectId, examPaperId: paper.examPaperId, paperETag: paper.eTag ?? "", savedPaper: paperSnapshot(paper) }));
       // Creating/updating a paper can bump its parent subject revision. Only refresh
@@ -182,8 +198,8 @@ export function ExamSetupRoute() {
       const refreshedSubject = await getExamSubject(examSubjectId).catch(() => null);
       if (refreshedSubject) setDraft((current) => current.examSubjectId === examSubjectId && current.savedSubject && JSON.stringify(current.savedSubject) === JSON.stringify(subjectSnapshot(refreshedSubject)) ? { ...current, examSubjectETag: refreshedSubject.eTag ?? "" } : current);
       toast(editing
-        ? { title: "Draft exam updated", description: "Continue to review or change the questions of this paper." }
-        : { title: "Draft exam created", description: "Continue by selecting questions for the new paper." });
+        ? { title: practice ? "Practice draft updated" : "Draft exam updated", description: "Continue to review or change the questions of this paper." }
+        : { title: practice ? "Practice draft created" : "Draft exam created", description: "Continue by selecting questions for the new paper." });
       navigate(paths.questions);
     },
   });
@@ -203,18 +219,18 @@ export function ExamSetupRoute() {
       setConflict(false); create.reset();
     },
   });
-  const missingFields = [
+  const missingFields = [...new Set([
     !draft.subjectId && "Subject",
     !draft.semesterId && "Semester",
-    (!draft.examTypeId || !purposeExamTypes.some((item) => item.examTypeId === draft.examTypeId)) && "Active exam type",
-    !draft.name.trim() && "Exam name",
-    !draft.paperCode.trim() && "Paper code",
-    !draft.paperName.trim() && "Paper name",
+    (!draft.examTypeId || !purposeExamTypes.some((item) => item.examTypeId === draft.examTypeId)) && (practice ? "Question source" : "Active exam type"),
+    !draft.name.trim() && (practice ? "Practice title" : "Exam name"),
+    !draft.paperCode.trim() && (practice ? "Practice code" : "Paper code"),
+    !draft.paperName.trim() && (practice ? "Practice title" : "Paper name"),
     (!Number.isFinite(draft.durationMinutes) || draft.durationMinutes <= 0) && "Valid duration",
     (!Number.isFinite(draft.passScore) || draft.passScore < 0) && "Valid pass score",
-  ].filter((item): item is string => Boolean(item));
-  const ready = missingFields.length === 0;
-  const pending = subjects.isPending || semesters.isPending || examTypes.isPending;
+  ].filter((item): item is string => Boolean(item)))];
+  const ready = missingFields.length === 0 && (!practice || editing || !practiceQuestions.isError);
+  const pending = subjects.isPending || semesters.isPending || examTypes.isPending || (practice && Boolean(draft.subjectId) && practiceQuestions.isPending);
   const error = subjects.error || semesters.error || examTypes.error;
   // Changing a new exam starts the draft over; an existing Draft keeps its records and its questions.
   const updateConfiguration = (patch: Partial<typeof draft>) => setDraft((current) => editing
@@ -225,35 +241,36 @@ export function ExamSetupRoute() {
     ["Purpose", draft.purpose === "Practice" ? "Practice" : "Official exam"],
     ["Subject", selectedSubject ? `${selectedSubject.subjectCode} · ${selectedSubject.subjectNameEn ?? "Unnamed subject"}` : "Not chosen"],
     ["Semester", selectedSemester ? `${selectedSemester.semesterName} · ${selectedSemester.academicYear}` : "Not chosen"],
-    ["Exam type", selectedExamType ? formatExamTypeName(selectedExamType) : "Not chosen"],
+    [practice ? "Question source" : "Exam type", selectedExamType ? practice ? `${formatExamTypeCode(selectedExamType)} question bank` : formatExamTypeName(selectedExamType) : "Not chosen"],
     ["Duration", Number.isFinite(draft.durationMinutes) && draft.durationMinutes > 0 ? `${draft.durationMinutes} minutes` : "Not set"],
     ["Pass score", Number.isFinite(draft.passScore) ? String(draft.passScore) : "Not set"],
     ["Questions", draft.plannedQuestionCount > 0 ? `${draft.plannedQuestionCount}${draft.pointsPerQuestion > 0 ? ` × ${draft.pointsPerQuestion} points` : ""}` : "Not planned"],
     ["Total score", plan.complete ? `${plan.totalScore} points` : "Not planned"],
   ];
   return <main className="space-y-6">
-    <PreparationHeader title={editing ? "Edit draft exam and paper" : draft.purpose === "Practice" ? "Create practice paper" : "Create exam and paper"} />
+    <PreparationHeader title={editing ? practice ? "Edit practice paper" : "Edit draft exam and paper" : draft.purpose === "Practice" ? "Create practice paper" : "Create exam and paper"} />
     <PreparationSteps steps={steps} current={0} />
-    {error ? <ApiNotice tone="error">We couldn’t create this exam. Check the required subject, semester, and exam type, then try again.</ApiNotice> : null}
+    {error ? <ApiNotice tone="error">{practice ? "Practice configuration could not be loaded. Check the academic catalogs and try again." : "We couldn’t create this exam. Check the required subject, semester, and exam type, then try again."}</ApiNotice> : null}
     {conflict ? <ApiNotice tone="error"><p>Your edits have not been discarded. Loading the latest saved data replaces the form below.</p><Button type="button" variant="outline" disabled={reloadLatest.isPending} onClick={() => reloadLatest.mutate()}>{reloadLatest.isPending ? "Loading…" : "Load latest saved data"}</Button>{reloadLatest.isError ? <p>Could not load the latest draft. Your edits are still kept.</p> : null}</ApiNotice> : null}
     <form className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,.8fr)]" onSubmit={(event) => { event.preventDefault(); if (ready) create.mutate(); }}>
       <section className="space-y-6 rounded-2xl border border-border bg-card p-6">
-        <div className="flex items-center gap-3 border-b border-border pb-5"><BookOpenCheck className="size-5 text-primary" aria-hidden /><div><h2 className="text-xl font-semibold">Exam configuration</h2><p className="text-sm text-muted-foreground">Subject, semester, type and assessment policy.</p></div></div>
+        <div className="flex items-center gap-3 border-b border-border pb-5"><BookOpenCheck className="size-5 text-primary" aria-hidden /><div><h2 className="text-xl font-semibold">{practice ? "Practice configuration" : "Exam configuration"}</h2><p className="text-sm text-muted-foreground">{practice ? "Subject, question source and practice settings." : "Subject, semester, type and assessment policy."}</p></div></div>
         {pending ? <div role="status" aria-label="Loading academic catalogs" className="animate-pulse space-y-4"><div className="h-12 rounded-lg bg-muted" /><div className="h-12 rounded-lg bg-muted" /><div className="h-32 rounded-lg bg-muted" /></div> : <>
           <div className="space-y-4 rounded-xl border border-border bg-background p-5">
-            <SectionTitle step={1} title="What is being examined" />
+            <SectionTitle step={1} title={practice ? "Practice settings" : "What is being examined"} />
             <div className="grid gap-5 sm:grid-cols-2">
               <div className="sm:col-span-2"><Field label="Paper purpose"><Select disabled={editing} value={draft.purpose} onValueChange={(value: "Official" | "Practice") => updateConfiguration({ purpose: value, examTypeId: "", cameraRequired: value !== "Practice" })}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Official">Official exam</SelectItem><SelectItem value="Practice">Practice</SelectItem></SelectContent></Select></Field></div>
-              <div className="sm:col-span-2"><div className="grid min-w-0 gap-2 text-sm font-semibold"><span>Subject</span><SubjectSearchSelect disabled={editing} value={draft.subjectId} subjects={subjects.data?.items ?? []} onChange={(subjectId) => updateConfiguration({ subjectId })} /></div></div>
+              <div className="sm:col-span-2"><div className="grid min-w-0 gap-2 text-sm font-semibold"><span>Subject</span><SubjectSearchSelect disabled={editing} value={draft.subjectId} subjects={subjects.data?.items ?? []} onChange={(subjectId) => updateConfiguration({ subjectId, ...(practice ? { examTypeId: "" } : {}) })} /></div></div>
               <Field label="Semester"><ChoiceSelect label="Semester" disabled={editing} value={draft.semesterId} onChange={(semesterId) => updateConfiguration({ semesterId })} placeholder="Select semester" options={(semesters.data?.items ?? []).map((item) => ({ value: item.semesterId, label: `${item.semesterName} · ${item.academicYear}` }))} /></Field>
-              <Field label="Exam type"><ChoiceSelect label="Exam type" disabled={editing} value={draft.examTypeId} onChange={(examTypeId) => updateConfiguration({ examTypeId })} placeholder="Select exam type" options={buildExamTypeOptions(purposeExamTypes)} /></Field>
-              {examTypes.isSuccess && purposeExamTypes.length === 0 ? <p role="alert" className="sm:col-span-2 text-sm text-destructive">No active exam type is available. Ask an administrator to enable one.</p> : null}
+              <Field label={practice ? "Question source" : "Exam type"}><ChoiceSelect label={practice ? "Question source" : "Exam type"} disabled={editing || (practice && practiceQuestions.isPending)} value={draft.examTypeId} onChange={(examTypeId) => updateConfiguration({ examTypeId })} placeholder={practice ? "Select question source" : "Select exam type"} options={sourceOptions} /></Field>
+              {examTypes.isSuccess && purposeExamTypes.length === 0 ? <p role="alert" className="sm:col-span-2 text-sm text-destructive">{practice ? "No active question source is available. Ask an administrator to review the exam types." : "No active exam type is available. Ask an administrator to enable one."}</p> : null}
+              {practice && !editing && practiceQuestions.isError ? <p role="alert" className="text-sm text-destructive sm:col-span-2">Question sources could not be checked. <Button type="button" variant="outline" size="exam-compact" onClick={() => void practiceQuestions.refetch()}>Retry sources</Button></p> : null}
             </div>
           </div>
           <div className="space-y-4 rounded-xl border border-border bg-background p-5">
-            <SectionTitle step={2} title="Exam details" />
+            <SectionTitle step={2} title={practice ? "Practice details" : "Exam details"} />
             <div className="grid gap-5 sm:grid-cols-2">
-              <div className="sm:col-span-2"><Field label="Exam name"><Input value={draft.name} onChange={(event) => updateConfiguration({ name: event.target.value })} placeholder="SWE201 Final Examination" /></Field></div>
+              <div className="sm:col-span-2"><Field label={practice ? "Practice title" : "Exam name"}><Input value={draft.name} onChange={(event) => updateConfiguration({ name: event.target.value, ...(practice ? { paperName: event.target.value } : {}) })} placeholder={practice ? "For example PRF192 — Loops and Arrays Practice" : "SWE201 Final Examination"} /></Field></div>
               <Field label="Duration (minutes)"><Input type="number" inputMode="numeric" min={1} value={numberText(draft.durationMinutes)} onChange={(event) => updateConfiguration({ durationMinutes: Number(event.target.value) })} onBlur={(event) => { event.target.value = numberText(draft.durationMinutes); }} /></Field>
               <Field label="Pass score"><Input type="number" inputMode="decimal" min={0} step="any" value={numberText(draft.passScore)} onChange={(event) => updateConfiguration({ passScore: Number(event.target.value) })} onBlur={(event) => { event.target.value = numberText(draft.passScore); }} /></Field>
               <Field label="Number of questions"><Input type="number" inputMode="numeric" min={1} step={1} value={blankIfZero(draft.plannedQuestionCount)} placeholder="For example 40" onChange={(event) => setDraft((current) => ({ ...current, plannedQuestionCount: Math.max(0, Math.floor(Number(event.target.value) || 0)) }))} /></Field>
@@ -278,18 +295,19 @@ export function ExamSetupRoute() {
         </>}
       </section>
       <aside className="examiner-panel space-y-6 p-6 xl:sticky xl:top-6">
-        <div className="flex items-center gap-3"><FileText className="size-5 text-primary" aria-hidden /><div><h2 className="text-xl font-semibold">Draft paper</h2><p className="text-sm text-muted-foreground">The container for selected questions.</p></div></div>
+        <div className="flex items-center gap-3"><FileText className="size-5 text-primary" aria-hidden /><div><h2 className="text-xl font-semibold">{practice ? "Practice summary" : "Draft paper"}</h2>{!practice ? <p className="text-sm text-muted-foreground">The container for selected questions.</p> : null}</div></div>
         <dl className="divide-y divide-border rounded-xl border border-border text-sm">
           {summary.map(([label, value]) => <div key={label} className="flex items-baseline justify-between gap-4 px-4 py-2.5"><dt className="text-muted-foreground">{label}</dt><dd className="min-w-0 text-right font-medium wrap-anywhere">{value}</dd></div>)}
         </dl>
-        <div className="space-y-5"><Field label="Paper code"><Input value={draft.paperCode} onChange={(event) => setDraft((value) => ({ ...value, paperCode: event.target.value }))} placeholder="SWE201-FE-FA26-01" /></Field><Field label="Paper name"><Input value={draft.paperName} onChange={(event) => setDraft((value) => ({ ...value, paperName: event.target.value }))} placeholder="SWE201 final paper A" /></Field><Field label="Shared scenario" hint="Shown before the questions. For SWR, describe the common system or case here."><Textarea value={draft.paperScenario} maxLength={50000} onChange={(event) => setDraft((value) => ({ ...value, paperScenario: event.target.value }))} /></Field><Field label="Paper instructions" hint="Shown with the shared scenario. Keep question-specific requirements in each question."><Textarea value={draft.paperInstructions} maxLength={10000} onChange={(event) => setDraft((value) => ({ ...value, paperInstructions: event.target.value }))} /></Field><label className="flex items-center gap-3 text-sm font-medium"><Checkbox checked={draft.preserveQuestionOrder} onCheckedChange={(checked) => setDraft((value) => ({ ...value, preserveQuestionOrder: checked === true }))} />Keep questions in the selected order</label></div>
+        <div className="space-y-5">{practice ? <details><summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-primary focus-visible:outline-2 focus-visible:outline-ring">Advanced settings</summary><div className="space-y-4 pt-3"><Field label="Practice code"><Input value={draft.paperCode} onChange={event => setDraft(current => ({ ...current, paperCode: event.target.value }))} placeholder="PRF192-PRAC-01" /></Field>{draft.paperName !== draft.name ? <Field label="Saved paper name"><Input value={draft.paperName} onChange={event => setDraft(current => ({ ...current, paperName: event.target.value }))} /></Field> : null}</div></details> : <>
+<Field label="Paper code"><Input value={draft.paperCode} onChange={(event) => setDraft((value) => ({ ...value, paperCode: event.target.value }))} placeholder="SWE201-FE-FA26-01" /></Field><Field label="Paper name"><Input value={draft.paperName} onChange={(event) => setDraft((value) => ({ ...value, paperName: event.target.value }))} placeholder="SWE201 final paper A" /></Field></>}<Field label="Shared scenario" hint="Shown before the questions. For SWR, describe the common system or case here."><Textarea value={draft.paperScenario} maxLength={50000} onChange={(event) => setDraft((value) => ({ ...value, paperScenario: event.target.value }))} /></Field><Field label={practice ? "Practice instructions" : "Paper instructions"} hint="Shown with the shared scenario. Keep question-specific requirements in each question."><Textarea value={draft.paperInstructions} maxLength={10000} onChange={(event) => setDraft((value) => ({ ...value, paperInstructions: event.target.value }))} /></Field><label className="flex items-center gap-3 text-sm font-medium"><Checkbox checked={draft.preserveQuestionOrder} onCheckedChange={(checked) => setDraft((value) => ({ ...value, preserveQuestionOrder: checked === true }))} />Keep questions in the selected order</label></div>
         <div className="border-t border-border pt-5">
-          <p className="text-sm text-muted-foreground">The paper code and name are suggested from the configuration. You can edit either before creating the draft.</p>
+          {!practice ? <p className="text-sm text-muted-foreground">The paper code and name are suggested from the configuration. You can edit either before creating the draft.</p> : null}
           {draft.examSubjectId && !draft.examPaperId && !editing ? <ApiNotice><strong>Exam configuration saved.</strong> The next attempt will create only the Draft Paper.</ApiNotice> : null}
-          <Button className="mt-4 w-full" type="submit" disabled={!ready || pending || create.isPending || conflict}>{create.isPending ? (editing ? "Saving changes…" : draft.examSubjectId ? "Creating paper…" : "Creating exam…") : editing ? "Save changes and review questions" : draft.examSubjectId ? "Retry draft paper" : "Create draft and select questions"}<ArrowRight /></Button>
-          {editing ? <Button className="mt-2 w-full" variant="outline" asChild><Link to={paths.bank}>Cancel and go back to the paper bank</Link></Button> : null}
+          <Button className="mt-4 w-full" type="submit" disabled={!ready || pending || create.isPending || conflict}>{create.isPending ? (editing ? "Saving changes…" : draft.examSubjectId ? "Creating paper…" : practice ? "Creating practice…" : "Creating exam…") : editing ? "Save changes and review questions" : draft.examSubjectId ? "Retry draft paper" : practice ? "Create practice and select questions" : "Create draft and select questions"}<ArrowRight /></Button>
+          {editing ? <Button className="mt-2 w-full" variant="outline" asChild><Link to={practice ? "/lecturer/practice-papers" : paths.bank}>Cancel and go back to the paper bank</Link></Button> : null}
           {!ready ? <div role="status" className="mt-3 rounded-xl border border-warning bg-warning p-3 text-sm text-warning-foreground"><p className="font-semibold">Complete these fields to continue:</p><ul className="mt-1 list-disc pl-5">{missingFields.map((field) => <li key={field}>{field}</li>)}</ul></div> : null}
-          {create.error ? <div role="alert" className="mt-3 rounded-xl border border-destructive p-3 text-sm text-destructive"><p className="font-semibold">{editing ? "Draft update failed" : "Draft creation failed"}</p><p className="mt-1">{creationErrorMessage(create.error)}</p></div> : null}
+          {create.error ? <div role="alert" className="mt-3 rounded-xl border border-destructive p-3 text-sm text-destructive"><p className="font-semibold">{editing ? "Draft update failed" : "Draft creation failed"}</p><p className="mt-1">{creationErrorMessage(create.error, practice)}</p></div> : null}
         </div>
       </aside>
     </form>

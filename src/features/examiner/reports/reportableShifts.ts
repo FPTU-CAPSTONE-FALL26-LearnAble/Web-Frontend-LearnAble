@@ -30,9 +30,10 @@ export async function getReportableShifts(): Promise<ReportableShift[]> {
         getExamReportStudents(first.examSubjectId, { ShiftId: first.examShiftId, Page, PageSize })
           .then((response) => response.students),
       );
-      const submitted = report.items.filter((student) => student.attemptStatus === "Submitted" && student.integrityStatus !== "Invalidated");
-      if (!submitted.length || report.items.some((student) => student.attemptStatus === "Active") ||
-        submitted.some((student) => student.gradingStatus !== "Complete" || !student.scoreEligible)) return null;
+      const results = report.items.filter((student) => student.integrityStatus !== "Invalidated" &&
+        (student.attemptStatus === "Submitted" || !student.attemptId && !student.attemptStatus && student.scoreEligible));
+      if (!results.length || report.items.some((student) => student.attemptStatus === "Active") ||
+        results.some((student) => !student.scoreEligible || student.attemptStatus === "Submitted" && student.gradingStatus !== "Complete")) return null;
       return {
         id: `${first.examSubjectId}:${first.examShiftId}`,
         examSubjectId: first.examSubjectId,

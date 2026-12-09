@@ -12,14 +12,14 @@ beforeEach(() => {
     status: "PendingReview",
   } as Awaited<ReturnType<typeof reportAttemptIntegrity>>);
 });
-function mount() {
+function mount(evidence?: import("./evidenceReference").EvidenceReference) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   const invalidate = vi.spyOn(client, "invalidateQueries");
   render(
     <QueryClientProvider client={client}>
-      <ReportIncidentButton attemptId="attempt-1" studentName="Student One" />
+      <ReportIncidentButton attemptId="attempt-1" studentName="Student One" evidence={evidence} />
     </QueryClientProvider>,
   );
   return invalidate;
@@ -55,7 +55,7 @@ it("keeps the report and operation ID for safe retry after a failed observed rep
   await user.click(
     screen.getByRole("button", { name: "Report incident for Student One" }),
   );
-  await user.selectOptions(screen.getByLabelText("Report type"), "Observed");
+  await user.click(screen.getByRole("radio", { name: /Observed violation/ }));
   await user.type(screen.getByLabelText("Reason"), "Unauthorised phone use");
   await user.click(screen.getByRole("button", { name: "Submit report" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -70,4 +70,26 @@ it("keeps the report and operation ID for safe retry after a failed observed rep
   expect(vi.mocked(reportAttemptIntegrity).mock.calls[1][1].reportKind).toBe(
     "Observed",
   );
+});
+
+it("persists an activity reference and its BE attempt offset", async () => {
+ mount({ type: "activity", id: "activity-7", sequence: 7, attemptOffsetMs: 45000 });
+ const user = userEvent.setup();
+ await user.click(screen.getByRole("button", { name: "Report incident for Student One" }));
+ await user.type(screen.getByLabelText("Reason"), "Observed phone use");
+ await user.click(screen.getByRole("button", { name: "Submit report" }));
+ expect(reportAttemptIntegrity).toHaveBeenCalledWith("attempt-1", expect.objectContaining({ attemptOffsetMs: 45000, reason: "[Activity id=activity-7 sequence=7]\nObserved phone use" }));
+});
+
+it("stores a video mark with exact segment time, without an invented attempt offset", async () => {
+ mount({ type: "video", id: "recording-1", sequence: 2, offsetMs: 12500 });
+ const user = userEvent.setup();
+ await user.click(screen.getByRole("button", { name: "Report incident for Student One" }));
+ await user.click(screen.getByRole("radio", { name: /Observed violation/ }));
+ await user.type(screen.getByLabelText("Reason"), "Phone visible");
+ await user.click(screen.getByRole("button", { name: "Submit report" }));
+ const payload = vi.mocked(reportAttemptIntegrity).mock.calls[0][1];
+ expect(payload.reason).toBe("[Video recordingId=recording-1 segment=2 atMs=12500]\nPhone visible");
+ expect(payload.reportKind).toBe("Observed");
+ expect(payload).not.toHaveProperty("attemptOffsetMs");
 });

@@ -52,6 +52,7 @@ describe("Lecturer marking workspace", () => {
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><LecturerGradingRoute /></QueryClientProvider>);
     expect(await screen.findByRole("heading", { name: "Paper 2" })).toBeInTheDocument();
     expect(screen.getByText((_, element) => element?.tagName === "P" && element.textContent === "1 pending · 1 completed")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Choose paper" }));
     expect(screen.getByRole("button", { name: /Paper 2 · PENDING/ })).toHaveAttribute("aria-pressed", "true");
     await waitFor(() => expect(api.getLecturerAttemptGrading).toHaveBeenCalledWith("pending"));
   });
@@ -65,6 +66,9 @@ it("paginates hundreds of papers without reading every answer", async () => {
   api.getLecturerAttemptGrading.mockClear();
   api.getLecturerAttemptGrading.mockImplementation(async (...args: unknown[]) => ({ studentName: `Student ${args[0]}`, studentCode: `SE-${args[0]}`, attemptId: args[0], revision: "r1", maxScore: 10, questions: [] }) as never);
   renderWorkspace();
+  const picker = await screen.findByRole("button", { name: "Choose paper" });
+  await waitFor(() => expect(picker).toBeEnabled());
+  fireEvent.click(picker);
   expect(await screen.findByRole("button", { name: "Paper 1 · ATTEMPT-" })).toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole("button", { name: "Paper 10 · ATTEMPT-" })).toBeInTheDocument());
   expect(screen.getByText("1–10 of 105")).toBeInTheDocument();
@@ -126,4 +130,40 @@ it("explains when the Backend denies Lecturer access to Coding evidence", async 
   renderWorkspace();
   expect(await screen.findByRole("alert")).toHaveTextContent("permission");
   expect(screen.queryByRole("textbox", { name: "Submitted source code" })).not.toBeInTheDocument();
+});
+
+it("keeps SWR scores and feedback while switching questions without exposing student identity", async () => {
+  api.getLecturerGradingAssignments.mockResolvedValue({ items: [{ attemptId: "swr-paper", markingCompletedAt: null }] });
+  api.getLecturerAttemptGrading.mockResolvedValue({ studentName: "Private student", studentCode: "PRIVATE01", attemptId: "swr-paper", revision: "r1", maxScore: 10, scenario: { content: "Clinic appointment scenario" }, questions: [
+    { attemptQuestionId: "diagram", position: 1, questionType: "Essay", answerFormat: "plantuml", content: "Draw the clinic", answerText: "@startuml\nclass Clinic\n@enduml", maxScore: 5, score: null, feedback: null },
+    { attemptQuestionId: "essay", position: 2, questionType: "Essay", content: "Explain the actors", answerText: "Doctor and patient", maxScore: 5, score: null, feedback: null },
+  ] } as never);
+  renderWorkspace();
+  expect(await screen.findByText("Clinic appointment scenario")).toBeVisible();
+  expect(screen.queryByText("Private student")).not.toBeInTheDocument();
+  expect(screen.queryByText("PRIVATE01")).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Score"), { target: { value: "3" } });
+  fireEvent.change(screen.getByLabelText("Feedback"), { target: { value: "Check associations" } });
+  fireEvent.click(screen.getByRole("button", { name: "Next question" }));
+  expect(screen.getByText("Doctor and patient")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Previous question" }));
+  expect(screen.getByLabelText("Score")).toHaveValue(3);
+  expect(screen.getByLabelText("Feedback")).toHaveValue("Check associations");
+  expect(screen.getByRole("button", { name: "Save all scores" })).toBeEnabled();
+});
+
+it("uses a top paper picker that closes after selection and preserves draft scores", async () => {
+  api.getLecturerGradingAssignments.mockResolvedValue({ items: [{ attemptId: "a", markingCompletedAt: null }, { attemptId: "b", markingCompletedAt: null }] });
+  api.getLecturerAttemptGrading.mockImplementation(async (...args: unknown[]) => ({ attemptId: args[0], revision: "r1", maxScore: 5, questions: [{ attemptQuestionId: "essay", position: 1, questionType: "Essay", content: "Explain the model", answerText: "An answer", maxScore: 5, score: null, feedback: null }] }) as never);
+  renderWorkspace();
+  await screen.findByLabelText("Score");
+  expect(screen.queryByRole("region", { name: "Paper selection" })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Score"), { target: { value: "4" } });
+  fireEvent.click(screen.getByRole("button", { name: "Choose paper" }));
+  fireEvent.click(screen.getByRole("button", { name: "Paper 2 · B" }));
+  expect(screen.queryByRole("region", { name: "Paper selection" })).not.toBeInTheDocument();
+  await screen.findByRole("heading", { name: "Paper 2" });
+  fireEvent.click(screen.getByRole("button", { name: "Choose paper" }));
+  fireEvent.click(screen.getByRole("button", { name: "Paper 1 · A" }));
+  expect(await screen.findByLabelText("Score")).toHaveValue(4);
 });

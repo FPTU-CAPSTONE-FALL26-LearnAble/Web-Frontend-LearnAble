@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Lock, MapPin, UserRound } from "lucide-react";
-import { Avatar, AvatarFallback, AvatarImage } from "@/shared/ui/primitives/avatar";
 import { useStudentPhoto } from "@/features/shared/profile/useStudentPhoto";
 import {
   AlertDialog,
@@ -88,14 +87,14 @@ const initials = (name?: string | null) => {
 
 function StudentPortrait({ student, size = "compact" }: { student: ExamStudent; size?: "compact" | "large" }) {
   const photo = useStudentPhoto(student.studentId, student.avatarUrl);
+  const [failedSource, setFailedSource] = useState<string | null>(null);
   const abbreviation = initials(student.studentName);
   return (
-    <Avatar className={`${size === "large" ? "h-24 w-18" : "h-20 w-14"} shrink-0 rounded-md after:rounded-md`}>
-      <AvatarImage className="rounded-md object-cover" src={photo} alt={`ID photo of ${student.studentName ?? "student"}`} />
-      <AvatarFallback className="rounded-md" aria-label={`ID photo unavailable for ${student.studentName ?? "student"}`}>
-        {abbreviation || <UserRound className="size-6" aria-hidden />}
-      </AvatarFallback>
-    </Avatar>
+    <span className={`${size === "large" ? "h-24 w-18" : "h-20 w-14"} flex shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted/40`}>
+      {photo && photo !== failedSource
+        ? <img src={photo} alt={student.studentName ?? "Student"} decoding="async" className="h-full w-full object-cover" onError={() => setFailedSource(photo)} />
+        : <span aria-label={`ID photo unavailable for ${student.studentName ?? "student"}`}>{abbreviation || <UserRound className="size-6" aria-hidden />}</span>}
+    </span>
   );
 }
 

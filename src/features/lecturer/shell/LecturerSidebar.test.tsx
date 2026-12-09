@@ -155,3 +155,17 @@ describe("LecturerSidebar exam operations", () => {
     expect(screen.getByRole("link", { name: "Sealed Packages" })).toHaveAttribute("aria-current", "page");
   });
 });
+
+it("separates Practice papers and activities from Exam operations in both sidebar modes", () => {
+ const expanded = renderSidebar("/lecturer/practice-activities");
+ const group = screen.getByRole("button", { name: "Practice" });
+ expect(group).toHaveAttribute("aria-expanded", "true");
+ const children = document.getElementById(group.getAttribute("aria-controls")!)!;
+ expect(within(children).getByRole("link", { name: "Practice Papers" })).toHaveAttribute("href", "/lecturer/practice-papers");
+ expect(within(children).getByRole("link", { name: "Activities" })).toHaveAttribute("href", "/lecturer/practice-activities");
+ expect(screen.getByRole("button", { name: "Exam operations" })).toHaveAttribute("aria-expanded", "false");
+ expanded.unmount();
+ renderSidebar("/lecturer/practice-activities", { collapsed: true, onToggleCollapsed: vi.fn() });
+ expect(screen.getByRole("link", { name: "Practice Papers" })).toBeInTheDocument();
+ expect(screen.getByRole("link", { name: "Activities" })).toHaveAttribute("aria-current", "page");
+});

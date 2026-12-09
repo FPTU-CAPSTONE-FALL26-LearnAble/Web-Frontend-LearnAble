@@ -12,6 +12,7 @@ import {
   generateMaterialAudio,
   generateSlideAudio,
   getMaterialAudioInfo,
+  getMaterialPlacement,
   getMaterialFileLink,
   getMaterialTtsBatch,
   getMaterialTtsJob,
@@ -93,6 +94,12 @@ export function MaterialAudioStudioRoute() {
     },
   });
   const materialQuery = useQuery({ queryKey: ["material-tts", "material", materialId], queryFn: () => getMaterialAudioInfo(materialId), enabled: Boolean(materialId), meta: { silent: true } });
+  const placementQuery = useQuery({
+    queryKey: ["material-tts", "placement", materialQuery.data?.topicId],
+    queryFn: () => getMaterialPlacement(materialQuery.data!.topicId!),
+    enabled: Boolean(materialQuery.data?.topicId),
+    meta: { silent: true },
+  });
   const originalFormat = (materialQuery.data?.fileName?.split(".").pop() || materialQuery.data?.materialType || "").toLowerCase();
   const fileQuery = useQuery({ queryKey: ["material-tts", "file", materialId], queryFn: () => getMaterialFileLink(materialId), enabled: Boolean(materialId) && (originalFormat === "pdf" || originalFormat === "pptx"), staleTime: 8 * 60_000, refetchInterval: 8 * 60_000 });
   const optionsQuery = useQuery({ queryKey: ["material-tts", "options"], queryFn: getMaterialTtsOptions, meta: { silent: true } });
@@ -498,6 +505,12 @@ export function MaterialAudioStudioRoute() {
           {materialPublished ? "Material published" : publishMaterial.isPending ? "Publishing…" : "Publish material"}
         </Button>
       </PageHeading>
+      {materialQuery.data ? <section aria-label="Material information" className="flex flex-wrap items-start gap-x-8 gap-y-3 rounded-lg border border-border bg-card p-4 text-sm">
+        <div><p className="text-muted-foreground">Material</p><p className="font-semibold">{materialQuery.data.title || materialQuery.data.fileName || "Untitled material"}</p></div>
+        <div><p className="text-muted-foreground">Course</p><p className="font-semibold">{!materialQuery.data.topicId ? "Not assigned" : placementQuery.isPending ? "Loading…" : placementQuery.data ? [placementQuery.data.subject.subjectCode, placementQuery.data.subject.subjectNameEn].filter(Boolean).join(" · ") : "Not available"}</p></div>
+        <div><p className="text-muted-foreground">Topic</p><p className="font-semibold">{!materialQuery.data.topicId ? "Not assigned" : placementQuery.isPending ? "Loading…" : placementQuery.data?.topic.topicName || "Not available"}</p></div>
+        {placementQuery.isError ? <div role="alert" className="flex items-center gap-2 text-destructive">Course information could not be loaded.<Button type="button" size="exam-compact" variant="outline" onClick={() => void placementQuery.refetch()}>Retry course information</Button></div> : null}
+      </section> : null}
       {slides.length > 0 && <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
           <CardTitle className="text-xl font-bold text-primary">Whole document audio</CardTitle>
