@@ -16,7 +16,6 @@ import { ApiFailure } from "@/api/client";
 import {
   composeRequestMessage,
   submitContactRequest,
-  type ContactReceipt,
 } from "@/api/universityContact";
 import { cta, sectionTitle } from "@/features/landing/components/publicStyles";
 import { universityRequest as t } from "@/features/landing/universityRequestContent";
@@ -30,7 +29,6 @@ import { Button } from "@/shared/ui/primitives/button";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
 import { Input } from "@/shared/ui/primitives/input";
 import { Label } from "@/shared/ui/primitives/label";
-import { Textarea } from "@/shared/ui/primitives/textarea";
 import { cn } from "@/shared/ui/cn";
 
 /** Built per mount, so the messages follow the language the page opened in. */
@@ -45,21 +43,9 @@ function requestSchema() {
       /^[A-Za-z0-9._-]{2,20}$/,
       t.errors.universityCodeFormat,
     ),
-    address: required(t.errors.address).max(500, t.errors.address),
-    website: z
-      .string()
-      .trim()
-      .refine(
-        (value) => !value || /^https?:\/\/[^\s.]+\.[^\s]+$/i.test(value),
-        t.errors.website,
-      ),
     contactName: required(t.errors.contactName).max(
       150,
       t.errors.contactNameLong,
-    ),
-    contactPosition: required(t.errors.contactPosition).max(
-      150,
-      t.errors.contactPosition,
     ),
     contactEmail: z
       .string()
@@ -70,12 +56,6 @@ function requestSchema() {
       .string()
       .transform((value) => value.replace(/[\s.-]/g, ""))
       .pipe(z.string().regex(/^0\d{9}$/, t.errors.contactPhone)),
-    expectedStudents: z
-      .string()
-      .trim()
-      .regex(/^[1-9]\d{0,5}$/, t.errors.expectedStudents),
-    subjects: z.string().trim().max(500),
-    notes: z.string().trim().max(1000, t.errors.notes),
     consent: z.boolean().refine(Boolean, t.errors.consent),
   });
 }
@@ -85,15 +65,9 @@ type RequestValues = z.output<ReturnType<typeof requestSchema>>;
 const emptyForm: RequestForm = {
   universityName: "",
   universityCode: "",
-  address: "",
-  website: "",
   contactName: "",
-  contactPosition: "",
   contactEmail: "",
   contactPhone: "",
-  expectedStudents: "",
-  subjects: "",
-  notes: "",
   consent: false,
 };
 
@@ -125,9 +99,7 @@ export function UniversityRequestSection({
   titled = true,
 }: { titled?: boolean } = {}) {
   const [schema] = useState(requestSchema);
-  const [receipt, setReceipt] = useState<
-    (ContactReceipt & { email: string }) | null
-  >(null);
+  const [receipt, setReceipt] = useState<{ email: string } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const doneHeading = useRef<HTMLHeadingElement>(null);
@@ -151,23 +123,24 @@ export function UniversityRequestSection({
       setFailure(null);
       setSending(true);
       try {
-        const sent = await submitContactRequest({
+        await submitContactRequest({
           universityName: values.universityName,
           contactName: values.contactName,
           contactEmail: values.contactEmail,
           contactPhone: values.contactPhone,
+          // The form asks only what setting the university up needs; the rest stays empty.
           message: composeRequestMessage({
             universityCode: values.universityCode,
-            address: values.address,
-            website: values.website,
-            contactPosition: values.contactPosition,
-            expectedStudents: values.expectedStudents,
-            subjects: values.subjects,
+            address: "",
+            website: "",
+            contactPosition: "",
+            expectedStudents: "",
+            subjects: "",
             consent: values.consent,
-            notes: values.notes,
+            notes: "",
           }),
         });
-        setReceipt({ ...sent, email: values.contactEmail });
+        setReceipt({ email: values.contactEmail });
         announce(t.successTitle);
       } catch (error) {
         const message = describeFailure(error);
@@ -197,8 +170,7 @@ export function UniversityRequestSection({
       hint?: string;
       type?: string;
       autoComplete?: string;
-      inputMode?: "numeric" | "tel" | "email" | "url";
-      multiline?: boolean;
+      inputMode?: "tel" | "email";
     } = {},
   ) => {
     const id = `register-${name}`;
@@ -211,12 +183,7 @@ export function UniversityRequestSection({
       ...register(name),
     };
     return (
-      <div
-        className={cn(
-          "flex flex-col gap-2",
-          options.multiline && "md:col-span-2",
-        )}
-      >
+      <div className="flex flex-col gap-2">
         <Label htmlFor={id}>
           <span className="text-lg leading-relaxed font-bold">
             {label}{" "}
@@ -225,17 +192,13 @@ export function UniversityRequestSection({
             </span>
           </span>
         </Label>
-        {options.multiline ? (
-          <Textarea size="exam" rows={4} {...common} />
-        ) : (
-          <Input
-            size="exam"
-            type={options.type ?? "text"}
-            autoComplete={options.autoComplete}
-            inputMode={options.inputMode}
-            {...common}
-          />
-        )}
+        <Input
+          size="exam"
+          type={options.type ?? "text"}
+          autoComplete={options.autoComplete}
+          inputMode={options.inputMode}
+          {...common}
+        />
         {options.hint ? (
           <p
             id={`${id}-hint`}
@@ -315,12 +278,6 @@ export function UniversityRequestSection({
               <p className="max-w-3xl text-xl leading-relaxed">
                 {t.successBody(receipt.email)}
               </p>
-              <p className="text-lg">
-                <span className="font-bold">{t.successReference}:</span>{" "}
-                <span className="font-mono">
-                  {receipt.requestId.slice(0, 8).toUpperCase()}
-                </span>
-              </p>
               <button
                 type="button"
                 className={cn(cta.base, cta.secondary)}
@@ -362,16 +319,6 @@ export function UniversityRequestSection({
                   required: true,
                   hint: t.fields.universityCodeHint,
                 })}
-                {field("address", t.fields.address, {
-                  required: true,
-                  autoComplete: "street-address",
-                })}
-                {field("website", t.fields.website, {
-                  hint: t.fields.websiteHint,
-                  type: "url",
-                  inputMode: "url",
-                  autoComplete: "url",
-                })}
               </fieldset>
 
               <fieldset className="public-registration-fields grid gap-5 md:grid-cols-2">
@@ -386,10 +333,6 @@ export function UniversityRequestSection({
                   required: true,
                   autoComplete: "name",
                 })}
-                {field("contactPosition", t.fields.contactPosition, {
-                  required: true,
-                  autoComplete: "organization-title",
-                })}
                 {field("contactEmail", t.fields.contactEmail, {
                   required: true,
                   hint: t.fields.contactEmailHint,
@@ -403,27 +346,6 @@ export function UniversityRequestSection({
                   type: "tel",
                   inputMode: "tel",
                   autoComplete: "tel",
-                })}
-              </fieldset>
-
-              <fieldset className="public-registration-fields grid gap-5 md:grid-cols-2">
-                <legend className="public-registration-legend">
-                  <GraduationCap aria-hidden className="size-6" />
-                  <span>{t.groups.needs}</span>
-                </legend>
-                <p className="text-base text-muted-foreground md:col-span-2">
-                  {t.groupHints.needs}
-                </p>
-                {field("expectedStudents", t.fields.expectedStudents, {
-                  required: true,
-                  inputMode: "numeric",
-                })}
-                {field("subjects", t.fields.subjects, {
-                  hint: t.fields.subjectsHint,
-                })}
-                {field("notes", t.fields.notes, {
-                  hint: t.fields.notesHint,
-                  multiline: true,
                 })}
               </fieldset>
 

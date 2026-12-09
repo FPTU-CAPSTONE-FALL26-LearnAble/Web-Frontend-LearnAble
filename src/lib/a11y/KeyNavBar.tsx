@@ -56,19 +56,20 @@ export function KeyNavBar({ actions, className }: { actions: readonly KeyNavActi
       aria-label={vi.app.keys.barLabel}
       className={cn("sticky bottom-0 z-40 border-t-4 border-foreground bg-background text-foreground", className)}
     >
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2 sm:px-6">
-        <p aria-hidden className="text-base font-bold">{vi.app.keys.changePage}:</p>
-        <ul aria-label={vi.app.keys.changePage} className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2 sm:px-6">
+        <p aria-hidden className="shrink-0 text-base font-bold">{vi.app.keys.changePage}:</p>
+        {/* All page buttons stay on one row; a narrow window scrolls the row instead of wrapping it. */}
+        <ul aria-label={vi.app.keys.changePage} className="flex min-w-0 max-w-full flex-nowrap gap-2 overflow-x-auto p-1">
           {actions.map((action) => {
             const current = action.to === pathname;
             return (
-              <li key={action.to}>
+              <li key={action.to} className="shrink-0">
                 <Link
                   to={action.to}
                   aria-keyshortcuts={action.shortcut}
                   aria-current={current ? "page" : undefined}
                   className={cn(
-                    "inline-flex min-h-11 items-center gap-2 rounded-md border-2 border-foreground px-3 text-base font-bold underline-offset-4 hover:underline",
+                    "inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-md border-2 border-foreground px-3 text-base font-bold underline-offset-4 hover:underline",
                     current && "bg-foreground text-background",
                   )}
                 >
