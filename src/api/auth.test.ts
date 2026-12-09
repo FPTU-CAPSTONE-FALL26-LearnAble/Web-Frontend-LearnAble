@@ -10,6 +10,38 @@ describe("auth API", () => {
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ identifier: "user@fpt.edu.vn", password: "secret" });
   });
 
+  it("signs in a system administrator whose universityId is null", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          success: true,
+          message: "Login successful",
+          data: { mustChangePassword: false, role: "Admin", universityId: null, accessToken: "access", refreshToken: "refresh", accessTokenExpiresAt: "2026-12-09T15:27:23.6184183Z" },
+          errors: null,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    await expect(login({ identifier: "ADMIN001", password: "secret" })).resolves.toMatchObject({ accessToken: "access", refreshToken: "refresh" });
+  });
+
+  it("maps a null universityId from the current-user endpoint to no university", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          success: true,
+          message: "Current user",
+          data: { universityId: null, university: null, userId: "admin-1", userCode: "ADMIN001", fullName: "System Admin", email: "admin@learnable.site", role: "Admin" },
+          errors: null,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const user = await getCurrentUser();
+    expect(user).toMatchObject({ id: "admin-1", role: "Admin" });
+    expect(user.universityId).toBeUndefined();
+  });
+
   it("maps the tenant context returned by the current-user endpoint", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(
