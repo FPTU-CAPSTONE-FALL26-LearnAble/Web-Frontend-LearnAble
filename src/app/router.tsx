@@ -64,6 +64,7 @@ import { UniversityRequestDetailRoute } from "@/features/admin/routes/University
 import { UniversitySetupRoute } from "@/features/admin/routes/UniversitySetupRoute";
 import { SystemMonitoringRoute } from "@/features/admin/routes/SystemMonitoringRoute";
 import { SystemAnnouncementsRoute } from "@/features/admin/routes/SystemAnnouncementsRoute";
+import { ExamAppReleasesRoute } from "@/features/admin/routes/ExamAppReleasesRoute";
 import { ExamShortcutsRoute } from "@/features/admin/routes/ExamShortcutsRoute";
 import { GestureConfigRoute } from "@/features/admin/routes/GestureConfigRoute";
 import { DepartmentsRoute } from "@/features/admin/routes/DepartmentsRoute";
@@ -118,6 +119,7 @@ import { ChallengesRoute } from "@/features/landing/routes/ChallengesRoute";
 import { HowItWorksRoute } from "@/features/landing/routes/HowItWorksRoute";
 import { LandingRoute } from "@/features/landing/routes/LandingRoute";
 import { UniversityRegistrationRoute } from "@/features/landing/routes/UniversityRegistrationRoute";
+import { DownloadRoute } from "@/features/landing/routes/DownloadRoute";
 import { PublicAccessibilityRoute } from "@/features/landing/routes/PublicAccessibilityRoute";
 import { SolutionRoute } from "@/features/landing/routes/SolutionRoute";
 import { NotificationsRoute } from "@/features/notifications/routes/NotificationsRoute";
@@ -183,6 +185,7 @@ const routes: RouteObject[] = [
       { path: "/how-it-works", element: <HowItWorksRoute /> },
       { path: "/accessibility", element: <PublicAccessibilityRoute /> },
       { path: "/register-university", element: <UniversityRegistrationRoute /> },
+      { path: "/download", element: <DownloadRoute /> },
     ],
   },
   { path: "/demo/components", element: <ComponentDemoRoute /> },
@@ -305,6 +308,7 @@ const routes: RouteObject[] = [
               { path: "/admin/account/password", element: <ChangePasswordRoute /> },
               { path: "/admin/monitoring", element: <SystemMonitoringRoute /> },
               { path: "/admin/announcements", element: <SystemAnnouncementsRoute /> },
+              { path: "/admin/exam-app", element: <ExamAppReleasesRoute /> },
               // "Voices and themes" is hidden for now: no menu entry and no route. The page stays in VoiceSettingsRoute.
               {
                 path: "/admin/exam-shortcuts",
