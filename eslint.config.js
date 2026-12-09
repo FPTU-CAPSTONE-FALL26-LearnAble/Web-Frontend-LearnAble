@@ -311,6 +311,7 @@ export default tseslint.config(
                 "bg-player-accent-soft",
                 "border",
                 "border-border",
+                "border-border-strong",
                 "border-player-selected-border",
                 "gap-3",
                 "hover:bg-muted/50",
