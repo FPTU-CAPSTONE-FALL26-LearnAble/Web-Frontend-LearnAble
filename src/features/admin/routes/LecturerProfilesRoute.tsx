@@ -4,7 +4,9 @@ import { useDebouncedSearch, useDebouncedValue } from "@/lib/useDebouncedSearch"
 import { useState } from "react";
 import { Link } from "react-router";
 import { accountDetailPath } from "@/features/staff/routes/AccountDetailRoute";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "@/shared/ui/primitives/toast";
+import { SelectAllBox, SelectRowBox, SelectionBar, runEach, useRowSelection } from "../components/BulkSelection";
 import { BadgeCheck, Building2, Trash2, UserPlus, Users } from "lucide-react";
 import {
   createLecturerProfile,
@@ -166,6 +168,31 @@ export function LecturerProfilesRoute() {
     onSuccess: () => setRemoving(null),
   });
 
+  const queryClient = useQueryClient();
+  const selection = useRowSelection(rows, (row) => row.userId);
+  const [bulkDelete, setBulkDelete] = useState(false);
+  const [bulkPending, setBulkPending] = useState(false);
+  const runBulkDelete = async () => {
+    const targets = selection.chosen;
+    setBulkPending(true);
+    const { done, failed } = await runEach(
+      targets,
+      (row) => deleteLecturerProfile(row.userId),
+      (row) => userLabel(lecturerRows, row.userId) ?? "A lecturer",
+    );
+    void queryClient.invalidateQueries({ queryKey: adminKeys.resource("lecturerProfiles") });
+    selection.pick(done.map((row) => row.userId), false);
+    setBulkPending(false);
+    setBulkDelete(false);
+    toast({
+      title: failed.length
+        ? `${done.length} of ${targets.length} profiles deleted`
+        : `${done.length} profile${done.length === 1 ? "" : "s"} deleted`,
+      description: failed.length ? `Not deleted: ${failed.join(" ")}` : undefined,
+      variant: failed.length ? "error" : "success",
+    });
+  };
+
   const submit = () => {
     const found: string[] = [];
     if (creating && !draft.userId) found.push("Lecturer account is required.");
@@ -278,6 +305,13 @@ export function LecturerProfilesRoute() {
         }}
       />
 
+      <SelectionBar count={selection.chosen.length} noun="profile" label="Selected lecturer profiles" onClear={selection.clear}>
+        <Button variant="outline" onClick={() => setBulkDelete(true)}>
+          <Trash2 aria-hidden />
+          Delete {selection.chosen.length}
+        </Button>
+      </SelectionBar>
+
       <TablePanel
         actions={
           <ExportExcelButton
@@ -315,6 +349,9 @@ export function LecturerProfilesRoute() {
       >
         <TableHeader>
           <TableRow>
+            <TableHead>
+              <SelectAllBox label="Select all lecturer profiles on this page" selection={selection} />
+            </TableHead>
             <TableHead>Lecturer</TableHead>
             <TableHead>Department</TableHead>
             <TableHead>Academic rank</TableHead>
@@ -326,6 +363,13 @@ export function LecturerProfilesRoute() {
         <TableBody>
           {rows.map((row) => (
             <TableRow key={row.userId}>
+              <TableCell>
+                <SelectRowBox
+                  label={`Select ${userLabel(lecturerRows, row.userId) ?? "this lecturer"}`}
+                  checked={selection.isPicked(row)}
+                  onChange={(on) => selection.pick([row.userId], on)}
+                />
+              </TableCell>
               <TableCell className="min-w-56 whitespace-normal">
                 <p className="font-bold leading-relaxed">
                   {userLabel(lecturerRows, row.userId) ?? "Account not in list"}
@@ -389,7 +433,7 @@ export function LecturerProfilesRoute() {
           ))}
           {!rows.length && (
             <EmptyRow
-              columns={6}
+              columns={7}
               title="No lecturer profiles match your filters."
               hint="Try another search, or create a profile for a lecturer account."
             />
@@ -523,6 +567,20 @@ export function LecturerProfilesRoute() {
         description={`The staff record for ${userLabel(lecturerRows, removing?.userId) ?? "this lecturer"} will be removed. The user account itself is not deleted. This cannot be undone.`}
         confirmLabel="Delete profile"
         onConfirm={() => removing && remove.mutate(removing.userId)}
+      />
+
+      <ConfirmAction
+        open={bulkDelete}
+        onOpenChange={(open) => {
+          if (!open && !bulkPending) setBulkDelete(false);
+        }}
+        title={`Delete ${selection.chosen.length} lecturer profiles?`}
+        description="The staff records of the selected lecturers will be removed. Their user accounts are not deleted. This cannot be undone."
+        confirmLabel="Delete profiles"
+        pending={bulkPending}
+        onConfirm={() => {
+          if (!bulkPending) void runBulkDelete();
+        }}
       />
     </div>
   );

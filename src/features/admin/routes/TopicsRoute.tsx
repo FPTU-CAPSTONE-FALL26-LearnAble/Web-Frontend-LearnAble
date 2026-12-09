@@ -1,4 +1,3 @@
-import { TopicsImport } from "../components/CatalogImports";
 import { ExportExcelButton } from "@/components/workbench/ExportExcelButton";
 import { fetchAllPages } from "@/api/pagination";
 import { useDebouncedSearch } from "@/lib/useDebouncedSearch";
@@ -59,8 +58,8 @@ const emptyDraft: Draft = {
 
 /**
  * The topic list. Only Lecturers may create topics (the Backend refuses Staff),
- * so the New topic form and the Excel import are offered to Lecturers; Staff can
- * edit topics and switch them on or off.
+ * so the New topic form is offered to Lecturers; Staff can edit topics and
+ * switch them on or off. Topics are added one at a time; there is no Excel import.
  */
 export function TopicsRoute({ canCreate = false }: { canCreate?: boolean } = {}) {
   useRouteAnnouncer("Topics · LearnAble", "Topics");
@@ -257,7 +256,6 @@ export function TopicsRoute({ canCreate = false }: { canCreate?: boolean } = {})
       <TablePanel
         actions={
           <>
-          {canCreate ? <TopicsImport /> : null}
           <ExportExcelButton
             name="topics"
             sheet="Topics"
