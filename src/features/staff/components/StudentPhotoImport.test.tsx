@@ -14,9 +14,10 @@ vi.mock("@/api/admin", async (original) => ({ ...(await original<typeof import("
 
 const zip = (names: string[]) =>
   new File([zipSync(Object.fromEntries(names.map((name) => [name, new Uint8Array(4)])), { level: 0 }) as BlobPart], "photos.zip", { type: "application/zip" });
-const view = () => render(
+/** The ZIP now comes from the import form's single photo field. */
+const view = (chosen: File) => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <StudentPhotoImport />
+    <StudentPhotoImport zip={chosen} />
   </QueryClientProvider>,
 );
 const resultOf = (fileName: string) => within(screen.getByRole("row", { name: new RegExp(fileName) })).getAllByRole("cell")[1];
@@ -32,9 +33,7 @@ beforeEach(() => {
 
 it("shows which student each photo belongs to before anything is uploaded", async () => {
   const user = userEvent.setup();
-  const result = view();
-  expect(screen.getByRole("button", { name: "Check photos" })).toBeDisabled();
-  await user.upload(screen.getByLabelText("Photos ZIP"), zip(["SE1184.png", "SE9999.png"]));
+  const result = view(zip(["SE1184.png", "SE9999.png"]));
   await user.click(screen.getByRole("button", { name: "Check photos" }));
   expect(await screen.findByRole("status")).toHaveTextContent("1 of 2 photos match a student. 1 file will be skipped");
   expect(screen.getByRole("row", { name: /SE1184\.png/ })).toHaveTextContent("SE1184 · Nguyen Van Muoi");
@@ -52,8 +51,7 @@ it("adds, replaces and reports a failed photo one by one", async () => {
     if (userId === "u3") throw new ApiFailure({ kind: "network" }, "The image could not be read.");
     return { url: "/new.png", revision: "rev-8" };
   });
-  view();
-  await user.upload(screen.getByLabelText("Photos ZIP"), zip(["SE1184.png", "SE1214.jpg", "SE1237.png"]));
+  view(zip(["SE1184.png", "SE1214.jpg", "SE1237.png"]));
   await user.click(screen.getByRole("button", { name: "Check photos" }));
   await user.click(await screen.findByRole("button", { name: "Upload 3 photos" }));
   expect(await screen.findByText("Finished: 1 added, 1 replaced, 1 not uploaded.")).toBeInTheDocument();
@@ -66,11 +64,10 @@ it("adds, replaces and reports a failed photo one by one", async () => {
   expect(screen.getByRole("button", { name: "Upload 3 photos" })).toBeDisabled();
 });
 
-it("explains a file that is not a ZIP of photos", async () => {
-  const user = userEvent.setup({ applyAccept: false });
-  view();
-  await user.upload(screen.getByLabelText("Photos ZIP"), new File(["x"], "photos.rar"));
+it("explains a ZIP that cannot be read", async () => {
+  const user = userEvent.setup();
+  view(new File(["not a zip"], "photos.zip", { type: "application/zip" }));
   await user.click(screen.getByRole("button", { name: "Check photos" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Choose a .zip file.");
+  expect(await screen.findByRole("alert")).toBeInTheDocument();
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
 });

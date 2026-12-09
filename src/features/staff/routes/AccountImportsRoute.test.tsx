@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { vi, expect, it } from "vitest";
 import { AccountImportsRoute } from "./AccountImportsRoute";
 
-const workbook = vi.hoisted(() => ({ splitAccountWorkbook: vi.fn(), createCombinedAccountTemplate: vi.fn() }));
+const workbook = vi.hoisted(() => ({ splitAccountWorkbook: vi.fn(), createCombinedAccountTemplate: vi.fn(), withoutRows: vi.fn() }));
 vi.mock("../accountImportWorkbook", async (original) => ({ ...(await original<typeof import("../accountImportWorkbook")>()), ...workbook }));
 const api = vi.hoisted(() => ({ getAccountImportPhoto: vi.fn(), MAX_PHOTOS_ZIP_BYTES: 50 * 1024 * 1024, previewAccountImport: vi.fn(), getAccountImport: vi.fn(), commitAccountImport: vi.fn(), getAccountImportTemplate: vi.fn() }));
 vi.mock("@/api/accountImports", () => ({ ...api, getAccountImportResult: vi.fn(), downloadAccountImportCredentials: vi.fn() }));
@@ -36,12 +36,12 @@ it("imports only Staff for the chosen university when an Admin uses it", async (
     )} />
   </QueryClientProvider>);
   expect(screen.queryByLabelText("Account role")).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Download template" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Staff template" })).toBeDisabled();
   expect(screen.getByText(/Download the Staff template/)).toBeInTheDocument();
   await user.upload(screen.getByLabelText("Completed Excel file"), new File(["xlsx"], "staff.xlsx"));
   expect(screen.getByRole("button", { name: "Preview import" })).toBeDisabled();
   await user.selectOptions(screen.getByLabelText("University"), "uni-hust");
-  await user.click(screen.getByRole("button", { name: "Download template" }));
+  await user.click(screen.getByRole("button", { name: "Staff template" }));
   await waitFor(() => expect(api.getAccountImportTemplate).toHaveBeenCalledWith("Staff", "uni-hust"));
   await user.click(screen.getByRole("button", { name: "Preview import" }));
   await waitFor(() => expect(api.previewAccountImport).toHaveBeenCalledWith("Staff", expect.any(File), "uni-hust", null));
@@ -109,4 +109,61 @@ it("offers no photos field for roles that cannot have photos", async () => {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AccountImportsRoute /></QueryClientProvider>);
   await user.selectOptions(screen.getByLabelText("Account role"), "Lecturer");
   expect(screen.queryByLabelText("Student photos (.zip, optional)")).not.toBeInTheDocument();
+});
+
+const renderStaff = () =>
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AccountImportsRoute /></QueryClientProvider>);
+
+it("skips the rows with errors by checking the other rows again as a new batch", async () => {
+  const user = userEvent.setup();
+  const original = new File(["xlsx"], "students.xlsx");
+  const cleaned = new File(["clean"], "Students.xlsx");
+  const withErrors = { batchId: "b-1", role: "Student", status: "Invalid", revision: "rev-1", totalRows: 2, errorRows: 1,
+    expiresAt: "2026-11-22T00:00:00Z", credentialsAvailable: false, rows: [
+      { rowNumber: 2, status: "Preview", values: { UserCode: "SE123" }, errors: [] },
+      { rowNumber: 3, status: "Invalid", values: { UserCode: "SE124" }, errors: [{ field: "Email", code: "INVALID_EMAIL" }] },
+    ] };
+  const clean = { ...withErrors, batchId: "b-2", status: "Preview", revision: "rev-2", errorRows: 0, rows: [withErrors.rows[0]] };
+  api.previewAccountImport.mockReset().mockResolvedValueOnce(withErrors).mockResolvedValueOnce(clean);
+  api.getAccountImport.mockReset().mockImplementation(async (id: string) => (id === "b-1" ? withErrors : clean));
+  workbook.withoutRows.mockReset().mockResolvedValue({ file: cleaned, photos: null, skippedCodes: ["SE124"] });
+  renderStaff();
+  await user.upload(screen.getByLabelText("Completed Excel file"), original);
+  await user.click(screen.getByRole("button", { name: "Preview import" }));
+
+  expect(await screen.findByText("1 of 2 rows have errors. You can import the other 1 now and fix these rows later.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Create accounts" })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Skip 1 row with errors" }));
+
+  await waitFor(() => expect(workbook.withoutRows).toHaveBeenCalledWith(original, "Student", [3], null));
+  expect(api.previewAccountImport).toHaveBeenLastCalledWith("Student", cleaned, undefined, null);
+  expect(await screen.findByText(/Skipped 1 row with errors: 3\./)).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Create accounts" })).toBeEnabled());
+});
+
+it("downloads the all-roles template or the template of one role", async () => {
+  const user = userEvent.setup();
+  workbook.createCombinedAccountTemplate.mockReset().mockResolvedValue(new Blob(["x"]));
+  api.getAccountImportTemplate.mockReset().mockResolvedValue({ blob: new Blob(["x"]), fileName: "lecturers.xlsx" });
+  renderStaff();
+  const group = screen.getByRole("group", { name: "Download a template" });
+  expect(group).toHaveTextContent("All rolesStudent onlyLecturer onlyExaminer only");
+  await user.click(screen.getByRole("button", { name: "All roles" }));
+  await waitFor(() => expect(workbook.createCombinedAccountTemplate).toHaveBeenCalled());
+  // The chosen upload role does not limit which template can be downloaded.
+  await user.click(screen.getByRole("button", { name: "Lecturer only" }));
+  await waitFor(() => expect(api.getAccountImportTemplate).toHaveBeenCalledWith("Lecturer", undefined));
+});
+
+it("has one photos field, which updates existing students when no Excel file is chosen", async () => {
+  const user = userEvent.setup();
+  renderStaff();
+  expect(screen.getAllByLabelText(/photos/i, { selector: "input" })).toHaveLength(1);
+  expect(screen.queryByRole("region", { name: "Photos for students who already have an account" })).not.toBeInTheDocument();
+  await user.upload(screen.getByLabelText("Student photos (.zip, optional)"), new File(["zip"], "photos.zip", { type: "application/zip" }));
+  expect(screen.getByRole("region", { name: "Photos for students who already have an account" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Check photos" })).toBeEnabled();
+  // With an Excel file the same photos go with the new accounts instead.
+  await user.upload(screen.getByLabelText("Completed Excel file"), new File(["xlsx"], "students.xlsx"));
+  expect(screen.queryByRole("region", { name: "Photos for students who already have an account" })).not.toBeInTheDocument();
 });

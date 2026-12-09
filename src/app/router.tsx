@@ -86,6 +86,7 @@ import { StaffDashboardRoute } from "@/features/staff/routes/StaffDashboardRoute
 import { ExamRoomsRoute } from "@/features/staff/routes/ExamRoomsRoute";
 import { StaffPolicyRoute } from "@/features/staff/routes/StaffPolicyRoute";
 import { ExamTypesRoute } from "@/features/staff/routes/ExamTypesRoute";
+import { StaffSetupGuideRoute } from "@/features/staff/routes/StaffSetupGuideRoute";
 import { ExaminerLayout } from "@/features/examiner/components/ExaminerLayout";
 import { RequireExaminer } from "@/features/examiner/components/RequireExaminer";
 import {
@@ -261,6 +262,7 @@ const routes: RouteObject[] = [
               },
               { path: "/lecturer/practice-sessions", element: <Navigate to="/lecturer/practice-activities" replace /> },
               { path: "/lecturer/practice-activities", element: <PracticeActivitiesRoute /> },
+              { path: "/lecturer/topics", element: <TopicsRoute canCreate /> },
               { path: "/lecturer/exams", element: <ExamScheduleRoute /> },
               { path: "/lecturer/exam-papers", element: <ExamBankRoute key="official" purpose="Official" /> },
               { path: "/lecturer/practice-papers", element: <ExamBankRoute key="practice" purpose="Practice" /> },
@@ -342,6 +344,7 @@ const routes: RouteObject[] = [
                 element: <Navigate to="/staff/dashboard" replace />,
               },
               { path: "/staff/dashboard", element: <StaffDashboardRoute /> },
+              { path: "/staff/setup", element: <StaffSetupGuideRoute /> },
               { path: "/staff/account/password", element: <ChangePasswordRoute /> },
               { path: "/staff/users", element: <UsersRoute /> },
               { path: "/staff/accounts/:userId", element: <AccountDetailRoute /> },
