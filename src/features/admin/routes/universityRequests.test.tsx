@@ -145,21 +145,23 @@ describe("University requests list (FR-63)", { timeout: 30000 }, () => {
 });
 
 describe("University request detail (FR-63)", { timeout: 30000 }, () => {
-  it("offers Start review and Reject for a new request, and starts the review after confirming", async () => {
+  it("approves a new request directly, with no separate review step", async () => {
     vi.mocked(getContactRequest).mockResolvedValue(request("New"));
     const user = userEvent.setup();
     const result = view(detailPath);
     expect(await screen.findByRole("heading", { level: 1, name: "Trường Đại học Thử nghiệm" })).toBeInTheDocument();
     expect(screen.getByText("Phòng Đào tạo")).toBeInTheDocument();
     expect(screen.getByText("Start in January.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Start review" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reject" })).toBeInTheDocument();
     await expectNoAxeViolations(result.container);
 
-    await user.click(screen.getByRole("button", { name: "Start review" }));
+    await user.click(screen.getByRole("button", { name: "Approve" }));
     const dialog = await screen.findByRole("alertdialog");
-    await user.click(within(dialog).getByRole("button", { name: "Start review" }));
+    expect(within(dialog).getByText("Approve this request?")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(updateContactRequest).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(updateContactRequest).mock.calls[0][1]).toEqual({ status: "InProgress", adminNote: null });
+    expect(vi.mocked(updateContactRequest).mock.calls[0][1]).toEqual({ status: "Contacted", adminNote: null });
   });
 
   it("will not reject without a reason, then closes the request with it", async () => {
@@ -205,7 +207,21 @@ describe("University setup checklist (FR-64)", { timeout: 30000 }, () => {
     expect(await screen.findByText("Approve the request first")).toBeInTheDocument();
   });
 
-  it("keeps Activate locked until the university and a Staff account exist", async () => {
+  it("activates the university in step 1, so its Staff account can be created next", async () => {
+    vi.mocked(getContactRequest).mockResolvedValue(request("Contacted"));
+    vi.mocked(getUniversities)
+      .mockResolvedValueOnce(page([]))
+      .mockResolvedValue(page([university]));
+    vi.mocked(getAdminUsers).mockResolvedValue(page([]));
+    const user = userEvent.setup();
+    view(`${detailPath}/setup`);
+    const step1 = await screen.findByRole("region", { name: /Step 1 of 3: University details/ });
+    await user.click(await within(step1).findByRole("button", { name: "Create university" }));
+    await waitFor(() => expect(setUniversityActive).toHaveBeenCalledWith(universityId, true));
+    expect(setUniversityActive).not.toHaveBeenCalledWith(universityId, false);
+  });
+
+  it("keeps Finish locked until the university and a Staff account exist", async () => {
     vi.mocked(getContactRequest).mockResolvedValue(request("Contacted", `University: ${universityId} (TDHTN)`));
     vi.mocked(getUniversities).mockResolvedValue(page([university]));
     vi.mocked(getAdminUsers).mockResolvedValue(page([]));
@@ -221,14 +237,14 @@ describe("University setup checklist (FR-64)", { timeout: 30000 }, () => {
     expect(within(step2).queryByLabelText("Temporary password")).not.toBeInTheDocument();
     expect(within(step2).queryByRole("button", { name: "Generate password" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: /Sign-in details/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("region", { name: /Step 3 of 3: Activate/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Activate university" })).toBeDisabled();
+    expect(screen.getByRole("region", { name: /Step 3 of 3: Finish/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Finish setup" })).toBeDisabled();
     expect(screen.getByText("Create at least one Staff account (step 2).")).toBeInTheDocument();
     expect(getAdminUsers).toHaveBeenCalledWith({ Role: "Staff", UniversityId: universityId, PageSize: 100 });
     await expectNoAxeViolations(result.container);
   });
 
-  it("creates the Staff account without a password and says the sign-in details were emailed", async () => {
+  it("activates the inactive university, then creates the Staff account without a password", async () => {
     vi.mocked(getContactRequest).mockResolvedValue(request("Contacted", `University: ${universityId} (TDHTN)`));
     vi.mocked(getUniversities).mockResolvedValue(page([university]));
     vi.mocked(getAdminUsers).mockResolvedValue(page([]));
@@ -241,13 +257,30 @@ describe("University setup checklist (FR-64)", { timeout: 30000 }, () => {
     await user.click(within(step2).getByRole("button", { name: "Create Staff account" }));
 
     await waitFor(() => expect(createUser).toHaveBeenCalledTimes(1));
+    // The Backend creates accounts only for an active university, so it is opened first.
+    expect(setUniversityActive).toHaveBeenCalledWith(universityId, true);
+    expect(vi.mocked(setUniversityActive).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(createUser).mock.invocationCallOrder[0]);
     const body = vi.mocked(createUser).mock.calls[0][0];
     expect(body).toMatchObject({ universityId, role: "Staff", userCode: "TDHTN-STAFF1" });
     expect(body).not.toHaveProperty("password");
-    expect(await within(step2).findByText(/The sign-in details were emailed to/)).toBeInTheDocument();
+    expect(await within(step2).findByText(/The sign-in details were emailed to .*They can sign in now\./)).toBeInTheDocument();
   });
 
-  it("activates the university and closes the request as completed", async () => {
+  it("does not switch an active university on again before creating Staff", async () => {
+    vi.mocked(getContactRequest).mockResolvedValue(request("Contacted", `University: ${universityId} (TDHTN)`));
+    vi.mocked(getUniversities).mockResolvedValue(page([{ ...university, status: "Active" }]));
+    vi.mocked(getAdminUsers).mockResolvedValue(page([]));
+    vi.mocked(createUser).mockResolvedValue(staffUser as Awaited<ReturnType<typeof createUser>>);
+    const user = userEvent.setup();
+    view(`${detailPath}/setup`);
+    const step2 = await screen.findByRole("region", { name: /Step 2 of 3: Staff account/ });
+    await within(step2).findByText("No Staff account yet.");
+    await user.click(within(step2).getByRole("button", { name: "Create Staff account" }));
+    await waitFor(() => expect(createUser).toHaveBeenCalledTimes(1));
+    expect(setUniversityActive).not.toHaveBeenCalled();
+  });
+
+  it("finishes setup: makes sure the university is active and closes the request as completed", async () => {
     vi.mocked(getContactRequest).mockResolvedValue(
       request("Contacted", `University: ${universityId} (TDHTN)\nSign-in details sent: yes`),
     );
@@ -256,18 +289,18 @@ describe("University setup checklist (FR-64)", { timeout: 30000 }, () => {
     const user = userEvent.setup();
     const { router } = view(`${detailPath}/setup`);
 
-    const activate = await screen.findByRole("button", { name: "Activate university" });
+    const activate = await screen.findByRole("button", { name: "Finish setup" });
     await waitFor(() => expect(activate).toBeEnabled());
     await user.click(activate);
     const dialog = await screen.findByRole("alertdialog");
-    await user.click(within(dialog).getByRole("button", { name: "Activate" }));
+    await user.click(within(dialog).getByRole("button", { name: "Finish setup" }));
 
     await waitFor(() => expect(updateContactRequest).toHaveBeenCalledTimes(1));
     expect(setUniversityActive).toHaveBeenCalledWith(universityId, true);
     expect(vi.mocked(updateContactRequest).mock.calls[0][1]).toEqual({
       status: "Closed",
       adminNote: [
-        "Completed: TDHTN activated with 1 Staff account.",
+        "Completed: TDHTN set up with 1 Staff account.",
         `University: ${universityId} (TDHTN)`,
         "Sign-in details sent: yes",
       ].join("\n"),
