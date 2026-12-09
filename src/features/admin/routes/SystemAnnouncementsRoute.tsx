@@ -355,8 +355,8 @@ export function SystemAnnouncementsRoute() {
         errors={errors}
         onSubmit={submit}
       >
-        <TextField label="Title" value={draft.title} onChange={set("title")} error={fieldError("Title")} />
-        <TextField label="Content" multiline value={draft.content} onChange={set("content")} error={fieldError("Content")} />
+        <TextField label="Title" required value={draft.title} onChange={set("title")} error={fieldError("Title")} />
+        <TextField label="Content" required multiline value={draft.content} onChange={set("content")} error={fieldError("Content")} />
         <div className="grid gap-4 sm:grid-cols-2">
           <ChoiceField
             label="Type"

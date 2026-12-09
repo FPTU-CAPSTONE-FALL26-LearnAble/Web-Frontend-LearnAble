@@ -266,7 +266,7 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
       2,
     );
     await user.type(
-      screen.getByLabelText("Question content (required)"),
+      screen.getByLabelText("Question content"),
       "Describe this architecture.",
     );
     expect(screen.getAllByText("Describe this architecture.")).toHaveLength(2);
@@ -328,7 +328,7 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
       JSON.stringify(draft),
     );
     view(<CreateQuestionRoute />, "/?purpose=practice");
-    expect(screen.getByLabelText("Question content (required)")).toHaveValue(
+    expect(screen.getByLabelText("Question content")).toHaveValue(
       "Restored question",
     );
     expect(readDraft("other-user", "practice")).toBeNull();
@@ -641,7 +641,7 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     const user = userEvent.setup();
     view(<CreateQuestionRoute />);
     await user.type(
-      screen.getByLabelText("Question content (required)"),
+      screen.getByLabelText("Question content"),
       "Unsaved question",
     );
     await user.click(screen.getAllByRole("link", { name: "Cancel" })[0]);

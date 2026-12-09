@@ -25,7 +25,7 @@ it("explains the missing subject after choosing a workbook and enables validatio
   expect(screen.getByRole("button", { name: "Validate workbook" })).toBeDisabled();
   expect(screen.getByText("File selected. Choose its subject above to enable validation.")).toBeInTheDocument();
   expect(screen.queryByText("Ready to validate")).not.toBeInTheDocument();
-  await user.click(screen.getByRole("combobox", { name: "Subject (required)" }));
+  await user.click(screen.getByRole("combobox", { name: "Subject" }));
   await user.click(screen.getByRole("option", { name: /CSD201/ }));
   expect(screen.getByRole("button", { name: "Validate workbook" })).toBeEnabled();
   await user.click(screen.getByRole("button", { name: "Validate workbook" }));
@@ -40,7 +40,7 @@ it("keeps an explicit subject from the question bank and invalidates validation 
   await user.upload(document.getElementById("question-import-file") as HTMLInputElement, new File(["xlsx"], "questions.xlsx"));
   await user.click(screen.getByRole("button", { name: "Validate workbook" }));
   await screen.findByRole("button", { name: "Import draft questions" });
-  await user.click(screen.getByRole("combobox", { name: "Subject (required)" }));
+  await user.click(screen.getByRole("combobox", { name: "Subject" }));
   await user.click(screen.getByRole("option", { name: /AAL301/ }));
   expect(screen.queryByRole("button", { name: "Import draft questions" })).not.toBeInTheDocument();
   expect(api.importQuestions).not.toHaveBeenCalled();

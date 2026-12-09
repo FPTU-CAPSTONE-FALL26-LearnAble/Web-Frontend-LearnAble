@@ -26,6 +26,7 @@ import {
   DialogTitle,
 } from "@/shared/ui/primitives/dialog";
 import { Pagination, ReadState } from "@/components/workbench/Workbench";
+import { RequiredFieldsNote } from "@/components/workbench/Fields";
 
 /** Dates arrive as ISO date or date-time strings; an unparsable one stays honest. */
 export const formatDate = (value: string | null | undefined) => {
@@ -251,6 +252,8 @@ export function FormDialog({
                 </ul>
               </div>
             )}
+            {/* Shown only when a field of this form carries the red asterisk. */}
+            <RequiredFieldsNote className="hidden [form:has([data-required-mark])_&]:block" />
             {children}
             <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
               <Button

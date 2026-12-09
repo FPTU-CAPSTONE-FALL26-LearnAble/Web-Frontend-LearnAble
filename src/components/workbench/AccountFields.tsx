@@ -3,6 +3,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { Button } from "@/shared/ui/primitives/button";
 import { Input } from "@/shared/ui/primitives/input";
 import { Label } from "@/shared/ui/primitives/label";
+import { RequiredMark } from "./Fields";
 
 function isoToDisplay(value: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -34,20 +35,24 @@ export function RevealablePasswordField({
   onChange,
   error,
   label = "Initial password",
+  required = false,
 }: {
   value: string;
   onChange: (value: string) => void;
   error?: string;
   label?: string;
+  /** Marks the label with a red asterisk and the field as aria-required. */
+  required?: boolean;
 }) {
   const [visible, setVisible] = useState(false);
   const id = "initial-password";
   return (
     <div className="space-y-2">
-      <Label htmlFor={id}>{label}</Label>
+      <Label htmlFor={id}>{label}{required ? <RequiredMark /> : null}</Label>
       <div className="flex items-center gap-2">
         <Input
           id={id}
+          aria-required={required || undefined}
           type={visible ? "text" : "password"}
           value={value}
           aria-invalid={!!error}

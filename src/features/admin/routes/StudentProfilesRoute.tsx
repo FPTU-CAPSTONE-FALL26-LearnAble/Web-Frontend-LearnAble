@@ -644,6 +644,7 @@ export function StudentProfilesRoute() {
         ) : null}
         <ChoiceField
           label="Student account"
+          required
           value={draft.userId}
           placeholder="Select a student account"
           disabled={
@@ -658,6 +659,7 @@ export function StudentProfilesRoute() {
         />
         <ChoiceField
           label="Major of student"
+          required
           value={draft.majorId}
           placeholder="Select a major"
           options={majorRows.map((row) => ({
@@ -674,6 +676,7 @@ export function StudentProfilesRoute() {
         />
         <ChoiceField
           label="Curriculum of student"
+          required
           value={draft.curriculumId}
           placeholder="Select a curriculum"
           options={(curriculums.data?.items ?? []).map((row) => ({
@@ -686,6 +689,7 @@ export function StudentProfilesRoute() {
         />
         <TextField
           label="Intake year of student"
+          required
           type="number"
           min="1900"
           value={draft.intakeYear}
