@@ -3,27 +3,30 @@ import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { ChatComposer } from "@/features/assistant/components/ChatComposer";
 
-it("sends the question with the web topic the student typed", async () => {
-  const onSend = vi.fn();
-  render(<ChatComposer pending={false} enabled onSend={onSend} />);
-  await userEvent.type(screen.getByLabelText("Your question"), "What is a tree?");
-  await userEvent.type(screen.getByLabelText("Web search topic (optional)"), "tree data structure{Enter}");
-  expect(onSend).toHaveBeenCalledWith("What is a tree?", "tree data structure");
-  expect(screen.getByLabelText("Web search topic (optional)")).toHaveValue("");
-});
+const webSearch = () =>
+  screen.getByRole("checkbox", { name: "Also search the web when the course materials are not enough" });
 
-it("sends no topic when the field is empty", async () => {
+it("keeps to the course materials unless the student allows a web search", async () => {
   const onSend = vi.fn();
   render(<ChatComposer pending={false} enabled onSend={onSend} />);
+  expect(webSearch()).not.toBeChecked();
+  expect(webSearch()).toHaveAccessibleDescription(/course materials are always searched first/);
+  expect(screen.queryByLabelText(/Web search topic/)).not.toBeInTheDocument();
   await userEvent.type(screen.getByLabelText("Your question"), "What is a tree?{Enter}");
-  expect(onSend).toHaveBeenCalledWith("What is a tree?", undefined);
+  expect(onSend).toHaveBeenCalledWith("What is a tree?", false);
 });
 
-it("refuses a topic the Backend would reject and says why", async () => {
+it("sends the web search choice with every question until it is turned off", async () => {
   const onSend = vi.fn();
   render(<ChatComposer pending={false} enabled onSend={onSend} />);
-  await userEvent.type(screen.getByLabelText("Your question"), "Who am I?");
-  await userEvent.type(screen.getByLabelText("Web search topic (optional)"), "student 20231234{Enter}");
-  expect(onSend).not.toHaveBeenCalled();
-  expect(screen.getByRole("alert")).toHaveTextContent("Use 3 to 240 characters");
+  // The label is part of the target, not only the small box.
+  await userEvent.click(screen.getByText("Also search the web when the course materials are not enough"));
+  expect(webSearch()).toBeChecked();
+  await userEvent.type(screen.getByLabelText("Your question"), "What is Marxist philosophy?{Enter}");
+  expect(onSend).toHaveBeenLastCalledWith("What is Marxist philosophy?", true);
+  await userEvent.type(screen.getByLabelText("Your question"), "And dialectics?{Enter}");
+  expect(onSend).toHaveBeenLastCalledWith("And dialectics?", true);
+  await userEvent.click(webSearch());
+  await userEvent.type(screen.getByLabelText("Your question"), "Thanks{Enter}");
+  expect(onSend).toHaveBeenLastCalledWith("Thanks", false);
 });

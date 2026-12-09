@@ -15,6 +15,8 @@ type Audio = {
   playingId: string | null;
   loadingId: string | null;
   failedId: string | null;
+  /** The speech service is down, rather than this one answer failing to play. */
+  unavailable?: boolean;
   onPlay: (messageId: string) => void;
   onStop: () => void;
 };
@@ -225,7 +227,7 @@ export function MessageLog({ messages, pendingQuestion, emptyText, audio }: Prop
                   </Button>
                   {audio.failedId === message.messageId ? (
                     <p role="alert" className="text-lg font-semibold text-destructive">
-                      {t.audioError}
+                      {audio.unavailable ? t.audioUnavailable : t.audioError}
                     </p>
                   ) : null}
                 </div>

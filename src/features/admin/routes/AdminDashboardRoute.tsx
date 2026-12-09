@@ -4,7 +4,6 @@ import { Link } from "react-router";
 import {
   Activity,
   ArrowRight,
-  AudioLines,
   Building2,
   GraduationCap,
   Inbox,
@@ -120,12 +119,6 @@ const adminTools = [
     description: "API and database status, request metrics and alerts.",
     path: "/admin/monitoring",
     icon: Activity,
-  },
-  {
-    label: "Voices and themes",
-    description: "Which reading voices, speeds and colour themes students can choose.",
-    path: "/admin/voice-settings",
-    icon: AudioLines,
   },
   {
     label: "Keyboard shortcuts",
