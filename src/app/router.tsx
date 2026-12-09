@@ -262,7 +262,6 @@ const routes: RouteObject[] = [
               },
               { path: "/lecturer/practice-sessions", element: <Navigate to="/lecturer/practice-activities" replace /> },
               { path: "/lecturer/practice-activities", element: <PracticeActivitiesRoute /> },
-              { path: "/lecturer/topics", element: <TopicsRoute canCreate /> },
               { path: "/lecturer/exams", element: <ExamScheduleRoute /> },
               { path: "/lecturer/exam-papers", element: <ExamBankRoute key="official" purpose="Official" /> },
               { path: "/lecturer/practice-papers", element: <ExamBankRoute key="practice" purpose="Practice" /> },

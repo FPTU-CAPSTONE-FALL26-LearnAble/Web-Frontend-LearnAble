@@ -5,7 +5,6 @@ import {
   CircleHelp,
   ClipboardCheck,
   FileQuestion,
-  Tags,
   FileStack,
   PackageCheck,
   Bell,
@@ -48,8 +47,6 @@ interface LecturerSidebarProps {
 }
 
 const questionLinks = [
-  // Questions are filed against a topic, so topics come first.
-  { label: "Topics", path: "/lecturer/topics", icon: Tags },
   { label: "Exam Questions", path: "/lecturer/questions/exam", icon: FileQuestion },
   { label: "Practice Questions", path: "/lecturer/questions/practice", icon: FileQuestion },
 ];
@@ -104,7 +101,7 @@ export function LecturerSidebar({
   pairParams.set("pair", "1");
   const pairTarget = { pathname, search: `?${pairParams.toString()}`, hash };
   const practiceActive = activePath.startsWith("/lecturer/questions/practice") || (activePath.startsWith("/lecturer/questions") && new URLSearchParams(search).get("purpose") === "practice");
-  const questionActive = (activePath.startsWith("/lecturer/questions") || activePath.startsWith("/lecturer/topics")) && !practiceActive;
+  const questionActive = activePath.startsWith("/lecturer/questions") && !practiceActive;
   const practiceSectionActive = practiceLinks.some(({ path }) => activePath.startsWith(path)) || (activePath.startsWith("/lecturer/exam-papers/new") && new URLSearchParams(search).get("purpose") === "practice");
   const examActive = !practiceSectionActive && examLinks.some(
     ({ path }) => activePath === path || activePath.startsWith(`${path}/`),
