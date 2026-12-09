@@ -101,12 +101,18 @@ function integrityTime(value: string) {
       }).format(date);
 }
 
+const REVIEW_STATUSES = ["PendingReview", "Dismissed", "Invalidated"];
+
 function IntegrityWorkspace() {
   const client = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const scheduleId = searchParams.get("scheduleId")?.trim() ?? "";
   const incidentsOnly = searchParams.get("incident") === "ongoing";
-  const [status, setStatus] = useState("all");
+  // Flagged Sessions opens this list on the reviews still waiting for a decision (?status=PendingReview).
+  const [status, setStatus] = useState(() => {
+    const requested = searchParams.get("status");
+    return requested && REVIEW_STATUSES.includes(requested) ? requested : "all";
+  });
   const [page, setPage] = useState(1);
   const [selectedAttempt, setSelectedAttempt] = useState("");
   const { query, setQuery, search, searchNow } = useDebouncedSearch(() => {
@@ -758,10 +764,16 @@ function IntegrityWorkspace() {
 export function IntegrityReviewRoute() {
   return <IntegrityWorkspace />;
 }
+/**
+ * Flagged Sessions (SCR-50): every session waiting for a decision, whatever raised the flag: a staff report, the app's
+ * signal lost (APP_SIGNAL_LOST), no working camera (CAMERA_UNAVAILABLE, un-proctored) or another person in the
+ * camera frame (MULTIPLE_PERSONS). Not only ongoing signal incidents: the camera and presence flags have none.
+ */
 export function FlaggedSessionsRoute() {
   const [searchParams] = useSearchParams();
   const next = new URLSearchParams(searchParams);
-  next.set("incident", "ongoing");
+  next.delete("incident");
+  next.set("status", "PendingReview");
   return <Navigate to={`/examiner/reviews?${next.toString()}`} replace />;
 }
 
