@@ -62,6 +62,7 @@ export function MaterialAudioStudioRoute() {
   const { materialId = "" } = useParams();
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState("");
+  const [publishedMaterialId, setPublishedMaterialId] = useState<string | null>(null);
   const [viewedVersion, setViewedVersion] = useState<{ slideId: string; audio: MaterialTtsAudio } | null>(null);
   const [narrationDrafts, setNarrationDrafts] = useState<Record<string, string>>({});
   const [batchId, setBatchId] = useState(() => typeof window === "undefined" ? "" : window.sessionStorage.getItem(`material-tts-batch:${materialId}`) ?? "");
@@ -140,7 +141,7 @@ export function MaterialAudioStudioRoute() {
   const allPagesHaveReviewableAudio = slides.length > 0 && slides.every((slide) =>
     Boolean(slide.publishedAudioId || slide.audioVersions?.some((audio) => audio.status === "READY_FOR_REVIEW")));
   const allPagesApproved = slides.length > 0 && slides.every((slide) => Boolean(slide.publishedAudioId));
-  const materialPublished = materialQuery.data?.status?.toLowerCase() === "published";
+  const materialPublished = materialQuery.data?.status?.toLowerCase() === "published" || publishedMaterialId === materialId;
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
@@ -214,7 +215,12 @@ export function MaterialAudioStudioRoute() {
     setPagePlayback(null);
   }, [selected?.slideId]);
 
-  const jobs = batchQuery.data?.jobs ?? [];
+  const batchJobs = batchQuery.data?.jobs ?? [];
+  // A regenerated slide has a new job while the stored batch still contains its cancelled predecessor.
+  const latestJob = jobQuery.data;
+  const jobs = latestJob
+    ? [...batchJobs.filter(job => job.slideId !== latestJob.slideId), latestJob]
+    : batchJobs;
   const selectedVersionJobs = jobs.filter((job) => job.audioVersion === selectedVersionNumber && isRunning(job.status));
   const jobState = (status?: string | null) => (status ?? "Pending").toLowerCase();
   const succeededJobs = jobs.filter((job) => ["completed", "succeeded", "success", "ready"].includes(jobState(job.status))).length;
@@ -266,6 +272,7 @@ export function MaterialAudioStudioRoute() {
       return (regenerate ? regenerateSlideAudio : generateSlideAudio)(slideId, input);
     },
     onSuccess: (job) => {
+      queryClient.setQueryData(["material-tts", "job", job.jobId], job);
       setJobId(job.jobId);
       void refreshSlides();
       toast({ title: "Audio generation queued", description: `Keep the local TTS agent running while this ${unit} is processed.`, variant: "success" });
@@ -282,6 +289,7 @@ export function MaterialAudioStudioRoute() {
     },
     onSuccess: (batch) => {
       queryClient.setQueryData(["material-tts", "batch", batch.batchId], batch);
+      setJobId("");
       setBatchId(batch.batchId);
       setSelectedDocumentVersion(0);
       window.sessionStorage.setItem(`material-tts-batch:${materialId}`, batch.batchId);
@@ -358,13 +366,15 @@ export function MaterialAudioStudioRoute() {
     },
   });
   const publishMaterial = useMutation({
-    mutationFn: () => publishLearningMaterial(materialId),
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["material-tts", "material", materialId] }),
+    mutationFn: (id: string) => publishLearningMaterial(id),
+    onSuccess: (_, id) => {
+      setPublishedMaterialId(id);
+      queryClient.setQueryData<Awaited<ReturnType<typeof getMaterialAudioInfo>>>(["material-tts", "material", id], (current) => current ? { ...current, status: "Published" } : current);
+      toast({ title: "Material published", description: "Students can now access this learning material.", variant: "success" });
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["material-tts", "material", id] }),
         queryClient.invalidateQueries({ queryKey: ["lecturer", "materials"] }),
       ]);
-      toast({ title: "Material published", description: "Students can now access this learning material.", variant: "success" });
     },
     onError: (error) => toast({ title: "Material could not be published", description: describeError(error), variant: "error" }),
   });
@@ -459,7 +469,7 @@ export function MaterialAudioStudioRoute() {
     wholeAudioRef.current?.pause();
     pageAudioRef.current?.pause();
   };
-  const mutationError = saveText.error || generateOne.error || generateAll.error || cancelJob.error || cancelBatch.error || approve.error || approveAll.error || publishMaterial.error || play.error;
+  const mutationError = saveText.error || generateOne.error || generateAll.error || cancelBatch.error || approve.error || approveAll.error || publishMaterial.error || play.error;
   useExpiredSession(mutationError);
   const loadError = materialQuery.error || slidesQuery.error;
   const missingPages = slidesQuery.error instanceof ApiFailure && /No PDF pages found|No extracted pages or slides found/i.test(slidesQuery.error.serverMessage ?? "");
@@ -500,13 +510,14 @@ export function MaterialAudioStudioRoute() {
           {approveAll.isPending ? <LoaderCircle aria-hidden className="animate-spin" /> : <CheckCircle2 aria-hidden />}
           {approveAll.isPending ? "Approving audio…" : "Approve all audio"}
         </Button>
-        <Button disabled={!allPagesApproved || materialPublished || publishMaterial.isPending || approveAll.isPending} onClick={() => publishMaterial.mutate()}>
+        <Button disabled={!allPagesApproved || materialPublished || publishMaterial.isPending || approveAll.isPending} onClick={() => publishMaterial.mutate(materialId)}>
           {publishMaterial.isPending ? <LoaderCircle aria-hidden className="animate-spin" /> : <CheckCircle2 aria-hidden />}
           {materialPublished ? "Material published" : publishMaterial.isPending ? "Publishing…" : "Publish material"}
         </Button>
       </PageHeading>
       {materialQuery.data ? <section aria-label="Material information" className="flex flex-wrap items-start gap-x-8 gap-y-3 rounded-lg border border-border bg-card p-4 text-sm">
         <div><p className="text-muted-foreground">Material</p><p className="font-semibold">{materialQuery.data.title || materialQuery.data.fileName || "Untitled material"}</p></div>
+        <div><p className="text-muted-foreground">Publication status</p><div role="status" aria-label="Publication status"><StatusBadge value={materialPublished ? "Published" : materialQuery.data.status || "Unknown"} /></div></div>
         <div><p className="text-muted-foreground">Course</p><p className="font-semibold">{!materialQuery.data.topicId ? "Not assigned" : placementQuery.isPending ? "Loading…" : placementQuery.data ? [placementQuery.data.subject.subjectCode, placementQuery.data.subject.subjectNameEn].filter(Boolean).join(" · ") : "Not available"}</p></div>
         <div><p className="text-muted-foreground">Topic</p><p className="font-semibold">{!materialQuery.data.topicId ? "Not assigned" : placementQuery.isPending ? "Loading…" : placementQuery.data?.topic.topicName || "Not available"}</p></div>
         {placementQuery.isError ? <div role="alert" className="flex items-center gap-2 text-destructive">Course information could not be loaded.<Button type="button" size="exam-compact" variant="outline" onClick={() => void placementQuery.refetch()}>Retry course information</Button></div> : null}
@@ -575,10 +586,6 @@ export function MaterialAudioStudioRoute() {
           <AlertDialogFooter><AlertDialogCancel disabled={cancelBatch.isPending}>Keep version</AlertDialogCancel><AlertDialogAction variant="destructive" disabled={cancelBatch.isPending || !selectedVersionJobs.length} onClick={(event) => { event.preventDefault(); cancelBatch.mutate(); }}>{cancelBatch.isPending ? "Cancelling…" : `Cancel version ${selectedVersionNumber}`}</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-
-      {jobId && jobQuery.data && (
-        <Card><CardContent className="flex flex-wrap items-center gap-3"><LoaderCircle aria-hidden className={isRunning(jobQuery.data.status) ? "size-5 animate-spin text-primary" : "size-5 text-success"} /><p className="mr-auto font-bold">Current {unit} job</p><StatusBadge value={jobQuery.data.status ?? "Unknown"} /><p role="status" className="text-sm text-muted-foreground">Attempt {jobQuery.data.attemptCount}</p>{isRunning(jobQuery.data.status) ? <Button variant="outline" disabled={cancelJob.isPending} onClick={() => cancelJob.mutate(jobId)}><X aria-hidden />Cancel job</Button> : null}</CardContent></Card>
-      )}
 
       <ReadState pending={materialQuery.isPending || slidesQuery.isPending || optionsQuery.isPending} error={null} retry={retryLoad} />
       {loadError && (
