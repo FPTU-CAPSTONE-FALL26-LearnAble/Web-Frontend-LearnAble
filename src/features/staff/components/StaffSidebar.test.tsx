@@ -6,12 +6,14 @@ import type { User } from "@/api/auth";
 import { StaffSidebar } from "./StaffSidebar";
 
 const user = { id: "s1", fullName: "Staff One", email: "s@x.vn", role: "Staff" } as User;
+/** In setup order: what a record refers to comes before it. */
 const destinations = [
   "Dashboard",
-  "User Accounts", "Student Records", "Lecturer Records", "Examiner Records",
+  "Setup Guide",
   "Departments", "Majors",
   "Subjects", "Topics", "Curriculums", "Semesters", "Exam Types", "Default Exam Policy",
   "Exam Rooms & Seats",
+  "Import Accounts", "User Accounts", "Student Records", "Lecturer Records", "Examiner Records",
 ];
 
 function renderSidebar(path: string, extra: Partial<Parameters<typeof StaffSidebar>[0]> = {}) {
@@ -29,6 +31,12 @@ describe("StaffSidebar collapsed", () => {
     for (const label of destinations) {
       expect(within(nav).getByRole("link", { name: label })).toHaveTextContent("");
     }
+  });
+
+  it("lists the destinations in the order a university is set up", () => {
+    renderSidebar("/staff/dashboard", { collapsed: true, onToggleCollapsed: vi.fn() });
+    const nav = screen.getByRole("navigation", { name: "Staff navigation" });
+    expect(within(nav).getAllByRole("link").map((link) => link.getAttribute("aria-label") ?? link.textContent)).toEqual(destinations);
   });
 
   it("shows the full page name when an icon is hovered", async () => {

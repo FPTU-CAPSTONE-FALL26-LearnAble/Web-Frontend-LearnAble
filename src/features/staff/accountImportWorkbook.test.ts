@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import writeXlsxFile from "write-excel-file/browser";
 import { readFileBytes, readWorkbookSheets } from "@/lib/excelSheetImport";
-import { ACCOUNT_SHEETS, createCombinedAccountTemplate, splitAccountWorkbook } from "./accountImportWorkbook";
+import { strToU8, unzipSync, zipSync } from "fflate";
+import { ACCOUNT_SHEETS, createCombinedAccountTemplate, splitAccountWorkbook, withoutRows } from "./accountImportWorkbook";
 
 type Value = string | number | null;
 const book = (sheets: Record<string, Value[][]>) =>
@@ -49,5 +50,30 @@ describe("splitAccountWorkbook", () => {
     await expect(splitAccountWorkbook(await book({ Students: [["Code", "Name"], ["SE1", "An"]] }))).rejects.toThrow(/Sheet "Students": row 1 must hold exactly the template headings/);
     await expect(splitAccountWorkbook(await book({ Examiners: [headers("Examiner"), ["EX1", "B", "b@x.vn", null, null, null, "extra"]] }))).rejects.toThrow(/remove the values outside the template columns/);
     await expect(splitAccountWorkbook(await createCombinedAccountTemplate())).rejects.toThrow(/No account rows were found/);
+  });
+});
+
+describe("withoutRows", () => {
+  it("empties the skipped rows, keeps the other row numbers and drops their photos", async () => {
+    const source = await book({
+      Students: [
+        headers("Student"),
+        ["SE1", "An", "an@fpt.edu.vn", "SE", "K20", 2026, null, null, null],
+        ["SE2", "Binh", "not-an-email", "SE", "K20", 2026, null, null, null],
+        ["SE3", "Chi", "chi@fpt.edu.vn", "SE", "K20", 2026, null, null, null],
+      ],
+    });
+    const photos = new Blob([zipSync({ "SE1.jpg": strToU8("a"), "photos/se2.PNG": strToU8("b"), "SE3.png": strToU8("c") })]);
+    const result = await withoutRows(source, "Student", [3], photos);
+    expect(result.skippedCodes).toEqual(["SE2"]);
+    const rows = (await read(result.file))[0].rows;
+    expect(rows[1][0]).toBe("SE1");
+    expect(rows[2]).toEqual([]);
+    expect(rows[3][0]).toBe("SE3");
+    expect(Object.keys(unzipSync(new Uint8Array(await readFileBytes(result.photos!)))).sort()).toEqual(["SE1.jpg", "SE3.png"]);
+  });
+
+  it("refuses a role whose sheet layout is not known", async () => {
+    await expect(withoutRows(new Blob(), "Staff", [2])).rejects.toThrow(/cannot be skipped for Staff/);
   });
 });

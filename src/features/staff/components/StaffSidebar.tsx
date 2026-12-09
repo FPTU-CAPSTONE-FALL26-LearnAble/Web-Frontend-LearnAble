@@ -9,6 +9,7 @@ import {
   KeyRound,
   LayoutDashboard,
   LibraryBig,
+  ListChecks,
   LogOut,
   Network,
   ScrollText,
@@ -39,31 +40,18 @@ const dashboard: Item = {
   path: "/staff/dashboard",
   icon: LayoutDashboard,
 };
+/** The ordered setup checklist sits right under the dashboard. */
+const setupGuide: Item = {
+  label: "Setup Guide",
+  path: "/staff/setup",
+  icon: ListChecks,
+};
+/**
+ * Groups and items follow the order a new university is set up in: what a
+ * record refers to comes before it (departments before majors, majors before
+ * curriculums, and the catalogue before the accounts that use it).
+ */
 const groups: Group[] = [
-  {
-    label: "People",
-    id: "people",
-    icon: Users,
-    items: [
-      { label: "User Accounts", path: "/staff/users", icon: UserCog },
-      { label: "Import Accounts", path: "/staff/account-imports", icon: FileSpreadsheet },
-      {
-        label: "Student Records",
-        path: "/staff/student-profiles",
-        icon: GraduationCap,
-      },
-      {
-        label: "Lecturer Records",
-        path: "/staff/lecturer-profiles",
-        icon: UserRoundCheck,
-      },
-      {
-        label: "Examiner Records",
-        path: "/staff/examiner-records",
-        icon: ShieldCheck,
-      },
-    ],
-  },
   {
     label: "Organisation",
     id: "organisation",
@@ -99,6 +87,30 @@ const groups: Group[] = [
         label: "Exam Rooms & Seats",
         path: "/staff/exam-rooms",
         icon: DoorOpen,
+      },
+    ],
+  },
+  {
+    label: "People",
+    id: "people",
+    icon: Users,
+    items: [
+      { label: "Import Accounts", path: "/staff/account-imports", icon: FileSpreadsheet },
+      { label: "User Accounts", path: "/staff/users", icon: UserCog },
+      {
+        label: "Student Records",
+        path: "/staff/student-profiles",
+        icon: GraduationCap,
+      },
+      {
+        label: "Lecturer Records",
+        path: "/staff/lecturer-profiles",
+        icon: UserRoundCheck,
+      },
+      {
+        label: "Examiner Records",
+        path: "/staff/examiner-records",
+        icon: ShieldCheck,
       },
     ],
   },
@@ -197,6 +209,7 @@ export function StaffSidebar({
       .join("")
       .toUpperCase() || "ST";
   const DashboardIcon = dashboard.icon;
+  const SetupIcon = setupGuide.icon;
   if (collapsed && onToggleCollapsed) {
     return (
       <div className="flex h-full flex-col items-center bg-white px-2 py-3">
@@ -206,6 +219,7 @@ export function StaffSidebar({
           className="admin-scroll mt-3 flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto px-1 pb-2"
         >
           <SidebarRailLink to={dashboard.path} label={dashboard.label} icon={dashboard.icon} end />
+          <SidebarRailLink to={setupGuide.path} label={setupGuide.label} icon={setupGuide.icon} />
           {groups.map((group) => (
             <Fragment key={group.id}>
               <SidebarRailDivider />
@@ -240,6 +254,14 @@ export function StaffSidebar({
         >
           <DashboardIcon aria-hidden className="size-5 shrink-0" />
           {dashboard.label}
+        </NavLink>
+        <NavLink
+          to={setupGuide.path}
+          onClick={onNavigate}
+          className={({ isActive }) => itemClasses(isActive)}
+        >
+          <SetupIcon aria-hidden className="size-5 shrink-0" />
+          {setupGuide.label}
         </NavLink>
         {groups.map((group) => (
           <StaffNavGroup

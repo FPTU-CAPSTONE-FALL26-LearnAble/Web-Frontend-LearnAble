@@ -204,9 +204,18 @@ describe("Admin catalog workspaces", { timeout: 30000 }, () => {
     );
   });
 
+  it("lets only Lecturers create or import topics, as the Backend does", async () => {
+    view(<TopicsRoute />);
+    await screen.findByText("Architecture");
+    expect(screen.queryByRole("button", { name: "New topic" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Import Excel" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Lecturers add topics/)).toBeInTheDocument();
+  });
+
   it("creates a topic with the current backend contract", async () => {
     const user = userEvent.setup();
-    view(<TopicsRoute />);
+    view(<TopicsRoute canCreate />);
+    expect(await screen.findByRole("button", { name: "Import Excel" })).toBeInTheDocument();
     await screen.findByText("Architecture");
     await user.click(screen.getByRole("button", { name: "New topic" }));
 
