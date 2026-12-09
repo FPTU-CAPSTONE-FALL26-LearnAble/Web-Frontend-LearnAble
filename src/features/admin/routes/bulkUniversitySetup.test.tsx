@@ -189,8 +189,8 @@ describe("Approve and set up selected requests", { timeout: 30000 }, () => {
       userCode: "ALPHA-STAFF1",
       role: "Staff",
     });
-    expect(staff.password.length).toBeGreaterThanOrEqual(8);
-    expect(within(results).getByText(staff.password)).toBeInTheDocument();
+    expect(staff.password!.length).toBeGreaterThanOrEqual(8);
+    expect(within(results).getByText(staff.password!)).toBeInTheDocument();
     expect(within(results).getByRole("button", { name: "Download sign-in details (Excel)" })).toBeInTheDocument();
 
     await userEvent.click(within(results).getByRole("button", { name: "Done" }));

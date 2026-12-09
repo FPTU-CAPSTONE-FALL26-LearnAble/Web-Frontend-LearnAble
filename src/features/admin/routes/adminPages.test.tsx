@@ -347,7 +347,7 @@ describe("Admin workspaces", { timeout: 30000 }, () => {
       ),
     );
     // The Admin never sees the generated password.
-    const generated = vi.mocked(createUser).mock.calls.at(-1)![0].password;
+    const generated = vi.mocked(createUser).mock.calls.at(-1)![0].password!;
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.queryByText(generated)).not.toBeInTheDocument();
     expect(screen.queryByText(/Temporary password/)).not.toBeInTheDocument();
