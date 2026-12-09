@@ -1,7 +1,7 @@
 /* eslint-disable shadcn/no-restyle, jsx-a11y/media-has-caption -- This route composes the established lecturer workbench primitives; TTS audio is generated from the visible text. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, CheckCircle2, ChevronDown, Headphones, LoaderCircle, Play, RefreshCw, Save, Sparkles, X } from "lucide-react";
 import { ApiFailure } from "@/api/client";
 import { publishLearningMaterial, replaceLearningMaterialFile } from "@/api/lecturer";
@@ -29,13 +29,11 @@ import { UnsavedChangesDialog } from "@/features/lecturer/shared/components/Unsa
 import { useExpiredSession } from "@/features/auth/hooks/useExpiredSession";
 import { Breadcrumb, PageHeading, ReadState, StatusBadge } from "@/features/lecturer/shared/components/Workbench";
 import { Button } from "@/shared/ui/primitives/button";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/shared/ui/primitives/alert-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/shared/ui/primitives/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/primitives/card";
 import { Label } from "@/shared/ui/primitives/label";
 import { Input } from "@/shared/ui/primitives/input";
 import { Progress } from "@/shared/ui/primitives/progress";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/primitives/select";
 import { toast } from "@/shared/ui/primitives/toast";
 import { PptxSlidePreview } from "./PptxSlidePreview";
 import { NarrationFollowAlong } from "./NarrationFollowAlong";
@@ -67,15 +65,14 @@ export function MaterialAudioStudioRoute() {
   const [narrationDrafts, setNarrationDrafts] = useState<Record<string, string>>({});
   const [batchId, setBatchId] = useState(() => typeof window === "undefined" ? "" : window.sessionStorage.getItem(`material-tts-batch:${materialId}`) ?? "");
   const [jobId, setJobId] = useState("");
+  const [retryJobIds, setRetryJobIds] = useState<Record<string, string>>({});
   const [pagePlayback, setPagePlayback] = useState<{ url: string; slideId: string; audio: MaterialTtsAudio } | null>(null);
   const [pagePlaybackTime, setPagePlaybackTime] = useState({ current: 0, duration: 0 });
   const [wholePlaybackTime, setWholePlaybackTime] = useState({ current: 0, duration: 0 });
   const [wholePlayback, setWholePlayback] = useState<{ pages: { slideId: string; audioId: string; number: number; text: string }[]; index: number; url: string } | null>(null);
   const [wholePlaybackPending, setWholePlaybackPending] = useState(false);
-  const [showCancelPending, setShowCancelPending] = useState(false);
   const [selectedDocumentVersion, setSelectedDocumentVersion] = useState(0);
   const [isDocumentAudioOpen, setIsDocumentAudioOpen] = useState(true);
-  const [cancelProgress, setCancelProgress] = useState({ done: 0, total: 0 });
   const wholeAudioRef = useRef<HTMLAudioElement>(null);
   const pageAudioRef = useRef<HTMLAudioElement>(null);
   const playbackRun = useRef(0);
@@ -117,6 +114,17 @@ export function MaterialAudioStudioRoute() {
     enabled: Boolean(jobId),
     refetchInterval: (query) => isRunning(query.state.data?.status) ? 2500 : false,
   });
+  const retryJobs = useQueries({ queries: Object.values(retryJobIds).map(id => ({
+    queryKey: ["material-tts", "job", id],
+    queryFn: () => getMaterialTtsJob(id),
+    refetchInterval: (query: { state: { data: Awaited<ReturnType<typeof getMaterialTtsJob>> | undefined } }) => isRunning(query.state.data?.status) ? 2500 : false,
+  })) });
+  const retryUpdates = retryJobs.map(query => query.dataUpdatedAt).join(",");
+  useEffect(() => {
+    if (retryJobs.some(query => query.data && !isRunning(query.data.status))) void refreshSlides();
+    // Refresh audio versions when any individually tracked job finishes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [retryUpdates]);
   useExpiredSession(materialQuery.error || slidesQuery.error || optionsQuery.error || batchQuery.error || jobQuery.error || fileQuery.error);
 
   const slides = useMemo(() => slidesQuery.data ?? [], [slidesQuery.data]);
@@ -216,12 +224,13 @@ export function MaterialAudioStudioRoute() {
   }, [selected?.slideId]);
 
   const batchJobs = batchQuery.data?.jobs ?? [];
-  // A regenerated slide has a new job while the stored batch still contains its cancelled predecessor.
-  const latestJob = jobQuery.data;
-  const jobs = latestJob
-    ? [...batchJobs.filter(job => job.slideId !== latestJob.slideId), latestJob]
-    : batchJobs;
-  const selectedVersionJobs = jobs.filter((job) => job.audioVersion === selectedVersionNumber && isRunning(job.status));
+  const currentJobs = new Map(batchJobs.map(job => [job.slideId, job]));
+  retryJobs.forEach(query => {
+    if (query.data) currentJobs.set(query.data.slideId, query.data);
+  });
+  const jobs = [...currentJobs.values()].sort((a, b) =>
+    (slides.find(slide => slide.slideId === a.slideId)?.slideNumber ?? 0) -
+    (slides.find(slide => slide.slideId === b.slideId)?.slideNumber ?? 0));
   const jobState = (status?: string | null) => (status ?? "Pending").toLowerCase();
   const succeededJobs = jobs.filter((job) => ["completed", "succeeded", "success", "ready"].includes(jobState(job.status))).length;
   const failedJobs = jobs.filter((job) => jobState(job.status) === "failed" || Boolean(job.errorCode)).length;
@@ -273,6 +282,7 @@ export function MaterialAudioStudioRoute() {
     },
     onSuccess: (job) => {
       queryClient.setQueryData(["material-tts", "job", job.jobId], job);
+      setRetryJobIds(current => ({ ...current, [job.slideId]: job.jobId }));
       setJobId(job.jobId);
       void refreshSlides();
       toast({ title: "Audio generation queued", description: `Keep the local TTS agent running while this ${unit} is processed.`, variant: "success" });
@@ -290,6 +300,7 @@ export function MaterialAudioStudioRoute() {
     onSuccess: (batch) => {
       queryClient.setQueryData(["material-tts", "batch", batch.batchId], batch);
       setJobId("");
+      setRetryJobIds({});
       setBatchId(batch.batchId);
       setSelectedDocumentVersion(0);
       window.sessionStorage.setItem(`material-tts-batch:${materialId}`, batch.batchId);
@@ -305,43 +316,6 @@ export function MaterialAudioStudioRoute() {
       toast({ title: "Audio job cancelled", variant: "success" });
     },
     onError: (error) => toast({ title: "Job could not be cancelled", description: describeError(error), variant: "error" }),
-  });
-  const cancelBatch = useMutation({
-    mutationFn: async () => {
-      const targets = [...selectedVersionJobs];
-      setCancelProgress({ done: 0, total: targets.length });
-      let cancelled = 0;
-      let alreadyFinished = 0;
-      for (const [index, job] of targets.entries()) {
-        try {
-          await cancelMaterialTtsJob(job.jobId);
-          cancelled++;
-        } catch (error) {
-          if (error instanceof ApiFailure && error.detail.kind === "server" && error.detail.status === 409) alreadyFinished++;
-          else throw error;
-        }
-        setCancelProgress({ done: index + 1, total: targets.length });
-        if (index < targets.length - 1) await new Promise((resolve) => window.setTimeout(resolve, 900));
-      }
-      return { cancelled, alreadyFinished };
-    },
-    onSuccess: async (result) => {
-      const cancelledCount = result.cancelled;
-      setShowCancelPending(false);
-      setCancelProgress({ done: 0, total: 0 });
-      await Promise.all([
-        refreshSlides(),
-        queryClient.invalidateQueries({ queryKey: ["material-tts", "batch", batchId] }),
-        queryClient.invalidateQueries({ queryKey: ["material-tts", "job", jobId] }),
-      ]);
-      toast({ title: `${cancelledCount} unfinished ${cancelledCount === 1 ? "page" : "pages"} cancelled`, description: `Version ${selectedVersionNumber}: completed audio remains available.${!result.alreadyFinished ? "" : ` ${result.alreadyFinished} pages had already finished.`}`, variant: "success" });
-    },
-    onError: (error) => {
-      setShowCancelPending(false);
-      void refreshSlides();
-      void queryClient.invalidateQueries({ queryKey: ["material-tts", "batch", batchId] });
-      toast({ title: "Selected version was not fully cancelled", description: `${describeError(error)} Refresh the status, then try again to cancel the remaining pages.`, variant: "error" });
-    },
   });
   const approve = useMutation({
     mutationFn: (audio: MaterialTtsAudio) => approveSlideAudio(selected!.slideId, audio.audioId),
@@ -469,7 +443,7 @@ export function MaterialAudioStudioRoute() {
     wholeAudioRef.current?.pause();
     pageAudioRef.current?.pause();
   };
-  const mutationError = saveText.error || generateOne.error || generateAll.error || cancelBatch.error || approve.error || approveAll.error || publishMaterial.error || play.error;
+  const mutationError = saveText.error || generateOne.error || generateAll.error || approve.error || approveAll.error || publishMaterial.error || play.error;
   useExpiredSession(mutationError);
   const loadError = materialQuery.error || slidesQuery.error;
   const missingPages = slidesQuery.error instanceof ApiFailure && /No PDF pages found|No extracted pages or slides found/i.test(slidesQuery.error.serverMessage ?? "");
@@ -544,16 +518,6 @@ export function MaterialAudioStudioRoute() {
             <p className="rounded-lg bg-muted px-3 py-2">Pages waiting to start <strong className="ml-1">{waitingVersions}</strong></p>
             <p className="rounded-lg bg-muted px-3 py-2">Pages being created or saved <strong className="ml-1">{generatingVersions}</strong></p>
           </div>
-          {documentAudioVersion > 0 && <div className="flex flex-wrap items-end gap-3 rounded-lg border border-border p-3">
-            <div className="min-w-52 space-y-2">
-              <Label htmlFor="document-audio-version">Choose document audio version</Label>
-              <Select value={String(selectedVersionNumber)} onValueChange={(value) => setSelectedDocumentVersion(Number(value))}>
-                <SelectTrigger id="document-audio-version" className="w-full"><SelectValue placeholder="Choose a version" /></SelectTrigger>
-                <SelectContent>{Array.from({ length: documentAudioVersion }, (_, index) => index + 1).map((version) => <SelectItem key={version} value={String(version)}>Version {version}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
-            <Button variant="destructive" disabled={!selectedVersionJobs.length || cancelBatch.isPending} onClick={() => setShowCancelPending(true)}><X aria-hidden />Cancel version {selectedVersionNumber}</Button>
-          </div>}
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" disabled={!documentReady || wholePlaybackPending} onClick={() => void startWholePlayback()}><Play aria-hidden />{documentReady === slides.length ? "Play whole document" : `Play available audio (${documentReady}/${slides.length})`}</Button>
             {wholePlayback && <Button variant="outline" onClick={stopWholePlayback}><X aria-hidden />Stop playback</Button>}
@@ -579,13 +543,7 @@ export function MaterialAudioStudioRoute() {
         </CardContent>
       </Card>}
 
-      <AlertDialog open={showCancelPending} onOpenChange={setShowCancelPending}>
-        <AlertDialogContent>
-          <AlertDialogHeader><AlertDialogTitle>Cancel audio version {selectedVersionNumber}?</AlertDialogTitle><AlertDialogDescription>This stops {selectedVersionJobs.length} unfinished {selectedVersionJobs.length === 1 ? unit : `${unit}s`} in the tracked generation. Completed audio and other versions remain available.</AlertDialogDescription></AlertDialogHeader>
-          {cancelBatch.isPending && cancelProgress.total > 0 && <p role="status" className="text-sm">Cancelling {cancelProgress.done} of {cancelProgress.total} jobs…</p>}
-          <AlertDialogFooter><AlertDialogCancel disabled={cancelBatch.isPending}>Keep version</AlertDialogCancel><AlertDialogAction variant="destructive" disabled={cancelBatch.isPending || !selectedVersionJobs.length} onClick={(event) => { event.preventDefault(); cancelBatch.mutate(); }}>{cancelBatch.isPending ? "Cancelling…" : `Cancel version ${selectedVersionNumber}`}</AlertDialogAction></AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+
 
       <ReadState pending={materialQuery.isPending || slidesQuery.isPending || optionsQuery.isPending} error={null} retry={retryLoad} />
       {loadError && (
