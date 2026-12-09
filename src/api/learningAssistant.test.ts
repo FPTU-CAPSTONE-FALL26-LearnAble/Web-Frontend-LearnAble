@@ -64,15 +64,15 @@ describe("learning assistant API", () => {
     ]);
   });
 
-  it("asks for a web search only when the student allows it, and says each limitation once", async () => {
+  it("asks for a web search by default, and says each limitation once", async () => {
     const note = "Web search is unavailable.";
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
       reply({ messageId: "m10", answer: `No source was found.\n\n${note}`, evidenceStatus: "insufficient", sources: [], limitations: [note, "Only chapter 2 was indexed."] }),
     );
-    const answer = await askAssistant("c1", "Tree là gì?", undefined, true);
+    const answer = await askAssistant("c1", "Tree là gì?");
     expect(body(fetchMock.mock.calls[0])).toEqual({ message: "Tree là gì?", searchMode: "web_enabled", stream: false });
     expect(answer.limitations).toEqual(["Only chapter 2 was indexed."]);
-    await askAssistant("c1", "Tree là gì?");
+    await askAssistant("c1", "Tree là gì?", undefined, false);
     expect(body(fetchMock.mock.calls[1])).toEqual({ message: "Tree là gì?", searchMode: "course_only", stream: false });
   });
 
@@ -89,7 +89,7 @@ describe("learning assistant API", () => {
     );
     const answer = await askAssistant("c1", "What is encapsulation?");
     expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/conversations\/c1\/messages$/);
-    expect(body(fetchMock.mock.calls[0])).toEqual({ message: "What is encapsulation?", searchMode: "course_only", stream: false });
+    expect(body(fetchMock.mock.calls[0])).toEqual({ message: "What is encapsulation?", searchMode: "web_enabled", stream: false });
     expect(answer).toMatchObject({
       messageId: "m9",
       role: "assistant",

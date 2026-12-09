@@ -153,8 +153,8 @@ export function AssistantRoute() {
    * gets the count only, so two voices never talk over each other.
    */
   const askQuestion = useCallback(
-    async (question: string, spokenByCaller = false, searchWeb = false): Promise<AskOutcome> => {
-      const outcome = await ask(question, ensureConversation, searchWeb);
+    async (question: string, spokenByCaller = false): Promise<AskOutcome> => {
+      const outcome = await ask(question, ensureConversation);
       if (outcome.status !== "answered") return outcome;
       const { answer } = outcome;
       const ready = t.answerReady(answer.sources.length);
@@ -734,7 +734,7 @@ export function AssistantRoute() {
                 ref={composer}
                 pending={waiting}
                 enabled={!!courseId}
-                onSend={(question, searchWeb) => void askQuestion(question, false, searchWeb)}
+                onSend={(question) => void askQuestion(question)}
               />
             ) : (
               <div className="flex flex-col items-center gap-5">
