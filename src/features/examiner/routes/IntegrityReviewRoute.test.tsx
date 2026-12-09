@@ -85,12 +85,13 @@ describe("Integrity review", () => {
     })));
   });
 
-  it("keeps the old flagged sessions link working", async () => {
+  it("opens Flagged Sessions on every review still pending, not only ongoing signal incidents", async () => {
     renderRoute("/examiner/flags?scheduleId=schedule-1");
     await waitFor(() => expect(api.getScheduleIntegrityReviews).toHaveBeenCalledWith(
       "schedule-1",
-      expect.objectContaining({ IncidentStatus: "Ongoing" }),
+      expect.objectContaining({ Status: "PendingReview", IncidentStatus: undefined }),
     ));
+    expect(screen.getByRole("combobox", { name: "Review status" })).toHaveTextContent("Pending review");
   });
 
   it("offers only decisions supported by the BE", async () => {
