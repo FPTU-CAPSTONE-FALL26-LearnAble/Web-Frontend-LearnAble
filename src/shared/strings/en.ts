@@ -237,6 +237,7 @@ export const en = {
   },
   forgotPassword: {
     title: "Forgot your password?",
+    intro: "Choose your account type and enter your university email.",
     pageTitle: "Password recovery — LearnAble",
     backToLogin: "Back to sign in",
     roleLabel: "Your account type",
@@ -1073,6 +1074,13 @@ export const en = {
     deleteConfirm: "Delete conversation",
     deleted: "Conversation deleted",
     deleteError: "The conversation could not be deleted. Try again.",
+    deleteAll: "Delete all conversations",
+    deleteAllTitle: "Delete all your conversations?",
+    deleteAllDescription:
+      "Every conversation with the assistant, in all of your courses, will be removed with its messages. This cannot be undone.",
+    deleteAllConfirm: "Delete all",
+    deletedAll: "All conversations deleted",
+    deleteAllError: "The conversations could not be deleted. Try again.",
     newTitle: "New conversation",
     newDescription: "A conversation covers one course. Choose it before you ask.",
     courseLabel: "Course",
@@ -1124,6 +1132,7 @@ export const en = {
     stopAudioFor: (index: number) => `Stop playing answer ${index}`,
     audioLoading: "Preparing audio…",
     audioError: "The audio could not be played. The answer is still shown as text.",
+    audioUnavailable: "Voice playback is not available right now. The answer is still shown as text.",
     askError: "The question could not be answered.",
     retry: "Try again",
     voice: {
@@ -1151,7 +1160,7 @@ export const en = {
       stoppedAll: "Stopped",
       live: {
         heading: "Live voice (experimental)",
-        hint: "Talk with the assistant without pressing a button for each question. Answers are spoken only; use Start speaking or Chat mode to get the sources in writing.",
+        hint: "Talk with the assistant without pressing a button for each question. Each answer is spoken and also added to the conversation in writing, with its sources.",
         unsupported: "Live voice needs a microphone connection that this browser does not provide.",
         start: "Start live voice",
         end: "End live voice",
@@ -1165,6 +1174,7 @@ export const en = {
           denied: "Microphone access was refused. Allow it in the browser settings, or use Chat mode.",
           failed: "Live voice could not start. Use Start speaking or Chat mode instead.",
           lost: "The live voice connection was lost. Start it again, or use Start speaking.",
+          answer: "Live voice ended because a question could not be answered. Start it again, or use Chat mode.",
         },
       },
     },

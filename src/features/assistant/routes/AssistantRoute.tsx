@@ -7,10 +7,12 @@ import { useSearchParams } from "react-router";
 import { ApiFailure } from "@/api/client";
 import {
   CurriculumLookupFailure,
+  deleteAllAssistantConversations,
   deleteAssistantConversation,
   getAssistantConversations,
   startAssistantConversation,
   type AssistantConversation,
+  type AssistantMessage,
 } from "@/api/learningAssistant";
 import { PageKeys } from "@/lib/a11y/PageKeys";
 import { announce } from "@/shared/a11y/announcer";
@@ -77,6 +79,7 @@ export function AssistantRoute() {
   const [mode, setMode] = useState<Mode>("chat");
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [deleting, setDeleting] = useState<AssistantConversation | null>(null);
+  const [deletingAll, setDeletingAll] = useState(false);
 
   const conversation = conversations.data?.find((item) => item.conversationId === conversationId) ?? null;
   const chat = useAssistantChat(conversationId);
@@ -122,7 +125,7 @@ export function AssistantRoute() {
   settings.current = { handsFree, language, mode, autoRead, courseId };
 
   const { ask, stop: stopAsking } = chat;
-  const { play, stop: stopAudio } = audio;
+  const { play, stop: stopAudio, didFail: audioFailed } = audio;
   const { listen, stop: stopListening } = speech;
   const { start: startLive, stop: stopLive, state: liveState } = live;
 
@@ -130,7 +133,11 @@ export function AssistantRoute() {
   const ensureConversation = useCallback(async () => {
     const course = settings.current.courseId;
     if (!course) throw new Error("no course");
-    const created = await startAssistantConversation(course);
+    // The conversation speaks the language chosen for voice; Vietnamese unless changed.
+    const created = await startAssistantConversation(
+      course,
+      settings.current.language === "en-US" ? "en" : "vi",
+    );
     client.setQueryData<AssistantConversation[]>(conversationsKey(course), (current) => [
       created,
       ...(current ?? []).filter((item) => item.conversationId !== created.conversationId),
@@ -211,12 +218,14 @@ export function AssistantRoute() {
         const finished = await play(outcome.answer.messageId);
         if (mine !== turn.current) return;
         setVoice("idle");
+        // No voice came back: the answer must still reach a student who cannot see it.
+        if (!finished && audioFailed(outcome.answer.messageId)) announce(outcome.answer.text);
         if (finished && settings.current.handsFree && settings.current.mode === "voice") {
           startListening();
         }
       },
     });
-  }, [askQuestion, beep, failVoice, listen, play, stopAudio]);
+  }, [askQuestion, audioFailed, beep, failVoice, listen, play, stopAudio]);
 
   const isBusy =
     chat.pendingQuestion !== null ||
@@ -259,12 +268,30 @@ export function AssistantRoute() {
         beep("listen");
         announce(t.voice.live.state.live);
       },
+      // The answer is being spoken; keep it, with its sources, in writing too.
+      onAnswer: (id, question, answer) => {
+        const asked: AssistantMessage = {
+          messageId: `local-${answer.messageId}`,
+          role: "user",
+          text: question,
+          sources: [],
+          limitations: [],
+          evidenceStatus: null,
+          createdAt: null,
+        };
+        client.setQueryData<AssistantMessage[]>(messagesKey(id), (current) => [
+          ...(current ?? []),
+          asked,
+          answer,
+        ]);
+        void client.invalidateQueries({ queryKey: ["assistant", "conversations"] });
+      },
       onFailure: (failure) => {
         beep("error");
         announce(t.voice.live.failure[failure], { assertive: true });
       },
     });
-  }, [beep, ensureConversation, startLive, stopAsking, stopAudio, stopListening]);
+  }, [beep, client, ensureConversation, startLive, stopAsking, stopAudio, stopListening]);
 
   const endLiveVoice = useCallback(() => {
     stopLive();
@@ -333,6 +360,20 @@ export function AssistantRoute() {
       focusNewButton.current = true;
     },
     onError: () => announce(t.deleteError, { assertive: true }),
+  });
+
+  const removeAll = useMutation({
+    mutationFn: deleteAllAssistantConversations,
+    onSuccess: () => {
+      // Every course's list is now empty, not only the one on screen.
+      client.setQueriesData<AssistantConversation[]>({ queryKey: ["assistant", "conversations"] }, []);
+      client.removeQueries({ queryKey: ["assistant", "messages"] });
+      openConversation(null);
+      setDeletingAll(false);
+      announce(t.deletedAll);
+      focusNewButton.current = true;
+    },
+    onError: () => announce(t.deleteAllError, { assertive: true }),
   });
 
   // ── Chat ─────────────────────────────────────────────────────────────────
@@ -504,6 +545,10 @@ export function AssistantRoute() {
                 selectedId={conversationId}
                 onSelect={reopen}
                 onDelete={setDeleting}
+                onDeleteAll={() => {
+                  removeAll.reset();
+                  setDeletingAll(true);
+                }}
               />
             </div>
           </div>
@@ -638,6 +683,7 @@ export function AssistantRoute() {
                   playingId: audio.playingId,
                   loadingId: audio.loadingId,
                   failedId: audio.failedId,
+                  unavailable: audio.unavailable,
                   onPlay: (messageId) => void play(messageId),
                   onStop: stopAudio,
                 }}
@@ -765,6 +811,45 @@ export function AssistantRoute() {
               }}
             >
               {t.deleteConfirm}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={deletingAll} onOpenChange={(open) => !open && setDeletingAll(false)}>
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            if (!focusNewButton.current) return;
+            // The button that opened this is gone with the list.
+            focusNewButton.current = false;
+            event.preventDefault();
+            newButton.current?.focus();
+          }}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t.deleteAllTitle}</AlertDialogTitle>
+            <AlertDialogDescription>{t.deleteAllDescription}</AlertDialogDescription>
+          </AlertDialogHeader>
+          {removeAll.isError ? (
+            <p role="alert" className="font-semibold text-destructive">
+              {t.deleteAllError}
+            </p>
+          ) : null}
+          <AlertDialogFooter>
+            <AlertDialogCancel size="exam" className={ACTION}>
+              {vi.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              size="exam"
+              className={ACTION}
+              disabled={removeAll.isPending}
+              onClick={(event) => {
+                // Keep the dialog open until the Backend has confirmed.
+                event.preventDefault();
+                removeAll.mutate();
+              }}
+            >
+              {t.deleteAllConfirm}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

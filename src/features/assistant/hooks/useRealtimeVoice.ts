@@ -1,18 +1,40 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { startAssistantRealtimeSession } from "@/api/learningAssistant";
+import {
+  askAssistantInCourse,
+  startAssistantRealtimeSession,
+  type AssistantMessage,
+} from "@/api/learningAssistant";
+import { VOICE_CHANNEL, createVoiceBridge } from "@/features/assistant/hooks/voiceBridge";
 
 /**
  * Live voice with the assistant over WebRTC: the microphone goes up, the
  * assistant's voice comes back, with no "send" step in between.
  *
- * This is the standard signalling only — microphone, SDP offer, the Backend's
- * answer (`POST …/realtime/sessions`), remote audio. The OpenAPI document also
- * mentions a "voice client bridge" that authorises each question; it is not
- * described anywhere, so nothing is sent beyond the offer.
+ * Signalling is microphone, SDP offer, the Backend's answer
+ * (`POST …/realtime/sessions`), remote audio. Each spoken question then comes
+ * back over the data channel and is answered through the conversation's
+ * messages API; see `voiceBridge`.
  */
 
 export type RealtimeState = "idle" | "connecting" | "live";
-export type RealtimeFailure = "unsupported" | "denied" | "failed" | "lost";
+export type RealtimeFailure = "unsupported" | "denied" | "failed" | "lost" | "answer";
+
+/**
+ * Connection diagnostics in the browser console: on in development, and
+ * anywhere after `localStorage.setItem("learnable.debug.voice", "1")`. Only
+ * states and event names are written — never the SDP, a token or what was said.
+ */
+function voiceLog(event: string, detail?: unknown) {
+  let enabled = import.meta.env.DEV && import.meta.env.MODE !== "test";
+  try {
+    enabled ||= window.localStorage.getItem("learnable.debug.voice") === "1";
+  } catch {
+    // Storage can be blocked; the default stands.
+  }
+  if (!enabled) return;
+  if (detail === undefined) console.info(`[live voice] ${event}`);
+  else console.info(`[live voice] ${event}`, detail);
+}
 
 /** How long to wait for ICE candidates before sending the offer as it is. */
 const ICE_WAIT_MS = 3000;
@@ -41,6 +63,8 @@ function iceGathered(connection: RTCPeerConnection): Promise<void> {
 type Meter = () => number;
 type Live = {
   connection: RTCPeerConnection;
+  channel: RTCDataChannel | null;
+  bridge: { close: () => void } | null;
   stream: MediaStream;
   player: HTMLAudioElement;
   /** Loudness meters for the orb; absent where Web Audio is not available. */
@@ -80,6 +104,8 @@ type StartOptions = {
   /** Resolves the conversation to talk in, creating it when there is none yet. */
   conversation: () => Promise<string>;
   onLive?: () => void;
+  /** An answer the Backend approved for a spoken question, to show in writing. */
+  onAnswer?: (conversationId: string, question: string, answer: AssistantMessage) => void;
   onFailure?: (failure: RealtimeFailure) => void;
 };
 
@@ -92,7 +118,15 @@ export function useRealtimeVoice() {
 
   const release = useCallback((target: Live | null) => {
     if (!target) return;
+    target.bridge?.close();
+    if (target.channel) {
+      target.channel.onmessage = null;
+      target.channel.onopen = null;
+      target.channel.onclose = null;
+      target.channel.close();
+    }
     target.connection.onconnectionstatechange = null;
+    target.connection.oniceconnectionstatechange = null;
     target.connection.ontrack = null;
     target.stream.getTracks().forEach((track) => track.stop());
     target.connection.close();
@@ -109,12 +143,13 @@ export function useRealtimeVoice() {
   }, [release]);
 
   const start = useCallback(
-    async ({ conversation, onLive, onFailure }: StartOptions) => {
+    async ({ conversation, onLive, onAnswer, onFailure }: StartOptions) => {
       const mine = ++run.current;
       release(live.current);
       live.current = null;
       const fail = (reason: RealtimeFailure) => {
         if (mine !== run.current) return;
+        voiceLog(`stopped: ${reason}`);
         release(live.current);
         live.current = null;
         setState("idle");
@@ -130,13 +165,25 @@ export function useRealtimeVoice() {
         stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       } catch (error) {
         const name = error instanceof DOMException ? error.name : "";
+        voiceLog("microphone error", name || "unknown");
         return fail(name === "NotAllowedError" || name === "SecurityError" ? "denied" : "failed");
       }
       const connection = new RTCPeerConnection();
       const player = new Audio();
       player.autoplay = true;
+      // Only an approved answer is heard; the bridge unmutes for it.
+      player.muted = true;
       const audio = audioContext();
-      const current: Live = { connection, stream, player, audio, input: meter(audio, stream), output: null };
+      const current: Live = {
+        connection,
+        channel: null,
+        bridge: null,
+        stream,
+        player,
+        audio,
+        input: meter(audio, stream),
+        output: null,
+      };
       if (mine !== run.current) return release(current);
       live.current = current;
 
@@ -151,21 +198,44 @@ export function useRealtimeVoice() {
         connection.onconnectionstatechange = () => {
           if (mine !== run.current) return;
           const status = connection.connectionState;
+          voiceLog("connectionState", status);
           if (status === "failed" || status === "disconnected" || status === "closed") fail("lost");
         };
+        connection.oniceconnectionstatechange = () =>
+          voiceLog("iceConnectionState", connection.iceConnectionState);
+        // The channel has to be part of the offer.
+        const channel = connection.createDataChannel(VOICE_CHANNEL);
+        current.channel = channel;
+        channel.onopen = () => voiceLog("data channel open");
+        channel.onclose = () => voiceLog("data channel closed");
         await connection.setLocalDescription(await connection.createOffer());
         await iceGathered(connection);
         const offer = connection.localDescription?.sdp;
         if (!offer) throw new Error("no offer");
         const conversationId = await conversation();
         if (mine !== run.current) return;
+        const bridge = createVoiceBridge({
+          channel,
+          player,
+          ask: (message) => askAssistantInCourse(conversationId, message),
+          onAnswer: (question, approved) => {
+            if (mine === run.current) onAnswer?.(conversationId, question, approved);
+          },
+          onFailure: () => fail("answer"),
+          log: voiceLog,
+        });
+        current.bridge = bridge;
+        channel.onmessage = (event) => bridge.handle(event.data);
+        voiceLog("POST realtime/sessions");
         const answer = await startAssistantRealtimeSession(conversationId, offer);
         if (mine !== run.current) return;
+        voiceLog("session answered", { model: answer.model, voice: answer.voice });
         await connection.setRemoteDescription({ type: "answer", sdp: answer.sdp });
         if (mine !== run.current) return;
         setState("live");
         onLive?.();
-      } catch {
+      } catch (error) {
+        voiceLog("start failed", error instanceof Error ? error.message : "unknown");
         fail("failed");
       }
     },

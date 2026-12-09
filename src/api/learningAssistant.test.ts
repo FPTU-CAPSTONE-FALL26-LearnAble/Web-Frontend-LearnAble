@@ -1,5 +1,6 @@
 import {
   askAssistant,
+  deleteAllAssistantConversations,
   deleteAssistantConversation,
   getAssistantConversations,
   getAssistantMessageAudio,
@@ -20,13 +21,18 @@ describe("learning assistant API", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("starts a conversation for one course", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(reply({ conversationId: "c1", title: "PRO192" }));
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => reply({ conversationId: "c1", title: "PRO192" }));
     expect(await startAssistantConversation("course-1")).toEqual({
       conversationId: "c1", courseId: "course-1", courseName: null, title: "PRO192", updatedAt: null,
     });
     expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/me\/learning-assistant\/conversations$/);
     expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe("POST");
-    expect(body(fetchMock.mock.calls[0])).toEqual({ courseId: "course-1" });
+    expect(body(fetchMock.mock.calls[0])).toEqual({ courseId: "course-1", language: "vi" });
+
+    await startAssistantConversation("course-1", "en");
+    expect(body(fetchMock.mock.calls[1])).toEqual({ courseId: "course-1", language: "en" });
   });
 
   it("lists conversations from a page or a bare array, skipping rows without an id", async () => {
@@ -99,11 +105,24 @@ describe("learning assistant API", () => {
     await expect(askAssistant("c1", "Tell me a joke")).rejects.toMatchObject({ serverMessage: "Outside the course scope." });
   });
 
+  it("deletes every conversation with one request", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+    await deleteAllAssistantConversations();
+    expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe("DELETE");
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/me\/learning-assistant\/conversations$/);
+  });
+
   it("deletes a conversation", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(reply(null));
     await deleteAssistantConversation("c1");
     expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe("DELETE");
     expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/conversations\/c1$/);
+
+    // The Backend answers 204 with no body; that is success too.
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    await expect(deleteAssistantConversation("c1")).resolves.toBeUndefined();
+    fetchMock.mockResolvedValue(reply(null, 200, false));
+    await expect(deleteAssistantConversation("c1")).rejects.toBeInstanceOf(Error);
   });
 
   it("plays an audio file from an object URL and a JSON reply from its link", async () => {

@@ -222,6 +222,7 @@ export const viVN: Catalog<EnStrings> = {
   },
   forgotPassword: {
     title: "Quên mật khẩu?",
+    intro: "Chọn loại tài khoản và nhập email trường cấp cho bạn.",
     pageTitle: "Khôi phục mật khẩu — LearnAble",
     backToLogin: "Quay lại đăng nhập",
     roleLabel: "Loại tài khoản của bạn",
@@ -1021,6 +1022,13 @@ export const viVN: Catalog<EnStrings> = {
     deleteConfirm: "Xoá cuộc trò chuyện",
     deleted: "Đã xoá cuộc trò chuyện",
     deleteError: "Không xoá được cuộc trò chuyện. Hãy thử lại.",
+    deleteAll: "Xoá tất cả cuộc trò chuyện",
+    deleteAllTitle: "Xoá tất cả cuộc trò chuyện của bạn?",
+    deleteAllDescription:
+      "Mọi cuộc trò chuyện với trợ lý, ở tất cả các môn của bạn, sẽ bị xoá cùng các tin nhắn. Không thể hoàn tác.",
+    deleteAllConfirm: "Xoá tất cả",
+    deletedAll: "Đã xoá tất cả cuộc trò chuyện",
+    deleteAllError: "Không xoá được các cuộc trò chuyện. Hãy thử lại.",
     newTitle: "Cuộc trò chuyện mới",
     newDescription: "Mỗi cuộc trò chuyện thuộc một môn học. Hãy chọn môn trước khi hỏi.",
     courseLabel: "Môn học",
@@ -1067,6 +1075,7 @@ export const viVN: Catalog<EnStrings> = {
     stopAudioFor: (index: number) => `Dừng phát câu trả lời ${index}`,
     audioLoading: "Đang chuẩn bị âm thanh…",
     audioError: "Không phát được âm thanh. Câu trả lời vẫn hiện dạng chữ.",
+    audioUnavailable: "Giọng đọc hiện chưa khả dụng. Câu trả lời vẫn hiện dạng chữ.",
     askError: "Không trả lời được câu hỏi.",
     retry: "Thử lại",
     voice: {
@@ -1094,7 +1103,7 @@ export const viVN: Catalog<EnStrings> = {
       stoppedAll: "Đã dừng",
       live: {
         heading: "Giọng nói trực tiếp (thử nghiệm)",
-        hint: "Trò chuyện với trợ lý mà không cần bấm nút cho mỗi câu hỏi. Câu trả lời chỉ được đọc to; dùng Bắt đầu nói hoặc chế độ Gõ chữ để xem nguồn dạng chữ.",
+        hint: "Trò chuyện với trợ lý mà không cần bấm nút cho mỗi câu hỏi. Mỗi câu trả lời được đọc to và cũng được thêm vào cuộc trò chuyện dạng chữ, kèm nguồn.",
         unsupported: "Giọng nói trực tiếp cần kết nối micro mà trình duyệt này không hỗ trợ.",
         start: "Bắt đầu giọng nói trực tiếp",
         end: "Kết thúc giọng nói trực tiếp",
@@ -1108,6 +1117,7 @@ export const viVN: Catalog<EnStrings> = {
           denied: "Quyền dùng micro bị từ chối. Hãy cho phép trong cài đặt trình duyệt, hoặc dùng chế độ Gõ chữ.",
           failed: "Không bắt đầu được giọng nói trực tiếp. Hãy dùng Bắt đầu nói hoặc chế độ Gõ chữ.",
           lost: "Mất kết nối giọng nói trực tiếp. Hãy bắt đầu lại, hoặc dùng Bắt đầu nói.",
+          answer: "Giọng nói trực tiếp đã kết thúc vì một câu hỏi không trả lời được. Hãy bắt đầu lại, hoặc dùng chế độ Gõ chữ.",
         },
       },
     },
