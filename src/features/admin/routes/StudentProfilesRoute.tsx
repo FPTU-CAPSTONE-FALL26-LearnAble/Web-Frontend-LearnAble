@@ -4,7 +4,8 @@ import { useDebouncedSearch, useDebouncedValue } from "@/lib/useDebouncedSearch"
 import { useState } from "react";
 import { Link } from "react-router";
 import { accountDetailPath } from "@/features/staff/routes/AccountDetailRoute";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "@/shared/ui/primitives/toast";
 import { GraduationCap, Pencil, Trash2, UserPlus, UserRound } from "lucide-react";
 import {
   changeEnrollmentStatus,
@@ -56,6 +57,7 @@ import {
   formatDate,
 } from "../components/AdminSurfaces";
 import { StudentAcademicDialog } from "../components/StudentAcademicDialog";
+import { SelectAllBox, SelectRowBox, SelectionBar, runEach, useRowSelection } from "../components/BulkSelection";
 
 type Draft = {
   userId: string;
@@ -261,6 +263,37 @@ export function StudentProfilesRoute() {
     onSuccess: () => setRemoving(null),
   });
 
+  const queryClient = useQueryClient();
+  const selection = useRowSelection(rows, (row) => row.userId);
+  const [bulk, setBulk] = useState<{ kind: "delete" } | { kind: "status"; next: EnrollmentStatus } | null>(null);
+  const [bulkPending, setBulkPending] = useState(false);
+  const nameOf = (row: StudentProfile) => userLabel(studentRows, row.userId) ?? "A student";
+  const bulkTargets =
+    bulk?.kind === "status"
+      ? selection.chosen.filter((row) => row.enrollmentStatus !== bulk.next)
+      : selection.chosen;
+  const runBulk = async () => {
+    if (!bulk) return;
+    setBulkPending(true);
+    const { done, failed } = await runEach(
+      bulkTargets,
+      (row) => (bulk.kind === "delete" ? deleteStudentProfile(row.userId) : changeEnrollmentStatus(row.userId, bulk.next)),
+      nameOf,
+    );
+    void queryClient.invalidateQueries({ queryKey: adminKeys.resource("studentProfiles") });
+    selection.pick(done.map((row) => row.userId), false);
+    setBulkPending(false);
+    setBulk(null);
+    const verb = bulk.kind === "delete" ? "deleted" : `moved to ${bulk.next}`;
+    toast({
+      title: failed.length
+        ? `${done.length} of ${bulkTargets.length} profiles ${verb}`
+        : `${done.length} profile${done.length === 1 ? "" : "s"} ${verb}`,
+      description: failed.length ? `Not changed: ${failed.join(" ")}` : undefined,
+      variant: failed.length ? "error" : "success",
+    });
+  };
+
   const submit = () => {
     const found: string[] = [];
     if (creating) {
@@ -415,6 +448,23 @@ export function StudentProfilesRoute() {
         }}
       />
 
+      <SelectionBar count={selection.chosen.length} noun="profile" label="Selected student profiles" onClear={selection.clear}>
+        <div className="w-56">
+          <ChoiceField
+            label="Set enrollment status of selected profiles"
+            visuallyHiddenLabel
+            value=""
+            placeholder="Set enrollment status"
+            options={enrollmentStatuses.map((value) => ({ value, label: value }))}
+            onChange={(value) => setBulk({ kind: "status", next: value as EnrollmentStatus })}
+          />
+        </div>
+        <Button variant="outline" onClick={() => setBulk({ kind: "delete" })}>
+          <Trash2 aria-hidden />
+          Delete {selection.chosen.length}
+        </Button>
+      </SelectionBar>
+
       <TablePanel
         actions={
           <ExportExcelButton
@@ -454,6 +504,9 @@ export function StudentProfilesRoute() {
       >
         <TableHeader>
           <TableRow>
+            <TableHead>
+              <SelectAllBox label="Select all student profiles on this page" selection={selection} />
+            </TableHead>
             <TableHead>Student</TableHead>
             <TableHead>Major</TableHead>
             <TableHead>Curriculum</TableHead>
@@ -465,6 +518,13 @@ export function StudentProfilesRoute() {
         <TableBody>
           {rows.map((row) => (
             <TableRow key={row.userId}>
+              <TableCell>
+                <SelectRowBox
+                  label={`Select ${userLabel(studentRows, row.userId) ?? "this student"}`}
+                  checked={selection.isPicked(row)}
+                  onChange={(on) => selection.pick([row.userId], on)}
+                />
+              </TableCell>
               <TableCell className="min-w-56 whitespace-normal">
                 <p className="font-bold leading-relaxed">
                   {userLabel(studentRows, row.userId) ?? "Account not in list"}
@@ -540,7 +600,7 @@ export function StudentProfilesRoute() {
           ))}
           {!rows.length && (
             <EmptyRow
-              columns={6}
+              columns={7}
               title="No student profiles match your filters."
               hint="Adjust the selects, or create a profile for a student account."
             />
@@ -678,6 +738,28 @@ export function StudentProfilesRoute() {
         description={`The academic record for ${userLabel(studentRows, removing?.userId) ?? "this student"} will be removed. The user account itself is not deleted. This cannot be undone.`}
         confirmLabel="Delete profile"
         onConfirm={() => removing && remove.mutate(removing.userId)}
+      />
+
+      <ConfirmAction
+        open={bulk !== null}
+        onOpenChange={(open) => {
+          if (!open && !bulkPending) setBulk(null);
+        }}
+        title={bulk?.kind === "delete" ? `Delete ${bulkTargets.length} student profiles?` : `Change enrollment status of ${bulkTargets.length} profiles?`}
+        description={
+          bulk?.kind === "delete"
+            ? "The academic records of the selected students will be removed. Their user accounts are not deleted. This cannot be undone."
+            : bulkTargets.length
+              ? `The selected students move to ${bulk?.next ?? ""}. Profiles already ${bulk?.next ?? ""} are left as they are.`
+              : `Every selected profile is already ${bulk?.next ?? ""}.`
+        }
+        confirmLabel={bulk?.kind === "delete" ? "Delete profiles" : "Change status"}
+        pendingLabel={bulk?.kind === "delete" ? "Deleting…" : "Changing…"}
+        pending={bulkPending}
+        onConfirm={() => {
+          if (!bulkPending && bulkTargets.length) void runBulk();
+          else if (!bulkTargets.length) setBulk(null);
+        }}
       />
     </div>
   );
