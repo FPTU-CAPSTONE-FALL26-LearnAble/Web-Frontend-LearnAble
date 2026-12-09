@@ -598,9 +598,9 @@ describe("Lecturer questions", { timeout: 20000 }, () => {
     expect(screen.getByRole("table", { name: "Practice Questions table" })).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Question banks" })).not.toBeInTheDocument();
     expect(screen.queryByText(/No active practice category/)).not.toBeInTheDocument();
-    expect(screen.getByText("Exam type")).toBeInTheDocument();
-    expect(screen.getByLabelText("Exam type")).toHaveTextContent("Final Exam");
-    expect(screen.getByLabelText("Exam type")).not.toHaveTextContent("PRACTICE ·");
+    expect(screen.getByText("Question source")).toBeInTheDocument();
+    expect(screen.getByLabelText("Question source")).toHaveTextContent("All sources");
+    expect(screen.getByLabelText("Question source")).not.toHaveTextContent("PRACTICE ·");
     expect(
       screen.getByRole("link", { name: "Create question" }),
     ).toHaveAttribute("href", "/lecturer/questions/new?purpose=practice");

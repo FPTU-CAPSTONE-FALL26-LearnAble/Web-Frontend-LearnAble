@@ -61,7 +61,7 @@ function Tag({ icon, tone = "neutral", children }: { icon: LucideIcon; tone?: St
 export function StudentNotificationsRoute() {
   useRouteAnnouncer(t.pageTitle, t.title);
   const client = useQueryClient();
-  const query = useQuery({ queryKey: ["my-notifications"], queryFn: getMyNotifications });
+  const query = useQuery({ queryKey: ["my-notifications"], queryFn: () => getMyNotifications() });
   // The prefix also covers the unread count shown in the navigation.
   const refresh = () => client.invalidateQueries({ queryKey: ["my-notifications"] });
   const read = useMutation({

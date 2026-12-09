@@ -120,7 +120,7 @@ export function SystemAnnouncementsRoute() {
   const [candidateQuery, setCandidateQuery] = useState("");
   const [confirm, setConfirm] = useState<{ action: "publish" | "withdraw" | "delete"; row: ManagedNotification } | null>(null);
 
-  const list = useQuery({ queryKey: adminKeys.list(resource), queryFn: getManagedNotifications });
+  const list = useQuery({ queryKey: adminKeys.list(resource), queryFn: () => getManagedNotifications() });
   useExpiredAdminSession(list.error);
   const all = list.data?.items ?? [];
   const filtered = all.filter(

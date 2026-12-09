@@ -1,3 +1,4 @@
+import { useListPagination } from "@/components/workbench/useListPagination";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, Clock3, MapPin, Users } from "lucide-react";
 import { Link } from "react-router";
@@ -77,6 +78,25 @@ function ScheduleCard({ item, timing, now }: { item: MyExamSchedule; timing: Sch
   );
 }
 
+function ScheduleGroup({ items, timing, now }: { items: MyExamSchedule[]; timing: ScheduleTiming; now: Date }) {
+  const list = useListPagination(items, timing, `${sectionDetails[timing].title} pages`);
+  return (
+        <section aria-labelledby={`${timing}-schedule-heading`} className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-3">
+            <div>
+              <h2 id={`${timing}-schedule-heading`} className="text-xl font-bold">{sectionDetails[timing].title}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">{sectionDetails[timing].description}</p>
+            </div>
+            <Badge variant="outline">{items.length} {items.length === 1 ? "shift" : "shifts"}</Badge>
+          </div>
+          <div className="space-y-3">
+            {list.items.map((item) => <ScheduleCard key={item.schedule.examScheduleId} item={item} timing={timing} now={now} />)}
+          </div>
+          {list.pagination}
+        </section>
+  );
+}
+
 export function ExamScheduleRoute() {
   useRouteAnnouncer("Exam Schedule", "Exam Schedule");
   const now = useNow(1000);
@@ -98,18 +118,7 @@ export function ExamScheduleRoute() {
         </div>
       </header>
       {order.map((timing) => groups[timing].length ? (
-        <section key={timing} aria-labelledby={`${timing}-schedule-heading`} className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-3">
-            <div>
-              <h2 id={`${timing}-schedule-heading`} className="text-xl font-bold">{sectionDetails[timing].title}</h2>
-              <p className="mt-1 text-sm text-muted-foreground">{sectionDetails[timing].description}</p>
-            </div>
-            <Badge variant="outline">{groups[timing].length} {groups[timing].length === 1 ? "shift" : "shifts"}</Badge>
-          </div>
-          <div className="space-y-3">
-            {groups[timing].map((item) => <ScheduleCard key={item.schedule.examScheduleId} item={item} timing={timing} now={now} />)}
-          </div>
-        </section>
+        <ScheduleGroup key={timing} items={groups[timing]} timing={timing} now={now} />
       ) : null)}
       {!items.length ? (
         <div className="rounded-xl border border-border p-10 text-center">

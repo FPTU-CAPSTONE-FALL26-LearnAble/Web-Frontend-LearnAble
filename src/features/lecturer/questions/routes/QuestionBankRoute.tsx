@@ -36,7 +36,7 @@ import { SubjectTopicPicker } from "@/features/lecturer/questions/components/Sub
 import { subjectLabel } from "@/features/lecturer/questions/subjectTopicSearch";
 import { QuestionTemplateButton } from "../components/QuestionTemplateButton";
 import { QueueMissingAudioButton } from "../components/QueueMissingAudioButton";
-import { buildExamTypeOptions } from "@/lib/examTypeLabel";
+import { buildExamTypeOptions, formatExamTypeCode } from "@/lib/examTypeLabel";
 import { usePersistedFlag } from "@/lib/usePersistedFlag";
 import { toast } from "@/shared/ui/primitives/toast";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/shared/ui/primitives/alert-dialog";
@@ -66,7 +66,7 @@ export function QuestionBankRoute({
   const title = purpose === "practice" ? "Practice Questions" : "Exam Questions";
   useRouteAnnouncer(title, title);
   const { query, setQuery, search, searchNow, reset: resetSearch } = useDebouncedSearch(() => setPage(1));
-  const [filters, setFilters] = useState(defaults);
+  const [filters, setFilters] = useState(() => ({ ...defaults, examType: purpose === "practice" ? "all" : defaults.examType }));
   const [page, setPage] = useState(1);
   const [size, setSize] = useState("10");
   const [selected, setSelected] = useState<string[]>([]);
@@ -84,21 +84,22 @@ export function QuestionBankRoute({
   });
   const { data, pageData, examTypes, purposeExamTypes, statusMutation } = bank;
   useEffect(() => {
+    if (purpose === "practice") return;
     if (purposeExamTypes.length && !purposeExamTypes.some((item) => item.examTypeId === filters.examType)) {
       setFilters((current) => ({ ...current, examType: purposeExamTypes[0].examTypeId }));
       setPage(1);
     }
-  }, [filters.examType, purposeExamTypes]);
+  }, [filters.examType, purposeExamTypes, purpose]);
   const subjects = bank.subjects.data?.items ?? [];
   const allTopics = bank.topics.data?.items ?? [];
-  const examTypeOptions = buildExamTypeOptions(purposeExamTypes);
+  const examTypeOptions = [...(purpose === "practice" ? [{ value: "all", label: "All sources" }] : []), ...buildExamTypeOptions(purposeExamTypes).map((option, index) => purpose === "practice" ? { ...option, label: `${formatExamTypeCode(purposeExamTypes[index])} question bank (${option.label})` } : option)];
   // The filters can be folded away to leave the room to the questions; a one-line summary stays.
   const [filtersHidden, toggleFilters] = usePersistedFlag("learnable.lecturer.question-filters-hidden", false);
   const chosenSubject = subjects.find((item) => item.subjectId === filters.subject);
   const chosenTopic = allTopics.find((item) => item.topicId === filters.topic);
   // Every filter is listed, also those left at "All", so a folded panel still shows exactly what is applied.
   const filterSummary: Array<{ name: string; value: string; active: boolean }> = [
-    { name: "Exam type", value: examTypeOptions.find((item) => item.value === filters.examType)?.label ?? "Not selected", active: true },
+    { name: purpose === "practice" ? "Question source" : "Exam type", value: examTypeOptions.find((item) => item.value === filters.examType)?.label ?? "Not selected", active: filters.examType !== "all" },
     { name: "Question type", value: filters.type === "all" ? "All types" : questionCategoryOptions.find((item) => item.value === filters.type)?.label ?? filters.type, active: filters.type !== "all" },
     { name: "Difficulty", value: filters.difficulty === "all" ? "All difficulties" : filters.difficulty, active: filters.difficulty !== "all" },
     { name: "Status", value: filters.status === "all" ? "All statuses" : filters.status, active: filters.status !== "all" },
@@ -207,7 +208,7 @@ export function QuestionBankRoute({
     setSelected([]);
   };
   const reset = () => {
-    setFilters({ ...defaults, examType: purposeExamTypes[0]?.examTypeId ?? "" });
+    setFilters({ ...defaults, examType: purpose === "practice" ? "all" : purposeExamTypes[0]?.examTypeId ?? "" });
     resetSearch();
     setPage(1);
     setSelected([]);
@@ -240,7 +241,7 @@ export function QuestionBankRoute({
       </PageHeading>
 
       <div ref={setAudioProgressTarget} className="empty:hidden" />
-      {examTypes.isSuccess && purposeExamTypes.length === 0 && (
+      {purpose !== "practice" && examTypes.isSuccess && purposeExamTypes.length === 0 && (
         <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           No active exam type is available. Ask an administrator to enable one.
         </div>
@@ -251,7 +252,7 @@ export function QuestionBankRoute({
           matchingQuestions={totalCount}
           questionProgress={questionProgress}
           filters={{
-            examTypeId: filters.examType,
+            examTypeId: filters.examType === "all" ? undefined : filters.examType,
             subjectId: filters.subject === "all" ? undefined : filters.subject,
             topicId: filters.topic === "all" ? undefined : filters.topic,
           }}
@@ -316,7 +317,7 @@ export function QuestionBankRoute({
                 { header: "Type", value: (row) => row.type },
                 { header: "Difficulty", value: (row) => row.difficulty },
                 { header: "Score", value: (row) => row.score },
-                { header: "Exam type", value: (row) => row.examTypeName },
+                { header: purpose === "practice" ? "Question source" : "Exam type", value: (row) => row.examTypeName },
                 { header: "Course", value: (row) => `${row.subjectCode} · ${row.subjectName}` },
                 { header: "Topic", value: (row) => row.topic },
                 { header: "Status", value: (row) => row.status },
@@ -337,7 +338,7 @@ export function QuestionBankRoute({
           <div id="question-filter-panel" hidden={filtersHidden} className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
             <ChoiceField
-              label="Exam type"
+              label={purpose === "practice" ? "Question source" : "Exam type"}
               value={filters.examType}
               options={examTypeOptions}
               onChange={(value) => update("examType", value)}

@@ -1362,4 +1362,24 @@ describe("Examiner routes", () => {
     expect(await screen.findByRole("heading", { name: "Room not found" })).toBeInTheDocument();
     expect(screen.queryByText("HE171004")).not.toBeInTheDocument();
   });
+  it("keeps scored question selections across pages and resets paging on search", async () => {
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ examPaperId: "paper-1", examTypeId: "type-1", selectedQuestions: [] }));
+    const questions = Array.from({ length: 12 }, (_, i) => ({ ...question, questionId: `paged-${i + 1}`, content: `Paged prompt ${i + 1}`, eligible: true, reasons: [] }));
+    examApi.getAvailableExamQuestions.mockResolvedValue(page(questions));
+    renderRoute(<QuestionSelectionRoute />);
+    await screen.findByText("Paged prompt 1");
+    expect(screen.queryByText("Paged prompt 11")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select question paged-1" }));
+    const paging = screen.getByRole("navigation", { name: "Available question pages" });
+    fireEvent.click(within(paging).getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select question paged-11" }));
+    fireEvent.click(within(paging).getByRole("button", { name: "Previous" }));
+    expect(screen.getByRole("checkbox", { name: "Select question paged-1" })).toBeChecked();
+    const draft = JSON.parse(sessionStorage.getItem("learnable:examiner:exam-preparation-v2") ?? "{}");
+    expect(draft.selectedQuestions.map((q: { questionId: string }) => q.questionId)).toEqual(["paged-1", "paged-11"]);
+    fireEvent.click(within(paging).getByRole("button", { name: "Next" }));
+    fireEvent.change(screen.getByPlaceholderText("Search by content or question ID"), { target: { value: "Paged prompt 1" } });
+    expect(screen.getByText("Paged prompt 1")).toBeInTheDocument();
+  });
+
 });

@@ -2,7 +2,7 @@ import { ApiFailure } from "@/api/client";
 import { ExportExcelButton } from "@/components/workbench/ExportExcelButton";
 import { useDebouncedSearch } from "@/lib/useDebouncedSearch";
 import { subjectSnapshot, paperSnapshot } from "@/features/examiner/workflow/draftConcurrency";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Search, SlidersHorizontal, CircleDot, FilePlus2, LayoutGrid, List, Pencil, Trash2 } from "lucide-react";
@@ -220,6 +220,8 @@ export function ExamBankRoute({ purpose }: { purpose?: "Official" | "Practice" }
   const subjects = useQuery({ queryKey: ["catalog", "subjects", "paper-bank"], queryFn: () => fetchAllPages((PageNumber, PageSize) => getSubjects({ PageNumber, PageSize })) });
   const semesters = useQuery({ queryKey: ["catalog", "semesters", "paper-bank"], queryFn: () => fetchAllPages((PageNumber, PageSize) => getSemesters({ PageNumber, PageSize })) });
   const examTypes = useQuery({ queryKey: ["exam-types"], queryFn: getExamTypes });
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [search, status, subject, examType, semester]);
   const [view, setView] = useState<"grid" | "list">("grid");
   const [paperToDelete, setPaperToDelete] = useState<BankPaper | null>(null);
   useRouteAnnouncer(practice ? "Practice Papers" : "Exam Paper Management", practice ? "Practice Papers" : "Exam Paper Management");
@@ -328,6 +330,9 @@ export function ExamBankRoute({ purpose }: { purpose?: "Official" | "Practice" }
     (examType === "all" || paper.examSubject.examTypeId === examType) &&
     (semester === "all" || paper.examSubject.semesterId === semester)
   );
+  const pageCount = Math.max(1, Math.ceil(rows.length / 12));
+  const currentPage = Math.min(page, pageCount);
+  const visibleRows = rows.slice((currentPage - 1) * 12, currentPage * 12);
   return (
     <div>
       <PageHeading
@@ -412,7 +417,7 @@ export function ExamBankRoute({ purpose }: { purpose?: "Official" | "Practice" }
             : "mt-5 space-y-3"
         }
       >
-        {rows.map((paper) => (
+        {visibleRows.map((paper) => (
           <article key={paper.examPaperId} className="examiner-major flex flex-col rounded-2xl border border-border bg-card p-5">
             <div className="flex items-start justify-between gap-3">
               <Badge variant="outline">{paper.examSubject.name ?? "Exam subject"}</Badge>
@@ -464,6 +469,7 @@ export function ExamBankRoute({ purpose }: { purpose?: "Official" | "Practice" }
           </article>
         ))}
       </section>
+      {rows.length > 12 ? <nav aria-label="Paper pagination" className="mt-4 flex items-center justify-end gap-3"><Button variant="outline" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</Button><span className="text-sm">Page {currentPage} / {pageCount} · {rows.length} papers</span><Button variant="outline" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Next</Button></nav> : null}
       <AlertDialog open={Boolean(paperToDelete)} onOpenChange={(open) => { if (!open && !lifecycle.isPending) setPaperToDelete(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
