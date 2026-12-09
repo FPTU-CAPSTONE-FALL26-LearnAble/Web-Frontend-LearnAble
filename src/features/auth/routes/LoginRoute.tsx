@@ -17,7 +17,7 @@ import { ApiFailure } from "@/api/client";
 import { announce } from "@/shared/a11y/announcer";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { en } from "@/shared/strings/en";
-import { GoogleIcon } from "@/features/auth/components/AuthShell";
+import { GOOGLE_SIGN_IN_ENABLED, GoogleIcon } from "@/features/auth/components/AuthShell";
 import { StaffAuthFrame } from "@/features/auth/components/StaffAuthFrame";
 import { useLogin } from "@/features/auth/api/useLogin";
 import { getRoleDestination } from "@/features/auth/roleRouting";
@@ -201,16 +201,20 @@ export function LoginRoute() {
               </Button>
             </form>
 
-            <div className="flex items-center gap-3" aria-hidden>
-              <span className="h-px flex-1 bg-border" />
-              <span className="text-xs text-muted-foreground">or continue with</span>
-              <span className="h-px flex-1 bg-border" />
-            </div>
+            {GOOGLE_SIGN_IN_ENABLED ? (
+              <>
+                <div className="flex items-center gap-3" aria-hidden>
+                  <span className="h-px flex-1 bg-border" />
+                  <span className="text-xs text-muted-foreground">or continue with</span>
+                  <span className="h-px flex-1 bg-border" />
+                </div>
 
-            <Button type="button" variant="outline" size="xl" className="w-full" onClick={showGoogleDemo}>
-              <GoogleIcon />
-              Continue with university Google account
-            </Button>
+                <Button type="button" variant="outline" size="xl" className="w-full" onClick={showGoogleDemo}>
+                  <GoogleIcon />
+                  Continue with university Google account
+                </Button>
+              </>
+            ) : null}
     </StaffAuthFrame>
   );
 }

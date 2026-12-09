@@ -84,14 +84,9 @@ describe("LoginRoute", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("does not insert a Google SSO demo alert into the form", async () => {
-    const user = userEvent.setup();
+  it("hides Google sign-in until it is connected", () => {
     renderLogin();
-    await user.click(
-      screen.getByRole("button", {
-        name: "Continue with university Google account",
-      }),
-    );
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Google/i })).not.toBeInTheDocument();
+    expect(screen.queryByText("or continue with")).not.toBeInTheDocument();
   });
 });

@@ -21,12 +21,12 @@ describe("ForgotPasswordRoute", () => {
     fetchSpy.mockRestore();
   });
 
-  it("changes role and labels Google sign-in as a preview", async () => {
+  it("changes role and hides Google sign-in until it is connected", async () => {
     const user = userEvent.setup();
     render(<MemoryRouter><ForgotPasswordRoute /></MemoryRouter>);
     await user.click(screen.getByText("Staff or other"));
     expect(screen.getByRole("radio", { name: "Staff or other" })).toBeChecked();
-    await user.click(screen.getByRole("button", { name: /Google FPT Mail/i }));
-    expect(screen.getByText(/design preview/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Google/i })).not.toBeInTheDocument();
+    expect(screen.queryByText("or continue with")).not.toBeInTheDocument();
   });
 });
