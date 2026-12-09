@@ -1124,13 +1124,6 @@ export const en = {
     sourceSlide: (slide: number) => `slide ${slide}`,
     untitledSource: "Untitled source",
     opensInNewTab: "opens in a new tab",
-    listen: "Listen",
-    listenTo: (index: number) => `Listen to answer ${index}`,
-    stopAudio: "Stop",
-    stopAudioFor: (index: number) => `Stop playing answer ${index}`,
-    audioLoading: "Preparing audio…",
-    audioError: "The audio could not be played. The answer is still shown as text.",
-    audioUnavailable: "Voice playback is not available right now. The answer is still shown as text.",
     askError: "The question could not be answered.",
     retry: "Try again",
     voice: {

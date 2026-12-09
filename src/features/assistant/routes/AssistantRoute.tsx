@@ -679,14 +679,7 @@ export function AssistantRoute() {
                 messages={messages}
                 pendingQuestion={chat.pendingQuestion}
                 emptyText={courseLabel ? t.startPrompt(courseLabel) : t.chooseCourseFirst}
-                audio={{
-                  playingId: audio.playingId,
-                  loadingId: audio.loadingId,
-                  failedId: audio.failedId,
-                  unavailable: audio.unavailable,
-                  onPlay: (messageId) => void play(messageId),
-                  onStop: stopAudio,
-                }}
+                playingId={audio.playingId}
               />
             ) : null}
 
