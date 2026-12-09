@@ -24,6 +24,7 @@ const api = vi.hoisted(() => ({
 }));
 const examApi = vi.hoisted(() => ({
   getExamPaperBank: vi.fn(),
+  deleteExamPaper: vi.fn(),
   getMySealedPapers: vi.fn<() => Promise<Partial<import("@/api/exams").SealedPaper>[]>>(async () => []),
   getExamRooms: vi.fn(),
   getExamSchedules: vi.fn(),
@@ -122,6 +123,7 @@ describe("Examiner routes", () => {
   };
 
   beforeEach(() => {
+    examApi.deleteExamPaper.mockReset();
     Element.prototype.scrollIntoView = vi.fn();
     Element.prototype.hasPointerCapture = vi.fn(() => false);
     Element.prototype.setPointerCapture = vi.fn();
@@ -244,6 +246,52 @@ describe("Examiner routes", () => {
       </QueryClientProvider>,
     );
   }
+
+  it.each(["Official", "Practice"])("deletes an unused %s draft and refreshes the list", async purpose => {
+    const [paper] = await examApi.getExamPaperBank();
+    const draft = { ...paper, name: "Disposable test draft", status: "Draft", eTag: '"paper-current"', examSubject: { ...paper.examSubject, purpose, requiresSealing: purpose === "Official" } };
+    let deleted = false;
+    examApi.getExamPaperBank.mockImplementation(async () => deleted ? [] : [draft]);
+    examApi.deleteExamPaper.mockImplementation(async () => { deleted = true; });
+    renderRoute(<ExamBankRoute />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Delete$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Delete draft$/ }));
+    await waitFor(() => expect(screen.queryByText("Disposable test draft")).not.toBeInTheDocument());
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(examApi.deleteExamPaper).toHaveBeenCalledWith(draft.examPaperId, '"paper-current"');
+  });
+
+  it("keeps a refused draft deletion open and shows the BE dependency reason", async () => {
+    const [paper] = await examApi.getExamPaperBank();
+    examApi.getExamPaperBank.mockResolvedValue([{ ...paper, name: "Unused draft", status: "Draft", eTag: '"paper-r1"', examSubject: { ...paper.examSubject, requiresSealing: true } }]);
+    examApi.deleteExamPaper.mockRejectedValue(new ApiFailure({ kind: "server", status: 409 }, "This paper is linked to an exam schedule."));
+    renderRoute(<ExamBankRoute />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Delete$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Delete draft$/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("This paper is linked to an exam schedule.");
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(screen.getByText("Unused draft")).toBeInTheDocument();
+  });
+
+  it("requires a revision refresh before retrying a stale draft deletion", async () => {
+    const [paper] = await examApi.getExamPaperBank();
+    const draft = { ...paper, name: "Stale draft", status: "Draft", eTag: '"paper-r1"', examSubject: { ...paper.examSubject, requiresSealing: false } };
+    examApi.getExamPaperBank.mockResolvedValue([draft]);
+    examApi.deleteExamPaper.mockRejectedValueOnce(new ApiFailure({ kind: "server", status: 412 }, "Resource changed. Reload and retry.")).mockResolvedValueOnce(undefined);
+    renderRoute(<ExamBankRoute />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Delete$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Delete draft$/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Resource changed");
+    expect(screen.getByRole("button", { name: /^Delete draft$/ })).toBeDisabled();
+    examApi.getExamPaperBank.mockResolvedValue([{ ...draft, eTag: '"paper-r2"' }]);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh paper" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Delete draft$/ })).toBeEnabled());
+    expect(examApi.deleteExamPaper).toHaveBeenCalledTimes(1);
+    examApi.getExamPaperBank.mockResolvedValue([]);
+    fireEvent.click(screen.getByRole("button", { name: /^Delete draft$/ }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(examApi.deleteExamPaper).toHaveBeenLastCalledWith(draft.examPaperId, '"paper-r2"');
+  });
 
   it("separates Practice drafts and published papers from official papers", async () => {
     const [paper] = await examApi.getExamPaperBank();
@@ -1314,4 +1362,24 @@ describe("Examiner routes", () => {
     expect(await screen.findByRole("heading", { name: "Room not found" })).toBeInTheDocument();
     expect(screen.queryByText("HE171004")).not.toBeInTheDocument();
   });
+  it("keeps scored question selections across pages and resets paging on search", async () => {
+    sessionStorage.setItem("learnable:examiner:exam-preparation-v2", JSON.stringify({ examPaperId: "paper-1", examTypeId: "type-1", selectedQuestions: [] }));
+    const questions = Array.from({ length: 12 }, (_, i) => ({ ...question, questionId: `paged-${i + 1}`, content: `Paged prompt ${i + 1}`, eligible: true, reasons: [] }));
+    examApi.getAvailableExamQuestions.mockResolvedValue(page(questions));
+    renderRoute(<QuestionSelectionRoute />);
+    await screen.findByText("Paged prompt 1");
+    expect(screen.queryByText("Paged prompt 11")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select question paged-1" }));
+    const paging = screen.getByRole("navigation", { name: "Available question pages" });
+    fireEvent.click(within(paging).getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select question paged-11" }));
+    fireEvent.click(within(paging).getByRole("button", { name: "Previous" }));
+    expect(screen.getByRole("checkbox", { name: "Select question paged-1" })).toBeChecked();
+    const draft = JSON.parse(sessionStorage.getItem("learnable:examiner:exam-preparation-v2") ?? "{}");
+    expect(draft.selectedQuestions.map((q: { questionId: string }) => q.questionId)).toEqual(["paged-1", "paged-11"]);
+    fireEvent.click(within(paging).getByRole("button", { name: "Next" }));
+    fireEvent.change(screen.getByPlaceholderText("Search by content or question ID"), { target: { value: "Paged prompt 1" } });
+    expect(screen.getByText("Paged prompt 1")).toBeInTheDocument();
+  });
+
 });

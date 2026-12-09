@@ -1,25 +1,14 @@
 import { useEffect, useRef } from "react";
-import { Bot, ChevronRight, Square, TriangleAlert, User, Volume2 } from "lucide-react";
+import { Bot, ChevronRight, TriangleAlert, User, Volume2 } from "lucide-react";
 import type { AssistantMessage } from "@/api/learningAssistant";
 import { vi } from "@/shared/strings/vi";
 import { cn } from "@/shared/ui/cn";
-import { Button } from "@/shared/ui/primitives/button";
-import { ACTION, READING } from "@/features/assistant/ui";
+import { READING } from "@/features/assistant/ui";
 
 const t = vi.assistant;
 
 /** The heading of the newest answer; a shortcut moves focus here. */
 export const LATEST_ANSWER_ID = "assistant-latest-answer";
-
-type Audio = {
-  playingId: string | null;
-  loadingId: string | null;
-  failedId: string | null;
-  /** The speech service is down, rather than this one answer failing to play. */
-  unavailable?: boolean;
-  onPlay: (messageId: string) => void;
-  onStop: () => void;
-};
 
 const FOCUS = "focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-ring";
 
@@ -87,7 +76,8 @@ type Props = {
   pendingQuestion: string | null;
   /** Shown in place of the conversation before the first question. */
   emptyText: string;
-  audio: Audio;
+  /** The answer being read aloud in voice mode, marked "Reading aloud". */
+  playingId: string | null;
 };
 
 const MESSAGE = "[data-message]";
@@ -139,7 +129,7 @@ const HEADING = "flex items-center gap-2 text-lg font-bold";
  * the page's single announcement channel, so nothing is read twice and the
  * student's own question is not read back.
  */
-export function MessageLog({ messages, pendingQuestion, emptyText, audio }: Props) {
+export function MessageLog({ messages, pendingQuestion, emptyText, playingId }: Props) {
   const end = useRef<HTMLDivElement>(null);
   const count = messages.length + (pendingQuestion ? 1 : 0);
   useEffect(() => {
@@ -168,8 +158,7 @@ export function MessageLog({ messages, pendingQuestion, emptyText, audio }: Prop
       {messages.map((message) => {
         const isUser = message.role === "user";
         const index = isUser ? ++questionIndex : ++answerIndex;
-        const playing = audio.playingId === message.messageId;
-        const loading = audio.loadingId === message.messageId;
+        const playing = playingId === message.messageId;
         const latest = !isUser && index === answers;
         const headingId = `message-${message.messageId}`;
         return (
@@ -213,24 +202,6 @@ export function MessageLog({ messages, pendingQuestion, emptyText, audio }: Prop
                   </div>
                 ) : null}
                 <Sources message={message} />
-                <div className="flex flex-wrap items-center gap-3">
-                  <Button
-                    variant="outline-strong"
-                    size="exam"
-                    className={ACTION}
-                    disabled={loading}
-                    aria-label={playing ? t.stopAudioFor(index) : t.listenTo(index)}
-                    onClick={() => (playing ? audio.onStop() : audio.onPlay(message.messageId))}
-                  >
-                    {playing ? <Square aria-hidden /> : <Volume2 aria-hidden />}
-                    {loading ? t.audioLoading : playing ? t.stopAudio : t.listen}
-                  </Button>
-                  {audio.failedId === message.messageId ? (
-                    <p role="alert" className="text-lg font-semibold text-destructive">
-                      {audio.unavailable ? t.audioUnavailable : t.audioError}
-                    </p>
-                  ) : null}
-                </div>
               </>
             ) : null}
           </article>

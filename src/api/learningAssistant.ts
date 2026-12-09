@@ -252,11 +252,10 @@ export async function askAssistant(
   message: string,
   signal?: AbortSignal,
   /**
-   * The student allowed a web search. The Backend still searches the course
-   * materials first, and goes to the web only when they lack sources, with a
-   * public topic it takes from the question itself.
+   * On by default: the Backend still searches the course materials first and
+   * goes to the web only when they lack sources. Pass false to stay in the course.
    */
-  searchWeb = false,
+  searchWeb = true,
 ): Promise<AssistantMessage> {
   return postQuestion(conversationId, { message, searchMode: searchWeb ? "web_enabled" : "course_only" }, signal);
 }

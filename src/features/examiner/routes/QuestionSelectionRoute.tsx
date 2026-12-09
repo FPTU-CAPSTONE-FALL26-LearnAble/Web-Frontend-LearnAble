@@ -1,3 +1,4 @@
+import { useListPagination } from "@/components/workbench/useListPagination";
 /* eslint-disable jsx-a11y/label-has-associated-control -- Radix checkbox rows and score controls are explicitly named. */
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, AudioLines, Check, CheckCheck, ChevronDown, CircleAlert, ClipboardList, Eye, FileQuestion, RotateCcw, Search, Sigma } from "lucide-react";
@@ -267,6 +268,7 @@ export function QuestionSelectionRoute() {
   const eligibleRows = useMemo(() => rows.filter(
     (item) => item.eligible && eligibilityReasons(item, draft.examTypeId).length === 0,
   ), [rows, draft.examTypeId]);
+  const list = useListPagination(rows, JSON.stringify([draft.examPaperId, search, typeFilter, difficultyFilter, readinessFilter, sourceFilter]), "Available question pages");
   const eligibleCount = eligibleRows.length;
   const awaitingActivation = (question: (typeof rows)[number]) => !question.eligible &&
     recentQuestions.some((result) => result.data?.questionId === question.questionId && result.data.status === "Draft") &&
@@ -476,7 +478,7 @@ export function QuestionSelectionRoute() {
             <p className="mt-2 text-sm text-muted-foreground">{filtersActive ? "Try another question type or reset the filters." : "Check that questions belong to this subject and exam type."}</p>
           </div>
         ) : null}
-        <div className="space-y-3 bg-muted/30 p-3">{rows.map((question) => {
+        <div className="space-y-3 bg-muted/30 p-3">{list.items.map((question) => {
           const checked = selected.has(question.questionId);
           const reasons = eligibilityReasons(question, draft.examTypeId);
           const eligible = question.eligible && reasons.length === 0;
@@ -498,6 +500,7 @@ export function QuestionSelectionRoute() {
             </div>
           </article>;
         })}</div>
+        {list.pagination}
       </section>
       <aside className="min-w-0 space-y-4 xl:sticky xl:top-6 xl:self-start" aria-label="Paper summary">
         <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">

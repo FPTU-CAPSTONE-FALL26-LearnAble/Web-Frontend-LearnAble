@@ -2,8 +2,6 @@ import { forwardRef, useState, type FormEvent, type KeyboardEvent } from "react"
 import { Send } from "lucide-react";
 import { vi } from "@/shared/strings/vi";
 import { Button } from "@/shared/ui/primitives/button";
-import { Checkbox } from "@/shared/ui/primitives/checkbox";
-import { Label } from "@/shared/ui/primitives/label";
 import { ACTION, FIELD, READING } from "@/features/assistant/ui";
 
 const t = vi.assistant;
@@ -14,8 +12,7 @@ type Props = {
   pending: boolean;
   /** False until a course is chosen: there is nothing to ask about yet. */
   enabled: boolean;
-  /** `searchWeb` is true when the student allowed a web search for missing sources. */
-  onSend: (question: string, searchWeb: boolean) => void;
+  onSend: (question: string) => void;
 };
 
 /**
@@ -30,8 +27,6 @@ export const ChatComposer = forwardRef<HTMLTextAreaElement, Props>(function Chat
 ) {
   const [value, setValue] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
-  // Off by default: the course materials come first, and the web only when the student allows it.
-  const [searchWeb, setSearchWeb] = useState(false);
 
   const send = () => {
     // The answer is still coming; the page already says so.
@@ -39,7 +34,7 @@ export const ChatComposer = forwardRef<HTMLTextAreaElement, Props>(function Chat
     if (!enabled) return setProblem(t.chooseCourseFirst);
     if (!value.trim()) return setProblem(t.emptyQuestion);
     setProblem(null);
-    onSend(value.trim(), searchWeb);
+    onSend(value.trim());
     setValue("");
   };
   const onSubmit = (event: FormEvent) => {
@@ -81,20 +76,6 @@ export const ChatComposer = forwardRef<HTMLTextAreaElement, Props>(function Chat
           {problem}
         </p>
       ) : null}
-      <div className="flex min-h-11 items-center gap-3">
-        <Checkbox
-          id="assistant-search-web"
-          checked={searchWeb}
-          onCheckedChange={(checked) => setSearchWeb(checked === true)}
-          aria-describedby="assistant-search-web-hint"
-        />
-        <Label htmlFor="assistant-search-web" size="exam" className="min-h-11 cursor-pointer">
-          {t.searchWebLabel}
-        </Label>
-      </div>
-      <p id="assistant-search-web-hint" className="text-lg">
-        {t.searchWebHint}
-      </p>
       <Button type="submit" size="exam" className={`${ACTION} self-start`}>
         <Send aria-hidden />
         {t.send}

@@ -14,6 +14,7 @@ const enPublicPages = [
   { to: "/how-it-works", label: "How it works" },
   { to: "/accessibility", label: "Accessibility" },
   { to: "/register-university", label: "For universities" },
+  { to: "/download", label: "Download" },
 ] as const;
 
 
@@ -262,6 +263,7 @@ export const publicPages = localized(enPublicPages, [
   { to: "/how-it-works", label: "Cách hoạt động" },
   { to: "/accessibility", label: "Trợ năng" },
   { to: "/register-university", label: "Dành cho trường" },
+  { to: "/download", label: "Tải ứng dụng" },
 ]);
 
 export const site = localized(enSite, {

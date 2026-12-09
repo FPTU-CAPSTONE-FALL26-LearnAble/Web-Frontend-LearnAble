@@ -33,7 +33,7 @@ function PracticeGradingForm({ sessionId, attemptId, studentName, onClose, onGra
   const [confirmClose, setConfirmClose] = useState(false);
   const key = ["lecturer", "practice-grading", sessionId ?? "self-paced", attemptId];
   const grading = useQuery({ queryKey: key, queryFn: () => sessionId ? getPracticeGrading(sessionId, attemptId!) : getPracticeAttemptGrading(attemptId!), enabled: Boolean(attemptId), retry: false, refetchOnWindowFocus: false });
-  const questions = grading.data?.questions.filter(q => q.questionType === "Essay" || q.questionType === "Coding") ?? [];
+  const questions = grading.data?.questions ?? [];
   // Practice grading endpoints accept Essay only. Coding scores come from the judge.
   const essays = questions.filter(q => q.questionType === "Essay");
   const dirty = essays.filter(q => { const draft = drafts[q.attemptQuestionId]; return draft && (draft.score !== savedDraft(q).score || draft.feedback !== savedDraft(q).feedback); });
@@ -65,7 +65,7 @@ function PracticeGradingForm({ sessionId, attemptId, studentName, onClose, onGra
     const change = (patch: Partial<Draft>) => setDrafts(current => ({ ...current, [question.attemptQuestionId]: { ...draft, ...patch } }));
     const answer = <div className="space-y-4">
       <h3 className="text-sm font-semibold">Student answer</h3>
-      {question.questionType === "Coding" ? <>
+      {["Single", "Multiple"].includes(question.questionType) ? <div className="space-y-3"><p className="text-sm font-semibold">Automatically graded · {question.score == null ? "Score pending" : `${question.score} / ${question.maxScore}`}</p><ul className="space-y-2">{question.options.map(option => <li key={option.optionId} className="rounded-lg border border-border p-3 text-sm"><p>{option.content}</p><p className="mt-1 text-xs text-muted-foreground">{question.selectedOptionIds.includes(option.optionId) ? "Selected" : "Not selected"} · {option.isCorrect ? "Correct answer" : "Incorrect answer"}</p></li>)}</ul></div> : question.questionType === "Coding" ? <>
         {question.answerText ? <ReadOnlySubmission code={question.answerText} /> : <p className="text-sm text-muted-foreground">Source code is not included in this grading response.</p>}
         <p className="rounded-lg border border-border bg-muted/40 p-3 text-sm font-semibold">Automatically graded · {question.score == null ? "Awaiting judge result" : `${question.score} / ${question.maxScore}`}</p>
       </> : isDiagramQuestion(question) ? <PlantUmlAnswer source={question.answerText ?? ""} label={`Question ${question.position}: submitted diagram`} /> : <p className="whitespace-pre-wrap break-words rounded-lg bg-muted/40 p-4 text-sm">{question.answerText || "No answer submitted"}</p>}
@@ -83,7 +83,7 @@ function PracticeGradingForm({ sessionId, attemptId, studentName, onClose, onGra
       <DialogHeader><DialogTitle variant="accent">Practice grading</DialogTitle><DialogDescription>{studentName} · {questions.length} questions</DialogDescription></DialogHeader>
       {grading.isPending ? <p role="status">Loading answers…</p> : null}
       {grading.isError ? <div role="alert" className="space-y-2 text-sm text-destructive"><p>Answers could not be loaded. {describeError(grading.error)}</p><Button variant="outline" onClick={() => void grading.refetch()}>Retry answers</Button></div> : null}
-      {grading.isSuccess && !questions.length ? <p>No essay, diagram or coding answers in this attempt.</p> : null}
+      {grading.isSuccess && !questions.length ? <p>No answers in this attempt.</p> : null}
       {workspace ? <SwrGradingWorkspace questions={questions} scenario={grading.data?.scenario} disabled={save.isPending} renderQuestion={editor} /> : selected ? <div className="space-y-3">
         {questions.length > 1 ? <nav aria-label="Questions to review" className="flex flex-wrap gap-2">{questions.map(q => <Button key={q.attemptQuestionId} size="exam-compact" variant={q === selected ? "default" : "outline"} disabled={save.isPending} onClick={() => setQuestionId(q.attemptQuestionId)} aria-current={q === selected ? "step" : undefined}>Question {q.position}</Button>)}</nav> : null}
         {editor(selected)}

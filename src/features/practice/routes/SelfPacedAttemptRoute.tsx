@@ -106,6 +106,7 @@ function LiveSelfPacedAttempt({
       candidate={candidate}
       attemptId={attemptId}
       storageScope={`${studentId}.${attemptId}`}
+      studentId={studentId}
       questions={attempt.questions}
       stored={attempt.answers}
       deadline={attempt.deadlineAt ? { deadlineAt: attempt.deadlineAt, serverNow: attempt.serverNow } : null}

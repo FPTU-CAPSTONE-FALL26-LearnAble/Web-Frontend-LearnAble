@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { NotificationsRoute, notificationTarget } from "./NotificationsRoute";
@@ -47,4 +47,25 @@ describe("NotificationsRoute", () => {
     );
     expect(await screen.findByRole("link", { name: "Open" })).toHaveAttribute("href", "/lecturer/exams");
   });
+});
+
+it("maps self-paced Practice notifications to the FE grading dialog", () => {
+ const id = "11111111-1111-4111-8111-111111111111";
+ expect(notificationTarget(item({ notificationType: "PracticeSubmissionNeedsGrading", actionUrl: `/api/v1/lecturer/practice-attempts/${id}/grading` }), "/lecturer/notifications")).toBe(`/lecturer/notifications?practiceAttemptId=${id}`);
+});
+it("preserves the session identity for scheduled Practice grading", () => {
+ const session = "11111111-1111-4111-8111-111111111111", attempt = "22222222-2222-4222-8222-222222222222";
+ expect(notificationTarget(item({ notificationType: "PracticeSubmissionNeedsGrading", actionUrl: `/api/v1/lecturer/practice-sessions/${session}/attempts/${attempt}/grading` }), "/lecturer/notifications")).toBe(`/lecturer/notifications?practiceAttemptId=${attempt}&practiceSessionId=${session}`);
+});
+it("does not navigate a malformed Practice notification to an API endpoint", () => {
+ expect(notificationTarget(item({ notificationType: "PracticeSubmissionNeedsGrading", actionUrl: "/api/v1/bad" }), "/lecturer/notifications")).toBeNull();
+});
+
+it("requests later inbox pages from the API", async () => {
+  api.getMyNotifications.mockImplementation(async (page = 1) => ({ items: [item({ notificationId: `n${page}`, title: `Inbox page ${page}` })], pageNumber: page, totalPages: 2 }));
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={createMemoryRouter([{ path: "/lecturer/notifications", element: <NotificationsRoute /> }], { initialEntries: ["/lecturer/notifications"] })} /></QueryClientProvider>);
+  await screen.findByText("Inbox page 1");
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  expect(await screen.findByText("Inbox page 2")).toBeInTheDocument();
+  expect(api.getMyNotifications).toHaveBeenCalledWith(2, 20);
 });

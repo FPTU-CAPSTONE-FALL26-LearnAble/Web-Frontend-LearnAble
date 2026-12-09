@@ -157,3 +157,17 @@ it("reviews SWR diagrams one question at a time with shared scenario and read-on
   fireEvent.click(screen.getByRole("button", { name: "Next question" }));
   expect(screen.getByText("Patient requirements")).toBeVisible();
 });
+
+it("loads later student result pages from the server without changing schedule totals", async () => {
+  const original = await getExamGradebook("paged-schedule");
+  vi.mocked(getExamGradebook).mockImplementation(async (_id, page = 1) => ({
+    ...original, registered: 11, submitted: 11,
+    results: { items: [{ enrollmentId: `e${page}`, attemptId: `a${page}`, attemptStatus: "Submitted", fullName: `Page ${page} student`, userCode: `SE0${page}`, gradingStatus: "Complete" }], pageNumber: page, pageSize: 10, totalCount: 11, totalPages: 2, hasPreviousPage: page > 1, hasNextPage: page < 2 },
+  }) as never);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={["/examiner/results/paged-schedule"]}><Routes><Route path="/examiner/results/:scheduleId" element={<GradeReleaseRoute />} /></Routes></MemoryRouter></QueryClientProvider>);
+  expect(await screen.findByText("Page 1 student")).toBeInTheDocument();
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Student result pages" })).getByRole("button", { name: "Next" }));
+  expect(await screen.findByText("Page 2 student")).toBeInTheDocument();
+  expect(getExamGradebook).toHaveBeenCalledWith("paged-schedule", 2, 10);
+  expect(screen.queryByText("Page 1 student")).not.toBeInTheDocument();
+});

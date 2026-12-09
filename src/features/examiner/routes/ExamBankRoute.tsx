@@ -1,7 +1,8 @@
+import { ApiFailure } from "@/api/client";
 import { ExportExcelButton } from "@/components/workbench/ExportExcelButton";
 import { useDebouncedSearch } from "@/lib/useDebouncedSearch";
 import { subjectSnapshot, paperSnapshot } from "@/features/examiner/workflow/draftConcurrency";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Search, SlidersHorizontal, CircleDot, FilePlus2, LayoutGrid, List, Pencil, Trash2 } from "lucide-react";
@@ -185,6 +186,24 @@ function Status({
   );
 }
 
+function paperActionError(error: unknown): string {
+  if (error instanceof ApiFailure) {
+    if (error.serverMessage) return error.serverMessage;
+    if (error.detail.kind === "server") {
+      const message = [error.detail.message, ...(error.detail.errors ?? [])].filter(Boolean).join(" ");
+      if (message) return message;
+      if ([412, 428].includes(error.detail.status)) return "The paper revision has changed. Refresh the paper before trying again.";
+      if (error.detail.status === 409) return "The paper cannot be changed in its current state. It may already be sealed or in use.";
+      if (error.detail.status === 403) return "You do not have permission to change this paper.";
+    }
+    if (error.detail.kind === "network") return "The server could not be reached. Check your connection and try again.";
+    if (error.detail.kind === "not_found") return "This paper is no longer available. Refresh the paper list.";
+    if (error.detail.kind === "unauthorized") return "Your session has expired. Sign in again.";
+    return "The paper could not be updated. Refresh the paper list and try again.";
+  }
+  return error instanceof Error ? error.message : "Refresh the paper list and try again.";
+}
+
 type BankPaper = Awaited<ReturnType<typeof getExamPaperBank>>[number];
 
 export function ExamBankRoute({ purpose }: { purpose?: "Official" | "Practice" } = {}) {
@@ -201,6 +220,8 @@ export function ExamBankRoute({ purpose }: { purpose?: "Official" | "Practice" }
   const subjects = useQuery({ queryKey: ["catalog", "subjects", "paper-bank"], queryFn: () => fetchAllPages((PageNumber, PageSize) => getSubjects({ PageNumber, PageSize })) });
   const semesters = useQuery({ queryKey: ["catalog", "semesters", "paper-bank"], queryFn: () => fetchAllPages((PageNumber, PageSize) => getSemesters({ PageNumber, PageSize })) });
   const examTypes = useQuery({ queryKey: ["exam-types"], queryFn: getExamTypes });
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [search, status, subject, examType, semester]);
   const [view, setView] = useState<"grid" | "list">("grid");
   const [paperToDelete, setPaperToDelete] = useState<BankPaper | null>(null);
   useRouteAnnouncer(practice ? "Practice Papers" : "Exam Paper Management", practice ? "Practice Papers" : "Exam Paper Management");
@@ -237,8 +258,21 @@ export function ExamBankRoute({ purpose }: { purpose?: "Official" | "Practice" }
       });
       await bank.refetch();
     },
-    onError: (error) => toast({ title: "Paper could not be updated", description: error instanceof Error ? error.message : "Refresh the paper bank and try again." }),
+    onError: (error, variables) => toast({ title: variables.action === "delete" ? "Draft paper could not be deleted" : "Paper could not be updated", description: paperActionError(error), variant: "error" }),
   });
+  const deleteError = lifecycle.isError && lifecycle.variables?.action === "delete" ? lifecycle.error : null;
+  const staleDelete = deleteError instanceof ApiFailure && deleteError.detail.kind === "server" && [412, 428].includes(deleteError.detail.status);
+  const refreshDeletePaper = async () => {
+    const result = await bank.refetch();
+    if (!result.isSuccess) return;
+    const latest = result.data.find(paper => paper.examPaperId === paperToDelete?.examPaperId);
+    if (!latest || latest.status !== "Draft") {
+      setPaperToDelete(null);
+    } else {
+      setPaperToDelete(latest);
+    }
+    lifecycle.reset();
+  };
   /** Opens a Draft paper in the same steps used to create one, with everything filled in. */
   const startEditing = (paper: BankPaper) => {
     const subject = paper.examSubject;
@@ -296,6 +330,9 @@ export function ExamBankRoute({ purpose }: { purpose?: "Official" | "Practice" }
     (examType === "all" || paper.examSubject.examTypeId === examType) &&
     (semester === "all" || paper.examSubject.semesterId === semester)
   );
+  const pageCount = Math.max(1, Math.ceil(rows.length / 12));
+  const currentPage = Math.min(page, pageCount);
+  const visibleRows = rows.slice((currentPage - 1) * 12, currentPage * 12);
   return (
     <div>
       <PageHeading
@@ -380,7 +417,7 @@ export function ExamBankRoute({ purpose }: { purpose?: "Official" | "Practice" }
             : "mt-5 space-y-3"
         }
       >
-        {rows.map((paper) => (
+        {visibleRows.map((paper) => (
           <article key={paper.examPaperId} className="examiner-major flex flex-col rounded-2xl border border-border bg-card p-5">
             <div className="flex items-start justify-between gap-3">
               <Badge variant="outline">{paper.examSubject.name ?? "Exam subject"}</Badge>
@@ -422,7 +459,7 @@ export function ExamBankRoute({ purpose }: { purpose?: "Official" | "Practice" }
               {paper.sealed ? <Button className="flex-1" variant="outline" asChild><Link to={paths.sealedPapers}>View sealed package</Link></Button> : null}
               {!paper.sealed && !paths.readOnly && paper.status === "Published" ? <Button className="flex-1" variant="outline" disabled={lifecycle.isPending} onClick={() => lifecycle.mutate({ id: paper.examPaperId, eTag: paper.eTag, action: "version" })}>New version</Button> : null}
               {!paper.sealed && !paths.readOnly && paper.status === "Published" ? <Button className="flex-1" variant="outline" disabled={lifecycle.isPending} onClick={() => lifecycle.mutate({ id: paper.examPaperId, eTag: paper.eTag, action: "archive" })}>Archive</Button> : null}
-              {!paper.sealed && !paths.readOnly && paper.status === "Draft" ? <Button className="flex-1" variant="outline" disabled={lifecycle.isPending || (paper.examSubject.requiresSealing && !packages.isSuccess)} onClick={() => setPaperToDelete(paper)}><Trash2 />Delete</Button> : null}
+              {!paper.sealed && !paths.readOnly && paper.status === "Draft" ? <Button className="flex-1" variant="outline" disabled={lifecycle.isPending || (paper.examSubject.requiresSealing && !packages.isSuccess)} onClick={() => { lifecycle.reset(); setPaperToDelete(paper); }}><Trash2 />Delete</Button> : null}
               {!paper.sealed && !paths.readOnly && paper.status === "Draft" ? <Button className="flex-1" variant="outline" disabled={lifecycle.isPending || (paper.examSubject.requiresSealing && !packages.isSuccess)} onClick={() => startEditing(paper)}><Pencil />Edit</Button> : null}
               {paper.sealed ? null : !paths.readOnly && paper.status === "Draft" ? (paper.examSubject.requiresSealing
                 ? packages.isSuccess ? <Button className="flex-1" asChild><Link to={paths.sealPaper(paper.examPaperId)}>Seal package</Link></Button> : <Button className="flex-1" disabled>Checking package…</Button>
@@ -432,20 +469,24 @@ export function ExamBankRoute({ purpose }: { purpose?: "Official" | "Practice" }
           </article>
         ))}
       </section>
+      {rows.length > 12 ? <nav aria-label="Paper pagination" className="mt-4 flex items-center justify-end gap-3"><Button variant="outline" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</Button><span className="text-sm">Page {currentPage} / {pageCount} · {rows.length} papers</span><Button variant="outline" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Next</Button></nav> : null}
       <AlertDialog open={Boolean(paperToDelete)} onOpenChange={(open) => { if (!open && !lifecycle.isPending) setPaperToDelete(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this draft paper?</AlertDialogTitle>
             <AlertDialogDescription>
-              This permanently removes {paperToDelete?.paperCode ?? "the draft"}, its selected questions, and frozen audio snapshots. Published papers must be archived instead.
+              This permanently deletes {paperToDelete?.name ?? paperToDelete?.paperCode ?? "the draft"} and its frozen question and audio snapshots. Only unused, unsealed drafts can be deleted.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {deleteError ? <div role="alert" className="space-y-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm"><p className="font-semibold text-destructive">Draft paper could not be deleted</p><p>{paperActionError(deleteError)}</p></div> : null}
+          {!paperToDelete?.eTag ? <p role="status" className="text-sm text-muted-foreground">The current paper revision is unavailable. Refresh it before deleting.</p> : null}
+          {deleteError || !paperToDelete?.eTag ? <div><Button size="exam-compact" variant="outline" disabled={bank.isFetching || lifecycle.isPending} onClick={() => void refreshDeletePaper()}>{bank.isFetching ? "Refreshing…" : "Refresh paper"}</Button></div> : null}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={lifecycle.isPending}>Keep draft</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              disabled={!paperToDelete || lifecycle.isPending}
-              onClick={() => { if (paperToDelete) lifecycle.mutate({ id: paperToDelete.examPaperId, eTag: paperToDelete.eTag, action: "delete" }); }}
+              disabled={!paperToDelete?.eTag || lifecycle.isPending || staleDelete || bank.isFetching}
+              onClick={(event) => { event.preventDefault(); if (paperToDelete?.eTag) lifecycle.mutate({ id: paperToDelete.examPaperId, eTag: paperToDelete.eTag, action: "delete" }); }}
             >
               {lifecycle.isPending ? "Deleting…" : "Delete draft"}
             </AlertDialogAction>

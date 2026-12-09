@@ -97,3 +97,18 @@ it("saves sequential revisions and retries only the unsaved question after parti
   await waitFor(() => expect(api.gradePracticeAttemptQuestion).toHaveBeenCalledTimes(3));
   expect(api.gradePracticeAttemptQuestion).toHaveBeenNthCalledWith(3, "attempt-9", "q2", { expectedRevision: "r2", score: 4, feedback: null });
 });
+
+
+it("shows the server's automatic MCQ score and selected options without manual score inputs", async () => {
+  api.getPracticeAttemptGrading.mockResolvedValue({ attemptId: "mcq", revision: "r1", questions: [{
+    attemptQuestionId: "q1", position: 1, questionType: "Multiple", content: "Select valid C types.",
+    maxScore: 1, score: 0, answerText: null, selectedOptionIds: ["b"],
+    options: [{ optionId: "a", content: "int", isCorrect: true }, { optionId: "b", content: "integer", isCorrect: false }],
+  }] });
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><PracticeGradingDialog attemptId="mcq" studentName="An" onClose={vi.fn()} /></QueryClientProvider>);
+  expect(await screen.findByText("Select valid C types.")).toBeInTheDocument();
+  expect(screen.getByText(/Automatically graded/)).toHaveTextContent("0 / 1");
+  expect(screen.getByText("Selected · Incorrect answer")).toBeInTheDocument();
+  expect(screen.getByText("Not selected · Correct answer")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Save all scores" })).not.toBeInTheDocument();
+});

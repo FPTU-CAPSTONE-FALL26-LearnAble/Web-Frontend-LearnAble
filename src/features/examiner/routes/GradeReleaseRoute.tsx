@@ -1,3 +1,5 @@
+import { useListPagination } from "@/components/workbench/useListPagination";
+import { Pagination } from "@/components/workbench/Workbench";
 import { SwrGradingWorkspace, isDiagramQuestion } from "@/features/shared/SwrGradingWorkspace";
 import { canApproveResults, approvalBlockerMessages, approveAndReleaseResults } from "@/features/examiner/workflow/approveResults";
 import { useEffect, useRef, useState } from "react";
@@ -95,6 +97,7 @@ export function ResultReview({
   }, [attemptId, client, coding.data]);
   const [questionFilter, setQuestionFilter] = useState("all");
   const [showLog, setShowLog] = useState(false);
+  const reviewList = useListPagination((detail.data?.questions ?? []).filter(question => questionFilter === "all" || questionFilter === "pending" && question.score == null || questionFilter === "graded" && question.score != null), `${attemptId}:${questionFilter}`, "Answer review pages");
   if (detail.isPending)
     return (
       <p role="status" className="rounded-xl border border-border p-5">
@@ -159,7 +162,7 @@ export function ResultReview({
       ) : null}
       {swr ? <SwrGradingWorkspace key={attemptId} questions={shown} scenario={detail.data.scenario} renderQuestion={question => <ReviewQuestion workspace key={question.attemptQuestionId} attemptId={attemptId} attemptSubmitted={detail.data!.attemptStatus === "Submitted"} question={question} codingResult={coding.data?.questions.find(item => item.questionId === question.attemptQuestionId)} codingLoading={coding.isPending} codingError={coding.isError} codingFailure={coding.error} onRetryCoding={() => void coding.refetch()} />} /> : (
       <div className="divide-y divide-border">
-        {shown.map((question) => (
+        {reviewList.items.map((question) => (
           <ReviewQuestion
             key={question.attemptQuestionId}
             attemptId={attemptId}
@@ -172,6 +175,7 @@ export function ResultReview({
             onRetryCoding={() => void coding.refetch()}
           />
         ))}
+        {reviewList.pagination}
         {!shown.length ? <p className="p-6 text-sm text-muted-foreground">No questions match this filter.</p> : null}
       </div>
       )}
@@ -205,18 +209,25 @@ export function GradeReleaseRoute() {
   const { scheduleId = "" } = useParams();
   const navigate = useNavigate();
   const [reviewAttemptId, setReviewAttemptId] = useState("");
+  const [resultPage, setResultPage] = useState(1);
+  const [resultSize, setResultSize] = useState("10");
+  useEffect(() => { setResultPage(1); setReviewAttemptId(""); }, [scheduleId]);
   const reviewRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (reviewAttemptId) reviewRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
   }, [reviewAttemptId]);
   const client = useQueryClient();
   const gradebook = useQuery({
-    queryKey: ["examiner", "gradebook", scheduleId],
-    queryFn: () => getExamGradebook(scheduleId),
+    queryKey: ["examiner", "gradebook", scheduleId, resultPage, resultSize],
+    queryFn: () => getExamGradebook(scheduleId, resultPage, Number(resultSize)),
     enabled: Boolean(scheduleId),
     refetchInterval: (query) => query.state.data?.releasedAt ? false : 15_000,
   });
-  const sampleAttemptId = gradebook.data?.results.items.find((row) => row.attemptId && row.attemptStatus === "Submitted")?.attemptId ?? "";
+  useEffect(() => {
+    if (gradebook.data && resultPage > Math.max(1, gradebook.data.results.totalPages)) setResultPage(Math.max(1, gradebook.data.results.totalPages));
+  }, [gradebook.data, resultPage]);
+  const initialGradebook = useQuery({ queryKey: ["examiner", "gradebook-summary", scheduleId], queryFn: () => getExamGradebook(scheduleId), enabled: Boolean(scheduleId), meta: { silent: true } });
+  const sampleAttemptId = (initialGradebook.data ?? gradebook.data)?.results.items.find((row) => row.attemptId && row.attemptStatus === "Submitted")?.attemptId ?? "";
   const questionTypes = useQuery({ queryKey: ["examiner", "grading-detail", sampleAttemptId], queryFn: () => getAttemptGrading(sampleAttemptId), enabled: Boolean(sampleAttemptId), retry: false, meta: { silent: true } });
   const canAutoGrade = questionTypes.data?.questions.some((question) => ["Single", "Multiple", "Coding"].includes(question.questionType)) ?? false;
   const manualOnly = Boolean(questionTypes.data?.questions.length) && questionTypes.data!.questions.every((question) => question.questionType === "Essay");
@@ -420,6 +431,7 @@ export function GradeReleaseRoute() {
                 </tbody>
               </table>
             </div>
+            {data.results.totalCount > 10 ? <nav aria-label="Student result pages"><Pagination page={resultPage} pages={data.results.totalPages} size={resultSize} onPage={setResultPage} onSize={size => { setResultSize(size); setResultPage(1); }} /></nav> : null}
             {data.results.items.length === 0 ? (
               <p className="p-10 text-center text-muted-foreground">
                 No enrolled students are available for grading.

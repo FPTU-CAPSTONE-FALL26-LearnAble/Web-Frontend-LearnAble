@@ -119,3 +119,11 @@ Không đưa token đăng nhập vào report hoặc log chia sẻ.
 Ảnh người dùng cung cấp: `codex-clipboard-5cc8d9b0-309d-490d-b463-7edd4156dfff.png`.
 
 Report này không thực hiện DELETE lên dữ liệu thật, không thay đổi code BE/FE và không xác nhận bản sửa đã được deploy. Phần nguyên nhân dựa trên source được đọc tại thời điểm lập report, cần đối chiếu request live và log server.
+
+## Cập nhật kiểm tra ngày 09/12/2026
+
+- BE đã sửa điều kiện xóa tại commit `0f2d16cc` (`fix: allow lecturer delete draft exam`). Bản `main` kiểm tra là `b3027c22`; pipeline **CD - Docker Hub & SSH** báo thành công ngày 09/12/2026 lúc 16:20 giờ Việt Nam.
+- Swagger đang chạy tại `https://api.learnable.site/swagger/v1/swagger.json` vẫn dùng `DELETE /api/v1/exampapers/{id}` cùng header `If-Match`. Không có endpoint xóa mới.
+- Source hiện tại cho xóa Draft Official/Practice khi chưa dùng; kiểm tra chặn nếu có sealed version, ca thi, hoạt động Practice, lượt thi hoặc job audio bối cảnh đang Pending/Processing.
+- FE đã giữ thông báo BE, giữ hộp xác nhận khi thất bại và yêu cầu tải revision mới trước khi thử lại với lỗi 412/428. Việc refresh không tự gửi lại DELETE.
+- Đã kiểm tra hành vi FE bằng API giả lập. Chưa thực hiện DELETE lên dữ liệu thực trên server; không coi kết quả pipeline hoặc Swagger là bằng chứng một đề thực tế đã xóa thành công.

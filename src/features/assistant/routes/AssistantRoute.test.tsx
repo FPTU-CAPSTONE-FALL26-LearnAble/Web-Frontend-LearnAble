@@ -373,39 +373,11 @@ describe("AssistantRoute", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("plays an answer's audio once fetched, and stops it", async () => {
+  it("shows no Listen button under an answer", async () => {
     view();
     const log = await openConversation();
-    await userEvent.click(within(log).getByRole("button", { name: "Listen to answer 1" }));
-    const stop = await within(log).findByRole("button", { name: "Stop playing answer 1" });
-    expect(api.getAssistantMessageAudio).toHaveBeenCalledWith("c1", "m2");
-    expect(FakeAudio.instances[0].src).toBe("https://cdn.example.com/m2.mp3");
-
-    await userEvent.click(stop);
-    expect(FakeAudio.instances[0].pause).toHaveBeenCalled();
-    await userEvent.click(await within(log).findByRole("button", { name: "Listen to answer 1" }));
-    await within(log).findByRole("button", { name: "Stop playing answer 1" });
-    expect(api.getAssistantMessageAudio).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps the text and says so when audio cannot be played", async () => {
-    api.getAssistantMessageAudio.mockRejectedValue(new Error("down"));
-    view();
-    const log = await openConversation();
-    await userEvent.click(within(log).getByRole("button", { name: "Listen to answer 1" }));
-    expect(await within(log).findByRole("alert")).toHaveTextContent("The audio could not be played.");
     expect(within(log).getByText("Encapsulation hides state.")).toBeInTheDocument();
-  });
-
-  it("says that voice playback is unavailable when the speech service is down", async () => {
-    api.getAssistantMessageAudio.mockRejectedValue(new ApiFailure({ kind: "server", status: 503 }));
-    view();
-    const log = await openConversation();
-    await userEvent.click(within(log).getByRole("button", { name: "Listen to answer 1" }));
-    expect(await within(log).findByRole("alert")).toHaveTextContent(
-      "Voice playback is not available right now. The answer is still shown as text.",
-    );
-    expect(within(log).getByText("Encapsulation hides state.")).toBeInTheDocument();
+    expect(within(log).queryByRole("button", { name: /Listen to answer|Stop playing answer/ })).not.toBeInTheDocument();
   });
 
   it("deletes a conversation only after confirmation", async () => {

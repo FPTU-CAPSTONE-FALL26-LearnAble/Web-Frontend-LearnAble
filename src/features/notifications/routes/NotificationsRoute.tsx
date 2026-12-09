@@ -1,6 +1,8 @@
+import { useEffect, useState } from "react";
+import { PracticeGradingDialog } from "@/features/lecturer/practice/components/PracticeGradingDialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, BellRing, CalendarDays, Check, CheckCheck, ChevronRight, Info, RefreshCw } from "lucide-react";
-import { Link, useLocation } from "react-router";
+import { ClipboardCheck, Bell, BellRing, CalendarDays, Check, CheckCheck, ChevronRight, Info, RefreshCw } from "lucide-react";
+import { Link, useLocation, useSearchParams } from "react-router";
 import type { z } from "zod";
 import { getMyNotifications, markAllNotificationsRead, markNotificationRead, type inboxNotificationSchema } from "@/api/notifications";
 import { cn } from "@/shared/ui/cn";
@@ -12,6 +14,7 @@ type InboxItem = z.infer<typeof inboxNotificationSchema>;
 const dateTime = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 const notificationMeta = (item: InboxItem) => {
+  if (item.notificationType === "PracticeSubmissionNeedsGrading") return { label: "Practice awaiting grading", icon: ClipboardCheck };
   if (item.notificationType === "ExamSchedulePublished" || /ExamSchedule/i.test(item.relatedEntityType ?? "")) return { label: "Exam schedule", icon: CalendarDays };
   if (/assignment/i.test(item.notificationType) || /assignment/i.test(item.relatedEntityType ?? "")) return { label: "Assignment", icon: BellRing };
   return { label: "General update", icon: Info };
@@ -19,6 +22,13 @@ const notificationMeta = (item: InboxItem) => {
 
 /** A schedule notification opens the schedule page of the role reading it. */
 export function notificationTarget(item: InboxItem, pathname: string): string | null {
+  if (item.notificationType === "PracticeSubmissionNeedsGrading" && pathname.startsWith("/lecturer")) {
+    const self = item.actionUrl?.match(/^\/api\/v1\/lecturer\/practice-attempts\/([0-9a-f-]{36})\/grading$/i);
+    const scheduled = item.actionUrl?.match(/^\/api\/v1\/lecturer\/practice-sessions\/([0-9a-f-]{36})\/attempts\/([0-9a-f-]{36})\/grading$/i);
+    if (self) return `/lecturer/notifications?practiceAttemptId=${self[1]}`;
+    if (scheduled) return `/lecturer/notifications?practiceAttemptId=${scheduled[2]}&practiceSessionId=${scheduled[1]}`;
+    return null;
+  }
   const isSchedule = item.notificationType === "ExamSchedulePublished" || /ExamSchedule/i.test(item.relatedEntityType ?? "");
   if (isSchedule && pathname.startsWith("/lecturer")) return "/lecturer/exams";
   const scheduleId = item.actionUrl?.match(/^\/exam-schedules\/([0-9a-f-]{36})$/i)?.[1];
@@ -29,7 +39,15 @@ export function notificationTarget(item: InboxItem, pathname: string): string | 
 export function NotificationsRoute() {
   const client = useQueryClient();
   const { pathname } = useLocation();
-  const notifications = useQuery({ queryKey: ["my-notifications"], queryFn: getMyNotifications });
+  const [params, setParams] = useSearchParams();
+  const validId = (value: string | null) => value && /^[0-9a-f-]{36}$/i.test(value) ? value : null;
+  const practiceAttemptId = pathname.startsWith("/lecturer") ? validId(params.get("practiceAttemptId")) : null;
+  const practiceSessionId = validId(params.get("practiceSessionId"));
+  const [page, setPage] = useState(1);
+  const notifications = useQuery({ queryKey: ["my-notifications", "page", page], queryFn: () => getMyNotifications(page, 20), refetchInterval: 30_000 });
+  useEffect(() => {
+    if (notifications.data && page > notifications.data.totalPages) setPage(Math.max(1, notifications.data.totalPages));
+  }, [notifications.data, page]);
   const refresh = async () => {
     await Promise.all([
       client.invalidateQueries({ queryKey: ["my-notifications"] }),
@@ -51,7 +69,7 @@ export function NotificationsRoute() {
             <p className="mt-1 text-sm text-muted-foreground">Schedule publications, assignments, and account updates.</p>
           </div>
         </div>
-        <Button variant="outline" disabled={!unread || readAll.isPending} onClick={() => readAll.mutate()}>
+        <Button variant="outline" disabled={!items.length || readAll.isPending} onClick={() => readAll.mutate()}>
           <CheckCheck aria-hidden />{readAll.isPending ? "Updating…" : "Mark all as read"}
         </Button>
       </header>
@@ -109,6 +127,8 @@ export function NotificationsRoute() {
           <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">New schedule and assignment updates will appear here.</p>
         </section>
       )}
+      {(notifications.data?.totalPages ?? 1) > 1 ? <nav aria-label="Notification pages" className="flex items-center justify-end gap-3"><Button variant="outline" disabled={page <= 1 || notifications.isFetching} onClick={() => setPage(page - 1)}>Previous</Button><span className="text-sm">Page {page} / {notifications.data?.totalPages}</span><Button variant="outline" disabled={page >= (notifications.data?.totalPages ?? 1) || notifications.isFetching} onClick={() => setPage(page + 1)}>Next</Button></nav> : null}
+      {practiceAttemptId ? <PracticeGradingDialog attemptId={practiceAttemptId} sessionId={practiceSessionId ?? undefined} studentName="Practice submission" onClose={() => { const next = new URLSearchParams(params); next.delete("practiceAttemptId"); next.delete("practiceSessionId"); setParams(next, { replace: true }); }} onGraded={() => { void refresh(); }} /> : null}
     </main>
   );
 }

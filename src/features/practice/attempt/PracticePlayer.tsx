@@ -1,5 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { describeError } from "@/app/providers";
+import { getGestureConfig } from "@/api/gestureConfig";
+import { getShortcuts } from "@/api/shortcuts";
+import { applyPlayerAction, readFocusedContent, type ActionTarget } from "@/features/practice/input/actions";
+import { GestureIndicator } from "@/features/practice/input/GestureIndicator";
+import { DEFAULT_GESTURE_SETTINGS, gestureSettingsFrom, type GestureSettings } from "@/features/practice/input/gestureSettings";
+import { GESTURE_KEY_CHORD, playerControls } from "@/features/practice/input/playerControls";
+import { useAttemptShortcuts, useControlsKey, useGestureKey, useSubmitKey } from "@/features/practice/input/useAttemptKeys";
+import { useGestureInput } from "@/features/practice/input/useGestureInput";
+import { sameChord, userShortcutBindings } from "@/features/practice/input/userShortcuts";
+import type { OptionsView } from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
 import type { AnswerOperation, StoredAnswer, StudentQuestion } from "@/api/assessmentAttempt";
 import { isSupportedCoding, toPlayerQuestions } from "@/features/practice/attempt/playerMapping";
 import { useCodeRuns } from "@/features/practice/attempt/useCodeRuns";
@@ -61,6 +72,8 @@ export type PracticePlayerProps = {
    * attempt of the same paper picks them up.
    */
   storageScope: string;
+  /** Names the student in the player's own cache entries; defaults to the candidate's id. */
+  studentId?: string;
   questions: StudentQuestion[];
   stored: StoredAnswer[];
   /**
@@ -92,6 +105,7 @@ export function PracticePlayer({
   attemptId,
   scenario,
   storageScope,
+  studentId = candidate.id,
   questions: attemptQuestions,
   stored,
   deadline,
@@ -163,6 +177,71 @@ export function PracticePlayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeUp]);
 
+  // The student's own shortcuts and the university's gesture settings, as in an exam on the desktop. Keyed by the
+  // student, like every practice cache entry, so the next account on this device never reuses them. Either failing
+  // to load leaves the player as it was: no own shortcuts, the built-in gesture settings.
+  const shortcutList = useQuery({ queryKey: ["practice", studentId, "shortcuts"], queryFn: getShortcuts, staleTime: 60_000, retry: false, meta: { silent: true } });
+  const gestureConfig = useQuery({ queryKey: ["practice", studentId, "gesture-settings"], queryFn: getGestureConfig, staleTime: 60_000, retry: false, meta: { silent: true } });
+  const shortcuts = useMemo(() => shortcutList.data ?? [], [shortcutList.data]);
+  const gestureSettings = useMemo<GestureSettings>(
+    () =>
+      gestureConfig.data
+        ? gestureSettingsFrom(gestureConfig.data)
+        : gestureConfig.isError
+          ? DEFAULT_GESTURE_SETTINGS
+          : { ...DEFAULT_GESTURE_SETTINGS, enabled: false },
+    [gestureConfig.data, gestureConfig.isError],
+  );
+  // Controlled so F1 can open Options straight on Keyboard and gestures.
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [optionsView, setOptionsView] = useState<OptionsView>("menu");
+
+  // Shortcuts and gestures answer and move only while the student could do the same with the player's own controls.
+  const blocked = submitting || timeUp || closed || confirming;
+  const actionTarget: ActionTarget = { questions, navigation, navigate: setNavigation, answers, change };
+  useAttemptShortcuts({ shortcuts, enabled: !closed && !submitting, blocked, target: actionTarget });
+  const gesture = useGestureInput({
+    settings: gestureSettings,
+    onAction: (action) => {
+      if (action === "read") readFocusedContent();
+      else if (!blocked) applyPlayerAction(action, actionTarget);
+    },
+    onSubmitHold: blocked ? undefined : () => setConfirming(true),
+  });
+  const { mode: gestureMode, stop: stopGestures } = gesture;
+  // The camera goes off once the attempt is handed in or closed.
+  useEffect(() => {
+    if ((submitting || closed) && gestureMode === "gesture") stopGestures(true);
+  }, [submitting, closed, gestureMode, stopGestures]);
+  useControlsKey({
+    enabled: !closed && !confirming,
+    onPress: () => {
+      if (optionsOpen && optionsView === "controls") {
+        setOptionsOpen(false);
+        setOptionsView("menu");
+      } else {
+        setOptionsView("controls");
+        setOptionsOpen(true);
+      }
+    },
+  });
+  useSubmitKey({
+    enabled: !closed && !submitting && !timeUp,
+    onPress: () => {
+      if (confirming) void submit();
+      else setConfirming(true);
+    },
+  });
+  useGestureKey({
+    enabled: !closed && !submitting && gesture.offered && !gesture.starting,
+    onPress: gesture.toggle,
+    yieldsTo: () => userShortcutBindings(shortcuts).some(({ chord }) => sameChord(chord, GESTURE_KEY_CHORD)),
+  });
+  const controls = useMemo(
+    () => playerControls({ shortcuts, gestures: gestureSettings, gestureMode }),
+    [shortcuts, gestureSettings, gestureMode],
+  );
+
   const current = navigation.view === "question" && navigation.questionId ? byId.get(navigation.questionId) : undefined;
   // A coding question the web editor cannot edit (not C) is shown but not answerable.
   const unsupportedCoding = current?.questionType === "Coding" && !isSupportedCoding(current);
@@ -221,6 +300,22 @@ export function PracticePlayer({
         onRunCode={codeRunSessionId ? runCode : undefined}
         onRenderPlantUml={plantUmlRenderer}
         feedback={feedback}
+        inputModeIndicator={
+          <GestureIndicator
+            mode={gesture.mode}
+            starting={gesture.starting}
+            onToggle={gesture.toggle}
+            offered={gesture.offered && !closed}
+            notice={gesture.notice}
+            videoRef={gesture.videoRef}
+          />
+        }
+        controls={controls}
+        controlsShortcut="F1"
+        optionsOpen={optionsOpen}
+        onOptionsOpenChange={setOptionsOpen}
+        optionsView={optionsView}
+        onOptionsViewChange={setOptionsView}
         focusOnMount
       />
       <Dialog open={confirming && !closed} onOpenChange={(open) => !submitting && setConfirming(open)}>

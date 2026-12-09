@@ -99,6 +99,7 @@ describe("public site", () => {
       "How it works",
       "Accessibility",
       "For universities",
+      "Download",
     ]);
     expect(
       within(nav).getByRole("link", { name: "Our solution" }),
@@ -162,7 +163,7 @@ describe("public site", () => {
       within(bar)
         .getAllByRole("link")
         .map((link) => link.getAttribute("aria-keyshortcuts")),
-    ).toEqual(["1", "2", "3", "4", "5", "6", "0"]);
+    ).toEqual(["1", "2", "3", "4", "5", "6", "7", "0"]);
     await user.keyboard("3");
     expect(router.state.location.pathname).toBe("/solution");
     await user.keyboard("0");

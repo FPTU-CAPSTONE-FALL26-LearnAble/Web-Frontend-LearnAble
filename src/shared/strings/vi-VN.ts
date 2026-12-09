@@ -945,9 +945,6 @@ export const viVN: Catalog<EnStrings> = {
     inputLabel: "Câu hỏi của bạn",
     inputPlaceholder: "Hỏi về tài liệu môn học…",
     emptyQuestion: "Hãy nhập câu hỏi trước.",
-    searchWebLabel: "Tìm thêm trên web khi tài liệu môn học chưa đủ",
-    searchWebHint:
-      "Trợ lý luôn tìm trong tài liệu môn học trước. Chỉ khi tài liệu không có nguồn, trợ lý mới tìm trên web bằng các từ khoá công khai lấy từ câu hỏi của bạn.",
     startPrompt: (course: string) => `Hỏi bất cứ điều gì về ${course}.`,
     questionSuffix: (n: number) => ` — câu hỏi ${n}`,
     answerSuffix: (n: number, sources: number) => ` — câu trả lời ${n}, ${sources} nguồn`,
@@ -1067,13 +1064,6 @@ export const viVN: Catalog<EnStrings> = {
     sourceSlide: (slide: number) => `slide ${slide}`,
     untitledSource: "Nguồn không có tên",
     opensInNewTab: "mở trong thẻ mới",
-    listen: "Nghe",
-    listenTo: (index: number) => `Nghe câu trả lời ${index}`,
-    stopAudio: "Dừng",
-    stopAudioFor: (index: number) => `Dừng phát câu trả lời ${index}`,
-    audioLoading: "Đang chuẩn bị âm thanh…",
-    audioError: "Không phát được âm thanh. Câu trả lời vẫn hiện dạng chữ.",
-    audioUnavailable: "Giọng đọc hiện chưa khả dụng. Câu trả lời vẫn hiện dạng chữ.",
     askError: "Không trả lời được câu hỏi.",
     retry: "Thử lại",
     voice: {

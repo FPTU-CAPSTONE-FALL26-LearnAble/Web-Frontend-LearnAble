@@ -1,3 +1,4 @@
+import { useListPagination } from "@/components/workbench/useListPagination";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { UserRoundCheck } from "lucide-react";
@@ -42,13 +43,14 @@ export function ShiftGraderAssignmentPanel({ scheduleId, onChanged }: { schedule
     onError: () => setPreview(null),
   });
   const clearPreview = () => { setPreview(null); setError(""); save.reset(); };
+  const rooms = scope === "shift" ? (query.data?.rooms ?? []) : (query.data?.rooms ?? []).filter((room) => room.id === scheduleId);
+  const candidates = commonGraders(rooms);
+  const shown = candidates.filter((candidate) => normalize(`${candidate.fullName} ${candidate.userCode}`).includes(normalize(search)));
+  const candidateList = useListPagination(shown, `${scheduleId}:${scope}:${search}`, "Grader selection pages");
   if (query.isPending) return <section aria-label="Shift grader assignment" className="rounded-xl border border-border p-5"><p role="status">Loading rooms and grading assignments…</p></section>;
   if (query.isError || !query.data) return <section aria-label="Shift grader assignment" className="space-y-3 rounded-xl border border-border p-5"><h2 className="font-bold text-primary">Shift grading assignment</h2><p role="alert" className="text-sm text-destructive">The entire shift could not be loaded. Refresh before assigning graders.</p><Button size="exam-compact" variant="outline" onClick={() => void query.refetch()}>Retry shift data</Button></section>;
   const data = query.data;
   if (!data.rooms.some((room) => room.rows.some((row) => row.requiresMarkingConfirmation) || room.assignments.length > 0)) return null;
-  const rooms = scope === "shift" ? data.rooms : data.rooms.filter((room) => room.id === scheduleId);
-  const candidates = commonGraders(rooms);
-  const shown = candidates.filter((candidate) => normalize(`${candidate.fullName} ${candidate.userCode}`).includes(normalize(search)));
   const allCandidates = [...new Map(rooms.flatMap((room) => room.candidates).map((candidate) => [candidate.lecturerId, candidate])).values()];
   const current = [...new Set(rooms.flatMap((room) => room.assignments.flatMap((item) => item.lecturerId ? [item.lecturerId] : [])))];
   const reassignments = preview?.changes.filter((item) => item.previousLecturerId).length ?? 0;
@@ -65,9 +67,10 @@ export function ShiftGraderAssignmentPanel({ scheduleId, onChanged }: { schedule
       {replace ? <div className="space-y-2 text-sm"><label htmlFor="shift-grading-reason" className="block font-semibold">Reason for changing graders</label><Textarea id="shift-grading-reason" maxLength={4000} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Reason for reassignment" /></div> : null}
       <div className="flex items-center gap-2 text-xs text-muted-foreground"><span>{selected.length} selected</span>{selected.length ? <button type="button" className="inline-flex min-h-11 items-center px-2 font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring" onClick={() => { setSelected([]); clearPreview(); }}>Clear</button> : null}</div>
       <ul aria-label="Lecturers for this shift" className="grid max-h-36 gap-1 overflow-y-auto rounded-lg border border-border p-1 sm:grid-cols-2 xl:grid-cols-3">
-        {shown.map((candidate) => <li key={candidate.lecturerId}><label htmlFor={`shift-grader-${candidate.lecturerId}`} className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-3 py-2 ${selected.includes(candidate.lecturerId) ? "bg-accent" : "hover:bg-muted/40"}`}><Checkbox id={`shift-grader-${candidate.lecturerId}`} aria-label={`Select ${candidate.fullName}`} checked={selected.includes(candidate.lecturerId)} onCheckedChange={(value) => { setSelected((current) => value === true ? [...new Set([...current, candidate.lecturerId])] : current.filter((id) => id !== candidate.lecturerId)); clearPreview(); }} /><PersonOption name={candidate.fullName} code={candidate.userCode} avatarUrl={candidate.avatarUrl} /></label></li>)}
+        {candidateList.items.map((candidate) => <li key={candidate.lecturerId}><label htmlFor={`shift-grader-${candidate.lecturerId}`} className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-3 py-2 ${selected.includes(candidate.lecturerId) ? "bg-accent" : "hover:bg-muted/40"}`}><Checkbox id={`shift-grader-${candidate.lecturerId}`} aria-label={`Select ${candidate.fullName}`} checked={selected.includes(candidate.lecturerId)} onCheckedChange={(value) => { setSelected((current) => value === true ? [...new Set([...current, candidate.lecturerId])] : current.filter((id) => id !== candidate.lecturerId)); clearPreview(); }} /><PersonOption name={candidate.fullName} code={candidate.userCode} avatarUrl={candidate.avatarUrl} /></label></li>)}
         {!shown.length ? <li className="p-3 text-sm text-muted-foreground sm:col-span-2 xl:col-span-3">{candidates.length ? "No matching lecturers." : "No eligible lecturers or pending Essay attempts."}</li> : null}
       </ul>
+      {candidateList.pagination}
     </fieldset>
     {error ? <p role="alert" className="px-5 pb-5 text-sm text-destructive">{error}</p> : null}
     {preview ? <section aria-label="Assignment preview" className="space-y-3 border-t border-border bg-muted/20 px-4 py-3">
