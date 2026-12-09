@@ -11,6 +11,7 @@ import {
   universitySchema,
   updateUniversity,
   deleteStudentProfile,
+  deleteLecturerProfile,
   getAdminTopics,
   setUniversityActive,
 } from "@/api/admin";
@@ -18,6 +19,7 @@ import { ApiFailure } from "@/api/client";
 import { useAuthStore } from "@/features/auth/store/authStore";
 import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations";
 import { StudentProfilesRoute } from "./StudentProfilesRoute";
+import { LecturerProfilesRoute } from "./LecturerProfilesRoute";
 import { TopicsRoute } from "./TopicsRoute";
 import { UniversitiesRoute } from "./UniversitiesRoute";
 
@@ -136,6 +138,21 @@ vi.mock("@/api/admin", async (importOriginal) => {
     ),
     changeEnrollmentStatus: vi.fn(async () => undefined),
     deleteStudentProfile: vi.fn(async () => undefined),
+    getDepartments: vi.fn(async () => page([])),
+    getLecturerProfiles: vi.fn(async () =>
+      page(["l1", "l2"].map((userId) => ({
+        userId,
+        userRole: "Lecturer",
+        departmentId: null,
+        academicRank: "Lecturer",
+        officeRoom: null,
+        hireDate: null,
+        bio: null,
+        createdAt: "2026-01-06T00:00:00Z",
+        updatedAt: "2026-01-06T00:00:00Z",
+      }))),
+    ),
+    deleteLecturerProfile: vi.fn(async () => undefined),
     getAdminTopics: vi.fn(async () =>
       page([
         {
@@ -204,18 +221,18 @@ describe("Admin catalog workspaces", { timeout: 30000 }, () => {
     );
   });
 
-  it("lets only Lecturers create or import topics, as the Backend does", async () => {
+  it("lets only Lecturers create topics, as the Backend does", async () => {
     view(<TopicsRoute />);
     await screen.findByText("Architecture");
     expect(screen.queryByRole("button", { name: "New topic" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Import Excel" })).not.toBeInTheDocument();
     expect(screen.getByText(/Lecturers add topics/)).toBeInTheDocument();
   });
 
   it("creates a topic with the current backend contract", async () => {
     const user = userEvent.setup();
     view(<TopicsRoute canCreate />);
-    expect(await screen.findByRole("button", { name: "Import Excel" })).toBeInTheDocument();
+    // Topics are created one at a time: there is no Excel import.
+    expect(screen.queryByRole("button", { name: "Import Excel" })).not.toBeInTheDocument();
     await screen.findByText("Architecture");
     await user.click(screen.getByRole("button", { name: "New topic" }));
 
@@ -252,6 +269,51 @@ describe("Admin catalog workspaces", { timeout: 30000 }, () => {
       expect(deleteStudentProfile).toHaveBeenCalledWith("u1"),
     );
     expect(changeEnrollmentStatus).not.toHaveBeenCalled();
+  });
+
+  it("changes the enrollment status of the selected student profiles", async () => {
+    const user = userEvent.setup();
+    view(<StudentProfilesRoute />);
+    await screen.findByText("HE180100 · Nguyen Minh Long");
+    expect(screen.queryByRole("region", { name: "Selected student profiles" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("checkbox", { name: "Select all student profiles on this page" }));
+    const bar = screen.getByRole("region", { name: "Selected student profiles" });
+    expect(within(bar).getByRole("status")).toHaveTextContent("1 profile selected");
+
+    await user.click(within(bar).getByLabelText("Set enrollment status of selected profiles"));
+    await user.click(screen.getByRole("option", { name: "Reserved" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Change status" }));
+    await waitFor(() => expect(changeEnrollmentStatus).toHaveBeenCalledWith("u1", "Reserved"));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Selected student profiles" })).not.toBeInTheDocument());
+  });
+
+  it("deletes the selected student profiles", async () => {
+    const user = userEvent.setup();
+    view(<StudentProfilesRoute />);
+    await screen.findByText("HE180100 · Nguyen Minh Long");
+    await user.click(screen.getByRole("checkbox", { name: "Select HE180100 · Nguyen Minh Long" }));
+    await user.click(within(screen.getByRole("region", { name: "Selected student profiles" })).getByRole("button", { name: "Delete 1" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete profiles" }));
+    await waitFor(() => expect(deleteStudentProfile).toHaveBeenCalledWith("u1"));
+  });
+
+  it("deletes the selected lecturer profiles one by one", async () => {
+    const user = userEvent.setup();
+    view(<LecturerProfilesRoute />);
+    const all = await screen.findByRole("checkbox", { name: "Select all lecturer profiles on this page" });
+    await user.click(all);
+    const bar = screen.getByRole("region", { name: "Selected lecturer profiles" });
+    expect(within(bar).getByRole("status")).toHaveTextContent("2 profiles selected");
+    await user.click(within(bar).getByRole("button", { name: "Delete 2" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("Delete 2 lecturer profiles?")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Delete profiles" }));
+    await waitFor(() => expect(deleteLecturerProfile).toHaveBeenCalledTimes(2));
+    expect(deleteLecturerProfile).toHaveBeenCalledWith("l1");
+    expect(deleteLecturerProfile).toHaveBeenCalledWith("l2");
   });
 
   it("lists universities for an admin and stays accessible", async () => {
