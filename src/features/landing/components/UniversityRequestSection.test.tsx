@@ -20,13 +20,9 @@ async function fillValid(user: ReturnType<typeof userEvent.setup>) {
   const type = (label: RegExp, value: string) => user.type(screen.getByLabelText(label), value);
   await type(/^University name/, "Trường Đại học Thử nghiệm");
   await type(/^University code or short name/, "TDHTN");
-  await type(/^Address/, "12 Nguyễn Văn Bảo");
   await type(/^Full name/, "Trần Văn Minh");
-  await type(/^Position or department/, "Phòng Đào tạo");
   await type(/^Email/, "minh@tdhtn.edu.vn");
   await type(/^Phone number/, "0987 654 321");
-  await type(/^Expected number of visually impaired students/, "8");
-  await type(/^Anything else we should know/, "Start in January.");
   await user.click(screen.getByRole("checkbox", { name: /I agree that LearnAble may use these details/ }));
 }
 
@@ -45,7 +41,21 @@ describe("Register your university (FR-62)", { timeout: 30000 }, () => {
     await expectNoAxeViolations(result.container);
   });
 
-  it("sends the request with every detail in the message and shows the confirmation", async () => {
+  it("asks only for the details needed to set the university up", () => {
+    render(<UniversityRequestSection />);
+    expect(screen.getAllByRole("textbox").map((box) => box.getAttribute("id"))).toEqual([
+      "register-universityName",
+      "register-universityCode",
+      "register-contactName",
+      "register-contactEmail",
+      "register-contactPhone",
+    ]);
+    for (const gone of [/^Address/, /^Website/, /^Position or department/, /^Expected number/, /^Subjects/, /^Anything else/]) {
+      expect(screen.queryByLabelText(gone)).not.toBeInTheDocument();
+    }
+  });
+
+  it("sends the request with the code and consent in the message and shows the confirmation", async () => {
     vi.mocked(submitContactRequest).mockResolvedValueOnce({
       requestId: "c72a28f5-0000-4000-8000-000000000000",
       status: "New",
@@ -59,7 +69,8 @@ describe("Register your university (FR-62)", { timeout: 30000 }, () => {
     const heading = await screen.findByRole("heading", { name: "Request sent" });
     expect(heading).toHaveFocus();
     expect(screen.getByText(/reply to minh@tdhtn.edu.vn/)).toBeInTheDocument();
-    expect(screen.getByText("C72A28F5")).toBeInTheDocument();
+    expect(screen.queryByText(/Request reference/)).not.toBeInTheDocument();
+    expect(screen.queryByText("C72A28F5")).not.toBeInTheDocument();
 
     const body = vi.mocked(submitContactRequest).mock.calls[0][0];
     expect(body).toMatchObject({
@@ -68,13 +79,15 @@ describe("Register your university (FR-62)", { timeout: 30000 }, () => {
       contactEmail: "minh@tdhtn.edu.vn",
       contactPhone: "0987654321",
     });
-    expect(parseRequestMessage(body.message)).toMatchObject({
+    expect(parseRequestMessage(body.message)).toEqual({
       universityCode: "TDHTN",
-      address: "12 Nguyễn Văn Bảo",
-      contactPosition: "Phòng Đào tạo",
-      expectedStudents: "8",
+      address: "",
+      website: "",
+      contactPosition: "",
+      expectedStudents: "",
+      subjects: "",
       consent: true,
-      notes: "Start in January.",
+      notes: "",
     });
 
     await user.click(screen.getByRole("button", { name: "Send another request" }));
