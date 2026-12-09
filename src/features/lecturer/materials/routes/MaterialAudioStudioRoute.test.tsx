@@ -214,3 +214,23 @@ it("keeps whole-document playback narration in one highlighted surface", async (
  expect(screen.queryByText("Playback reading guide")).not.toBeInTheDocument();
  playMedia.mockRestore(); pauseMedia.mockRestore();
 });
+
+it("tracks two regenerated pages together instead of restoring the first cancelled job", async () => {
+ sessionStorage.setItem("material-tts-batch:material-1", "old-batch");
+ const cancelled = pages.map(page => ({ jobId: `old-${page.slideId}`, slideId: page.slideId, audioVersion: 1, status: "Cancelled" }));
+ api.getMaterialTtsBatch.mockResolvedValue({ batchId: "old-batch", jobs: cancelled });
+ api.generateSlideAudio.mockImplementation(async slideId => ({ jobId: `new-${slideId}`, slideId, audioVersion: 2, status: "Pending" }));
+ api.getMaterialTtsJob.mockImplementation(async jobId => ({ jobId, slideId: jobId.replace("new-", ""), audioVersion: 2, status: "Pending" }));
+ view();
+ await screen.findByRole("textbox", { name: "Editable narration text for Page 1" });
+ await userEvent.click(screen.getByRole("button", { name: "Generate audio" }));
+ await waitFor(() => expect(api.generateSlideAudio).toHaveBeenCalledTimes(1));
+ await userEvent.click(screen.getByRole("button", { name: /Page 2,/ }));
+ await screen.findByRole("textbox", { name: "Editable narration text for Page 2" });
+ await userEvent.click(screen.getByRole("button", { name: "Generate audio" }));
+ await waitFor(() => {
+  const jobs = screen.getByLabelText("Audio jobs by page");
+  expect(within(jobs).getAllByText("Pending", { exact: false })).toHaveLength(2);
+  expect(within(jobs).queryByText("Cancelled", { exact: false })).not.toBeInTheDocument();
+ });
+});
