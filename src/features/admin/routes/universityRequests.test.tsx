@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { getAdminUsers, getUniversities, setUniversityActive, type AdminUser, type University } from "@/api/admin";
+import { createUser, getAdminUsers, getUniversities, setUniversityActive, type AdminUser, type University } from "@/api/admin";
 import {
   composeRequestMessage,
   getContactRequest,
@@ -205,22 +205,46 @@ describe("University setup checklist (FR-64)", { timeout: 30000 }, () => {
     expect(await screen.findByText("Approve the request first")).toBeInTheDocument();
   });
 
-  it("keeps Activate locked until the university, a Staff account and the sign-in hand-over are done", async () => {
+  it("keeps Activate locked until the university and a Staff account exist", async () => {
     vi.mocked(getContactRequest).mockResolvedValue(request("Contacted", `University: ${universityId} (TDHTN)`));
     vi.mocked(getUniversities).mockResolvedValue(page([university]));
     vi.mocked(getAdminUsers).mockResolvedValue(page([]));
     const result = view(`${detailPath}/setup`);
 
-    const step1 = await screen.findByRole("region", { name: /Step 1 of 4: University details/ });
+    const step1 = await screen.findByRole("region", { name: /Step 1 of 3: University details/ });
     expect(await within(step1).findByText("Done")).toBeInTheDocument();
-    const step2 = screen.getByRole("region", { name: /Step 2 of 4: Staff account/ });
+    const step2 = screen.getByRole("region", { name: /Step 2 of 3: Staff account/ });
     expect(await within(step2).findByText("No Staff account yet.")).toBeInTheDocument();
     expect(within(step2).getByLabelText("Full name")).toHaveValue("Trần Văn Minh");
     expect(within(step2).getByLabelText("Account code")).toHaveValue("TDHTN-STAFF1");
+    // The Backend makes the password and emails it, so there is no password field and no separate e-mail step.
+    expect(within(step2).queryByLabelText("Temporary password")).not.toBeInTheDocument();
+    expect(within(step2).queryByRole("button", { name: "Generate password" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /Sign-in details/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: /Step 3 of 3: Activate/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Activate university" })).toBeDisabled();
     expect(screen.getByText("Create at least one Staff account (step 2).")).toBeInTheDocument();
     expect(getAdminUsers).toHaveBeenCalledWith({ Role: "Staff", UniversityId: universityId, PageSize: 100 });
     await expectNoAxeViolations(result.container);
+  });
+
+  it("creates the Staff account without a password and says the sign-in details were emailed", async () => {
+    vi.mocked(getContactRequest).mockResolvedValue(request("Contacted", `University: ${universityId} (TDHTN)`));
+    vi.mocked(getUniversities).mockResolvedValue(page([university]));
+    vi.mocked(getAdminUsers).mockResolvedValue(page([]));
+    vi.mocked(createUser).mockResolvedValue(staffUser as Awaited<ReturnType<typeof createUser>>);
+    const user = userEvent.setup();
+    view(`${detailPath}/setup`);
+
+    const step2 = await screen.findByRole("region", { name: /Step 2 of 3: Staff account/ });
+    await within(step2).findByText("No Staff account yet.");
+    await user.click(within(step2).getByRole("button", { name: "Create Staff account" }));
+
+    await waitFor(() => expect(createUser).toHaveBeenCalledTimes(1));
+    const body = vi.mocked(createUser).mock.calls[0][0];
+    expect(body).toMatchObject({ universityId, role: "Staff", userCode: "TDHTN-STAFF1" });
+    expect(body).not.toHaveProperty("password");
+    expect(await within(step2).findByText(/The sign-in details were emailed to/)).toBeInTheDocument();
   });
 
   it("activates the university and closes the request as completed", async () => {

@@ -536,7 +536,8 @@ export type CreateUserBody = {
   phone?: string | null;
   email: string;
   userCode: string;
-  password: string;
+  /** Ignored by the current Backend, which creates the password and emails it to the account. */
+  password?: string;
   role: UserRole;
 };
 export type UpdateUserBody = {

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router";
-import { Circle, CircleCheck, KeyRound, Mail, Power } from "lucide-react";
+import { Circle, CircleCheck, MailCheck, Power } from "lucide-react";
 import {
   createUniversity,
   createUser,
@@ -34,10 +34,9 @@ import { useContactRequest } from "./UniversityRequestDetailRoute";
 
 const listPath = "/admin/university-requests";
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const TEMP_PASSWORD_MIN = 8;
 const optional = (value: string) => value.trim() || null;
 
-/** A readable temporary password: no look-alike characters, at least one of each kind. */
+/** A readable temporary password: no look-alike characters, at least one of each kind. Used by bulk setup. */
 export function temporaryPassword(random: (max: number) => number = (max) => crypto.getRandomValues(new Uint32Array(1))[0] % max) {
   const sets = ["ABCDEFGHJKLMNPQRSTUVWXYZ", "abcdefghijkmnpqrstuvwxyz", "23456789", "!@#$%"];
   const pick = (set: string) => set[random(set.length)];
@@ -72,7 +71,7 @@ function Step({
     >
       <h2 id={`setup-step-${number}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-lg font-bold">
         <Icon aria-hidden className="size-5 shrink-0" />
-        Step {number} of 4: {title}{" "}
+        Step {number} of 3: {title}{" "}
         <StatusBadge value={done ? "Done" : "Not done"} tone={done ? "success" : "neutral"} />
       </h2>
       <div className="mt-4 space-y-4">
@@ -84,7 +83,8 @@ function Step({
 
 /**
  * FR-64 — after approval, the admin opens the university to LearnAble: create
- * it, give it a Staff account, hand over the sign-in details, then activate
+ * it, give it a Staff account, then activate it. Creating the Staff account
+ * also sends its sign-in details: the Backend makes the password and emails
  * it. Each step's state comes from the server (the university, its Staff
  * accounts, and lines in the request's admin note), so any admin can leave
  * and carry on where the last one stopped.
@@ -141,7 +141,7 @@ export function UniversitySetupRoute() {
         (u) => u.code.toLowerCase() === newCode.toLowerCase(),
       );
       if (!found) throw new Error("The university was created but could not be found again. Reload the page.");
-      // It stays closed to sign-in until step 4.
+      // It stays closed to sign-in until step 3.
       if (found.status === "Active") await setUniversityActive(found.universityId, false);
       await saveNote(row!, { ...note, universityId: found.universityId, universityCode: found.code });
     },
@@ -174,21 +174,15 @@ export function UniversitySetupRoute() {
 
   const [staffDraft, setStaffDraft] = useState<Record<string, string> | null>(null);
   const [staffErrors, setStaffErrors] = useState<string[]>([]);
-  const [created, setCreated] = useState<{ name: string; email: string; password: string } | null>(null);
-  const addStaff = useAdminWrite<{ fullName: string; email: string; phone: string | null; userCode: string; password: string }>({
+  const [created, setCreated] = useState<{ name: string; email: string } | null>(null);
+  // No password is sent: the Backend creates one and emails the sign-in details to the account.
+  const addStaff = useAdminWrite<{ fullName: string; email: string; phone: string | null; userCode: string }>({
     resource: "users",
     action: "Create Staff account",
     mutationFn: async (body) => {
       await createUser({ ...body, universityId: university!.universityId, role: "Staff" });
     },
     onSuccess: () => setStaffDraft(null),
-  });
-  const markSent = useAdminWrite({
-    resource: contactRequestResource,
-    action: "Mark sign-in details as sent",
-    mutationFn: async () => {
-      await saveNote(row!, { ...note, signInDetailsSent: true });
-    },
   });
   const [activating, setActivating] = useState(false);
   const activate = useAdminWrite({
@@ -236,12 +230,11 @@ export function UniversitySetupRoute() {
     );
   }
 
-  const steps = [Boolean(university), staffRows.length > 0, note.signInDetailsSent];
+  const steps = [Boolean(university), staffRows.length > 0];
   const current = steps.findIndex((done) => !done);
   const missing = [
     !steps[0] && "Create the university (step 1).",
     !steps[1] && "Create at least one Staff account (step 2).",
-    !steps[2] && "Send the sign-in details and mark them as sent (step 3).",
   ].filter(Boolean) as string[];
 
   const submitUniversity = () => {
@@ -279,7 +272,6 @@ export function UniversitySetupRoute() {
     email: firstStaff ? row.contactEmail : "",
     phone: firstStaff ? row.contactPhone : "",
     userCode: `${university?.code ?? code}-STAFF${staffRows.length + 1}`.toUpperCase(),
-    password: "",
   };
   const submitStaff = () => {
     const values = Object.fromEntries(
@@ -289,12 +281,11 @@ export function UniversitySetupRoute() {
     if (!values.fullName) found.push("Full name is required.");
     if (!emailPattern.test(values.email)) found.push("Email must be a valid address.");
     if (!values.userCode) found.push("Account code is required.");
-    if (values.password.length < TEMP_PASSWORD_MIN) found.push(`Temporary password must be at least ${TEMP_PASSWORD_MIN} characters.`);
     setStaffErrors(found);
     if (found.length) return;
     addStaff.mutate(
-      { fullName: values.fullName, email: values.email, phone: optional(values.phone), userCode: values.userCode, password: values.password },
-      { onSuccess: () => setCreated({ name: values.fullName, email: values.email, password: values.password }) },
+      { fullName: values.fullName, email: values.email, phone: optional(values.phone), userCode: values.userCode },
+      { onSuccess: () => setCreated({ name: values.fullName, email: values.email }) },
     );
   };
   const universityError = (prefix: string) => universityErrors.find((e) => e.startsWith(prefix));
@@ -313,17 +304,17 @@ export function UniversitySetupRoute() {
       </PageHeading>
 
       <nav aria-label="Setup progress">
-        <ol className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-          {["University details", "Staff account", "Sign-in details", "Activate"].map((title, index) => {
-            const done = index < 3 ? steps[index] : false;
+        <ol className="grid gap-2 sm:grid-cols-3">
+          {["University details", "Staff account", "Activate"].map((title, index) => {
+            const done = index < 2 ? steps[index] : false;
             const Icon = done ? CircleCheck : Circle;
             return (
-              <li key={title} aria-current={index === (current === -1 ? 3 : current) ? "step" : undefined}>
+              <li key={title} aria-current={index === (current === -1 ? 2 : current) ? "step" : undefined}>
                 <a
                   href={`#setup-step-${index + 1}`}
                   className={cn(
                     "flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold hover:underline",
-                    index === (current === -1 ? 3 : current) ? "border-primary bg-secondary" : "border-border",
+                    index === (current === -1 ? 2 : current) ? "border-primary bg-secondary" : "border-border",
                   )}
                 >
                   <Icon aria-hidden className="size-4 shrink-0" />
@@ -393,7 +384,7 @@ export function UniversitySetupRoute() {
           >
             <p className="text-sm text-muted-foreground">
               Filled in from the request. Check it: the code cannot be changed once the university exists. The university
-              stays inactive, so nobody can sign in, until step 4.
+              stays inactive, so nobody can sign in, until step 3.
             </p>
             {universityErrors.length > 0 && (
               <Alert variant="destructive">
@@ -439,6 +430,7 @@ export function UniversitySetupRoute() {
       >
         <p className="text-sm text-muted-foreground">
           University Staff manage everything inside their university. The account is tied to {university?.code}.
+          LearnAble creates a password and emails the sign-in details to the address below.
         </p>
         {staffRows.length > 0 ? (
           <ul className="space-y-2">
@@ -457,11 +449,10 @@ export function UniversitySetupRoute() {
         )}
         {created && (
           <Alert>
-            <KeyRound aria-hidden />
+            <MailCheck aria-hidden />
             <AlertTitle>Account created for {created.name}</AlertTitle>
             <AlertDescription>
-              Temporary password: <span className="font-mono font-bold">{created.password}</span>. Send it to {created.email} in
-              step 3. It is not shown again after you leave this page.
+              The sign-in details were emailed to {created.email}. They can sign in once the university is activated.
             </AlertDescription>
           </Alert>
         )}
@@ -492,62 +483,13 @@ export function UniversitySetupRoute() {
             <TextField label="Phone" value={staffValue("phone", staffDefaults.phone)} onChange={(v) => setStaffDraft((o) => ({ ...(o ?? {}), phone: v }))} />
             <TextField label="Account code" value={staffValue("userCode", staffDefaults.userCode)} onChange={(v) => setStaffDraft((o) => ({ ...(o ?? {}), userCode: v }))} error={staffError("Account code")} />
           </div>
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="min-w-64 flex-1">
-              <TextField
-                label="Temporary password"
-                value={staffValue("password", "")}
-                onChange={(v) => setStaffDraft((o) => ({ ...(o ?? {}), password: v }))}
-                error={staffError("Temporary password")}
-              />
-            </div>
-            <Button type="button" variant="outline" onClick={() => setStaffDraft((o) => ({ ...(o ?? {}), password: temporaryPassword() }))}>
-              Generate password
-            </Button>
-          </div>
           <Button type="submit" disabled={addStaff.isPending}>
             {addStaff.isPending ? "Creating…" : "Create Staff account"}
           </Button>
         </form>
       </Step>
 
-      <Step
-        number={3}
-        title="Sign-in details"
-        done={steps[2]}
-        current={current === 2}
-        locked={staffRows.length ? undefined : "Available after step 2."}
-      >
-        <p>
-          LearnAble does not email sign-in details yet. Send each Staff account its email address and temporary password,
-          and ask them to change the password after signing in. They can sign in once the university is activated.
-        </p>
-        <ul className="space-y-2">
-          {staffRows.map((user) => (
-            <li key={user.userId}>
-              <a
-                href={`mailto:${user.email}?subject=${encodeURIComponent("Your LearnAble Staff account")}`}
-                className="inline-flex min-h-11 items-center gap-2 underline underline-offset-4"
-              >
-                <Mail aria-hidden className="size-4" />
-                Write to {user.fullName} ({user.email})
-              </a>
-            </li>
-          ))}
-        </ul>
-        {note.signInDetailsSent ? (
-          <p className="flex items-center gap-2 font-bold">
-            <CircleCheck aria-hidden className="size-5" />
-            Marked as sent.
-          </p>
-        ) : (
-          <Button onClick={() => markSent.mutate()} disabled={markSent.isPending}>
-            {markSent.isPending ? "Saving…" : "Mark sign-in details as sent"}
-          </Button>
-        )}
-      </Step>
-
-      <Step number={4} title="Activate" done={false} current={current === -1}>
+      <Step number={3} title="Activate" done={false} current={current === -1}>
         <p>Activating lets the Staff accounts sign in and closes this request as completed.</p>
         {missing.length > 0 && (
           <div id="activate-missing">
