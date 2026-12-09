@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ApiFailure, request, requestBlob } from "@/api/client";
+import { ApiFailure, envelopeFailure, request, requestBlob } from "@/api/client";
 import { pageSchema, queryString, type ReadFilters } from "@/api/catalog";
 import { fetchAllPages } from "@/api/pagination";
 
@@ -29,7 +29,7 @@ async function unwrap<T extends z.ZodTypeAny>(
 
 async function command(path: string, init: RequestInit & { json?: unknown }) {
   const response = await request(path, envelope(z.unknown()), init);
-  if (!response.success) throw new ApiFailure({ kind: "server", status: 200 });
+  if (!response.success) throw envelopeFailure(response);
   return response.data;
 }
 

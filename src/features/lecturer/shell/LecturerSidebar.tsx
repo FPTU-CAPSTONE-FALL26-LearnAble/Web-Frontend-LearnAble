@@ -109,6 +109,7 @@ export function LecturerSidebar({
   const unreadNotifications = useQuery({
     queryKey: ["my-notifications", "unread-count"],
     queryFn: getUnreadNotificationCount,
+    refetchInterval: 30_000,
     staleTime: 30_000,
   });
   const queryClient = useQueryClient();

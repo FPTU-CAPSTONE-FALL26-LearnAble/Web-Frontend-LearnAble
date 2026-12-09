@@ -48,3 +48,15 @@ describe("NotificationsRoute", () => {
     expect(await screen.findByRole("link", { name: "Open" })).toHaveAttribute("href", "/lecturer/exams");
   });
 });
+
+it("maps self-paced Practice notifications to the FE grading dialog", () => {
+ const id = "11111111-1111-4111-8111-111111111111";
+ expect(notificationTarget(item({ notificationType: "PracticeSubmissionNeedsGrading", actionUrl: `/api/v1/lecturer/practice-attempts/${id}/grading` }), "/lecturer/notifications")).toBe(`/lecturer/notifications?practiceAttemptId=${id}`);
+});
+it("preserves the session identity for scheduled Practice grading", () => {
+ const session = "11111111-1111-4111-8111-111111111111", attempt = "22222222-2222-4222-8222-222222222222";
+ expect(notificationTarget(item({ notificationType: "PracticeSubmissionNeedsGrading", actionUrl: `/api/v1/lecturer/practice-sessions/${session}/attempts/${attempt}/grading` }), "/lecturer/notifications")).toBe(`/lecturer/notifications?practiceAttemptId=${attempt}&practiceSessionId=${session}`);
+});
+it("does not navigate a malformed Practice notification to an API endpoint", () => {
+ expect(notificationTarget(item({ notificationType: "PracticeSubmissionNeedsGrading", actionUrl: "/api/v1/bad" }), "/lecturer/notifications")).toBeNull();
+});
