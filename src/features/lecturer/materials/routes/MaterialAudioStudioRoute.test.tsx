@@ -6,10 +6,11 @@ import { MaterialAudioStudioRoute } from "./MaterialAudioStudioRoute";
 const api = vi.hoisted(() => ({
  getMaterialPlacement: vi.fn(), getMaterialTtsSlides: vi.fn(), getMaterialAudioInfo: vi.fn(), getMaterialFileLink: vi.fn(), getMaterialTtsOptions: vi.fn(), getMaterialTtsAgents: vi.fn(), getSlideAudioVersions: vi.fn(),
  updateSlideTtsText: vi.fn(), generateSlideAudio: vi.fn(), regenerateSlideAudio: vi.fn(), generateMaterialAudio: vi.fn(), getMaterialTtsJob: vi.fn(), getMaterialTtsBatch: vi.fn(),
- replaceLearningMaterialFile: vi.fn(), approveSlideAudio: vi.fn(), cancelMaterialTtsJob: vi.fn(), getSlideAudioPlayback: vi.fn(),
+ replaceLearningMaterialFile: vi.fn(), approveSlideAudio: vi.fn(), cancelMaterialTtsJob: vi.fn(), getSlideAudioPlayback: vi.fn(), publishLearningMaterial: vi.fn(), toast: vi.fn(),
 }));
 vi.mock("@/api/materialTts", () => api);
-vi.mock("@/api/lecturer", () => ({ replaceLearningMaterialFile: api.replaceLearningMaterialFile, publishLearningMaterial: vi.fn() }));
+vi.mock("@/api/lecturer", () => ({ replaceLearningMaterialFile: api.replaceLearningMaterialFile, publishLearningMaterial: api.publishLearningMaterial }));
+vi.mock("@/shared/ui/primitives/toast", () => ({ toast: api.toast }));
 let pages: { slideId: string; slideNumber: number; originalText: string; ttsText: string; audioVersions: never[] }[];
 beforeEach(() => {
  vi.clearAllMocks(); sessionStorage.clear();
@@ -28,6 +29,47 @@ function view() {
  const result = render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
  return { ...result, client };
 }
+it("confirms publish immediately while the refresh waits and keeps the published status", async () => {
+ api.getMaterialTtsSlides.mockResolvedValue(pages.map(page => ({ ...page, publishedAudioId: `approved-${page.slideId}` })));
+ api.publishLearningMaterial.mockResolvedValue(undefined);
+ view();
+ const publish = await screen.findByRole("button", { name: "Publish material" });
+ await waitFor(() => expect(publish).toBeEnabled());
+ // A slow or temporarily stale GET must not delay confirmation of a successful PATCH.
+ let finishRefresh!: (value: object) => void;
+ api.getMaterialAudioInfo.mockImplementationOnce(() => new Promise(resolve => { finishRefresh = resolve; }));
+ await userEvent.click(publish);
+ await waitFor(() => expect(api.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Material published", variant: "success" })));
+ expect(within(screen.getByRole("status", { name: "Publication status" })).getByText("Published")).toBeInTheDocument();
+ expect(screen.getByRole("button", { name: "Material published" })).toBeDisabled();
+ await act(async () => finishRefresh({ title: "Test document", fileName: "test.pdf", materialType: "pdf", status: "Draft" }));
+ expect(within(screen.getByRole("status", { name: "Publication status" })).getByText("Published")).toBeInTheDocument();
+ expect(api.publishLearningMaterial).toHaveBeenCalledWith("material-1");
+});
+
+it("shows an already published material after reopening without another publish request", async () => {
+ api.getMaterialAudioInfo.mockResolvedValue({ title: "Published lesson", fileName: "test.pdf", materialType: "pdf", status: "Published" });
+ const first = view();
+ expect(await screen.findByRole("button", { name: "Material published" })).toBeDisabled();
+ expect(within(screen.getByRole("status", { name: "Publication status" })).getByText("Published")).toBeInTheDocument();
+ first.unmount(); view();
+ expect(await screen.findByRole("button", { name: "Material published" })).toBeDisabled();
+ expect(api.publishLearningMaterial).not.toHaveBeenCalled();
+ expect(api.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: "Material published" }));
+});
+
+it("keeps the draft status and allows retry when publishing fails", async () => {
+ api.getMaterialTtsSlides.mockResolvedValue(pages.map(page => ({ ...page, publishedAudioId: `approved-${page.slideId}` })));
+ api.publishLearningMaterial.mockRejectedValue(new Error("Publish failed"));
+ view();
+ const publish = await screen.findByRole("button", { name: "Publish material" });
+ await waitFor(() => expect(publish).toBeEnabled());
+ await userEvent.click(publish);
+ await waitFor(() => expect(api.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Material could not be published", variant: "error" })));
+ expect(within(screen.getByRole("status", { name: "Publication status" })).getByText("Draft")).toBeInTheDocument();
+ expect(publish).toBeEnabled();
+ expect(api.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: "Material published" }));
+});
 it("saves edited narration before generating and restores the saved content after remount", async () => {
  const first = view(); const editor = await screen.findByRole("textbox", { name: "Editable narration text for Page 1" });
  fireEvent.change(editor, { target: { value: "Edited text\nwith exact spacing." } });
