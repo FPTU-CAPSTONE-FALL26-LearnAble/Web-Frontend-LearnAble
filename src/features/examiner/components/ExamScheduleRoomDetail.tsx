@@ -1,3 +1,4 @@
+import { ExamStudentStatus } from "./ExamStudentStatus";
 import { ChoiceSelect } from "@/components/workbench/Fields";
 import { saveRoomPeopleDraft, useRoomPeopleDraft } from "@/features/examiner/workflow/roomPeopleDraft";
 import { useIsMutating } from "@tanstack/react-query";
@@ -7,6 +8,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Armchair, ArrowLeft, CalendarDays, CheckCircle2, Clock, DoorOpen, Upload, UserRound, Users, XCircle } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
 import { getRoomSeats } from "@/api/admin";
+import { getExamGradebook } from "@/api/grading";
+import { fetchAllPages } from "@/api/pagination";
 import {
   addExamEnrollments,
   updateExamEnrollment,
@@ -81,7 +84,6 @@ const statusLook: Record<string, { label: string; className: string; note: strin
   Cancelled: { label: "Cancelled", className: "border-destructive/40 bg-destructive/10 text-destructive", note: "This schedule was cancelled and is kept for the record." },
 };
 
-const attendanceWords: Record<string, string> = { Registered: "Registered", Active: "Registered", NotCheckedIn: "Not checked in", Present: "Present", Absent: "Absent", CheckedOut: "Checked out", Cancelled: "Cancelled" };
 
 function when(startsAt: string, now = new Date()) {
   const start = new Date(startsAt).getTime();
@@ -136,6 +138,19 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
     return verified;
   }, enabled: !embedded && schedule.data?.status === "Draft", retry: false, meta: { silent: true } });
   const enrollments = useQuery({ queryKey: ["examiner", "shared-room", scheduleId, "enrollments"], queryFn: () => getExamEnrollments(scheduleId), enabled: Boolean(scheduleId), refetchInterval: 15_000 });
+  // Older enrollment responses omit MSSV; the schedule gradebook includes each
+  // enrolled student's userCode even before they start an attempt.
+  const missingStudentIds = (enrollments.data ?? []).filter(student => !/cancel/i.test(student.status) && !student.studentCode?.trim()).map(student => student.studentId).sort();
+  const needsStudentCodes = missingStudentIds.length > 0;
+  const studentCodes = useQuery({
+    queryKey: ["examiner", "shared-room", scheduleId, "student-codes", missingStudentIds],
+    queryFn: () => fetchAllPages(async (page, size) => (await getExamGradebook(scheduleId, page, size)).results),
+    enabled: Boolean(scheduleId) && needsStudentCodes,
+    staleTime: 5 * 60_000,
+    retry: false,
+    meta: { silent: true },
+  });
+  const codeByStudent = new Map(studentCodes.data?.items.map(student => [student.studentId, student.userCode?.trim()]));
   const invigilators = useQuery({ queryKey: ["examiner", "shared-room", scheduleId, "invigilators"], queryFn: () => getExamInvigilators(scheduleId), enabled: Boolean(scheduleId), refetchInterval: 15_000 });
   const seating = useQuery({ queryKey: ["examiner", "shared-room", scheduleId, "seating"], queryFn: () => getExamSeating(scheduleId), enabled: Boolean(scheduleId), refetchInterval: 15_000 });
   const validation = useQuery({ queryKey: ["examiner", "shared-room", scheduleId, "validation"], queryFn: () => getScheduleValidation(scheduleId), enabled: Boolean(scheduleId) && schedule.data?.status === "Draft", refetchInterval: 15_000 });
@@ -284,6 +299,7 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
   const activeInvigilators = (invigilators.data ?? []).filter(lecturer => !/cancel/i.test(lecturer.status ?? ""));
   // Drafts retain deselected candidates for re-selection; published rooms show active assignments only.
   const visibleInvigilators = item.status === "Draft" ? invigilators.data ?? [] : activeInvigilators;
+  const statusByStudent = new Map(students.map(student => [student.studentId, student.status]));
   const seatByStudent = new Map((seating.data ?? []).map((seat) => [seat.studentId, seat]));
   // Publication checks describe draft readiness, not problems with a running room.
   const problems = item.status === "Draft" ? validation.data?.errors ?? [] : [];
@@ -389,6 +405,7 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
               <div className="flex flex-wrap gap-2"><Button size="sm" className="min-h-11" type="button" variant="outline" disabled={template.isPending || importStudents.isPending} onClick={() => template.mutate("students")}>Student template</Button><input ref={studentFileRef} className="sr-only" type="file" accept=".xlsx" aria-label="Choose student import file" disabled={importStudents.isPending} onChange={(event) => { const file = event.target.files?.[0]; if (file) importStudents.mutate(file); }} /><button className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 text-sm font-medium text-foreground transition-colors hover:border-primary hover:bg-primary hover:text-primary-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50" type="button" disabled={importStudents.isPending || !enrollments.isSuccess} onClick={() => studentFileRef.current?.click()}><Upload aria-hidden className="size-4" />{importStudents.isPending ? "Importing…" : "Import students"}</button></div>
             </> : null}
             {importStudents.isPending ? <p role="status" className="text-sm font-medium text-primary">Updating students and assigning seats…</p> : null}
+            {needsStudentCodes && studentCodes.isError ? <p role="status" className="text-sm text-muted-foreground">Some student codes are unavailable. <Button size="exam-compact" variant="outline" onClick={() => void studentCodes.refetch()}>Retry student codes</Button></p> : null}
             {importStudents.isSuccess ? <p role="status" className="break-words text-sm font-medium text-success-foreground">Student list saved from {importStudents.variables?.name ?? "the latest file"}.</p> : null}
           </header>
           {importStudents.isError ? <div role="alert" className="max-h-64 overflow-auto whitespace-pre-line border-b border-destructive p-5 text-sm text-destructive">{importErrorText(importStudents.error)}</div> : null}
@@ -399,12 +416,13 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
               <tbody>
                 {students.map((student) => {
                   const seat = seatByStudent.get(student.studentId);
+                  const studentCode = student.studentCode?.trim() || codeByStudent.get(student.studentId);
                   return (
                     <tr key={student.enrollmentId} className="border-b border-border last:border-0">
                       {item.status === "Draft" ? <td className="pl-5"><label className="flex min-h-11 min-w-11 items-center"><input type="checkbox" aria-label={`Include ${student.studentName ?? student.studentCode ?? "student"}`} checked={selectedStudents?.has(student.studentId) ?? true} disabled={savePeople.isPending || importStudents.isPending || importInvigilators.isPending} onChange={(event) => { const next = new Set(selectedStudents ?? students.map((entry) => entry.studentId)); if (event.target.checked) next.add(student.studentId); else next.delete(student.studentId); saveSelection("students", next); }} className="size-4 accent-primary" /></label></td> : null}
-                      <td className="px-5 py-4"><div className="flex items-center gap-4"><StudentPortrait studentId={student.studentId} name={student.studentName} src={student.avatarUrl} /><div className="min-w-0 space-y-1"><p className="font-semibold">{student.studentName ?? "Student"}</p>{student.studentCode ? <p className="text-xs text-muted-foreground">{student.studentCode}</p> : null}{student.extraTimeMinutes > 0 ? <p className="text-xs font-medium text-primary">+{student.extraTimeMinutes} min</p> : null}{student.accommodationNotes ? <p className="max-w-xs break-words text-xs leading-relaxed text-muted-foreground">{student.accommodationNotes}</p> : null}</div></div></td>
+                      <td className="px-5 py-4"><div className="flex items-center gap-4"><StudentPortrait studentId={student.studentId} name={student.studentName} src={student.avatarUrl} /><div className="min-w-0 space-y-1"><p className="font-semibold">{student.studentName ?? "Student"}</p><p className="text-xs text-muted-foreground">{studentCode && studentCode !== "Not available" ? studentCode : studentCodes.isFetching ? "Loading student code…" : "Student code unavailable"}</p>{student.extraTimeMinutes > 0 ? <p className="text-xs font-medium text-primary">+{student.extraTimeMinutes} min</p> : null}{student.accommodationNotes ? <p className="max-w-xs break-words text-xs leading-relaxed text-muted-foreground">{student.accommodationNotes}</p> : null}</div></div></td>
                       <td className="px-3 py-3 font-semibold tabular-nums">{seat?.seatCode ?? "—"}</td>
-                      <td className="px-5 py-3 text-right"><Badge variant="outline">{attendanceWords[student.status] ?? student.status}</Badge></td>
+                      <td className="px-5 py-3 text-right"><ExamStudentStatus status={student.status} /></td>
                     </tr>
                   );
                 })}
@@ -433,6 +451,7 @@ export function ExamScheduleRoomDetail({ roomScheduleId, embedded = false }: { r
       {!seating.isError && !roomSeats.isError && !seating.isPending ? (
         <section className="rounded-2xl border border-border bg-card p-5">
           <SeatingPlan
+            studentStatus={student => statusByStudent.get(student.studentId)}
             rooms={[planRoom]}
             seatsByRoom={{ [item.examRoomId]: roomSeats.data }}
             studentName={(student) => student.studentName ?? "Student"}

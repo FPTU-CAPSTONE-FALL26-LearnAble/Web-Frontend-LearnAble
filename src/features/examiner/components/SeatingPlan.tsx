@@ -1,3 +1,4 @@
+import { ExamStudentStatus, examStudentStatus } from "./ExamStudentStatus";
 import { useState } from "react";
 import { Armchair, LayoutGrid, List } from "lucide-react";
 import type { BulkExamSchedulePlan } from "@/api/exams";
@@ -47,17 +48,20 @@ const shortName = (name: string) => name.split(/\s+/).filter(Boolean).slice(-2).
  * Where each student sits in each room, drawn by row and column. Shown once the allocation check is
  * done, so the examiner can see the room before the schedules are created.
  */
-export function SeatingPlan({ rooms, seatsByRoom, studentName, roomName }: {
+export function SeatingPlan({ rooms, seatsByRoom, studentName, roomName, studentStatus }: {
   rooms: PlanRoom[];
   seatsByRoom: Record<string, SeatInfo[] | undefined>;
   studentName: (student: Assigned) => string;
   roomName: (room: PlanRoom) => string;
+  studentStatus?: (student: Assigned) => string | null | undefined;
 }) {
   const [chosen, setChosen] = useState(rooms[0]?.roomId ?? "");
   const [view, setView] = useState<"diagram" | "list">("diagram");
   const room = rooms.find((item) => item.roomId === chosen) ?? rooms[0];
   if (!room) return null;
   const grid = buildSeatGrid(room, seatsByRoom[room.roomId]);
+  const statusOf = (cell: Cell) => cell.student ? studentStatus?.(cell.student) || "Seated" : cell.isAvailable ? "Free" : "NotUsable";
+  const legend = [...new Set(grid.cells.map(statusOf))];
   const sorted = [...grid.cells].sort((a, b) => a.rowNumber - b.rowNumber || a.columnNumber - b.columnNumber);
 
   return (
@@ -99,6 +103,7 @@ export function SeatingPlan({ rooms, seatsByRoom, studentName, roomName }: {
             {grid.cells.map((cell) => {
               const name = cell.student ? studentName(cell.student) : "";
               const state = cell.student ? "taken" : cell.isAvailable ? "free" : "blocked";
+              const status = examStudentStatus(statusOf(cell));
               const label = `Seat ${cell.seatCode ?? `row ${cell.rowNumber}, column ${cell.columnNumber}`}, ${cell.student ? name : state === "free" ? "free" : "not usable"}`;
               return (
                 <li
@@ -106,18 +111,17 @@ export function SeatingPlan({ rooms, seatsByRoom, studentName, roomName }: {
                   aria-label={label}
                   title={label}
                   style={{ gridRow: cell.rowNumber - grid.firstRow + 1, gridColumn: cell.columnNumber - grid.firstColumn + 1 }}
-                  className={`flex min-h-16 flex-col items-center justify-center rounded-lg border px-1 py-1.5 text-center text-xs ${state === "taken" ? "border-success-border bg-success text-success-foreground" : state === "free" ? "border-border bg-background" : "border-dashed border-border bg-muted text-muted-foreground"}`}
+                  className={`flex min-h-16 flex-col items-center justify-center rounded-lg border px-1 py-1.5 text-center text-xs ${status.color}`}
                 >
                   <span className="font-bold">{cell.seatCode ?? `${cell.rowNumber}-${cell.columnNumber}`}</span>
-                  {state === "taken" ? <span className="w-full truncate font-medium">{shortName(name) || initials(name)}</span> : <span>{state === "free" ? "Free" : "Not usable"}</span>}
+                  {state === "taken" ? <span className="w-full truncate font-medium">{shortName(name) || initials(name)}</span> : <span>{status.label}</span>}
+                  {cell.student && studentStatus ? <span className="mt-1 text-xs">{status.label}</span> : null}
                 </li>
               );
             })}
           </ul>
           <ul aria-label="Legend" className="flex flex-wrap gap-4 text-xs text-muted-foreground">
-            <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded border border-success-border bg-success" />Seated</li>
-            <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded border border-border bg-background" />Free</li>
-            <li className="flex items-center gap-2"><span aria-hidden className="size-3 rounded border border-dashed border-border bg-muted" />Not usable</li>
+            {legend.map(value => { const status = examStudentStatus(value); return <li key={value} className="flex items-center gap-2"><span aria-hidden className={`size-3 rounded border ${status.color}`} />{status.label}</li>; })}
           </ul>
         </>
       ) : !grid.cells.length ? (
@@ -134,7 +138,7 @@ export function SeatingPlan({ rooms, seatsByRoom, studentName, roomName }: {
                 <tr key={cell.seatId} className="border-t border-border">
                   <td className="px-4 py-3 font-semibold">{cell.seatCode ?? `${cell.rowNumber}-${cell.columnNumber}`}</td>
                   <td className="px-4 py-3">{cell.student ? studentName(cell.student) : "—"}</td>
-                  <td className={`px-4 py-3 text-sm ${cell.student ? "font-semibold text-success-foreground" : "text-muted-foreground"}`}>{cell.student ? "Seated" : cell.isAvailable ? "Free" : "Not usable"}</td>
+                  <td className="px-4 py-3"><ExamStudentStatus status={statusOf(cell)} /></td>
                 </tr>
               ))}
             </tbody>

@@ -37,6 +37,8 @@ export const gradebookSchema = z.object({
   unreviewed: z.number(), canRelease: z.boolean(), blockingReasons: z.array(z.string()).nullish().transform((value) => value ?? []), releasedAt: z.string().nullable(), releasedBy: z.string().nullable(),
   unconfirmedMarking: z.number().default(0),
   pendingIntegrityReviews: z.number().default(0), invalidated: z.number().default(0),
+  canApproveAndRelease: z.boolean().optional(),
+  approveAndReleaseBlockingReasons: z.array(z.string()).nullish(),
 });
 export type ExamGradebook = z.infer<typeof gradebookSchema>;
 

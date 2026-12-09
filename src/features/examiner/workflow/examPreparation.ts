@@ -25,6 +25,8 @@ export type ExamPreparationDraft = {
   scoringPolicy: "AllOrNothing";
   cameraRequired: boolean;
   cameraUnavailablePolicy: "Block" | "AllowWithFlag" | "Allow";
+  /** Suggestions persisted with the draft so returning to setup still distinguishes custom text. */
+  automaticPaper?: { code: string; name: string; title: string };
   paperCode: string;
   paperName: string;
   paperScenario: string;

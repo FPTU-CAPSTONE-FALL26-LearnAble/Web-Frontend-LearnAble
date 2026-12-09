@@ -19,6 +19,12 @@ const students = [0, 0.49, 0.5, 9.5, 10].map((normalizedScore, i) => ({
   reportCount: 0,
 })) as ReportStudent[];
 describe("report workbook and score analysis", () => {
+  it("counts server-finalized eligible absence zeros without treating unfinished students as zero", () => {
+    const finalized = { attemptId: null, attemptStatus: null, gradingStatus: null, participationStatus: "Absent", scoreEligible: true, totalScore: 0, maxScore: 10 } as ReportStudent;
+    const pending = { ...finalized, gradingStatus: null, scoreEligible: false, totalScore: null };
+    expect(scoreDistribution([finalized, pending]).bins[0].count).toBe(1);
+    expect(reportChartGroups(reportFixture(), [finalized, pending]).grading[0].count).toBe(1);
+  });
   it("assigns boundaries once, includes score 10, and skips ineligible results", () => {
     const result = scoreDistribution([
       ...students,

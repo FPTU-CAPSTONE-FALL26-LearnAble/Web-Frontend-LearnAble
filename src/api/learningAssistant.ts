@@ -265,18 +265,6 @@ export async function askAssistant(
   );
 }
 
-/**
- * The same question endpoint, held to the course materials. Live voice asks
- * through this: a spoken question never carries a web topic the student chose.
- */
-export function askAssistantInCourse(
-  conversationId: string,
-  message: string,
-  signal?: AbortSignal,
-): Promise<AssistantMessage> {
-  return postQuestion(conversationId, { message, searchMode: "course_only" }, signal);
-}
-
 async function postQuestion(
   conversationId: string,
   body: { message: string; searchMode?: string; publicSearchQuery?: string },
@@ -358,9 +346,8 @@ export type AssistantRealtimeSession = {
  * POST …/realtime/sessions — exchanges the browser's audio SDP offer for the
  * Backend's WebRTC answer (`AssistantRealtimeSessionResponseModel`).
  *
- * This is the signalling step only. Each spoken question is then answered
- * through `askAssistantInCourse` and handed back over the data channel; see
- * `useRealtimeVoice`.
+ * The client data channel bridges ask_course_assistant calls to the current
+ * conversation messages endpoint before requesting a spoken response.
  */
 export async function startAssistantRealtimeSession(
   conversationId: string,

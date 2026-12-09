@@ -59,6 +59,7 @@ describe("grading API", () => {
       submitted: 1, ungraded: 0, needsManual: 0, unreviewed: 0, canRelease: false,
       blockingReasons: null, releasedAt: null, releasedBy: null, unconfirmedMarking: 0,
       pendingIntegrityReviews: 1, invalidated: 0,
+      canApproveAndRelease: false, approveAndReleaseBlockingReasons: ["INTEGRITY_REVIEW_PENDING"],
       results: {
         items: [{
           enrollmentId: "enrollment-1", studentId: "student-1", userCode: null, fullName: null,
@@ -74,6 +75,8 @@ describe("grading API", () => {
 
     expect(gradebookSchema.parse(currentGradebook)).toMatchObject({
       pendingIntegrityReviews: 1,
+      canApproveAndRelease: false,
+      approveAndReleaseBlockingReasons: ["INTEGRITY_REVIEW_PENDING"],
       blockingReasons: [],
       results: { items: [{ fullName: "Unknown student", participationLabel: "Submitted", integrityStatus: "PendingReview" }] },
     });

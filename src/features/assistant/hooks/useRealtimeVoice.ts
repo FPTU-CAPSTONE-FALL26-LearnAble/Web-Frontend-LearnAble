@@ -1,40 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  askAssistantInCourse,
-  startAssistantRealtimeSession,
-  type AssistantMessage,
-} from "@/api/learningAssistant";
-import { VOICE_CHANNEL, createVoiceBridge } from "@/features/assistant/hooks/voiceBridge";
+import { askAssistant, startAssistantRealtimeSession, type AssistantMessage } from "@/api/learningAssistant";
+import { ApiFailure } from "@/api/client";
+import { createRealtimeBridge, type VoiceDiagnostic } from "./realtimeBridge";
 
-/**
- * Live voice with the assistant over WebRTC: the microphone goes up, the
- * assistant's voice comes back, with no "send" step in between.
- *
- * Signalling is microphone, SDP offer, the Backend's answer
- * (`POST …/realtime/sessions`), remote audio. Each spoken question then comes
- * back over the data channel and is answered through the conversation's
- * messages API; see `voiceBridge`.
- */
-
+/** WebRTC signalling, a course-authorized tool bridge, and remote audio playback. */
 export type RealtimeState = "idle" | "connecting" | "live";
-export type RealtimeFailure = "unsupported" | "denied" | "failed" | "lost" | "answer";
-
-/**
- * Connection diagnostics in the browser console: on in development, and
- * anywhere after `localStorage.setItem("learnable.debug.voice", "1")`. Only
- * states and event names are written — never the SDP, a token or what was said.
- */
-function voiceLog(event: string, detail?: unknown) {
-  let enabled = import.meta.env.DEV && import.meta.env.MODE !== "test";
-  try {
-    enabled ||= window.localStorage.getItem("learnable.debug.voice") === "1";
-  } catch {
-    // Storage can be blocked; the default stands.
-  }
-  if (!enabled) return;
-  if (detail === undefined) console.info(`[live voice] ${event}`);
-  else console.info(`[live voice] ${event}`, detail);
-}
+export type RealtimeFailure = "unsupported" | "denied" | "failed" | "lost";
 
 /** How long to wait for ICE candidates before sending the offer as it is. */
 const ICE_WAIT_MS = 3000;
@@ -63,14 +34,16 @@ function iceGathered(connection: RTCPeerConnection): Promise<void> {
 type Meter = () => number;
 type Live = {
   connection: RTCPeerConnection;
-  channel: RTCDataChannel | null;
-  bridge: { close: () => void } | null;
   stream: MediaStream;
   player: HTMLAudioElement;
   /** Loudness meters for the orb; absent where Web Audio is not available. */
   audio: AudioContext | null;
   input: Meter | null;
   output: Meter | null;
+  channel: RTCDataChannel | null;
+  abort: AbortController;
+  disposeBridge?: () => void;
+  timer?: ReturnType<typeof setTimeout>;
 };
 
 function audioContext(): AudioContext | null {
@@ -104,29 +77,28 @@ type StartOptions = {
   /** Resolves the conversation to talk in, creating it when there is none yet. */
   conversation: () => Promise<string>;
   onLive?: () => void;
-  /** An answer the Backend approved for a spoken question, to show in writing. */
-  onAnswer?: (conversationId: string, question: string, answer: AssistantMessage) => void;
   onFailure?: (failure: RealtimeFailure) => void;
+  onAnswer?: (question: string, answer: AssistantMessage, conversationId: string) => void;
 };
 
 export function useRealtimeVoice() {
   const [state, setState] = useState<RealtimeState>("idle");
   const [failure, setFailure] = useState<RealtimeFailure | null>(null);
   const live = useRef<Live | null>(null);
+  const [diagnostics, setDiagnostics] = useState<VoiceDiagnostic[]>([]);
+  const [playbackBlocked, setPlaybackBlocked] = useState(false);
+  const log = useCallback((event: string, detail?: string) => setDiagnostics((current) => [...current.slice(-99), { at: new Date().toISOString(), event, ...(detail ? { detail } : {}) }]), []);
   /** Bumped by every start and stop, so an abandoned start cleans up after itself. */
   const run = useRef(0);
 
   const release = useCallback((target: Live | null) => {
     if (!target) return;
-    target.bridge?.close();
-    if (target.channel) {
-      target.channel.onmessage = null;
-      target.channel.onopen = null;
-      target.channel.onclose = null;
-      target.channel.close();
-    }
-    target.connection.onconnectionstatechange = null;
+    target.abort.abort();
+    clearTimeout(target.timer);
+    target.disposeBridge?.();
+    if (target.channel) { target.channel.onopen = null; target.channel.onclose = null; target.channel.onerror = null; target.channel.close(); }
     target.connection.oniceconnectionstatechange = null;
+    target.connection.onconnectionstatechange = null;
     target.connection.ontrack = null;
     target.stream.getTracks().forEach((track) => track.stop());
     target.connection.close();
@@ -140,107 +112,117 @@ export function useRealtimeVoice() {
     release(live.current);
     live.current = null;
     setState("idle");
-  }, [release]);
+    setPlaybackBlocked(false);
+    log("session.stopped");
+  }, [release, log]);
 
   const start = useCallback(
-    async ({ conversation, onLive, onAnswer, onFailure }: StartOptions) => {
+    async ({ conversation, onLive, onFailure, onAnswer }: StartOptions) => {
       const mine = ++run.current;
       release(live.current);
       live.current = null;
+      setDiagnostics([]);
+      setPlaybackBlocked(false);
       const fail = (reason: RealtimeFailure) => {
         if (mine !== run.current) return;
-        voiceLog(`stopped: ${reason}`);
+        run.current += 1;
         release(live.current);
         live.current = null;
         setState("idle");
         setFailure(reason);
+        log("session.failed", reason);
         onFailure?.(reason);
       };
       setFailure(null);
       if (!isRealtimeVoiceSupported()) return fail("unsupported");
       setState("connecting");
-
+      log("microphone.requested");
       let stream: MediaStream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        log("microphone.granted");
       } catch (error) {
-        const name = error instanceof DOMException ? error.name : "";
-        voiceLog("microphone error", name || "unknown");
+        const name = error instanceof DOMException ? error.name : "UnknownError";
+        log("microphone.failed", ["NotAllowedError", "SecurityError", "NotFoundError", "NotReadableError"].includes(name) ? name : "UnknownError");
         return fail(name === "NotAllowedError" || name === "SecurityError" ? "denied" : "failed");
       }
-      const connection = new RTCPeerConnection();
-      const player = new Audio();
-      player.autoplay = true;
-      // Only an approved answer is heard; the bridge unmutes for it.
-      player.muted = true;
-      const audio = audioContext();
-      const current: Live = {
-        connection,
-        channel: null,
-        bridge: null,
-        stream,
-        player,
-        audio,
-        input: meter(audio, stream),
-        output: null,
-      };
-      if (mine !== run.current) return release(current);
-      live.current = current;
-
+      if (mine !== run.current) { stream.getTracks().forEach((track) => track.stop()); return; }
       try {
+        const connection = new RTCPeerConnection();
+        const player = new Audio();
+        player.autoplay = true;
+        const audio = audioContext();
+        const current: Live = { connection, stream, player, audio, input: meter(audio, stream), output: null, channel: null, abort: new AbortController() };
+        live.current = current;
+        let remoteApplied = false;
+        let announced = false;
+        const ready = () => {
+          if (mine !== run.current || !remoteApplied || announced || connection.connectionState !== "connected" || current.channel?.readyState !== "open") return;
+          announced = true;
+          clearTimeout(current.timer);
+          setState("live");
+          log("session.connected", "peer connected; channel open");
+          onLive?.();
+        };
+        current.timer = setTimeout(() => fail("failed"), 30_000);
         stream.getTracks().forEach((track) => connection.addTrack(track, stream));
         connection.ontrack = (event) => {
+          if (mine !== run.current) return;
           const remote = event.streams[0] ?? new MediaStream([event.track]);
           player.srcObject = remote;
           current.output = meter(audio, remote);
-          void player.play().catch(() => undefined);
+          log("remote_audio.track_received");
+          void player.play().then(() => { if (mine === run.current) { setPlaybackBlocked(false); log("remote_audio.playing"); } }).catch(() => { if (mine === run.current) { setPlaybackBlocked(true); log("remote_audio.playback_blocked"); } });
         };
         connection.onconnectionstatechange = () => {
           if (mine !== run.current) return;
-          const status = connection.connectionState;
-          voiceLog("connectionState", status);
-          if (status === "failed" || status === "disconnected" || status === "closed") fail("lost");
+          log("peer.connectionState", connection.connectionState);
+          if (["failed", "disconnected", "closed"].includes(connection.connectionState)) return fail("lost");
+          ready();
         };
-        connection.oniceconnectionstatechange = () =>
-          voiceLog("iceConnectionState", connection.iceConnectionState);
-        // The channel has to be part of the offer.
-        const channel = connection.createDataChannel(VOICE_CHANNEL);
+        connection.oniceconnectionstatechange = () => {
+          if (mine !== run.current) return;
+          log("peer.iceConnectionState", connection.iceConnectionState);
+          if (connection.iceConnectionState === "failed") fail("lost");
+        };
+        // The data-channel m-section must be negotiated in the original SDP offer.
+        const channel = connection.createDataChannel("oai-events");
         current.channel = channel;
-        channel.onopen = () => voiceLog("data channel open");
-        channel.onclose = () => voiceLog("data channel closed");
-        await connection.setLocalDescription(await connection.createOffer());
-        await iceGathered(connection);
-        const offer = connection.localDescription?.sdp;
-        if (!offer) throw new Error("no offer");
+        log("channel.created");
+        channel.onopen = () => { if (mine === run.current) { log("channel.open"); ready(); } };
+        channel.onclose = () => { if (mine === run.current) { log("channel.closed"); fail("lost"); } };
+        channel.onerror = () => { if (mine === run.current) { log("channel.error"); fail("lost"); } };
         const conversationId = await conversation();
         if (mine !== run.current) return;
-        const bridge = createVoiceBridge({
-          channel,
-          player,
-          ask: (message) => askAssistantInCourse(conversationId, message),
-          onAnswer: (question, approved) => {
-            if (mine === run.current) onAnswer?.(conversationId, question, approved);
-          },
-          onFailure: () => fail("answer"),
-          log: voiceLog,
-        });
-        current.bridge = bridge;
-        channel.onmessage = (event) => bridge.handle(event.data);
-        voiceLog("POST realtime/sessions");
-        const answer = await startAssistantRealtimeSession(conversationId, offer);
+        current.disposeBridge = createRealtimeBridge({ channel, conversationId, signal: current.abort.signal, ask: askAssistant, onAnswer, log });
+        await connection.setLocalDescription(await connection.createOffer());
+        await iceGathered(connection);
         if (mine !== run.current) return;
-        voiceLog("session answered", { model: answer.model, voice: answer.voice });
+        const offer = connection.localDescription?.sdp;
+        if (!offer) throw new Error("no offer");
+        log("signalling.request", `POST /me/learning-assistant/conversations/${encodeURIComponent(conversationId)}/realtime/sessions; body.sdp omitted (${offer.length} characters); Authorization omitted`);
+        const answer = await startAssistantRealtimeSession(conversationId, offer, current.abort.signal);
+        if (mine !== run.current) return;
+        log("signalling.response", `accepted; data.sdp omitted (${answer.sdp.length} characters)`);
         await connection.setRemoteDescription({ type: "answer", sdp: answer.sdp });
         if (mine !== run.current) return;
-        setState("live");
-        onLive?.();
+        remoteApplied = true;
+        ready();
       } catch (error) {
-        voiceLog("start failed", error instanceof Error ? error.message : "unknown");
+        if (mine !== run.current) return;
+        if (!live.current) stream.getTracks().forEach((track) => track.stop());
+        log("signalling.failed", error instanceof ApiFailure ? error.detail.kind === "server" ? `HTTP ${error.detail.status}` : error.detail.kind : "connection setup error");
         fail("failed");
       }
     },
-    [release],
+    [release, log],
   );
+
+  const resumeAudio = useCallback(() => {
+    const current = live.current;
+    if (!current) return;
+    void current.player.play().then(() => { if (live.current === current) { setPlaybackBlocked(false); log("remote_audio.playing"); } }).catch(() => log("remote_audio.playback_blocked"));
+  }, [log]);
 
   useEffect(() => stop, [stop]);
 
@@ -249,6 +231,9 @@ export function useRealtimeVoice() {
   const getOutputVolume = useCallback(() => live.current?.output?.() ?? 0, []);
 
   return {
+    diagnostics,
+    playbackBlocked,
+    resumeAudio,
     supported: isRealtimeVoiceSupported(),
     state,
     failure,

@@ -1,3 +1,5 @@
+import { isDiagramQuestion, MarkingGuidance } from "@/features/shared/SwrGradingWorkspace";
+import { PlantUmlAnswer } from "@/features/lecturer/exams/components/PlantUmlAnswer";
 import { questionCategoryLabel } from "@/features/examiner/workflow/questionCategory";
 import type { ExamGradingDetail } from "@/api/grading";
 import type { CodingQuestionReview } from "@/api/codingReview";
@@ -6,7 +8,8 @@ import { CodingReviewResults, reviewPoints } from "./CodingReviewResults";
 import { CodingQuestionDetails } from "./CodingQuestionDetails";
 import { CodingGradingWorkspace } from "@/features/shared/CodingGradingWorkspace";
 
-export function ReviewQuestion({ attemptId, attemptSubmitted, question, codingResult, codingLoading, codingError, codingFailure, onRetryCoding }: {
+export function ReviewQuestion({ attemptId, attemptSubmitted, question, codingResult, codingLoading, codingError, codingFailure, onRetryCoding, workspace = false }: {
+  workspace?: boolean;
   attemptId: string;
   attemptSubmitted: boolean;
   question: ExamGradingDetail["questions"][number];
@@ -31,7 +34,7 @@ export function ReviewQuestion({ attemptId, attemptSubmitted, question, codingRe
       answer={attemptSubmitted ? <CodingReviewResults attemptId={attemptId} result={codingResult} loading={codingLoading} error={codingError} failure={codingFailure} onRetry={onRetryCoding} />
         : <p role="status" className="rounded-lg bg-muted/30 p-4 text-sm text-muted-foreground">Code and submission history will be available after the student submits this attempt.</p>}
     /> : <>
-      <p className="whitespace-pre-wrap break-words text-base leading-relaxed">{question.content}</p>
+      {!workspace ? <p className="whitespace-pre-wrap break-words text-base leading-relaxed">{question.content}</p> : null}
       {question.options.length ? <ul aria-label={`Answer options for question ${question.position}`} className="grid gap-2 sm:grid-cols-2">
         {question.options.map((option) => <li key={option.optionId} className={`rounded-lg border p-3 text-sm ${option.isCorrect ? "border-success-border bg-success text-success-foreground" : "border-border"}`}>
           <p className="whitespace-pre-wrap break-words">{option.content}</p>
@@ -40,16 +43,10 @@ export function ReviewQuestion({ attemptId, attemptSubmitted, question, codingRe
       </ul> : null}
       {question.answerText || question.questionType === "Essay" ? <div className="rounded-lg bg-muted/40 p-4">
         <p className="mb-2 text-sm font-semibold text-muted-foreground">Student answer</p>
-        <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{question.answerText || "No written answer submitted."}</p>
+        {isDiagramQuestion(question) ? <PlantUmlAnswer source={question.answerText ?? ""} label={`Question ${question.position}: submitted diagram`} /> : <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{question.answerText || "No written answer submitted."}</p>}
       </div> : null}
     </>}
-    {question.referenceAnswer || question.gradingCriteria ? <details className="border-t border-border pt-1">
-      <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring">Reference answer & marking guidance</summary>
-      <div className="space-y-3 pb-4 text-sm leading-relaxed">
-        {question.referenceAnswer ? <p className="whitespace-pre-wrap break-words">{question.referenceAnswer}</p> : null}
-        {question.gradingCriteria ? <p className="whitespace-pre-wrap break-words text-muted-foreground">{question.gradingCriteria}</p> : null}
-      </div>
-    </details> : null}
+    <MarkingGuidance referenceAnswer={question.referenceAnswer} gradingCriteria={question.gradingCriteria} />
     {question.feedback ? <p className="text-sm text-muted-foreground">Feedback: {question.feedback}</p> : null}
   </article>;
 }

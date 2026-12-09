@@ -1,4 +1,5 @@
-import { approvalBlockers, approvalBlockerMessages, approveAndReleaseResults } from "@/features/examiner/workflow/approveResults";
+import { SwrGradingWorkspace, isDiagramQuestion } from "@/features/shared/SwrGradingWorkspace";
+import { canApproveResults, approvalBlockerMessages, approveAndReleaseResults } from "@/features/examiner/workflow/approveResults";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router";
@@ -55,6 +56,10 @@ const attendanceLabels: Record<string, string> = {
   Absent: "Absent",
   CheckedOut: "Checked out",
 };
+const participationLabels: Record<string, string> = {
+  Absent: "Absent", NotStarted: "Not started", NotCheckedIn: "Not checked in",
+  Submitted: "Submitted", Active: "Taking the exam", Cancelled: "Cancelled",
+};
 
 export function ResultReview({
   attemptId,
@@ -106,6 +111,7 @@ export function ResultReview({
       </div>
     );
   const questions = detail.data.questions;
+  const swr = questions.some(isDiagramQuestion);
   const pending = questions.filter((question) => question.score == null).length;
   const scores = [
     { label: "Total score", value: detail.data.totalScore, maximum: detail.data.maxScore },
@@ -142,7 +148,7 @@ export function ResultReview({
       <div id={`review-log-${attemptId}`} hidden={!showLog} className={showLog ? "border-b border-border p-4" : undefined}>
         {showLog ? <AttemptActivityPanel key={attemptId} attemptId={attemptId} /> : null}
       </div>
-      {detail.data.scenario?.content?.trim() || detail.data.scenario?.instructions?.trim() ? (
+      {!swr && (detail.data.scenario?.content?.trim() || detail.data.scenario?.instructions?.trim()) ? (
         <details className="border-b border-border bg-card px-4 py-2">
           <summary className="min-h-11 cursor-pointer py-2 text-sm font-bold text-primary">Shared scenario</summary>
           <div className="space-y-2 border-t border-border pt-3 pb-3 text-sm">
@@ -151,6 +157,7 @@ export function ResultReview({
           </div>
         </details>
       ) : null}
+      {swr ? <SwrGradingWorkspace key={attemptId} questions={shown} scenario={detail.data.scenario} renderQuestion={question => <ReviewQuestion workspace key={question.attemptQuestionId} attemptId={attemptId} attemptSubmitted={detail.data!.attemptStatus === "Submitted"} question={question} codingResult={coding.data?.questions.find(item => item.questionId === question.attemptQuestionId)} codingLoading={coding.isPending} codingError={coding.isError} codingFailure={coding.error} onRetryCoding={() => void coding.refetch()} />} /> : (
       <div className="divide-y divide-border">
         {shown.map((question) => (
           <ReviewQuestion
@@ -167,6 +174,7 @@ export function ResultReview({
         ))}
         {!shown.length ? <p className="p-6 text-sm text-muted-foreground">No questions match this filter.</p> : null}
       </div>
+      )}
       <div className="border-t border-border p-4 sm:p-6">
         <AttemptRecordingsPanel attemptId={attemptId} />
       </div>
@@ -213,6 +221,9 @@ export function GradeReleaseRoute() {
   const canAutoGrade = questionTypes.data?.questions.some((question) => ["Single", "Multiple", "Coding"].includes(question.questionType)) ?? false;
   const manualOnly = Boolean(questionTypes.data?.questions.length) && questionTypes.data!.questions.every((question) => question.questionType === "Essay");
   const needsInitialization = manualOnly && ((gradebook.data?.ungraded ?? 0) > 0 || (gradebook.data?.results.items.some((row) => row.attemptStatus === "Submitted" && (!row.gradingStatus || row.gradingStatus === "Pending")) ?? false));
+  // No sample submission exists in an all-absent room. The server still needs
+  // to run its participation/deadline policy; the client never fabricates 0s.
+  const needsParticipationFinalization = (gradebook.data?.registered ?? 0) > (gradebook.data?.submitted ?? 0) || (gradebook.data?.active ?? 0) > 0;
   const refresh = () =>
     Promise.all([
       client.invalidateQueries({
@@ -224,6 +235,7 @@ export function GradeReleaseRoute() {
       client.invalidateQueries({ queryKey: ["examiner", "grading-assignments", scheduleId] }),
       client.invalidateQueries({ queryKey: ["examiner", "grading-detail"] }),
       client.invalidateQueries({ queryKey: ["examiner", "coding-review"] }),
+      client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] === "examiner" && typeof queryKey[1] === "string" && queryKey[1].startsWith("report") }),
     ]);
   const autoGrade = useMutation({
     mutationFn: () =>
@@ -231,7 +243,7 @@ export function GradeReleaseRoute() {
     onSuccess: async (result) => {
       toast({
         title: manualOnly ? "Manual grading ready" : "Automatic grading complete",
-        description: manualOnly ? "Lecturers can now score the assigned answers." : `${result.graded} attempts graded; ${result.unchanged} unchanged.`,
+        description: `${result.graded} attempts graded; ${result.unchanged} unchanged; ${result.finalizedExpired ?? 0} expired attempts finalized.${manualOnly ? " Lecturers can now score the assigned answers." : ""}`,
       });
       await refresh();
     },
@@ -250,7 +262,7 @@ export function GradeReleaseRoute() {
     onSuccess: (result) => {
       toast({
         title: "Results released",
-        description: `${result.submittedResults} submitted results are now released.`,
+        description: `${result.submittedResults} results are now released.`,
       });
     },
     onSettled: refresh,
@@ -266,11 +278,11 @@ export function GradeReleaseRoute() {
   const data = gradebook.data;
   const releaseBlockers = data ? approvalBlockerMessages(data) : [];
   const notifiedReady = useRef(new Set<string>());
-  const readyToApprove = Boolean(data && !gradebook.isError && data.submitted > 0 && !data.releasedAt && approvalBlockers(data).length === 0 && (data.canRelease || data.blockingReasons.includes("REVIEW_INCOMPLETE")));
+  const readyToApprove = Boolean(data && !gradebook.isError && (data.registered > 0 || data.submitted > 0) && !data.releasedAt && canApproveResults(data));
   useEffect(() => {
     if (!scheduleId || !readyToApprove || notifiedReady.current.has(scheduleId)) return;
     notifiedReady.current.add(scheduleId);
-    toast({ title: "Results ready", description: "All submitted results are ready to approve and release.", variant: "success" });
+    toast({ title: "Results ready", description: "Results are ready to approve and release.", variant: "success" });
   }, [scheduleId, readyToApprove]);
   const metrics = data
     ? ([
@@ -288,7 +300,7 @@ export function GradeReleaseRoute() {
         {scheduleId ? <Link to="/examiner/results" className="mb-3 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-muted-foreground underline-offset-4 hover:underline"><ArrowLeft className="size-4" aria-hidden />Back to grading queue</Link> : null}
         <div className="flex flex-wrap items-center justify-between gap-4">
         {scheduleId ? <GradebookContext key={scheduleId} scheduleId={scheduleId} /> : <h1 className="text-3xl font-extrabold tracking-tight text-primary">Grade review & release</h1>}
-        {scheduleId && data && !gradebook.isError && !data.releasedAt && (canAutoGrade || needsInitialization) ? <Button size="exam-compact" disabled={autoGrade.isPending || release.isPending} onClick={() => autoGrade.mutate()}><Calculator aria-hidden />{autoGrade.isPending ? manualOnly ? "Preparing…" : "Grading…" : manualOnly ? "Prepare manual grading" : "Run automatic grading"}</Button> : null}
+        {scheduleId && data && !gradebook.isError && !data.releasedAt && (canAutoGrade || needsInitialization || needsParticipationFinalization) ? <Button size="exam-compact" disabled={autoGrade.isPending || release.isPending} onClick={() => autoGrade.mutate()}><Calculator aria-hidden />{autoGrade.isPending ? manualOnly ? "Preparing…" : "Grading…" : manualOnly && !needsParticipationFinalization ? "Prepare manual grading" : "Run automatic grading"}</Button> : null}
         {sampleAttemptId && questionTypes.isError ? <Button size="exam-compact" variant="outline" onClick={() => void questionTypes.refetch()}>Retry grading checks</Button> : null}
         </div>
         {!scheduleId ? <p className="text-sm text-muted-foreground">Review completed exams, check outstanding marks and publish results.</p> : null}
@@ -372,7 +384,7 @@ export function GradeReleaseRoute() {
                         <p className="text-muted-foreground">{row.userCode}</p>
                       </td>
                       <td className="p-3">
-                        {row.attemptStatus ?? "Not started"}
+                        {participationLabels[row.participationStatus ?? ""] ?? row.participationLabel ?? row.attemptStatus ?? "Not started"}
                       </td>
                       <td className="p-3">
                         {attendanceLabels[row.attendanceStatus ?? ""] ?? "Not available"}
@@ -410,7 +422,7 @@ export function GradeReleaseRoute() {
             </div>
             {data.results.items.length === 0 ? (
               <p className="p-10 text-center text-muted-foreground">
-                No enrolled attempts are available for grading.
+                No enrolled students are available for grading.
               </p>
             ) : null}
           </section>
@@ -433,7 +445,7 @@ export function GradeReleaseRoute() {
               size="exam-compact"
               aria-describedby={releaseBlockers.length ? "result-release-blockers" : undefined}
               disabled={
-                approvalBlockers(data).length > 0 || (!data.canRelease && !data.blockingReasons.includes("REVIEW_INCOMPLETE")) || autoGrade.isPending ||
+                !canApproveResults(data) || autoGrade.isPending ||
                 release.isPending ||
                 Boolean(data.releasedAt)
               }

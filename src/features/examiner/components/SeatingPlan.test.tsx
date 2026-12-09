@@ -74,3 +74,14 @@ describe("SeatingPlan", () => {
     expect(within(list).queryByText("Tran Quoc Toan")).not.toBeInTheDocument();
   });
 });
+
+it("keeps enrollment status labels in both diagram and list views", () => {
+  render(<SeatingPlan {...props} studentStatus={student => student.studentId === plan.rooms[0].students[0].studentId ? "Registered" : "Absent"} />);
+  const diagram = screen.getByRole("list", { name: "Seats of A302 · Lab A302" });
+  expect(within(diagram).getByText("Registered")).toBeInTheDocument();
+  expect(within(diagram).getByText("Absent")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "List" }));
+  const table = screen.getByRole("table", { name: "Seats of A302 · Lab A302" });
+  expect(within(table).getByText("Registered")).toBeInTheDocument();
+  expect(within(table).getByText("Absent")).toBeInTheDocument();
+});

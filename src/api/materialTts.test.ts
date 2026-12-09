@@ -2,6 +2,8 @@ import {
   approveSlideAudio,
   generateMaterialAudio,
   getMaterialFileLink,
+  getMaterialAudioInfo,
+  getMaterialPlacement,
   getMaterialTtsSlides,
   getSlideAudioPlayback,
   updateSlideTtsText,
@@ -14,6 +16,18 @@ const respond = (data: unknown, status = 200) =>
 
 describe("material Local TTS API", () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it("keeps the assigned topic and resolves its course from the catalog", async () => {
+    const spy = vi.spyOn(globalThis, "fetch");
+    const reply = (data: unknown) => new Response(JSON.stringify({ success: true, data }));
+    spy.mockResolvedValueOnce(reply({ materialId: "m", title: "Notes", fileName: "notes.pdf", materialType: "PDF", topicId: "t" }));
+    expect((await getMaterialAudioInfo("m")).topicId).toBe("t");
+    spy.mockResolvedValueOnce(reply({ topicId: "t", subjectId: "s", topicName: "Trees" }));
+    spy.mockResolvedValueOnce(reply({ subjectId: "s", subjectCode: "CSD201", subjectNameEn: "Data Structures" }));
+    expect(await getMaterialPlacement("t")).toMatchObject({ topic: { topicName: "Trees" }, subject: { subjectCode: "CSD201" } });
+    expect(spy.mock.calls[1][0]).toContain("/Topics/t");
+    expect(spy.mock.calls[2][0]).toContain("/Subjects/s");
+  });
 
   it("loads extracted slides from the lecturer material endpoint", async () => {
     respond({ success: true, message: null, errors: null, data: [{

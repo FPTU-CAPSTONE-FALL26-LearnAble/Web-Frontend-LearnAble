@@ -80,6 +80,13 @@ show that your change did not touch it. Do not claim the branch is fully green.
 
 ## Shared UI synchronization
 
+Lecturer/Examiner sizing is a web-only contract in
+`src/features/shared/academic-controls.css`, imported by both role themes.
+Preserve it when merging shared UI changes. Follow
+`docs/ACADEMIC_CONTROL_SIZING.md` and run its browser regression check when
+changing buttons, inputs, selects, role themes or portal styling. Do not
+adjust other roles or canonical primitive dimensions to tune these roles.
+
 Changes under `src/shared/` are public API changes for desktop. Before changing
 an exported component, inspect desktop callers in
 `../DesktopApplication-Frontend-Learnable/src/renderer/`.

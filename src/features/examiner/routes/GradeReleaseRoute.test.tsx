@@ -32,6 +32,21 @@ vi.mock("@/api/grading", async (original) => ({
 }));
 
 describe("Attempt answer review", () => {
+  it("allows server finalization without a sample submission and preserves absent zero versus pending null", async () => {
+    vi.mocked(getExamGradebook).mockResolvedValueOnce({ revision: "revision-absent", registered: 2, submitted: 0, active: 0, needsManual: 0, unreviewed: 0, pendingIntegrityReviews: 0, invalidated: 0, blockingReasons: [], canRelease: false, canApproveAndRelease: false, results: { items: [
+      { enrollmentId: "absent", attemptId: null, attemptStatus: null, fullName: "Absent student", userCode: "SE02", attendanceStatus: "Absent", participationStatus: "Absent", participationLabel: "Absent", totalScore: 0, maxScore: 10, gradingStatus: "Complete" },
+      { enrollmentId: "waiting", attemptId: null, attemptStatus: null, fullName: "Not started student", userCode: "SE03", attendanceStatus: "Present", participationStatus: "NotStarted", participationLabel: "Not started", totalScore: null, maxScore: 10, gradingStatus: null },
+    ] } } as never);
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/examiner/results/schedule-absent"]}><Routes><Route path="/examiner/results/:scheduleId" element={<GradeReleaseRoute />} /></Routes></MemoryRouter></QueryClientProvider>);
+    const action = await screen.findByRole("button", { name: "Run automatic grading" });
+    const absent = screen.getByText("Absent student").closest("tr")!;
+    expect(within(absent).getAllByText("Absent")).toHaveLength(2);
+    expect(within(absent).getByText("0 / 10")).toBeInTheDocument();
+    expect(within(absent).getByRole("button", { name: "Review" })).toBeDisabled();
+    expect(within(screen.getByText("Not started student").closest("tr")!).getByText("— / 10")).toBeInTheDocument();
+    fireEvent.click(action);
+    await waitFor(() => expect(autoGradeExamSchedule).toHaveBeenCalledWith("schedule-absent", "revision-absent"));
+  });
   it("opens a dedicated gradebook page and returns to the queue", async () => {
     render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/examiner/results"]}><Routes><Route path="/examiner/results" element={<GradeReleaseRoute />} /><Route path="/examiner/results/:scheduleId" element={<GradeReleaseRoute />} /></Routes></MemoryRouter></QueryClientProvider>);
     expect(screen.queryByText("Student results")).not.toBeInTheDocument();
@@ -126,4 +141,19 @@ it("keeps review and activity logs accessible after results have been published"
   fireEvent.click(await screen.findByRole("button", { name: "View log" }));
   expect(await screen.findByRole("region", { name: "Candidate activity log" })).toHaveTextContent("Activity for a1");
   expect(screen.queryByRole("button", { name: "Run automatic grading" })).not.toBeInTheDocument();
+});
+
+it("reviews SWR diagrams one question at a time with shared scenario and read-only scores", async () => {
+  vi.mocked(getAttemptGrading).mockResolvedValueOnce({ studentName: "Student", attemptStatus: "Submitted", maxScore: 10, scenario: { content: "Clinic shared scenario" }, questions: [
+    { attemptQuestionId: "uml", position: 1, questionType: "Essay", answerFormat: "PlantUml", content: "Draw the model", answerText: "@startuml\nclass Clinic\n@enduml", score: 4, maxScore: 5, options: [], feedback: "Good model" },
+    { attemptQuestionId: "essay", position: 2, questionType: "Essay", content: "Explain requirements", answerText: "Patient requirements", score: 3, maxScore: 5, options: [] },
+  ] } as never);
+  render(<QueryClientProvider client={new QueryClient()}><ResultReview attemptId="swr" onClose={() => {}} /></QueryClientProvider>);
+  expect(await screen.findByText("Clinic shared scenario")).toBeVisible();
+  expect(screen.getByText("View PlantUML code")).toBeInTheDocument();
+  expect(screen.getByText("Feedback: Good model")).toBeInTheDocument();
+  expect(screen.queryByText("Patient requirements")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Score")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Next question" }));
+  expect(screen.getByText("Patient requirements")).toBeVisible();
 });

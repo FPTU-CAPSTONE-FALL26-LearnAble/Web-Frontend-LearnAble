@@ -50,4 +50,8 @@ describe("grading schedule queue", () => {
     );
     expect(hasGradingResults(gradebook({ submitted: 0 }))).toBe(false);
   });
+  it("keeps ended rooms with enrollments and no submitted attempts available for finalization", () => {
+    expect(hasGradingResults(gradebook({ registered: 3, submitted: 0, absent: 2 }))).toBe(true);
+    expect(hasGradingResults(gradebook({ registered: 0, submitted: 0 }))).toBe(false);
+  });
 });
