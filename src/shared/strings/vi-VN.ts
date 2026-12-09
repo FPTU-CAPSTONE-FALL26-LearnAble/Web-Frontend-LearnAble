@@ -945,11 +945,9 @@ export const viVN: Catalog<EnStrings> = {
     inputLabel: "Câu hỏi của bạn",
     inputPlaceholder: "Hỏi về tài liệu môn học…",
     emptyQuestion: "Hãy nhập câu hỏi trước.",
-    webTopicLabel: "Chủ đề tìm trên web (không bắt buộc)",
-    webTopicHint:
-      "Vài từ khoá công khai, ví dụ: cấu trúc dữ liệu cây. Để trống nếu chỉ dùng tài liệu môn học. Không nhập tên hoặc thông tin cá nhân.",
-    webTopicInvalid:
-      "Dùng 3 đến 240 ký tự: chỉ chữ, số và dấu cách, không có dãy số dài.",
+    searchWebLabel: "Tìm thêm trên web khi tài liệu môn học chưa đủ",
+    searchWebHint:
+      "Trợ lý luôn tìm trong tài liệu môn học trước. Chỉ khi tài liệu không có nguồn, trợ lý mới tìm trên web bằng các từ khoá công khai lấy từ câu hỏi của bạn.",
     startPrompt: (course: string) => `Hỏi bất cứ điều gì về ${course}.`,
     questionSuffix: (n: number) => ` — câu hỏi ${n}`,
     answerSuffix: (n: number, sources: number) => ` — câu trả lời ${n}, ${sources} nguồn`,

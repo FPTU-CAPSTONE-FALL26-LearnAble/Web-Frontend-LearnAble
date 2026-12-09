@@ -252,22 +252,18 @@ export async function askAssistant(
   message: string,
   signal?: AbortSignal,
   /**
-   * A public topic the student typed for a web search. The Backend never
-   * derives one from the question, and searches the web only when it gets one.
+   * The student allowed a web search. The Backend still searches the course
+   * materials first, and goes to the web only when they lack sources, with a
+   * public topic it takes from the question itself.
    */
-  webTopic?: string,
+  searchWeb = false,
 ): Promise<AssistantMessage> {
-  const topic = webTopic?.trim();
-  return postQuestion(
-    conversationId,
-    { message, ...(topic ? { searchMode: "web_enabled", publicSearchQuery: topic } : {}) },
-    signal,
-  );
+  return postQuestion(conversationId, { message, searchMode: searchWeb ? "web_enabled" : "course_only" }, signal);
 }
 
 async function postQuestion(
   conversationId: string,
-  body: { message: string; searchMode?: string; publicSearchQuery?: string },
+  body: { message: string; searchMode: "course_only" | "web_enabled" },
   signal?: AbortSignal,
 ): Promise<AssistantMessage> {
   const data = await call(`${BASE}/${id(conversationId)}/messages`, answerSchema, {

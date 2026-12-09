@@ -44,8 +44,8 @@ export function useAssistantChat(conversationId: string | null) {
       question: string,
       /** Starts the conversation when the first question is asked before one exists. */
       ensureConversation?: () => Promise<string>,
-      /** A public topic to search the web for, when the student gave one. */
-      webTopic?: string,
+      /** The student allowed a web search when the course materials are not enough. */
+      searchWeb = false,
     ): Promise<AskOutcome> => {
       if ((!conversationId && !ensureConversation) || abort.current) return { status: "failed" };
       const controller = new AbortController();
@@ -57,7 +57,7 @@ export function useAssistantChat(conversationId: string | null) {
       try {
         const id = conversationId ?? (await ensureConversation!());
         if (controller.signal.aborted) throw new DOMException("Stopped", "AbortError");
-        const answer = await askAssistant(id, question, controller.signal, webTopic);
+        const answer = await askAssistant(id, question, controller.signal, searchWeb);
         const asked: AssistantMessage = {
           messageId: `local-${answer.messageId}`,
           role: "user",
