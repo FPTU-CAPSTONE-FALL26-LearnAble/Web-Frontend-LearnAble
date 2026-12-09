@@ -20,9 +20,13 @@ export const userSchema = z.object({
 });
 export type User = z.infer<typeof userSchema>;
 
+/**
+ * A system administrator belongs to no university, so the Backend sends
+ * `universityId: null` for them; other roles carry their university's id.
+ */
 const authTokensSchema = z.object({
-  universityId: z.string().optional(),
-  isSuperAdmin: z.boolean().optional(),
+  universityId: z.string().nullish(),
+  isSuperAdmin: z.boolean().nullish(),
   accessToken: z.string().nullable(),
   refreshToken: z.string().nullable(),
   accessTokenExpiresAt: z.string(),
@@ -40,8 +44,8 @@ const currentUserResponseSchema = z.object({
   message: z.string().nullable(),
   data: z
     .object({
-      universityId: z.string().optional(),
-      isSuperAdmin: z.boolean().optional(),
+      universityId: z.string().nullish(),
+      isSuperAdmin: z.boolean().nullish(),
       userId: z.string(),
       userCode: z.string().nullish(),
       fullName: z.string().nullable(),
@@ -85,8 +89,8 @@ export async function getCurrentUser(): Promise<User> {
     fullName: response.data.fullName ?? "LearnAble user",
     email: response.data.email ?? "",
     role: response.data.role ?? "User",
-    universityId: response.data.universityId,
-    isSuperAdmin: response.data.isSuperAdmin,
+    universityId: response.data.universityId ?? undefined,
+    isSuperAdmin: response.data.isSuperAdmin ?? undefined,
   };
 }
 

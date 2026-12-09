@@ -11,7 +11,7 @@ import { RadioGroup, RadioGroupItem } from "@/shared/ui/primitives/radio-group";
 import { announce } from "@/shared/a11y/announcer";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { en } from "@/shared/strings/en";
-import { GoogleIcon } from "@/features/auth/components/AuthShell";
+import { GOOGLE_SIGN_IN_ENABLED, GoogleIcon } from "@/features/auth/components/AuthShell";
 import { StaffAuthFrame } from "@/features/auth/components/StaffAuthFrame";
 
 /** Alt chords, so they work while the cursor is in a field. */
@@ -147,24 +147,28 @@ export function ForgotPasswordRoute() {
         </Button>
       </form>
 
-      <div className="flex items-center gap-3" aria-hidden>
-        <span className="h-px flex-1 bg-border" />
-        <span className="text-xs text-muted-foreground">or continue with</span>
-        <span className="h-px flex-1 bg-border" />
-      </div>
+      {GOOGLE_SIGN_IN_ENABLED ? (
+        <>
+          <div className="flex items-center gap-3" aria-hidden>
+            <span className="h-px flex-1 bg-border" />
+            <span className="text-xs text-muted-foreground">or continue with</span>
+            <span className="h-px flex-1 bg-border" />
+          </div>
 
-      <div className="flex flex-col gap-5">
-        <Button type="button" variant="outline" size="xl" className="w-full" onClick={showGoogleDemo}>
-          <GoogleIcon /> {en.auth.google}
-        </Button>
-        {showDemoNotice ? (
-          <Alert>
-            <Info aria-hidden />
-            <AlertTitle>{en.auth.demoTitle}</AlertTitle>
-            <AlertDescription>{en.auth.demoMessage}</AlertDescription>
-          </Alert>
-        ) : null}
-      </div>
+          <div className="flex flex-col gap-5">
+            <Button type="button" variant="outline" size="xl" className="w-full" onClick={showGoogleDemo}>
+              <GoogleIcon /> {en.auth.google}
+            </Button>
+            {showDemoNotice ? (
+              <Alert>
+                <Info aria-hidden />
+                <AlertTitle>{en.auth.demoTitle}</AlertTitle>
+                <AlertDescription>{en.auth.demoMessage}</AlertDescription>
+              </Alert>
+            ) : null}
+          </div>
+        </>
+      ) : null}
     </StaffAuthFrame>
   );
 }
