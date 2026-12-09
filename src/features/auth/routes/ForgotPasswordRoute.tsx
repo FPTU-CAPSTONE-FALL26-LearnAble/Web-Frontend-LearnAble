@@ -2,34 +2,23 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import {
-  ArrowLeft,
-  BriefcaseBusiness,
-  GraduationCap,
-  Headphones,
-  Info,
-  KeyRound,
-  Send,
-} from "lucide-react";
-import { Link } from "react-router";
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-} from "@/shared/ui/primitives/alert";
+import { BriefcaseBusiness, GraduationCap, Info } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/shared/ui/primitives/alert";
 import { Button } from "@/shared/ui/primitives/button";
 import { Input } from "@/shared/ui/primitives/input";
 import { Label } from "@/shared/ui/primitives/label";
 import { RadioGroup, RadioGroupItem } from "@/shared/ui/primitives/radio-group";
-import { Separator } from "@/shared/ui/primitives/separator";
 import { announce } from "@/shared/a11y/announcer";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { en } from "@/shared/strings/en";
-import {
-  AuthBrand,
-  AuthShell,
-  GoogleIcon,
-} from "@/features/auth/components/AuthShell";
+import { GoogleIcon } from "@/features/auth/components/AuthShell";
+import { StaffAuthFrame } from "@/features/auth/components/StaffAuthFrame";
+
+/** Alt chords, so they work while the cursor is in a field. */
+const keyActions = [
+  { shortcut: "Alt+H", label: "Home page", to: "/" },
+  { shortcut: "Alt+S", label: "Staff sign-in", to: "/login" },
+];
 
 const recoverySchema = z.object({
   email: z
@@ -43,6 +32,10 @@ const recoverySchema = z.object({
 });
 type RecoveryForm = z.infer<typeof recoverySchema>;
 
+/**
+ * Password recovery for lecturers and staff, in the same frame as their
+ * sign-in page so the two read as one flow.
+ */
 export function ForgotPasswordRoute() {
   useRouteAnnouncer(en.forgotPassword.pageTitle, en.forgotPassword.title);
   const [role, setRole] = useState("lecturer");
@@ -65,146 +58,113 @@ export function ForgotPasswordRoute() {
   };
 
   return (
-    <AuthShell
-      campusImage="/assets/auth/campus-recovery-enhanced.png"
-      heroTitle="Recover access to your learning account safely."
-      heroBody="Protecting access to exam results, course materials, and accessibility tools across FPT University."
+    <StaffAuthFrame
+      titleId="recovery-heading"
+      headerLink={{ to: "/login", label: en.forgotPassword.backToLogin, icon: "before" }}
+      note={
+        <>
+          <span className="font-semibold text-foreground">{en.forgotPassword.supportTitle}</span>{" "}
+          {en.forgotPassword.supportMessage}
+        </>
+      }
+      keyActions={keyActions}
     >
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-7">
-        <AuthBrand />
-        <Link
-          to="/login"
-          className="inline-flex min-h-11 items-center gap-2 font-semibold text-muted-foreground hover:text-primary"
-        >
-          <ArrowLeft aria-hidden className="size-4" />{" "}
-          {en.forgotPassword.backToLogin}
-        </Link>
-      </header>
-      <div className="mx-auto my-auto w-full max-w-2xl py-8">
-        <div className="flex items-center gap-3">
-          <span className="flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
-            <KeyRound aria-hidden className="size-5" />
-          </span>
-          <h1
-            tabIndex={-1}
-            className="text-3xl font-bold tracking-[-0.025em] text-foreground outline-none"
-          >
-            {en.forgotPassword.title}
-          </h1>
-        </div>
-        <form onSubmit={onSubmit} noValidate className="mt-8 space-y-6">
-          <fieldset className="space-y-3">
-            <legend className="text-sm font-bold uppercase tracking-wide text-foreground">
-              {en.forgotPassword.roleLabel}{" "}
-              <span aria-hidden className="text-destructive">
-                *
-              </span>
-            </legend>
-            <RadioGroup
-              value={role}
-              onValueChange={setRole}
-              className="grid gap-3 sm:grid-cols-2"
-            >
-              <Label className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-input bg-background px-4 font-semibold has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/40 has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-primary/10">
-                <RadioGroupItem value="lecturer" className="sr-only" />
-                <GraduationCap aria-hidden className="size-5" />{" "}
-                {en.forgotPassword.lecturer}
-              </Label>
-              <Label className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-input bg-background px-4 font-semibold has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/40 has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-primary/10">
-                <RadioGroupItem value="staff" className="sr-only" />
-                <BriefcaseBusiness aria-hidden className="size-5" />{" "}
-                {en.forgotPassword.staff}
-              </Label>
-            </RadioGroup>
-          </fieldset>
-          <div className="space-y-2">
-            <Label htmlFor="recovery-email">
-              {en.forgotPassword.email}{" "}
-              <span aria-hidden className="text-destructive">
-                *
-              </span>
-            </Label>
-            <Input
-              id="recovery-email"
-              type="email"
-              autoComplete="email"
-              placeholder={en.forgotPassword.emailPlaceholder}
-              aria-invalid={Boolean(errors.email)}
-              aria-describedby={
-                errors.email ? "recovery-email-error" : "recovery-email-hint"
-              }
-              {...register("email")}
-            />
-            {errors.email ? (
-              <p
-                id="recovery-email-error"
-                role="alert"
-                className="text-sm font-medium text-destructive"
-              >
-                {errors.email.message}
-              </p>
-            ) : (
-              <p
-                id="recovery-email-hint"
-                className="flex items-center gap-2 text-sm text-muted-foreground"
-              >
-                <Info
-                  aria-hidden
-                  className="size-4 text-muted-foreground"
-                />
-                {en.forgotPassword.emailHint}
-              </p>
-            )}
-          </div>
-          <Button type="submit" className="w-full">
-            <Send aria-hidden />
-            {en.forgotPassword.submit}
-          </Button>
-          {showUnavailable ? (
-            <Alert>
-              <Info aria-hidden />
-              <AlertTitle>{en.forgotPassword.unavailableTitle}</AlertTitle>
-              <AlertDescription>
-                {en.forgotPassword.unavailableMessage}
-              </AlertDescription>
-            </Alert>
-          ) : null}
-          <div className="flex items-center gap-3" aria-hidden>
-            <Separator className="flex-1" />
-            <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
-              {en.auth.quickSignIn}
-            </span>
-            <Separator className="flex-1" />
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full"
-            onClick={showGoogleDemo}
-          >
-            <GoogleIcon /> {en.auth.google}
-          </Button>
-          {showDemoNotice ? (
-            <Alert>
-              <Info aria-hidden />
-              <AlertTitle>{en.auth.demoTitle}</AlertTitle>
-              <AlertDescription>{en.auth.demoMessage}</AlertDescription>
-            </Alert>
-          ) : null}
-        </form>
-        <aside className="mt-7 flex gap-3 rounded-xl border border-border bg-muted p-4 text-sm text-foreground">
-          <Headphones
-            aria-hidden
-            className="mt-0.5 size-5 shrink-0 text-primary"
-          />
-          <div>
-            <h3 className="font-bold">{en.forgotPassword.supportTitle}</h3>
-            <p className="mt-1 leading-relaxed text-muted-foreground">
-              {en.forgotPassword.supportMessage}
-            </p>
-          </div>
-        </aside>
+      <div className="flex flex-col gap-2">
+        <h1 id="recovery-heading" tabIndex={-1} className="text-3xl font-semibold tracking-tight outline-none">
+          {en.forgotPassword.title}
+        </h1>
+        <p className="text-muted-foreground">{en.forgotPassword.intro}</p>
       </div>
-    </AuthShell>
+
+      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 text-sm font-medium">
+            {en.forgotPassword.roleLabel}{" "}
+            <span aria-hidden className="text-destructive">
+              *
+            </span>
+          </legend>
+          <RadioGroup value={role} onValueChange={setRole} className="grid gap-3 sm:grid-cols-2">
+            {(
+              [
+                ["lecturer", en.forgotPassword.lecturer, GraduationCap],
+                ["staff", en.forgotPassword.staff, BriefcaseBusiness],
+              ] as const
+            ).map(([value, label, Icon]) => (
+              <div
+                key={value}
+                className="flex items-center gap-2 rounded-md border border-input bg-background px-3 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-primary/10"
+              >
+                {/* The dot shows which one is chosen, so the choice never rests on colour alone. */}
+                <RadioGroupItem id={`recovery-role-${value}`} value={value} />
+                <Label htmlFor={`recovery-role-${value}`} className="min-h-11 flex-1 cursor-pointer">
+                  <Icon aria-hidden className="size-4" />
+                  {label}
+                </Label>
+              </div>
+            ))}
+          </RadioGroup>
+        </fieldset>
+
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="recovery-email">
+            {en.forgotPassword.email}{" "}
+            <span aria-hidden className="text-destructive">
+              *
+            </span>
+          </Label>
+          <Input
+            id="recovery-email"
+            type="email"
+            autoComplete="email"
+            placeholder={en.forgotPassword.emailPlaceholder}
+            required
+            aria-invalid={Boolean(errors.email)}
+            aria-describedby={errors.email ? "recovery-email-error" : "recovery-email-hint"}
+            {...register("email")}
+          />
+          {errors.email ? (
+            <p id="recovery-email-error" role="alert" className="text-sm font-medium text-destructive">
+              {errors.email.message}
+            </p>
+          ) : (
+            <p id="recovery-email-hint" className="text-sm text-muted-foreground">
+              {en.forgotPassword.emailHint}
+            </p>
+          )}
+        </div>
+
+        {showUnavailable ? (
+          <Alert>
+            <Info aria-hidden />
+            <AlertTitle>{en.forgotPassword.unavailableTitle}</AlertTitle>
+            <AlertDescription>{en.forgotPassword.unavailableMessage}</AlertDescription>
+          </Alert>
+        ) : null}
+
+        <Button type="submit" size="xl" className="w-full">
+          {en.forgotPassword.submit}
+        </Button>
+      </form>
+
+      <div className="flex items-center gap-3" aria-hidden>
+        <span className="h-px flex-1 bg-border" />
+        <span className="text-xs text-muted-foreground">or continue with</span>
+        <span className="h-px flex-1 bg-border" />
+      </div>
+
+      <div className="flex flex-col gap-5">
+        <Button type="button" variant="outline" size="xl" className="w-full" onClick={showGoogleDemo}>
+          <GoogleIcon /> {en.auth.google}
+        </Button>
+        {showDemoNotice ? (
+          <Alert>
+            <Info aria-hidden />
+            <AlertTitle>{en.auth.demoTitle}</AlertTitle>
+            <AlertDescription>{en.auth.demoMessage}</AlertDescription>
+          </Alert>
+        ) : null}
+      </div>
+    </StaffAuthFrame>
   );
 }
