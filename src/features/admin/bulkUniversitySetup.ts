@@ -118,8 +118,8 @@ export async function setUpRequest(
     });
     const university = await findByCode();
     if (!university) throw new Error("The university was created but could not be found again.");
-    // It stays closed to sign-in until it is activated from the setup page.
-    if (university.status === "Active") await setUniversityActive(university.universityId, false);
+    // The Backend creates accounts only for an active university, so it is opened before its Staff account.
+    if (university.status !== "Active") await setUniversityActive(university.universityId, true);
     await updateContactRequest(current, {
       status: "Contacted",
       adminNote: writeAdminNote({ ...note, universityId: university.universityId, universityCode: university.code }),

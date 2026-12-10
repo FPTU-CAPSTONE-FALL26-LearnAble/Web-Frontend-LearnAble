@@ -12,7 +12,8 @@ import { adminKeys, useExpiredAdminSession } from "../api/useAdminData";
  * statuses and one free-text admin note, so the review workflow maps onto them:
  *
  *   New        → "New"         the university has just sent the form
- *   InProgress → "In review"   an admin took it and is checking the details
+ *   InProgress → "In review"   only on older requests: one admin handles
+ *                              requests, so New is approved directly
  *   Contacted  → "Setting up"  approved; the setup checklist is under way
  *   Closed     → "Closed"      rejected (with a reason) or completed
  *
