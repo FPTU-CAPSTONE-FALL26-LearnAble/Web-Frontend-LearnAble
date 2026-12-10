@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router";
-import { Circle, CircleCheck, MailCheck, Power } from "lucide-react";
+import { Circle, CircleCheck, MailCheck } from "lucide-react";
 import {
   createUniversity,
   createUser,
@@ -83,9 +83,10 @@ function Step({
 
 /**
  * FR-64 — after approval, the admin opens the university to LearnAble: create
- * it, give it a Staff account, then activate it. Creating the Staff account
- * also sends its sign-in details: the Backend makes the password and emails
- * it. Each step's state comes from the server (the university, its Staff
+ * it, give it a Staff account, then finish the request. The university is
+ * active from step 1, because the Backend creates accounts only for an active
+ * university; the Backend then makes the Staff password and emails the
+ * sign-in details, which work straight away. Each step's state comes from the server (the university, its Staff
  * accounts, and lines in the request's admin note), so any admin can leave
  * and carry on where the last one stopped.
  */
@@ -141,8 +142,8 @@ export function UniversitySetupRoute() {
         (u) => u.code.toLowerCase() === newCode.toLowerCase(),
       );
       if (!found) throw new Error("The university was created but could not be found again. Reload the page.");
-      // It stays closed to sign-in until step 3.
-      if (found.status === "Active") await setUniversityActive(found.universityId, false);
+      // Active from the start, so step 2 can create its Staff account.
+      if (found.status !== "Active") await setUniversityActive(found.universityId, true);
       await saveNote(row!, { ...note, universityId: found.universityId, universityCode: found.code });
     },
     onSuccess: () => setUniversityDraft(null),
@@ -150,7 +151,9 @@ export function UniversitySetupRoute() {
   const link = useAdminWrite<University>({
     resource: contactRequestResource,
     action: "Link university",
+    alsoInvalidate: ["universities"],
     mutationFn: async (existing) => {
+      if (existing.status !== "Active") await setUniversityActive(existing.universityId, true);
       await saveNote(row!, { ...note, universityId: existing.universityId, universityCode: existing.code });
     },
   });
@@ -179,7 +182,11 @@ export function UniversitySetupRoute() {
   const addStaff = useAdminWrite<{ fullName: string; email: string; phone: string | null; userCode: string }>({
     resource: "users",
     action: "Create Staff account",
+    alsoInvalidate: ["universities"],
     mutationFn: async (body) => {
+      // Active since step 1; a university switched off since then is opened again,
+      // because the Backend refuses accounts for an inactive university.
+      if (university!.status !== "Active") await setUniversityActive(university!.universityId, true);
       await createUser({ ...body, universityId: university!.universityId, role: "Staff" });
     },
     onSuccess: () => setStaffDraft(null),
@@ -187,13 +194,14 @@ export function UniversitySetupRoute() {
   const [activating, setActivating] = useState(false);
   const activate = useAdminWrite({
     resource: contactRequestResource,
-    action: "Activate university",
+    action: "Finish setup",
     alsoInvalidate: ["universities"],
     mutationFn: async () => {
-      await setUniversityActive(university!.universityId, true);
+      // Normally already active from step 2; a university switched off since then is opened again.
+      if (university!.status !== "Active") await setUniversityActive(university!.universityId, true);
       await saveNote(
         row!,
-        { ...note, outcome: "Completed", outcomeText: `${university!.code} activated with ${staffRows.length} Staff account${staffRows.length === 1 ? "" : "s"}.` },
+        { ...note, outcome: "Completed", outcomeText: `${university!.code} set up with ${staffRows.length} Staff account${staffRows.length === 1 ? "" : "s"}.` },
         "Closed",
       );
     },
@@ -305,7 +313,7 @@ export function UniversitySetupRoute() {
 
       <nav aria-label="Setup progress">
         <ol className="grid gap-2 sm:grid-cols-3">
-          {["University details", "Staff account", "Activate"].map((title, index) => {
+          {["University details", "Staff account", "Finish"].map((title, index) => {
             const done = index < 2 ? steps[index] : false;
             const Icon = done ? CircleCheck : Circle;
             return (
@@ -383,8 +391,8 @@ export function UniversitySetupRoute() {
             }}
           >
             <p className="text-sm text-muted-foreground">
-              Filled in from the request. Check it: the code cannot be changed once the university exists. The university
-              stays inactive, so nobody can sign in, until step 3.
+              Filled in from the request. Check it: the code cannot be changed once the university exists. Creating it
+              also activates it, so its Staff account can be added in step 2.
             </p>
             {universityErrors.length > 0 && (
               <Alert variant="destructive">
@@ -399,10 +407,10 @@ export function UniversitySetupRoute() {
               </Alert>
             )}
             <div className="grid gap-4 sm:grid-cols-2">
-              <TextField label="University code" value={draftValue("code", code)} onChange={setDraft("code")} error={universityError("University code")} />
+              <TextField label="University code" required value={draftValue("code", code)} onChange={setDraft("code")} error={universityError("University code")} />
               <TextField label="Short name" value={draftValue("shortName", details.universityCode)} onChange={setDraft("shortName")} />
             </div>
-            <TextField label="University name" value={draftValue("name", row.universityName)} onChange={setDraft("name")} error={universityError("University name")} />
+            <TextField label="University name" required value={draftValue("name", row.universityName)} onChange={setDraft("name")} error={universityError("University name")} />
             <TextField label="Address" value={draftValue("address", details.address)} onChange={setDraft("address")} />
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField
@@ -431,6 +439,7 @@ export function UniversitySetupRoute() {
         <p className="text-sm text-muted-foreground">
           University Staff manage everything inside their university. The account is tied to {university?.code}.
           LearnAble creates a password and emails the sign-in details to the address below.
+          {" "}They can sign in straight away.
         </p>
         {staffRows.length > 0 ? (
           <ul className="space-y-2">
@@ -452,7 +461,7 @@ export function UniversitySetupRoute() {
             <MailCheck aria-hidden />
             <AlertTitle>Account created for {created.name}</AlertTitle>
             <AlertDescription>
-              The sign-in details were emailed to {created.email}. They can sign in once the university is activated.
+              The sign-in details were emailed to {created.email}. They can sign in now.
             </AlertDescription>
           </Alert>
         )}
@@ -478,10 +487,10 @@ export function UniversitySetupRoute() {
             </Alert>
           )}
           <div className="grid gap-4 sm:grid-cols-2">
-            <TextField label="Full name" value={staffValue("fullName", staffDefaults.fullName)} onChange={(v) => setStaffDraft((o) => ({ ...(o ?? {}), fullName: v }))} error={staffError("Full name")} />
-            <TextField label="Email" type="email" value={staffValue("email", staffDefaults.email)} onChange={(v) => setStaffDraft((o) => ({ ...(o ?? {}), email: v }))} error={staffError("Email")} />
+            <TextField label="Full name" required value={staffValue("fullName", staffDefaults.fullName)} onChange={(v) => setStaffDraft((o) => ({ ...(o ?? {}), fullName: v }))} error={staffError("Full name")} />
+            <TextField label="Email" required type="email" value={staffValue("email", staffDefaults.email)} onChange={(v) => setStaffDraft((o) => ({ ...(o ?? {}), email: v }))} error={staffError("Email")} />
             <TextField label="Phone" value={staffValue("phone", staffDefaults.phone)} onChange={(v) => setStaffDraft((o) => ({ ...(o ?? {}), phone: v }))} />
-            <TextField label="Account code" value={staffValue("userCode", staffDefaults.userCode)} onChange={(v) => setStaffDraft((o) => ({ ...(o ?? {}), userCode: v }))} error={staffError("Account code")} />
+            <TextField label="Account code" required value={staffValue("userCode", staffDefaults.userCode)} onChange={(v) => setStaffDraft((o) => ({ ...(o ?? {}), userCode: v }))} error={staffError("Account code")} />
           </div>
           <Button type="submit" disabled={addStaff.isPending}>
             {addStaff.isPending ? "Creating…" : "Create Staff account"}
@@ -489,8 +498,8 @@ export function UniversitySetupRoute() {
         </form>
       </Step>
 
-      <Step number={3} title="Activate" done={false} current={current === -1}>
-        <p>Activating lets the Staff accounts sign in and closes this request as completed.</p>
+      <Step number={3} title="Finish" done={false} current={current === -1}>
+        <p>Finishing closes this request as completed. The university is already active and its Staff can sign in.</p>
         {missing.length > 0 && (
           <div id="activate-missing">
             <p className="font-bold">Still to do:</p>
@@ -506,8 +515,8 @@ export function UniversitySetupRoute() {
           disabled={missing.length > 0 || activate.isPending}
           aria-describedby={missing.length ? "activate-missing" : undefined}
         >
-          <Power aria-hidden />
-          Activate university
+          <CircleCheck aria-hidden />
+          Finish setup
         </Button>
       </Step>
 
@@ -528,7 +537,7 @@ export function UniversitySetupRoute() {
           if (!found.length) editUniversity.mutate();
         }}
       >
-        <TextField label="University name" value={draftValue("name", university?.name ?? "")} onChange={setDraft("name")} error={universityError("University name")} />
+        <TextField label="University name" required value={draftValue("name", university?.name ?? "")} onChange={setDraft("name")} error={universityError("University name")} />
         <TextField label="Short name" value={draftValue("shortName", university?.shortName ?? "")} onChange={setDraft("shortName")} />
         <TextField label="Address" value={draftValue("address", university?.address ?? "")} onChange={setDraft("address")} />
         <TextField label="Contact email" type="email" value={draftValue("contactEmail", university?.contactEmail ?? "")} onChange={setDraft("contactEmail")} />
@@ -538,9 +547,10 @@ export function UniversitySetupRoute() {
       <ConfirmAction
         open={activating}
         onOpenChange={setActivating}
-        title={`Activate ${university?.code ?? "the university"}?`}
-        description={`${university?.name ?? "The university"} becomes active and its ${staffRows.length} Staff account${staffRows.length === 1 ? "" : "s"} can sign in. This request is closed as completed.`}
-        confirmLabel="Activate"
+        title={`Finish setting up ${university?.code ?? "the university"}?`}
+        description={`${university?.name ?? "The university"} is active with ${staffRows.length} Staff account${staffRows.length === 1 ? "" : "s"}. This request is closed as completed.`}
+        confirmLabel="Finish setup"
+        pendingLabel="Finishing…"
         pending={activate.isPending}
         onConfirm={() => activate.mutate()}
       />

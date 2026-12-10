@@ -505,6 +505,7 @@ export function ExamRoomsRoute() {
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField
             label="Room code"
+            required
             value={roomDraft.roomCode}
             onChange={(value) =>
               setRoomDraft((old) => ({ ...old, roomCode: value }))
@@ -512,6 +513,7 @@ export function ExamRoomsRoute() {
           />
           <TextField
             label="Room name"
+            required
             value={roomDraft.name}
             onChange={(value) =>
               setRoomDraft((old) => ({ ...old, name: value }))
@@ -521,6 +523,7 @@ export function ExamRoomsRoute() {
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField
             label="Building"
+            required
             value={roomDraft.building}
             onChange={(value) =>
               setRoomDraft((old) => ({ ...old, building: value }))
@@ -559,6 +562,7 @@ export function ExamRoomsRoute() {
         <div className="grid gap-4 sm:grid-cols-3">
           <TextField
             label="Seat code"
+            required
             value={seatDraft.seatCode}
             onChange={(value) =>
               setSeatDraft((old) => ({ ...old, seatCode: value }))
@@ -566,6 +570,7 @@ export function ExamRoomsRoute() {
           />
           <TextField
             label="Row"
+            required
             type="number"
             min="1"
             value={seatDraft.rowNumber}
@@ -575,6 +580,7 @@ export function ExamRoomsRoute() {
           />
           <TextField
             label="Column"
+            required
             type="number"
             min="1"
             value={seatDraft.columnNumber}

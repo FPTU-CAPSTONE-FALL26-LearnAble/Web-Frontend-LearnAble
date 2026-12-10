@@ -374,6 +374,7 @@ export function TopicsRoute({ canCreate = false }: { canCreate?: boolean } = {})
       >
         <ChoiceField
           label="Subject of topic"
+          required
           value={draft.subjectId}
           placeholder="Select a subject"
           disabled={!creating}
@@ -387,6 +388,7 @@ export function TopicsRoute({ canCreate = false }: { canCreate?: boolean } = {})
         />
         <TextField
           label="Topic code"
+          required
           value={draft.topicCode}
           disabled={!creating}
           onChange={(value) =>
@@ -400,6 +402,7 @@ export function TopicsRoute({ canCreate = false }: { canCreate?: boolean } = {})
         />
         <TextField
           label="Topic name"
+          required
           value={draft.topicName}
           onChange={(value) =>
             setDraft((old) => ({ ...old, topicName: value }))

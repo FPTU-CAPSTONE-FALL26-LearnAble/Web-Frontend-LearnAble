@@ -380,6 +380,7 @@ export function MajorsRoute() {
       >
         <ChoiceField
           label="Owning department"
+          required
           value={draft.departmentId}
           placeholder="Select a department"
           disabled={!creating}
@@ -393,6 +394,7 @@ export function MajorsRoute() {
         />
         <TextField
           label="Major code"
+          required
           value={draft.majorCode}
           disabled={!creating}
           onChange={(value) =>
@@ -406,6 +408,7 @@ export function MajorsRoute() {
         />
         <TextField
           label="Major name"
+          required
           value={draft.majorName}
           onChange={(value) =>
             setDraft((old) => ({ ...old, majorName: value }))

@@ -97,7 +97,7 @@ beforeEach(() => {
   vi.mocked(getContactRequests).mockResolvedValue(page([alpha, beta, closed, linked]));
   vi.mocked(updateContactRequest).mockImplementation(async (row, body) => ({ ...row, ...body, revision: "22222222-2222-3333-4444-555555555555" }));
   vi.mocked(createUniversity).mockImplementation(async (body) => {
-    stored.push({ universityId: `u-${body.code}`, code: body.code, name: body.name, status: "Active" } as University);
+    stored.push({ universityId: `u-${body.code}`, code: body.code, name: body.name, status: "Inactive" } as University);
     return undefined as never;
   });
   vi.mocked(getUniversities).mockImplementation(async (filters) => {
@@ -179,7 +179,9 @@ describe("Approve and set up selected requests", { timeout: 30000 }, () => {
     expect(vi.mocked(updateContactRequest).mock.calls[1][1]).toEqual({ status: "Contacted", adminNote: "University: u-ALPHA (ALPHA)" });
     expect(createUniversity).toHaveBeenCalledTimes(1);
     expect(createUniversity).toHaveBeenCalledWith(expect.objectContaining({ code: "ALPHA", name: "Alpha University" }));
-    expect(setUniversityActive).toHaveBeenCalledWith("u-ALPHA", false);
+    // The Backend creates accounts only for an active university, so it is opened before its Staff account.
+    expect(setUniversityActive).toHaveBeenCalledWith("u-ALPHA", true);
+    expect(vi.mocked(setUniversityActive).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(createUser).mock.invocationCallOrder[0]);
     expect(createUser).toHaveBeenCalledTimes(1);
     const staff = vi.mocked(createUser).mock.calls[0][0];
     expect(staff).toMatchObject({

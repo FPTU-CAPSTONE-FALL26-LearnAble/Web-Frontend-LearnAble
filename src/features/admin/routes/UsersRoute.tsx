@@ -942,6 +942,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField
             label="User code"
+            required={creating}
             value={draft.userCode}
             disabled={!creating}
             onChange={(value) =>
@@ -977,6 +978,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
         isStaff &&
         (draft.role === "Student" || draft.role === "Lecturer") ? (
           <ChoiceField
+            required
             label={
               draft.role === "Student"
                 ? "Department of student"
@@ -1002,6 +1004,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
           <div className="grid gap-4 sm:grid-cols-2">
             <ChoiceField
               label="Major of student"
+              required
               value={draft.majorId}
               placeholder="Select a major"
               options={majorRows.map((row) => ({
@@ -1018,6 +1021,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
             />
             <ChoiceField
               label="Curriculum of student"
+              required
               value={draft.curriculumId}
               placeholder="Select a curriculum"
               options={(curriculums.data?.items ?? []).map((row) => ({
@@ -1030,6 +1034,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
             />
             <TextField
               label="Intake year"
+              required
               type="number"
               min="1900"
               value={draft.intakeYear}
@@ -1042,6 +1047,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
         ) : null}
         <TextField
           label="Full name"
+          required
           value={draft.fullName}
           onChange={(value) => setDraft((old) => ({ ...old, fullName: value }))}
           error={
@@ -1052,6 +1058,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
         />
         <TextField
           label="Email address"
+          required={creating}
           type="email"
           value={draft.email}
           disabled={!creating}
@@ -1062,6 +1069,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
           !adminView &&
           (isStaff ? (
             <RevealablePasswordField
+              required
               value={draft.password}
               onChange={(value) =>
                 setDraft((old) => ({ ...old, password: value }))
@@ -1075,6 +1083,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
           ) : (
             <TextField
               label="Initial password"
+              required
               type="password"
               value={draft.password}
               onChange={(value) =>
@@ -1220,6 +1229,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
         {accountAction?.kind === "role" ? (
           <ChoiceField
             label="New role"
+            required
             value={actionDraft.role}
             options={managedRoles
               .filter((item) => item !== accountAction?.row.role)
@@ -1229,6 +1239,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
         ) : null}
         <TextField
           label="Reason"
+          required
           multiline
           value={actionDraft.reason}
           onChange={(reason) => setActionDraft((old) => ({ ...old, reason }))}

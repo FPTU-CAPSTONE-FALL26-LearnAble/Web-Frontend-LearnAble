@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
-import { ArrowRight, CheckCircle2, ClipboardCheck, XCircle } from "lucide-react";
+import { ArrowRight, CheckCircle2, XCircle } from "lucide-react";
 import {
   getContactRequest,
   parseRequestMessage,
@@ -29,7 +29,8 @@ const listPath = "/admin/university-requests";
 
 /** What the admin does next, for each status. */
 const nextStep: Record<ContactRequest["status"], string> = {
-  New: "Start the review when you begin checking this university, or reject the request if it is spam or the details are wrong.",
+  New: "Check the details, then approve the request to start setting up the university, or reject it with a reason if it is spam or the details are wrong.",
+  // Older requests may still be In review from the time a separate review step existed.
   InProgress: "Approve the request once the details are confirmed, or reject it with a reason.",
   Contacted: "Approved. Continue the setup checklist: create the university, add its Staff account and activate it.",
   Closed: "This request is closed. It stays here for reference and cannot be reopened.",
@@ -72,7 +73,7 @@ export function UniversityRequestDetailRoute() {
     `${row?.universityName ?? "University request"} · LearnAble Admin`,
     row?.universityName ?? "University request",
   );
-  const [confirm, setConfirm] = useState<"review" | "approve" | null>(null);
+  const [confirm, setConfirm] = useState<"approve" | null>(null);
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string[]>([]);
@@ -90,7 +91,6 @@ export function UniversityRequestDetailRoute() {
       // 412 means someone else changed it: show them the current request.
       onError: () => void detail.refetch(),
     });
-  const review = useStatusChange("Start review");
   const approve = useStatusChange("Approve request");
   const reject = useStatusChange("Reject request");
 
@@ -124,13 +124,8 @@ export function UniversityRequestDetailRoute() {
         title={row.universityName}
         description={`Sent ${formatDateTime(row.createdAt)} by ${row.contactName}.`}
       >
-        {row.status === "New" && (
-          <Button onClick={() => setConfirm("review")}>
-            <ClipboardCheck aria-hidden />
-            Start review
-          </Button>
-        )}
-        {row.status === "InProgress" && (
+        {/* One admin handles requests, so there is no separate review step: approve straight from New. */}
+        {(row.status === "New" || row.status === "InProgress") && (
           <Button onClick={() => setConfirm("approve")}>
             <CheckCircle2 aria-hidden />
             Approve
@@ -266,19 +261,12 @@ export function UniversityRequestDetailRoute() {
         onOpenChange={(open) => {
           if (!open) setConfirm(null);
         }}
-        title={confirm === "approve" ? "Approve this request?" : "Start reviewing this request?"}
-        description={
-          confirm === "approve"
-            ? `${row.universityName} moves to Setting up, and the setup checklist opens: create the university, add its Staff account, then activate it.`
-            : `${row.universityName} moves to In review, so other admins know you are handling it.`
-        }
-        confirmLabel={confirm === "approve" ? "Approve" : "Start review"}
-        pending={review.isPending || approve.isPending}
-        onConfirm={() =>
-          confirm === "approve"
-            ? approve.mutate({ status: "Contacted", adminNote: writeAdminNote(note) })
-            : review.mutate({ status: "InProgress", adminNote: writeAdminNote(note) })
-        }
+        title="Approve this request?"
+        description={`${row.universityName} moves to Setting up, and the setup checklist opens: create the university, add its Staff account, then activate it.`}
+        confirmLabel="Approve"
+        pendingLabel="Approving…"
+        pending={approve.isPending}
+        onConfirm={() => approve.mutate({ status: "Contacted", adminNote: writeAdminNote(note) })}
       />
 
       <FormDialog

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations";
-import { ChoiceField, SEARCHABLE_CHOICES_FROM } from "./Fields";
+import { ChoiceField, RequiredFieldsNote, SEARCHABLE_CHOICES_FROM, TextField } from "./Fields";
 
 const subjects = [
   { value: "all", label: "All subjects" },
@@ -98,5 +98,30 @@ describe("ChoiceField", () => {
     await user.click(screen.getByRole("combobox", { name: "Subject" }));
     expect(screen.getAllByRole("option")).toHaveLength(3);
     expect(screen.queryByRole("combobox", { name: "Search Subject" })).not.toBeInTheDocument();
+  });
+});
+
+describe("required fields", () => {
+  it("shows a red asterisk that screen readers skip, and marks the field aria-required", async () => {
+    const { container } = render(
+      <form>
+        <RequiredFieldsNote />
+        <TextField label="Topic name" required value="" onChange={() => {}} />
+        <ChoiceField label="Subject" required value="" options={["A", "B"]} onChange={() => {}} />
+        <TextField label="Description" value="" onChange={() => {}} />
+      </form>,
+    );
+    // The asterisk is not part of the accessible name.
+    expect(screen.getByLabelText("Topic name")).toHaveAttribute("aria-required", "true");
+    expect(screen.getByRole("combobox", { name: "Subject" })).toHaveAttribute("aria-required", "true");
+    expect(screen.getByLabelText("Description")).not.toHaveAttribute("aria-required");
+    const marks = container.querySelectorAll("[data-required-mark]");
+    expect(marks).toHaveLength(2);
+    for (const mark of marks) {
+      expect(mark).toHaveAttribute("aria-hidden", "true");
+      expect(mark).toHaveClass("text-destructive", "after:content-['*']");
+    }
+    expect(screen.getByText(/are required/)).toHaveTextContent("Fields marked *with an asterisk are required.");
+    await expectNoAxeViolations(container);
   });
 });

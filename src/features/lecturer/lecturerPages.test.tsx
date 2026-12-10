@@ -61,9 +61,9 @@ it("selects a course from the filename and clears it for a different unrecognize
   const user = userEvent.setup();
   view(<UploadMaterialRoute />, "/lecturer/materials/new");
   await user.upload(screen.getByLabelText("Material file"), new File(["content"], "SWE201-lecture.pdf", { type: "application/pdf" }));
-  await waitFor(() => expect(screen.getByRole("combobox", { name: "Course (required)" })).toHaveTextContent("SWE201"));
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "Course" })).toHaveTextContent("SWE201"));
   await user.upload(screen.getByLabelText("Material file"), new File(["content"], "unrelated-notes.pdf", { type: "application/pdf" }));
-  await waitFor(() => expect(screen.getByRole("combobox", { name: "Course (required)" })).not.toHaveTextContent("SWE201"));
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "Course" })).not.toHaveTextContent("SWE201"));
   expect(screen.getByText("No unique course match in the file name. Choose a course.")).toBeInTheDocument();
 });
 
@@ -126,7 +126,7 @@ describe("Lecturer workspaces", { timeout: 30000 }, () => {
   it("selects a file locally, validates metadata and protects unsaved navigation", async () => {
     const user = userEvent.setup(); const result = view(<UploadMaterialRoute />);
     await user.upload(screen.getByLabelText("Material file"), new File(["sample"], "lecture.pdf", { type: "application/pdf" }));
-    expect(screen.getByText("Selected locally · Not uploaded")).toBeInTheDocument(); expect(screen.getByLabelText("Material title (required)")).toHaveValue("lecture");
+    expect(screen.getByText("Selected locally · Not uploaded")).toBeInTheDocument(); expect(screen.getByLabelText("Material title")).toHaveValue("lecture");
     await user.click(screen.getByRole("button", { name: "Upload material" }));
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({
       title: "Material information is incomplete",
@@ -161,9 +161,9 @@ describe("Lecturer workspaces", { timeout: 30000 }, () => {
     const user = userEvent.setup();
     const { router } = view(<UploadMaterialRoute />, "/lecturer/materials/new");
     await user.upload(screen.getByLabelText("Material file"), new File(["sample"], "lecture.pdf", { type: "application/pdf" }));
-    await user.click(screen.getByRole("combobox", { name: "Course (required)" }));
+    await user.click(screen.getByRole("combobox", { name: "Course" }));
     await user.click(screen.getByRole("option", { name: /SWE201/ }));
-    await user.click(screen.getByRole("combobox", { name: "Topic (required)" }));
+    await user.click(screen.getByRole("combobox", { name: "Topic" }));
     await user.click(screen.getByRole("option", { name: "Architecture" }));
     await user.click(screen.getByRole("button", { name: "Upload material" }));
     expect(await screen.findByText("Audio studio destination")).toBeInTheDocument();

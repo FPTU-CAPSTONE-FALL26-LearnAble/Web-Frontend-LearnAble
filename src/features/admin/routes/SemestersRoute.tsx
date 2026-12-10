@@ -402,6 +402,7 @@ export function SemestersRoute() {
         />
         <TextField
           label="Semester code"
+          required
           value={draft.semesterCode}
           disabled={!creating}
           onChange={(value) =>
@@ -415,6 +416,7 @@ export function SemestersRoute() {
         />
         <TextField
           label="Semester name"
+          required
           value={draft.semesterName}
           onChange={(value) =>
             setDraft((old) => ({ ...old, semesterName: value }))
@@ -427,6 +429,7 @@ export function SemestersRoute() {
         />
         <TextField
           label="Academic year of semester"
+          required
           value={draft.academicYear}
           onChange={(value) =>
             setDraft((old) => ({ ...old, academicYear: value }))
@@ -440,6 +443,7 @@ export function SemestersRoute() {
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField
             label="Start date"
+            required
             type="date"
             value={draft.startDate}
             onChange={(value) =>
@@ -453,6 +457,7 @@ export function SemestersRoute() {
           />
           <TextField
             label="End date"
+            required
             type="date"
             value={draft.endDate}
             onChange={(value) =>

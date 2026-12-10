@@ -1,4 +1,4 @@
-import { ChoiceSelect } from "@/components/workbench/Fields";
+import { ChoiceSelect, RequiredMark } from "@/components/workbench/Fields";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, CheckCircle2, FileSpreadsheet, Upload } from "lucide-react";
@@ -134,7 +134,7 @@ export function ImportQuestionsRoute() {
       <Card className="shadow-none"><CardHeader><CardTitle className="flex items-center gap-2 text-primary"><Upload className="size-5" aria-hidden />Select an import file</CardTitle></CardHeader><CardContent className="space-y-5">
         <div className="grid items-start gap-4 md:grid-cols-2">
           <div className="min-w-0 space-y-2">
-            <label htmlFor="question-import-subject" className="block text-sm font-semibold">Subject (required)</label>
+            <label htmlFor="question-import-subject" className="flex items-center gap-2 text-sm font-semibold">Subject<RequiredMark /></label>
             <ChoiceSelect
               id="question-import-subject"
               label="Subject"

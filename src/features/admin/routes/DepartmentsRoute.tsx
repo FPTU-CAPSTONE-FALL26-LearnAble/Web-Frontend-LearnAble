@@ -354,6 +354,7 @@ export function DepartmentsRoute() {
         />
         <TextField
           label="Department code"
+          required
           value={draft.departmentCode}
           onChange={(value) =>
             setDraft((old) => ({ ...old, departmentCode: value }))
@@ -367,6 +368,7 @@ export function DepartmentsRoute() {
         />
         <TextField
           label="Department name"
+          required
           value={draft.departmentName}
           onChange={(value) =>
             setDraft((old) => ({ ...old, departmentName: value }))
