@@ -23,7 +23,20 @@ const widthOf = (value: ExportValue) =>
  * Text is always written as a text cell, so something a user typed (a name starting
  * with "=", for example) can never run as a formula. Only real numbers become numbers.
  */
-export async function createTableWorkbook<Row>({
+export async function createTableWorkbook<Row>(table: {
+  sheet: string;
+  columns: ExportColumn<Row>[];
+  rows: Row[];
+}): Promise<Blob> {
+  return writeXlsxFile([tableSheet(table)], { fontFamily: "Calibri", fontSize: 11 }).toBlob();
+}
+
+/** Several sheets in one workbook, each laid out as `createTableWorkbook` lays out one. */
+export async function createWorkbook(sheets: { sheet: string; columns: ExportColumn<unknown>[]; rows: unknown[] }[]): Promise<Blob> {
+  return writeXlsxFile(sheets.map(tableSheet), { fontFamily: "Calibri", fontSize: 11 }).toBlob();
+}
+
+function tableSheet<Row>({
   sheet,
   columns,
   rows,
@@ -31,7 +44,7 @@ export async function createTableWorkbook<Row>({
   sheet: string;
   columns: ExportColumn<Row>[];
   rows: Row[];
-}): Promise<Blob> {
+}) {
   const values = rows.map((row) => columns.map((column) => column.value(row)));
   const data: SheetData = [
     columns.map((column) => ({
@@ -57,19 +70,14 @@ export async function createTableWorkbook<Row>({
       }),
     ),
   ];
-  return writeXlsxFile(
-    [
-      {
-        sheet: sheetName(sheet),
-        data,
-        columns: columns.map((column, index) => ({
-          width: Math.min(60, Math.max(12, column.header.length + 2, ...values.map((row) => widthOf(row[index]) + 2))),
-        })),
-        stickyRowsCount: 1,
-      },
-    ],
-    { fontFamily: "Calibri", fontSize: 11 },
-  ).toBlob();
+  return {
+    sheet: sheetName(sheet),
+    data,
+    columns: columns.map((column, index) => ({
+      width: Math.min(60, Math.max(12, column.header.length + 2, ...values.map((row) => widthOf(row[index]) + 2))),
+    })),
+    stickyRowsCount: 1,
+  };
 }
 
 /** `LearnAble-<name>-<yyyy-mm-dd>.xlsx`, safe for any file system. */
@@ -82,12 +90,20 @@ export async function downloadTableWorkbook<Row>(table: {
   columns: ExportColumn<Row>[];
   rows: Row[];
 }): Promise<void> {
-  const blob = await createTableWorkbook(table);
+  saveBlob(await createTableWorkbook(table), table.name);
+}
+
+/** Downloads a workbook of several sheets, named like `downloadTableWorkbook`. */
+export async function downloadWorkbook(name: string, sheets: { sheet: string; columns: ExportColumn<unknown>[]; rows: unknown[] }[]): Promise<void> {
+  saveBlob(await createWorkbook(sheets), name);
+}
+
+function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   try {
     const link = document.createElement("a");
     link.href = url;
-    link.download = exportFileName(table.name);
+    link.download = exportFileName(name);
     document.body.append(link);
     link.click();
     link.remove();

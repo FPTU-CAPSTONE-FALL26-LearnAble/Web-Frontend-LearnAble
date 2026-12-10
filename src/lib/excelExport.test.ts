@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { createTableWorkbook, exportFileName, type ExportColumn } from "./excelExport";
+import { createTableWorkbook, createWorkbook, exportFileName, type ExportColumn } from "./excelExport";
 
 type Row = { code: string; name: string | null; seats: number };
 const columns: ExportColumn<Row>[] = [
@@ -41,6 +41,22 @@ describe("createTableWorkbook", () => {
     const name = /<sheet name="([^"]*)"/.exec(xml.workbook)?.[1] ?? "";
     expect(name.length).toBeLessThanOrEqual(31);
     expect(name).not.toMatch(/[[\]:*?/\\]/);
+  });
+});
+
+describe("createWorkbook", () => {
+  it("writes several sheets that read back with their names and values", async () => {
+    const blob = await createWorkbook([
+      { sheet: "Curriculums", columns: [{ header: "Code", value: () => "SE20" }, { header: "Version", value: () => "1.0" }, { header: "Intake year", value: () => 2023 }], rows: [{}] },
+      { sheet: "Subject mapping", columns: [{ header: "Curriculum code", value: () => "SE20" }, { header: "Suggested semester", value: () => 2 }], rows: [{}] },
+    ]);
+    const files = unzipSync(new Uint8Array(await blob.arrayBuffer()));
+    const text = (path: string) => strFromU8(files[path]);
+    expect(text("xl/workbook.xml")).toMatch(/name="Curriculums".*name="Subject mapping"/s);
+    // "1.0" stays text: as a number it would read back as 1.
+    expect(text("xl/sharedStrings.xml")).toContain("<t>1.0</t>");
+    expect(text("xl/worksheets/sheet1.xml")).toContain("<v>2023</v>");
+    expect(text("xl/worksheets/sheet2.xml")).toContain("<v>2</v>");
   });
 });
 
