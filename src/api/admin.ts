@@ -758,6 +758,63 @@ export const getCurriculumSubjects = async (id: string) => {
   if (!response.success) throw envelopeFailure(response);
   return readCurriculumSubjects(response.data);
 };
+/* Curriculum workbook import: a "Curriculums" sheet and a "Subject mapping" sheet. */
+
+const curriculumImportSchema = z.object({
+  isValid: z.boolean(),
+  curriculumCount: z.number(),
+  mappingCount: z.number(),
+  curriculums: z.array(
+    z.object({
+      row: z.number(),
+      code: z.string(),
+      name: z.string(),
+      majorCode: z.string(),
+      version: z.string(),
+      intakeYear: z.number(),
+      effectiveFrom: z.string().nullable().optional(),
+      effectiveTo: z.string().nullable().optional(),
+    }),
+  ),
+  mappings: z.array(
+    z.object({
+      row: z.number(),
+      curriculumCode: z.string(),
+      subjectCode: z.string(),
+      suggestedSemester: z.number().nullable().optional(),
+    }),
+  ),
+  errors: z.array(
+    z.object({
+      sheet: z.string(),
+      row: z.number(),
+      column: z.string().nullable().optional(),
+      code: z.string(),
+      message: z.string(),
+    }),
+  ),
+  createdCurriculumIds: z.array(z.string()).nullable().optional(),
+});
+
+export type CurriculumImportCheck = z.output<typeof curriculumImportSchema>;
+
+const curriculumImportForm = (file: File) => {
+  const form = new FormData();
+  form.set("File", file);
+  return form;
+};
+
+/** Checks the whole workbook against the university's majors and subjects; creates nothing. */
+export const validateCurriculumImport = async (file: File): Promise<CurriculumImportCheck> =>
+  unwrap(await request("/Curriculums/import/validate", envelope(curriculumImportSchema), { method: "POST", body: curriculumImportForm(file) }));
+
+/**
+ * Creates every curriculum (as Draft) with its subjects in one transaction:
+ * one bad row means nothing is created.
+ */
+export const importCurriculumWorkbook = async (file: File): Promise<CurriculumImportCheck> =>
+  unwrap(await request("/Curriculums/import", envelope(curriculumImportSchema), { method: "POST", body: curriculumImportForm(file) }));
+
 /** Replaces the whole set atomically; send every subject that should remain. */
 export const setCurriculumSubjects = (
   id: string,
