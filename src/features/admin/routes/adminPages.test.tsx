@@ -5,8 +5,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import {
   createDepartment,
+  createStudentProfile,
   createUser,
+  getCurriculums,
   getDepartments,
+  getMajors,
   getAdminUsers,
   setDepartmentActive,
   startSemester,
@@ -120,6 +123,7 @@ vi.mock("@/api/admin", async (importOriginal) => {
     // Staff account forms load these; unmocked they would reach the network.
     getMajors: vi.fn(async () => page([])),
     getCurriculums: vi.fn(async () => page([])),
+    createStudentProfile: vi.fn(async () => undefined),
   };
 });
 
@@ -372,6 +376,8 @@ describe("Admin workspaces", { timeout: 30000 }, () => {
     const user = userEvent.setup();
     view(<UsersRoute />, "Staff");
     await screen.findByText("Nguyen Minh Long");
+    // Examiners are created through New account (role Examiner) or Examiner Records.
+    expect(screen.queryByRole("button", { name: "New examiner" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "New account" }));
     const dialog = await screen.findByRole("dialog");
@@ -386,7 +392,8 @@ describe("Admin workspaces", { timeout: 30000 }, () => {
     await user.type(within(dialog).getByLabelText("Full name"), "Examiner One");
     await user.type(within(dialog).getByLabelText("User code"), "EXM001");
     await user.type(within(dialog).getByLabelText("Email address"), "examiner@fpt.edu.vn");
-    await user.type(within(dialog).getByLabelText("Initial password"), "Examiner123");
+    // The Backend creates the password and emails it, so Staff are not asked for one.
+    expect(within(dialog).queryByLabelText("Initial password")).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Create account" }));
 
     await waitFor(() =>
@@ -397,9 +404,47 @@ describe("Admin workspaces", { timeout: 30000 }, () => {
         }),
       ),
     );
+    expect(vi.mocked(createUser).mock.calls[0][0].password).toBeUndefined();
     expect(getAdminUsers).toHaveBeenCalledWith(
       expect.objectContaining({ UniversityId: "uni-fpt" }),
     );
+  });
+
+  it("creates a student with no intake year or password field, taking the year from the curriculum", async () => {
+    vi.mocked(getMajors).mockResolvedValue(page([
+      { majorId: "m1", departmentId: "d1", majorCode: "SE", majorName: "Software Engineering", description: null, isActive: true, createdAt: "2026-01-06T00:00:00Z", updatedAt: "2026-01-06T00:00:00Z" },
+    ]) as Awaited<ReturnType<typeof getMajors>>);
+    vi.mocked(getCurriculums).mockResolvedValue(page([
+      { curriculumId: "c1", majorId: "m1", curriculumCode: "SE_K20", curriculumName: "SE K20", version: "1.0", intakeYear: 2024, effectiveFrom: null, effectiveTo: null, totalCredits: 145, status: "Active", approvedBy: null, approvedAt: null, createdAt: "2026-01-06T00:00:00Z", updatedAt: "2026-01-06T00:00:00Z" },
+    ]) as Awaited<ReturnType<typeof getCurriculums>>);
+    vi.mocked(createUser).mockResolvedValueOnce({
+      userId: "student-1", universityId: "uni-fpt", userCode: "SE200001", email: "an@fpt.edu.vn", fullName: "Nguyen An",
+      phone: null, dateOfBirth: null, gender: null, role: "Student", status: "Active",
+      createdAt: "2026-11-16T00:00:00Z", updatedAt: "2026-11-16T00:00:00Z", revision: "rev-1",
+    });
+    const user = userEvent.setup();
+    view(<UsersRoute />, "Staff");
+    await screen.findByText("Nguyen Minh Long");
+    await user.click(screen.getByRole("button", { name: "New account" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByLabelText("Intake year")).not.toBeInTheDocument();
+    expect(within(dialog).queryByLabelText("Initial password")).not.toBeInTheDocument();
+
+    await user.click(within(dialog).getByLabelText("Department of student"));
+    await user.click(await screen.findByRole("option", { name: "SE · Software Engineering" }));
+    await user.click(within(dialog).getByLabelText("Major of student"));
+    await user.click(await screen.findByRole("option", { name: "SE · Software Engineering" }));
+    await user.click(within(dialog).getByLabelText("Curriculum of student"));
+    await user.click(await screen.findByRole("option", { name: "SE_K20 · 1.0 · 2024" }));
+    await user.type(within(dialog).getByLabelText("User code"), "SE200001");
+    await user.type(within(dialog).getByLabelText("Full name"), "Nguyen An");
+    await user.type(within(dialog).getByLabelText("Email address"), "an@fpt.edu.vn");
+    await user.click(within(dialog).getByRole("button", { name: "Create account" }));
+
+    await waitFor(() => expect(createStudentProfile).toHaveBeenCalledWith({
+      userId: "student-1", majorId: "m1", curriculumId: "c1", intakeYear: 2024,
+    }));
+    expect(vi.mocked(createUser).mock.calls[0][0].password).toBeUndefined();
   });
 
   it("requires a valid email for a new Staff account and asks for no password", async () => {
