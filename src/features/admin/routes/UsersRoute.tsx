@@ -47,10 +47,7 @@ import {
 import { ChoiceField, TextField } from "@/components/workbench/Fields";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { useAuthStore } from "@/features/auth/store/authStore";
-import {
-  DayMonthYearField,
-  RevealablePasswordField,
-} from "@/components/workbench/AccountFields";
+import { DayMonthYearField } from "@/components/workbench/AccountFields";
 import {
   adminKeys,
   useAdminWrite,
@@ -262,7 +259,8 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
     action: "Create account",
     alsoInvalidate: ["studentProfiles", "lecturerProfiles"],
     mutationFn: async () => {
-      const password = adminView ? generateTemporaryPassword() : draft.password;
+      // Staff set no password: the Backend creates one and emails the sign-in details.
+      const password = adminView ? generateTemporaryPassword() : undefined;
       const account =
         createdAccount ??
         (await createUser({
@@ -278,11 +276,14 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
         }));
       if (!createdAccount) setCreatedAccount(account);
       if (isStaff && draft.role === "Student") {
+        const curriculum = (curriculums.data?.items ?? []).find((row) => row.curriculumId === draft.curriculumId);
+        if (!curriculum) throw new Error("The chosen curriculum is no longer listed. Choose the curriculum again.");
         await createStudentProfile({
           userId: account.userId,
           majorId: draft.majorId,
           curriculumId: draft.curriculumId,
-          intakeYear: Number(draft.intakeYear),
+          // The intake year is the chosen curriculum's, so Staff do not type it again.
+          intakeYear: curriculum.intakeYear,
         });
       }
       if (isStaff && draft.role === "Lecturer") {
@@ -440,17 +441,12 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
       if (!draft.email.trim()) found.push("Email is required.");
       else if (!/^\S+@\S+\.\S+$/.test(draft.email.trim()))
         found.push("Email must be a valid address.");
-      if (!adminView && draft.password.length < 8)
-        found.push("Password must be at least 8 characters.");
       if (isStaff && draft.role === "Student") {
         if (!draft.departmentId)
           found.push("Department is required for a student.");
         if (!draft.majorId) found.push("Major is required for a student.");
         if (!draft.curriculumId)
           found.push("Curriculum is required for a student.");
-        const intakeYear = Number(draft.intakeYear);
-        if (!Number.isInteger(intakeYear) || intakeYear < 1900)
-          found.push("Intake year must be a four-digit year.");
       }
       if (isStaff && draft.role === "Lecturer" && !draft.departmentId)
         found.push("Department is required for a lecturer.");
@@ -506,10 +502,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
           </Button>
         ) : (
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => startCreate("Examiner")}>
-              <ShieldCheck aria-hidden />
-              New examiner
-            </Button>
+            {/* Examiners are created here by choosing the Examiner role, or from Examiner Records. */}
             <Button onClick={() => startCreate()}>
               <UserCog aria-hidden />
               New account
@@ -1032,17 +1025,6 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
                 setDraft((old) => ({ ...old, curriculumId: value }))
               }
             />
-            <TextField
-              label="Intake year"
-              required
-              type="number"
-              min="1900"
-              value={draft.intakeYear}
-              onChange={(value) =>
-                setDraft((old) => ({ ...old, intakeYear: value }))
-              }
-              error={errors.find((item) => item.startsWith("Intake year"))}
-            />
           </div>
         ) : null}
         <TextField
@@ -1065,37 +1047,6 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
           onChange={(value) => setDraft((old) => ({ ...old, email: value }))}
           error={errors.find((e) => e.startsWith("Email"))}
         />
-        {creating &&
-          !adminView &&
-          (isStaff ? (
-            <RevealablePasswordField
-              required
-              value={draft.password}
-              onChange={(value) =>
-                setDraft((old) => ({ ...old, password: value }))
-              }
-              error={
-                errors.some((e) => e.startsWith("Password"))
-                  ? "Password must be at least 8 characters."
-                  : undefined
-              }
-            />
-          ) : (
-            <TextField
-              label="Initial password"
-              required
-              type="password"
-              value={draft.password}
-              onChange={(value) =>
-                setDraft((old) => ({ ...old, password: value }))
-              }
-              error={
-                errors.some((e) => e.startsWith("Password"))
-                  ? "Password must be at least 8 characters."
-                  : undefined
-              }
-            />
-          ))}
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField
             label="Phone number"
@@ -1134,7 +1085,7 @@ export function UsersRoute({ fixedRole }: UsersRouteProps = {}) {
           <p className="text-xs text-muted-foreground">
             {adminView
               ? "You do not set or see a password. A random password is created and shown to no one, so the staff member needs a password set-up email before their first sign-in."
-              : "The account owner should change this password after their first sign-in. For Staff-created students and lecturers, the matching academic profile is created immediately after the account."}
+              : "You do not set a password: LearnAble creates one and emails the sign-in details to the address above. For students and lecturers, the academic profile is created right after the account, and a student's intake year comes from the chosen curriculum."}
           </p>
         )}
         {createdAccount ? (
