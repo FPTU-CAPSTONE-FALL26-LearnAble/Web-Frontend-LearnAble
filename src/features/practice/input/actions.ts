@@ -37,10 +37,16 @@ export function readFocusedContent(): void {
       ? focused
       : document.querySelector<HTMLElement>("main h1, h1");
   if (!target) return;
+  const text = describeContent(target);
+  if (text) announce(text);
+}
+
+/** What READ_FOCUSED_CONTENT says for `target`: its name, kind and state, such as "B. Radio button. Selected". */
+export function describeContent(target: HTMLElement): string {
   const checked = target.getAttribute("aria-checked") ?? (target instanceof HTMLInputElement && (target.type === "radio" || target.type === "checkbox") ? String(target.checked) : null);
   const pressed = target.getAttribute("aria-pressed");
   const disabled = target.getAttribute("aria-disabled") === "true" || ("disabled" in target && target.disabled === true);
-  const text = [
+  return [
     nameOf(target),
     kindOf(target),
     checked === null ? "" : checked === "true" ? t.read.selected : t.read.notSelected,
@@ -49,7 +55,6 @@ export function readFocusedContent(): void {
   ]
     .filter(Boolean)
     .join(". ");
-  if (text) announce(text);
 }
 
 /**

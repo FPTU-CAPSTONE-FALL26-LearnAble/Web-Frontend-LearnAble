@@ -13,7 +13,7 @@ const AS_ACTION: Partial<Record<ShortcutAction, PlayerAction>> = {
 };
 
 /** Activating these with a shortcut is what Enter or Space would do on them. */
-const ACTIVATABLE =
+export const ACTIVATABLE =
   "button, a[href], summary, input[type=checkbox], input[type=radio], [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=menuitem], [role=option]";
 
 /**

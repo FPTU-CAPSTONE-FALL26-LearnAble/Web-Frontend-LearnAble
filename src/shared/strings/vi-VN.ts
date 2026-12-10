@@ -98,6 +98,7 @@ export const viVN: Catalog<EnStrings> = {
       home: "Trang chủ",
       learn: "Học",
       practice: "Luyện tập",
+      inputPractice: "Luyện nhập liệu",
       assistant: "Trợ lý AI",
       progress: "Tiến độ",
       schedule: "Lịch thi",

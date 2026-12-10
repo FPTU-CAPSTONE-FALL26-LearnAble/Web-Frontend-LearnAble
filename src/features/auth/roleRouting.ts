@@ -17,6 +17,7 @@ const studentRoutes = [
   "/home",
   "/learn",
   "/practice",
+  "/input-practice",
   "/assistant",
   "/progress",
   "/results",

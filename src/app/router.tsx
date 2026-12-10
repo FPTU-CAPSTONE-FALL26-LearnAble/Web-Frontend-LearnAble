@@ -18,6 +18,7 @@ import { PracticeResultRoute } from "@/features/practice/routes/PracticeResultRo
 import { PracticeHistoryRoute, PracticePaperRoute } from "@/features/practice/routes/PracticePaperRoutes";
 import { SelfPacedAttemptRoute } from "@/features/practice/routes/SelfPacedAttemptRoute";
 import { SelfPacedResultRoute } from "@/features/practice/routes/SelfPacedResultRoute";
+import { InputPracticeRoute } from "@/features/practice/routes/InputPracticeRoute";
 import { SelfPacedPracticeProvider } from "@/features/practice/selfPaced/scope";
 import { AssistantRoute } from "@/features/assistant/routes/AssistantRoute";
 import { LearnRoute } from "@/features/learn/routes/LearnRoute";
@@ -147,6 +148,10 @@ function PracticeAttemptPage() {
 function SelfPacedPractice({ children }: { children: ReactNode }) {
   const studentId = useAuthStore((state) => state.user?.id ?? "");
   return <SelfPacedPracticeProvider studentId={studentId}>{children}</SelfPacedPracticeProvider>;
+}
+
+function InputPracticePage() {
+  return <InputPracticeRoute studentId={useAuthStore((state) => state.user?.id ?? "")} />;
 }
 
 function SelfPacedAttemptPage() {
@@ -511,6 +516,7 @@ const routes: RouteObject[] = [
                   </SelfPacedPractice>
                 ),
               },
+              { path: "/input-practice", element: <InputPracticePage /> },
               { path: "/assistant", element: <AssistantRoute /> },
               { path: "/progress", element: <ProgressRoute /> },
               { path: "/profile", element: <StudentProfileRoute /> },

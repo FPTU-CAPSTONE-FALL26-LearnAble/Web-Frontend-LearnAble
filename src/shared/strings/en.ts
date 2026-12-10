@@ -108,6 +108,7 @@ export const en = {
       home: "Home",
       learn: "Learn",
       practice: "Practice",
+      inputPractice: "Input practice",
       assistant: "AI assistant",
       progress: "Progress",
       schedule: "Schedule",

@@ -20,6 +20,7 @@ const navItems = () => [
   { to: "/home", label: vi.app.nav.home },
   { to: "/learn", label: vi.app.nav.learn },
   { to: "/practice", label: vi.app.nav.practice },
+  { to: "/input-practice", label: vi.app.nav.inputPractice },
   { to: "/assistant", label: vi.app.nav.assistant },
   { to: "/progress", label: vi.app.nav.progress },
   { to: "/schedule", label: vi.app.nav.schedule },
