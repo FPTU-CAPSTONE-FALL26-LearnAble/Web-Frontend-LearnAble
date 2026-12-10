@@ -147,6 +147,42 @@ describe("Staff setup guide", () => {
     await waitFor(() => expect(api.startSemester).toHaveBeenCalledWith("s1"));
   });
 
+  it("approves several curriculums and starts several semesters at once", async () => {
+    api.getDepartments.mockResolvedValue(page([], 2));
+    api.getMajors.mockResolvedValue(page([], 3));
+    api.getAdminSubjects.mockResolvedValue(page([], 12));
+    api.getCurriculums.mockResolvedValue(page([
+      curriculum({}),
+      curriculum({ curriculumId: "c2", curriculumCode: "AI_K20", curriculumName: "AI K20" }),
+      curriculum({ curriculumId: "c3", curriculumCode: "IB_K20", curriculumName: "IB K20" }),
+    ]));
+    api.getAdminSemesters.mockResolvedValue(page([
+      semester({}),
+      semester({ semesterId: "s2", semesterCode: "SU26", semesterName: "Summer 2026" }),
+    ]));
+    const user = userEvent.setup();
+    renderRoute();
+
+    const approveStep = await screen.findByRole("region", { name: /Assign subjects and approve curriculums/ });
+    const bulk = await within(approveStep).findByRole("button", { name: "Approve selected (0)" });
+    expect(bulk).toBeDisabled();
+    await user.click(within(approveStep).getByRole("checkbox", { name: "Select SE_K20" }));
+    await user.click(within(approveStep).getByRole("checkbox", { name: "Select IB_K20" }));
+    await user.click(within(approveStep).getByRole("button", { name: "Approve selected (2)" }));
+    await waitFor(() => expect(api.approveCurriculum).toHaveBeenCalledTimes(2));
+    expect(api.approveCurriculum).toHaveBeenCalledWith("c1");
+    expect(api.approveCurriculum).toHaveBeenCalledWith("c3");
+    expect(api.approveCurriculum).not.toHaveBeenCalledWith("c2");
+
+    await user.click(screen.getByRole("button", { name: /^Step 6: Semesters/ }));
+    const semesters = step(/Step 6 of 9: Semesters/);
+    await user.click(within(semesters).getByRole("checkbox", { name: "Select all planned semesters" }));
+    await user.click(within(semesters).getByRole("button", { name: "Start selected (2)" }));
+    await waitFor(() => expect(api.startSemester).toHaveBeenCalledTimes(2));
+    expect(api.startSemester).toHaveBeenCalledWith("s1");
+    expect(api.startSemester).toHaveBeenCalledWith("s2");
+  });
+
   it("reports the university as set up once every required step is done", async () => {
     api.getDepartments.mockResolvedValue(page([], 2));
     api.getMajors.mockResolvedValue(page([], 3));

@@ -1,6 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  createCurriculum,
   createDepartment,
   createExamRoom,
   createExamType,
@@ -8,8 +7,6 @@ import {
   createSemester,
   createSubject,
   getDepartments,
-  getMajors,
-  type CreateCurriculumBody,
   type CreateDepartmentBody,
   type CreateMajorBody,
   type CreateSemesterBody,
@@ -21,6 +18,7 @@ import { fetchAllPages } from "@/api/pagination";
 import { ImportExcelButton, type ImportOutcome } from "@/components/workbench/ImportExcelButton";
 import type { ImportColumn } from "@/lib/excelSheetImport";
 import { adminKeys, useUniversityScope } from "../api/useAdminData";
+import { CurriculumWorkbookImport } from "./CurriculumWorkbookImport";
 
 /**
  * Excel imports for the catalogue lists. The Backend has no bulk endpoint for these,
@@ -168,50 +166,13 @@ export function SemestersImport() {
   );
 }
 
-const loadMajors = async () =>
-  byCode((await fetchAllPages((PageNumber, PageSize) => getMajors({ PageNumber, PageSize }))).items, (row) => row.majorCode);
-
+/**
+ * Curriculums come with their subjects in a two-sheet workbook, which the
+ * Backend imports in one transaction (see `CurriculumWorkbookImport`).
+ */
 export function CurriculumsImport() {
   const refresh = useRefresh("curriculums");
-  return (
-    <ImportExcelButton<CreateCurriculumBody, Awaited<ReturnType<typeof loadMajors>>>
-      name="curriculums"
-      sheet="Curriculums"
-      noun="curriculum"
-      columns={[
-        { header: "Code", key: "code", required: true, note: "Unique curriculum code.", example: "BIT_SE_K20" },
-        { header: "Curriculum", key: "name", required: true, note: "Curriculum name.", example: "Software Engineering K20" },
-        { header: "Major code", key: "major", required: true, note: "Code of a major that already exists.", example: "SE-AI" },
-        { header: "Version", key: "version", required: true, example: "1.0" },
-        { header: "Intake year", key: "intake", required: true, kind: "integer", note: "Four-digit year.", example: "2026" },
-        { header: "Effective from", key: "from", kind: "date", note: "An Excel date or yyyy-mm-dd.", example: "2026-09-01" },
-        { header: "Effective to", key: "to", kind: "date", note: "After the effective-from date.", example: "2030-08-31" },
-      ]}
-      identify={{ label: "Code", of: (values) => values.code }}
-      prepare={loadMajors}
-      toBody={(values, majors) => {
-        const errors: string[] = [];
-        const owner = majors(values.major);
-        if (!owner) errors.push(`No major has the code "${values.major}".`);
-        if (!/^\d{4}$/.test(values.intake)) errors.push("Intake year must be a four-digit year.");
-        if (values.from && values.to && values.to <= values.from) errors.push("Effective-to date must be after the effective-from date.");
-        if (errors.length || !owner) return { errors };
-        return {
-          body: {
-            majorId: owner.majorId,
-            curriculumCode: values.code,
-            curriculumName: values.name,
-            version: values.version,
-            intakeYear: Number(values.intake),
-            effectiveFrom: values.from || null,
-            effectiveTo: values.to || null,
-          },
-        };
-      }}
-      create={createCurriculum}
-      onImported={refresh}
-    />
-  );
+  return <CurriculumWorkbookImport onImported={refresh} />;
 }
 
 /** "Active"/"Inactive" (or yes/no, true/false); empty means active. */

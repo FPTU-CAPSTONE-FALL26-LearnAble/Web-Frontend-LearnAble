@@ -204,7 +204,7 @@ export function ImportExcelButton<Body, Context = undefined>({
         }}
       >
         {open ? (
-          <DialogContent className="max-h-[92vh] w-[min(94vw,760px)] overflow-y-auto">
+          <DialogContent className="max-h-[92vh] w-[min(94vw,1040px)] overflow-y-auto sm:max-w-[min(94vw,1040px)]">
             <DialogHeader>
               <DialogTitle>Import {sheet.toLowerCase()} from Excel</DialogTitle>
               <DialogDescription>
@@ -213,6 +213,14 @@ export function ImportExcelButton<Body, Context = undefined>({
             </DialogHeader>
 
             <div className="space-y-4">
+              {/* Step 1, apart from the file picker below so the two are not mistaken for each other. */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-sm font-semibold">Columns of the template</h3>
+                <Button type="button" variant="outline" onClick={() => void template()}>
+                  <Download aria-hidden />
+                  Download template
+                </Button>
+              </div>
               <div className="overflow-x-auto rounded-lg border border-border">
                 <Table aria-label="Template columns">
                   <TableHeader>
@@ -227,7 +235,7 @@ export function ImportExcelButton<Body, Context = undefined>({
                       <TableRow key={column.key}>
                         <TableCell>{column.header}</TableCell>
                         <TableCell>{column.required ? "Required" : "Optional"}</TableCell>
-                        <TableCell>
+                        <TableCell className="min-w-64 whitespace-normal">
                           {[column.note, column.example ? `Example: ${column.example}` : ""].filter(Boolean).join(" ") || "Free text."}
                         </TableCell>
                       </TableRow>
@@ -236,12 +244,8 @@ export function ImportExcelButton<Body, Context = undefined>({
                 </Table>
               </div>
 
-              <div className="flex flex-wrap items-end gap-3">
-                <Button type="button" variant="outline" onClick={() => void template()}>
-                  <Download aria-hidden />
-                  Download template
-                </Button>
-                <div className="min-w-60 flex-1 space-y-2">
+              <div className="space-y-2 border-t border-border pt-4">
+                <div className="space-y-2">
                   <Label htmlFor={fileId}>Completed Excel file</Label>
                   <Input
                     id={fileId}

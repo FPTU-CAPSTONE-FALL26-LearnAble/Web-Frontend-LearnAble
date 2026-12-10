@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ActivationList } from "../components/ActivationList";
 import { Link } from "react-router";
 import { Circle, CircleCheck, Lock } from "lucide-react";
 import {
@@ -18,7 +19,7 @@ import {
 import { fetchAllPages } from "@/api/pagination";
 import { describeError } from "@/app/providers";
 import { PageHeading, StatusBadge } from "@/components/workbench/Workbench";
-import { adminKeys, useAdminWrite, useExpiredAdminSession, useUniversityScope } from "@/features/admin/api/useAdminData";
+import { adminKeys, useExpiredAdminSession, useUniversityScope } from "@/features/admin/api/useAdminData";
 import {
   CurriculumsImport,
   DepartmentsImport,
@@ -228,17 +229,10 @@ export function StaffSetupGuideRoute() {
 
   const [subjectsFor, setSubjectsFor] = useState<Curriculum | null>(null);
   const [picked, setPicked] = useState<StepId | null>(null);
-  const approve = useAdminWrite<string>({
-    resource: "curriculums",
-    action: "Approve curriculum",
-    alsoInvalidate: ["studentProfiles"],
-    mutationFn: (id) => approveCurriculum(id),
-  });
-  const start = useAdminWrite<string>({
-    resource: "semesters",
-    action: "Start semester",
-    mutationFn: (id) => startSemester(id),
-  });
+  const queryClient = useQueryClient();
+  const refresh = (...resources: string[]) => () => {
+    for (const resource of resources) void queryClient.invalidateQueries({ queryKey: adminKeys.resource(resource) });
+  };
 
   const count = (query: { data?: { totalCount: number } }) => (query.data ? total(query.data) : 0);
   const curriculumRows = curriculums.data?.items ?? [];
@@ -304,37 +298,34 @@ export function StaffSetupGuideRoute() {
       id: "approve",
       title: "Assign subjects and approve curriculums",
       description:
-        "A draft curriculum cannot be used yet. Give each one its subjects, then approve it so students can be enrolled in it.",
+        "A draft curriculum cannot be used yet. Give each one its subjects, then approve it so students can be enrolled in it. Tick several to approve them together.",
       summary: summary(curriculums, `${activeCurriculums} approved · ${drafts.length} still in draft`),
       done: activeCurriculums > 0 && drafts.length === 0,
       requires: ["subjects", "curriculums"],
       manage: { to: "/staff/curriculums", label: "Open Curriculums" },
       error: curriculums.error,
       retry: () => void curriculums.refetch(),
-      children: drafts.length ? (
-        <ul aria-label="Draft curriculums" className="space-y-2">
-          {drafts.map((row) => (
-            <li key={row.curriculumId} className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-3">
-              <span className="min-w-0 flex-1">
-                <span className="font-bold">{row.curriculumCode}</span>{" "}
-                <span className="text-sm text-muted-foreground">{row.curriculumName}</span>
-              </span>
-              <Button variant="outline" onClick={() => setSubjectsFor(row)}>
-                Assign subjects<span className="sr-only"> to {row.curriculumCode}</span>
-              </Button>
-              <Button onClick={() => approve.mutate(row.curriculumId)} disabled={approve.isPending}>
-                Approve<span className="sr-only"> {row.curriculumCode}</span>
-              </Button>
-            </li>
-          ))}
-        </ul>
-      ) : null,
+      children: (
+        <ActivationList
+          label="Draft curriculums"
+          verb="Approve"
+          doneVerb="approved"
+          items={drafts.map((row) => ({ id: row.curriculumId, code: row.curriculumCode, name: row.curriculumName }))}
+          run={approveCurriculum}
+          onSettled={refresh("curriculums", "studentProfiles")}
+          extra={(item) => (
+            <Button variant="outline" onClick={() => setSubjectsFor(drafts.find((row) => row.curriculumId === item.id) ?? null)}>
+              Assign subjects<span className="sr-only"> to {item.code}</span>
+            </Button>
+          )}
+        />
+      ),
     },
     {
       id: "semesters",
       title: "Semesters",
       description:
-        "Imported semesters start as planned. Start the semester that is running now; later semesters can stay planned.",
+        "Imported semesters start as planned. Start the ones that are running now (tick several to start them together); later semesters can stay planned.",
       summary: summary(semesters, `${plural(semesterRows.length, "semester")} · ${ongoing} running`),
       done: ongoing > 0,
       requires: [],
@@ -344,21 +335,14 @@ export function StaffSetupGuideRoute() {
       children: (
         <>
           <SemestersImport />
-          {planned.length && !ongoing ? (
-            <ul aria-label="Planned semesters" className="space-y-2">
-              {planned.map((row) => (
-                <li key={row.semesterId} className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-3">
-                  <span className="min-w-0 flex-1">
-                    <span className="font-bold">{row.semesterCode}</span>{" "}
-                    <span className="text-sm text-muted-foreground">{row.semesterName}</span>
-                  </span>
-                  <Button onClick={() => start.mutate(row.semesterId)} disabled={start.isPending}>
-                    Start<span className="sr-only"> {row.semesterCode}</span>
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
+          <ActivationList
+            label="Planned semesters"
+            verb="Start"
+            doneVerb="started"
+            items={planned.map((row) => ({ id: row.semesterId, code: row.semesterCode, name: row.semesterName }))}
+            run={startSemester}
+            onSettled={refresh("semesters")}
+          />
         </>
       ),
     },
