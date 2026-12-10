@@ -303,6 +303,31 @@ export function ChoiceSelect({
   );
 }
 
+/**
+ * The red asterisk after the label of a field that must be filled in. It is drawn by
+ * CSS and hidden from screen readers, which hear "required" from the field's
+ * aria-required instead, so the field's name stays the label text alone.
+ */
+export function RequiredMark() {
+  return (
+    <span
+      data-required-mark
+      aria-hidden="true"
+      className="-ml-1 font-bold text-destructive after:content-['*']"
+    />
+  );
+}
+
+/** The key to the asterisks, for a form that marks required fields. */
+export function RequiredFieldsNote({ className }: { className?: string }) {
+  return (
+    <p className={cn("text-sm text-muted-foreground", className)}>
+      Fields marked <span aria-hidden="true" className="font-bold text-destructive">*</span>
+      <span className="sr-only">with an asterisk</span> are required.
+    </p>
+  );
+}
+
 export function ChoiceField({
   label,
   value,
@@ -312,6 +337,7 @@ export function ChoiceField({
   placeholder = "Select an option",
   visuallyHiddenLabel = false,
   size = "default",
+  required = false,
 }: {
   label: string;
   value: string;
@@ -321,6 +347,8 @@ export function ChoiceField({
   placeholder?: string;
   visuallyHiddenLabel?: boolean;
   size?: "default" | "exam";
+  /** Marks the label with a red asterisk and the field as aria-required. */
+  required?: boolean;
 }) {
   const id = useId();
   return (
@@ -330,9 +358,11 @@ export function ChoiceField({
         className={visuallyHiddenLabel ? "sr-only" : undefined}
       >
         {label}
+        {required ? <RequiredMark /> : null}
       </Label>
       <ChoiceSelect
         id={id}
+        aria-required={required || undefined}
         label={label}
         value={value}
         options={options}
@@ -354,6 +384,7 @@ export function TextField({
   visuallyHiddenLabel = false,
   size = "default",
   disabled = false,
+  required = false,
   ...props
 }: {
   label: string;
@@ -369,6 +400,8 @@ export function TextField({
   error?: string;
   visuallyHiddenLabel?: boolean;
   size?: "default" | "exam";
+  /** Marks the label with a red asterisk and the field as aria-required. */
+  required?: boolean;
 }) {
   const id = label.toLowerCase().replace(/\W+/g, "-");
   return (
@@ -378,6 +411,7 @@ export function TextField({
         className={visuallyHiddenLabel ? "sr-only" : undefined}
       >
         {label}
+        {required ? <RequiredMark /> : null}
       </Label>
       {multiline ? (
         <Textarea
@@ -385,6 +419,7 @@ export function TextField({
           aria-invalid={!!error}
           aria-describedby={error ? `${id}-error` : undefined}
           className="min-h-28"
+          aria-required={required || undefined}
           placeholder={placeholder}
           value={value}
           disabled={disabled}
@@ -396,6 +431,7 @@ export function TextField({
           id={id}
           aria-invalid={!!error}
           aria-describedby={error ? `${id}-error` : undefined}
+          aria-required={required || undefined}
           value={value}
           disabled={disabled}
           placeholder={placeholder}

@@ -658,6 +658,7 @@ export function VoiceSettingsRoute() {
           <div className="grid gap-4">
             <TextField
               label="Display name"
+              required
               value={voiceForm.value.displayName}
               onChange={(displayName) =>
                 setVoiceForm({

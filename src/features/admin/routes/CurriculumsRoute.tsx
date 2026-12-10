@@ -491,6 +491,7 @@ export function CurriculumsRoute() {
       >
         <ChoiceField
           label="Owning major"
+          required
           value={draft.majorId}
           placeholder="Select a major"
           disabled={!creating}
@@ -503,6 +504,7 @@ export function CurriculumsRoute() {
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField
             label="Curriculum code"
+            required
             value={draft.curriculumCode}
             disabled={!creating}
             onChange={(value) =>
@@ -516,6 +518,7 @@ export function CurriculumsRoute() {
           />
           <TextField
             label="Version"
+            required
             value={draft.version}
             onChange={(value) =>
               setDraft((old) => ({ ...old, version: value }))
@@ -529,6 +532,7 @@ export function CurriculumsRoute() {
         </div>
         <TextField
           label="Curriculum name"
+          required
           value={draft.curriculumName}
           onChange={(value) =>
             setDraft((old) => ({ ...old, curriculumName: value }))
@@ -542,6 +546,7 @@ export function CurriculumsRoute() {
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField
             label="Intake year of curriculum"
+            required
             type="number"
             min="1900"
             value={draft.intakeYear}

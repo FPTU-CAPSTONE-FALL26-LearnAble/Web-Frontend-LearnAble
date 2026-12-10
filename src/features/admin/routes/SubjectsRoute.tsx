@@ -407,6 +407,7 @@ export function SubjectsRoute() {
         />
         <TextField
           label="Subject code"
+          required
           value={draft.subjectCode}
           disabled={!creating}
           onChange={(value) =>
@@ -420,6 +421,7 @@ export function SubjectsRoute() {
         />
         <TextField
           label="Subject name in English"
+          required
           value={draft.subjectNameEn}
           onChange={(value) =>
             setDraft((old) => ({ ...old, subjectNameEn: value }))

@@ -97,6 +97,7 @@ export function StudentAcademicDialog({
       {photoOf ? <AccountPhotoSection person={photoOf} /> : null}
       <ChoiceField
         label="Major of student"
+        required
         value={majorId}
         placeholder="Select a major"
         options={majors.map((row) => ({
@@ -111,6 +112,7 @@ export function StudentAcademicDialog({
       />
       <ChoiceField
         label="Curriculum of student"
+        required
         value={curriculumId}
         placeholder={curriculums.isPending ? "Loading curriculums…" : "Select a curriculum"}
         disabled={curriculums.isPending}
@@ -124,6 +126,7 @@ export function StudentAcademicDialog({
       ) : null}
       <TextField
         label="Intake year of student"
+        required
         type="number"
         min={String(INTAKE_YEAR_MIN)}
         max={String(INTAKE_YEAR_MAX)}

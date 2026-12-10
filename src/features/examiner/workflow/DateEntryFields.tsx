@@ -9,6 +9,8 @@ const DEFAULT_TIME = "00:00";
 
 type DateEntryProps = {
   label: string;
+  /** Adds the red asterisk to the label. */
+  required?: boolean;
   value: string;
   onChange: (value: string) => void;
 };
@@ -55,7 +57,7 @@ function CalendarButton({ label, date, min, max, onPick, size = "default" }: { s
 }
 
 /** Typed or calendar entry shown as DD/MM/YYYY; `value` stays yyyy-MM-dd, or "" until the date is complete and valid. */
-export function DateField({ label, value, min, max, onChange }: DateEntryProps & { min?: string; max?: string }) {
+export function DateField({ label, required, value, min, max, onChange }: DateEntryProps & { min?: string; max?: string }) {
   const [date, setDate] = useState(() => splitLocalDateTime(value).date);
   const lastEmitted = useRef(value);
 
@@ -73,7 +75,7 @@ export function DateField({ label, value, min, max, onChange }: DateEntryProps &
   };
 
   return (
-    <Field label={label} hint="DD/MM/YYYY">
+    <Field label={label} required={required} hint="DD/MM/YYYY">
       <div className="flex gap-2">
         <div className="min-w-0 flex-1">
           <Input
@@ -96,7 +98,7 @@ export function DateField({ label, value, min, max, onChange }: DateEntryProps &
  * Typed or calendar date shown as DD/MM/YYYY, with a typed 24-hour HH:mm. `value` is
  * yyyy-MM-ddTHH:mm when complete, yyyy-MM-ddT while only the date is complete, and "" otherwise.
  */
-export function DateTimeField({ label, value, onChange, size = "default" }: DateEntryProps & { size?: "default" | "exam" }) {
+export function DateTimeField({ label, required, value, onChange, size = "default" }: DateEntryProps & { size?: "default" | "exam" }) {
   const initial = splitLocalDateTime(value);
   const [date, setDate] = useState(initial.date);
   // Start of the day unless a time was given, so picking a day is enough to have a complete value.
@@ -122,7 +124,7 @@ export function DateTimeField({ label, value, onChange, size = "default" }: Date
   };
 
   return (
-    <Field label={label} hint="DD/MM/YYYY · 24-hour time">
+    <Field label={label} required={required} hint="DD/MM/YYYY · 24-hour time">
       <div className="flex flex-wrap gap-2">
         <div className="flex min-w-0 flex-[2_1_11rem] gap-2">
           <div className="min-w-0 flex-1">

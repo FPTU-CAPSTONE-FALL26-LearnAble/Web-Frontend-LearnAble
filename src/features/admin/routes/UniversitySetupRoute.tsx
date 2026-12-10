@@ -399,10 +399,10 @@ export function UniversitySetupRoute() {
               </Alert>
             )}
             <div className="grid gap-4 sm:grid-cols-2">
-              <TextField label="University code" value={draftValue("code", code)} onChange={setDraft("code")} error={universityError("University code")} />
+              <TextField label="University code" required value={draftValue("code", code)} onChange={setDraft("code")} error={universityError("University code")} />
               <TextField label="Short name" value={draftValue("shortName", details.universityCode)} onChange={setDraft("shortName")} />
             </div>
-            <TextField label="University name" value={draftValue("name", row.universityName)} onChange={setDraft("name")} error={universityError("University name")} />
+            <TextField label="University name" required value={draftValue("name", row.universityName)} onChange={setDraft("name")} error={universityError("University name")} />
             <TextField label="Address" value={draftValue("address", details.address)} onChange={setDraft("address")} />
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField
@@ -478,10 +478,10 @@ export function UniversitySetupRoute() {
             </Alert>
           )}
           <div className="grid gap-4 sm:grid-cols-2">
-            <TextField label="Full name" value={staffValue("fullName", staffDefaults.fullName)} onChange={(v) => setStaffDraft((o) => ({ ...(o ?? {}), fullName: v }))} error={staffError("Full name")} />
-            <TextField label="Email" type="email" value={staffValue("email", staffDefaults.email)} onChange={(v) => setStaffDraft((o) => ({ ...(o ?? {}), email: v }))} error={staffError("Email")} />
+            <TextField label="Full name" required value={staffValue("fullName", staffDefaults.fullName)} onChange={(v) => setStaffDraft((o) => ({ ...(o ?? {}), fullName: v }))} error={staffError("Full name")} />
+            <TextField label="Email" required type="email" value={staffValue("email", staffDefaults.email)} onChange={(v) => setStaffDraft((o) => ({ ...(o ?? {}), email: v }))} error={staffError("Email")} />
             <TextField label="Phone" value={staffValue("phone", staffDefaults.phone)} onChange={(v) => setStaffDraft((o) => ({ ...(o ?? {}), phone: v }))} />
-            <TextField label="Account code" value={staffValue("userCode", staffDefaults.userCode)} onChange={(v) => setStaffDraft((o) => ({ ...(o ?? {}), userCode: v }))} error={staffError("Account code")} />
+            <TextField label="Account code" required value={staffValue("userCode", staffDefaults.userCode)} onChange={(v) => setStaffDraft((o) => ({ ...(o ?? {}), userCode: v }))} error={staffError("Account code")} />
           </div>
           <Button type="submit" disabled={addStaff.isPending}>
             {addStaff.isPending ? "Creating…" : "Create Staff account"}
@@ -528,7 +528,7 @@ export function UniversitySetupRoute() {
           if (!found.length) editUniversity.mutate();
         }}
       >
-        <TextField label="University name" value={draftValue("name", university?.name ?? "")} onChange={setDraft("name")} error={universityError("University name")} />
+        <TextField label="University name" required value={draftValue("name", university?.name ?? "")} onChange={setDraft("name")} error={universityError("University name")} />
         <TextField label="Short name" value={draftValue("shortName", university?.shortName ?? "")} onChange={setDraft("shortName")} />
         <TextField label="Address" value={draftValue("address", university?.address ?? "")} onChange={setDraft("address")} />
         <TextField label="Contact email" type="email" value={draftValue("contactEmail", university?.contactEmail ?? "")} onChange={setDraft("contactEmail")} />

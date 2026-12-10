@@ -26,6 +26,7 @@ export function UniversityField({
   return (
     <ChoiceField
       label="University"
+      required={selectable}
       value={shown}
       placeholder={
         universities.isPending ? "Loading universities" : "Select a university"

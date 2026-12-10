@@ -502,6 +502,7 @@ export function CreateQuestionRoute() {
               <ChoiceField
                 size="exam"
                 label="Course"
+                required
                 value={draft.course}
                 options={courseOptions}
                 placeholder="Select course"
@@ -511,6 +512,7 @@ export function CreateQuestionRoute() {
               <ChoiceField
                 size="exam"
                 label="Topic"
+                required
                 value={draft.topic}
                 options={topicOptions}
                 placeholder={subjectId ? "Select topic" : "Select a course first"}
@@ -520,6 +522,7 @@ export function CreateQuestionRoute() {
               <ChoiceField
                 size="exam"
                 label="Exam type"
+                required
                 value={draft.examTypeId}
                 options={examTypeOptions}
                 placeholder="Select exam type"
@@ -536,6 +539,7 @@ export function CreateQuestionRoute() {
               <TextField
                 size="exam"
                 label="Points"
+                required
                 error={errors.find((error) => error.startsWith("Points"))}
                 type="number"
                 min="0.1"
@@ -630,7 +634,8 @@ export function CreateQuestionRoute() {
                 })}
               </div>
               <TextField
-                label="Question content (required)"
+                label="Question content"
+                required
                 error={errors.find((error) =>
                   error.startsWith("Question content"),
                 )}

@@ -15,7 +15,7 @@ import { Input } from "@/shared/ui/primitives/input";
 import { Label } from "@/shared/ui/primitives/label";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/primitives/table";
 import { PageHeading, StatusBadge } from "@/components/workbench/Workbench";
-import { TextField } from "@/components/workbench/Fields";
+import { RequiredMark, TextField } from "@/components/workbench/Fields";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { describeError } from "@/app/providers";
 import { adminKeys, useAdminWrite, useExpiredAdminSession } from "../api/useAdminData";
@@ -257,11 +257,12 @@ export function ExamAppReleasesRoute() {
         onSubmit={submit}
       >
         <div className="space-y-2">
-          <Label htmlFor="exam-app-file">Installer file (.exe, .msi or .zip)</Label>
+          <Label htmlFor="exam-app-file">Installer file (.exe, .msi or .zip)<RequiredMark /></Label>
           <Input
             id="exam-app-file"
             type="file"
             accept={INSTALLER_TYPES}
+            aria-required
             aria-invalid={!!fileError}
             aria-describedby={fileError ? "exam-app-file-error" : "exam-app-file-hint"}
             disabled={upload.isPending}
@@ -281,6 +282,7 @@ export function ExamAppReleasesRoute() {
         </div>
         <TextField
           label="Version"
+          required
           value={draft.version}
           onChange={(version) => setDraft((old) => ({ ...old, version }))}
           error={fieldError("Version")}

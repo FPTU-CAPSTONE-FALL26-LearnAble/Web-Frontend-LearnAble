@@ -495,6 +495,7 @@ export function LecturerProfilesRoute() {
         )}
         <ChoiceField
           label="Lecturer account"
+          required
           value={draft.userId}
           placeholder="Select a lecturer account"
           disabled={
@@ -513,6 +514,7 @@ export function LecturerProfilesRoute() {
         />
         <ChoiceField
           label="Owning department of lecturer"
+          required
           value={draft.departmentId || noDepartment}
           placeholder="Select a department"
           options={[

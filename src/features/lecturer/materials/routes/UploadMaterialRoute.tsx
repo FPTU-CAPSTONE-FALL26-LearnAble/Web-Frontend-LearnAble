@@ -361,7 +361,8 @@ export function UploadMaterialRoute() {
                     </div>
                     <div className="grid gap-4 sm:grid-cols-2">
                       <ChoiceField
-                        label="Course (required)"
+                        label="Course"
+                        required
                         value={subjectId}
                         options={(academic.subjects.data?.items ?? []).map((s) => ({
                           value: s.subjectId,
@@ -374,7 +375,8 @@ export function UploadMaterialRoute() {
                         }}
                       />
                       <ChoiceField
-                        label="Topic (required)"
+                        label="Topic"
+                        required
                         value={topicId}
                         options={(academic.topics.data?.items ?? []).map((t) => ({
                           value: t.topicId,
@@ -397,7 +399,7 @@ export function UploadMaterialRoute() {
                   <section className="space-y-4 border-t border-border pt-5" aria-labelledby="material-details-title">
                     <h3 id="material-details-title" className="font-bold text-foreground">Material details</h3>
                     <div className="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-                      <TextField label="Material title (required)" value={title} onChange={setTitle} />
+                      <TextField label="Material title" required value={title} onChange={setTitle} />
                       <ChoiceField
                         label="Material language"
                         value={language}

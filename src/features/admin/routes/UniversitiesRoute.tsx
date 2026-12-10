@@ -363,6 +363,7 @@ export function UniversitiesRoute() {
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField
             label="University code"
+            required
             value={draft.code}
             onChange={set("code")}
             disabled={!creating}
@@ -376,6 +377,7 @@ export function UniversitiesRoute() {
         </div>
         <TextField
           label="University name"
+          required
           value={draft.name}
           onChange={set("name")}
           error={fieldError("University name")}
