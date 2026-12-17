@@ -1,9 +1,11 @@
-import { useEffect, useRef } from "react";
-import { Bot, ChevronRight, TriangleAlert, User, Volume2 } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Bot, ChevronRight, Square, TriangleAlert, User, Volume2 } from "lucide-react";
 import type { AssistantMessage } from "@/api/learningAssistant";
 import { vi } from "@/shared/strings/vi";
+import { announce } from "@/shared/a11y/announcer";
 import { cn } from "@/shared/ui/cn";
-import { READING } from "@/features/assistant/ui";
+import { Button } from "@/shared/ui/primitives/button";
+import { ACTION, READING } from "@/features/assistant/ui";
 
 const t = vi.assistant;
 
@@ -78,6 +80,13 @@ type Props = {
   emptyText: string;
   /** The answer being read aloud in voice mode, marked "Reading aloud". */
   playingId: string | null;
+  /** Renders the actions (copy, read aloud) under one answer. */
+  renderActions?: (message: AssistantMessage) => ReactNode;
+  /** While true, an inline placeholder shows the search time and a Stop button. */
+  waiting?: boolean;
+  onStop?: () => void;
+  /** A failed question, shown inline with a Retry button. */
+  failure?: { message: string; onRetry: () => void } | null;
 };
 
 const MESSAGE = "[data-message]";
@@ -116,8 +125,8 @@ function Label({ isUser, suffix }: { isUser: boolean; suffix: string }) {
   );
 }
 
-const QUESTION = "ms-auto w-fit max-w-[85%] border-2 border-foreground bg-foreground text-background";
-const ANSWER = "border-2 border-border bg-card text-card-foreground";
+const QUESTION = "ms-auto w-fit max-w-[80%] rounded-2xl bg-secondary p-4 text-secondary-foreground";
+const ANSWER = "w-full text-foreground";
 const HEADING = "flex items-center gap-2 text-lg font-bold";
 
 /**
@@ -129,9 +138,33 @@ const HEADING = "flex items-center gap-2 text-lg font-bold";
  * the page's single announcement channel, so nothing is read twice and the
  * student's own question is not read back.
  */
-export function MessageLog({ messages, pendingQuestion, emptyText, playingId }: Props) {
+export function MessageLog({
+  messages,
+  pendingQuestion,
+  emptyText,
+  playingId,
+  renderActions,
+  waiting = false,
+  onStop,
+  failure = null,
+}: Props) {
   const end = useRef<HTMLDivElement>(null);
   const count = messages.length + (pendingQuestion ? 1 : 0);
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (!waiting) return;
+    const started = Date.now();
+    const timer = setInterval(() => {
+      const seconds = Math.round((Date.now() - started) / 1000);
+      setElapsed(seconds);
+      // A long silence sounds like a frozen page; confirm every ten seconds that it is not.
+      if (seconds > 0 && seconds % 10 === 0) announce(t.stillSearching(seconds));
+    }, 1000);
+    return () => {
+      clearInterval(timer);
+      setElapsed(0);
+    };
+  }, [waiting]);
   useEffect(() => {
     // Shows the newest message without moving keyboard focus.
     end.current?.scrollIntoView?.({ block: "nearest" });
@@ -147,7 +180,7 @@ export function MessageLog({ messages, pendingQuestion, emptyText, playingId }: 
       role="log"
       aria-live="off"
       aria-label={t.chatLogLabel}
-      className="flex flex-col gap-6"
+      className="mx-auto flex w-full max-w-3xl flex-col gap-6"
       onKeyDown={moveBetweenMessages}
     >
       {count === 0 ? (
@@ -168,7 +201,7 @@ export function MessageLog({ messages, pendingQuestion, emptyText, playingId }: 
             aria-labelledby={latest ? LATEST_ANSWER_ID : headingId}
             // Reached with the "latest answer" shortcut, then ↑ ↓ — not a tab stop of its own.
             tabIndex={-1}
-            className={cn("flex flex-col gap-3 rounded-2xl p-5", FOCUS, isUser ? QUESTION : ANSWER)}
+            className={cn("flex flex-col gap-3", FOCUS, isUser ? QUESTION : ANSWER)}
           >
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <h3
@@ -202,6 +235,7 @@ export function MessageLog({ messages, pendingQuestion, emptyText, playingId }: 
                   </div>
                 ) : null}
                 <Sources message={message} />
+                {renderActions ? renderActions(message) : null}
               </>
             ) : null}
           </article>
@@ -212,13 +246,34 @@ export function MessageLog({ messages, pendingQuestion, emptyText, playingId }: 
           data-message
           tabIndex={-1}
           aria-labelledby="message-pending"
-          className={cn("flex flex-col gap-3 rounded-2xl p-5", FOCUS, QUESTION)}
+          className={cn("flex flex-col gap-3", FOCUS, QUESTION)}
         >
           <h3 id="message-pending" className={HEADING}>
             <Label isUser suffix={t.questionSuffix(questions + 1)} />
           </h3>
           <p className={cn("whitespace-pre-wrap", READING)}>{pendingQuestion}</p>
         </article>
+      ) : null}
+      {waiting ? (
+        <div className="flex flex-wrap items-center gap-4 rounded-2xl border-2 border-border p-4">
+          <p className="text-xl font-bold motion-safe:animate-pulse">
+            {t.searching} <span className="font-mono tabular-nums">{t.elapsed(elapsed)}</span>
+          </p>
+          {onStop ? (
+            <Button variant="outline-strong" size="exam" className={ACTION} onClick={onStop}>
+              <Square aria-hidden />
+              {t.stop}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {failure ? (
+        <div role="alert" className="flex flex-wrap items-center gap-4 rounded-2xl border-2 border-destructive p-4">
+          <p className="text-xl font-bold text-destructive">{failure.message}</p>
+          <Button variant="outline-strong" size="exam" className={ACTION} onClick={failure.onRetry}>
+            {t.retry}
+          </Button>
+        </div>
       ) : null}
       <div ref={end} />
     </div>
