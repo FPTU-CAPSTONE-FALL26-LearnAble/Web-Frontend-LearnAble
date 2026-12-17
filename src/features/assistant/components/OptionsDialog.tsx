@@ -3,7 +3,6 @@ import { vi } from "@/shared/strings/vi";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/shared/ui/primitives/dialog";
@@ -87,10 +86,10 @@ export function OptionsDialog({
   const showTurnOptions = !liveSupported && speechSupported;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      {/* Each setting has its own hint; the dialog needs no description of its own. */}
+      <DialogContent aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>{t.conversationUi.options}</DialogTitle>
-          <DialogDescription>{t.autoReadHint}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-5">
           <SwitchRow

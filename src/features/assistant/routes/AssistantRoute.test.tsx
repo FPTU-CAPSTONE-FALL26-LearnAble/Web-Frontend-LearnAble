@@ -172,6 +172,14 @@ function view(path = "/") {
 async function chooseVoice() {
   await userEvent.click(screen.getByRole("button", { name: "Voice" }));
 }
+/** Turns on one switch in the Options dialog, then closes it. */
+async function setOption(name: string) {
+  await userEvent.click(screen.getByRole("button", { name: "Options" }));
+  const dialog = await screen.findByRole("dialog", { name: "Options" });
+  await userEvent.click(within(dialog).getByRole("switch", { name }));
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+}
 async function openConversation() {
   await userEvent.click(await screen.findByRole("button", { name: "Open conversation: What is encapsulation?" }));
   return screen.findByRole("log", { name: "Conversation" });
@@ -442,8 +450,8 @@ describe("AssistantRoute", () => {
     expect(within(panel).getByText("Ready")).toBeInTheDocument();
     await expectNoAxeViolations(container);
 
-    // Its settings sit beside it, with the other options.
-    await userEvent.click(screen.getByRole("checkbox", { name: "Hands-free conversation" }));
+    // Its settings are in Options, with the others.
+    await setOption("Hands-free conversation");
     await userEvent.click(within(panel).getByRole("button", { name: /Start speaking/ }));
     expect(within(panel).getByText("Listening…")).toBeInTheDocument();
     expect(lastRecognition().lang).toBe("vi-VN");
@@ -521,10 +529,55 @@ describe("AssistantRoute", () => {
     api.askAssistant.mockResolvedValue(answer());
     view();
     await openConversation();
-    await userEvent.click(screen.getByRole("checkbox", { name: "Read answers aloud" }));
+    await setOption("Read answers aloud");
     await userEvent.type(screen.getByLabelText("Your question"), "What is encapsulation?{Enter}");
     await waitFor(() => expect(api.getAssistantMessageAudio).toHaveBeenCalledWith("c1", "m2"));
     await waitFor(() => expect(FakeAudio.instances).toHaveLength(1));
+  });
+
+  it("keeps the settings in Options, as switches, and has no Chat or Voice switch", async () => {
+    view();
+    await openConversation();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: /mode/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { pressed: false, name: "Chat" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Options" }));
+    const dialog = await screen.findByRole("dialog", { name: "Options" });
+    const autoRead = within(dialog).getByRole("switch", { name: "Read answers aloud" });
+    await userEvent.click(autoRead);
+    expect(autoRead).toBeChecked();
+    expect(localStorage.getItem("learnable.assistant.autoRead")).toBe("true");
+  });
+
+  it("copies an answer", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    view();
+    const log = await openConversation();
+    await userEvent.click(within(log).getByRole("button", { name: "Copy answer" }));
+    expect(writeText).toHaveBeenCalledWith("Encapsulation hides state.");
+  });
+
+  it("opens voice from the question box and closes it back to the box", async () => {
+    view();
+    await openConversation();
+    await chooseVoice();
+    expect(screen.getByRole("region", { name: "Voice controls" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Your question")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Close voice" }));
+    expect(screen.queryByRole("region", { name: "Voice controls" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Your question")).toHaveFocus();
+  });
+
+  it("folds the conversation list away and remembers it", async () => {
+    view();
+    await openConversation();
+    const toggle = screen.getByRole("button", { name: "Collapse conversation list" });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(toggle);
+    expect(screen.queryByRole("navigation", { name: "Conversation history" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Expand conversation list" })).toHaveAttribute("aria-expanded", "false");
+    expect(localStorage.getItem("learnable.assistant.sidebar")).toBe("true");
   });
 
   it("supports the page shortcuts", async () => {
@@ -612,7 +665,7 @@ describe("AssistantRoute", () => {
     const keys = screen.getByRole("complementary", { name: "Keys" });
     expect(within(keys).getByText("move through messages")).toBeInTheDocument();
     expect(within(keys).getByText("send")).toBeInTheDocument();
-    expect(within(keys).getByText("Chat or Voice")).toBeInTheDocument();
+    expect(within(keys).getByText("open or close voice")).toBeInTheDocument();
   });
 
   describe("live voice", () => {

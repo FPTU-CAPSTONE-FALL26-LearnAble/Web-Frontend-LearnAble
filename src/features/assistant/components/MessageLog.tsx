@@ -184,7 +184,8 @@ export function MessageLog({
       onKeyDown={moveBetweenMessages}
     >
       {count === 0 ? (
-        <p className="rounded-xl border-2 border-dashed border-border p-6 text-center text-2xl font-semibold">
+        // The greeting of an empty conversation: large, centred, right above the question box.
+        <p className="py-6 text-center text-3xl font-bold tracking-tight md:text-4xl">
           {emptyText}
         </p>
       ) : null}

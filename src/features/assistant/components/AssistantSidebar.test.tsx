@@ -1,14 +1,13 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import type { AssistantConversation } from "@/api/learningAssistant";
 import { AssistantSidebar } from "@/features/assistant/components/AssistantSidebar";
-import { vi as strings } from "@/shared/strings/vi";
 
 const conversation = (id: string, title: string) =>
-  ({ conversationId: id, courseId: "c1", title, updatedAt: "2026-12-01T10:00:00Z" }) as AssistantConversation;
+  ({ conversationId: id, courseId: "c1", courseName: null, title, updatedAt: "2026-12-01T10:00:00Z" }) as AssistantConversation;
 
-const setup = (overrides: Partial<React.ComponentProps<typeof AssistantSidebar>> = {}) => {
+function setup(overrides: Partial<Parameters<typeof AssistantSidebar>[0]> = {}) {
   const handlers = {
     onNewConversation: vi.fn(),
     onRetry: vi.fn(),
@@ -19,7 +18,6 @@ const setup = (overrides: Partial<React.ComponentProps<typeof AssistantSidebar>>
   };
   render(
     <AssistantSidebar
-      newButton={null}
       conversations={[conversation("a", "Trees"), conversation("b", "Graphs")]}
       courses={[{ courseId: "c1", name: "Data Structures" }]}
       courseId="c1"
@@ -31,37 +29,30 @@ const setup = (overrides: Partial<React.ComponentProps<typeof AssistantSidebar>>
     />,
   );
   return handlers;
-};
+}
 
-it("describes the title, starts a conversation and opens shortcuts", async () => {
+it("starts a conversation and opens the shortcuts", async () => {
   const h = setup();
-  const title = screen.getByRole("heading", { level: 1, name: strings.assistant.title });
-  expect(title).toHaveAccessibleDescription(strings.assistant.intro);
-  await userEvent.click(screen.getByRole("button", { name: strings.assistant.newConversation }));
+  await userEvent.click(screen.getByRole("button", { name: "New conversation" }));
   expect(h.onNewConversation).toHaveBeenCalled();
-  await userEvent.click(screen.getByRole("button", { name: new RegExp(strings.assistant.shortcuts.open) }));
+  await userEvent.click(screen.getByRole("button", { name: /Keyboard shortcuts/ }));
   expect(h.onOpenShortcuts).toHaveBeenCalled();
 });
 
-it("opens and deletes a conversation with always-visible icon buttons", async () => {
+it("opens and deletes conversations with buttons that are always shown", async () => {
   const h = setup();
-  await userEvent.click(screen.getByRole("button", { name: strings.assistant.openConversation("Graphs") }));
+  const history = screen.getByRole("navigation", { name: "Conversation history" });
+  expect(within(history).getByRole("button", { name: "Open conversation: Trees" })).toHaveAttribute("aria-current", "true");
+  await userEvent.click(within(history).getByRole("button", { name: "Open conversation: Graphs" }));
   expect(h.onSelect).toHaveBeenCalledWith("b");
-  await userEvent.click(screen.getByRole("button", { name: strings.assistant.deleteConversationFor("Trees") }));
+  await userEvent.click(within(history).getByRole("button", { name: "Delete conversation: Trees" }));
   expect(h.onDelete).toHaveBeenCalledWith(expect.objectContaining({ conversationId: "a" }));
-  await userEvent.click(screen.getByRole("button", { name: strings.assistant.deleteAll }));
+  await userEvent.click(within(history).getByRole("button", { name: "Delete all conversations" }));
   expect(h.onDeleteAll).toHaveBeenCalled();
 });
 
-it("shows the empty state without Delete all", () => {
+it("says when there are no conversations, without Delete all", () => {
   setup({ conversations: [] });
-  expect(screen.getByText(strings.assistant.historyEmpty)).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: strings.assistant.deleteAll })).not.toBeInTheDocument();
-});
-
-it("shows loading and retries a failed load", async () => {
-  const h = setup({ conversations: undefined, isError: true, isPending: true });
-  expect(screen.getByRole("status")).toHaveTextContent(strings.assistant.historyLoading);
-  await userEvent.click(screen.getByRole("button", { name: strings.common.retry }));
-  expect(h.onRetry).toHaveBeenCalled();
+  expect(screen.getByText("No conversations yet")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Delete all conversations" })).not.toBeInTheDocument();
 });

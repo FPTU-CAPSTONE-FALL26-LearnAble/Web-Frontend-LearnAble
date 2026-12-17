@@ -2,9 +2,8 @@ import { Ear, Loader, Mic, MicOff, Square, TriangleAlert, Volume2 } from "lucide
 import { vi } from "@/shared/strings/vi";
 import { cn } from "@/shared/ui/cn";
 import { Button } from "@/shared/ui/primitives/button";
-import type { SpeechLanguage } from "@/features/assistant/hooks/useSpeechRecognition";
 import { ASSISTANT_SHORTCUTS } from "@/features/assistant/hooks/useAssistantShortcuts";
-import { FIELD, TARGET } from "@/features/assistant/ui";
+import { TARGET } from "@/features/assistant/ui";
 
 const t = vi.assistant.voice;
 
@@ -82,49 +81,5 @@ export function VoicePanel({
       </div>
 
     </section>
-  );
-}
-
-type OptionsProps = {
-  handsFree: boolean;
-  onHandsFreeChange: (value: boolean) => void;
-  language: SpeechLanguage;
-  onLanguageChange: (language: SpeechLanguage) => void;
-};
-
-/** How voice mode behaves: listen again by itself, and which language to listen for. */
-export function VoiceOptions({ handsFree, onHandsFreeChange, language, onLanguageChange }: OptionsProps) {
-  return (
-  <div className="flex flex-col gap-5">
-      <div>
-        <label className="flex min-h-11 items-center gap-3 font-semibold">
-          <input
-            type="checkbox"
-            className="size-6 accent-primary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            checked={handsFree}
-            onChange={(event) => onHandsFreeChange(event.target.checked)}
-            aria-describedby="assistant-hands-free-hint"
-          />
-          {t.handsFree}
-        </label>
-        <p id="assistant-hands-free-hint" className="text-muted-foreground">
-          {t.handsFreeHint}
-        </p>
-      </div>
-      <div className="flex flex-col gap-2">
-        <label htmlFor="assistant-voice-language" className="font-semibold">
-          {t.language}
-        </label>
-        <select
-          id="assistant-voice-language"
-          className={FIELD}
-          value={language}
-          onChange={(event) => onLanguageChange(event.target.value as SpeechLanguage)}
-        >
-          <option value="vi-VN">{t.languageVi}</option>
-          <option value="en-US">{t.languageEn}</option>
-        </select>
-      </div>
-    </div>
   );
 }
