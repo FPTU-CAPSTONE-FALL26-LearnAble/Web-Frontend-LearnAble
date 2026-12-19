@@ -571,14 +571,6 @@ export function AssistantRoute() {
   const [sidebarCollapsed, setSidebarCollapsed] = useStoredState<boolean>("learnable.assistant.sidebar", false);
   const courseName = conversation ? courseNameOf(conversation, courses) : courseLabel;
   /** One line that says what to do now; it replaces a numbered guide. */
-  const hint = !courseId
-    ? null // The empty conversation already says to choose a course.
-    : waiting
-      ? t.guide.waiting
-      : lastAnswer
-        ? t.guide.followUpChat
-        : t.guide.askChat;
-
   const sidebarProps = {
     conversations: conversations.data,
     courses,
@@ -815,7 +807,6 @@ export function AssistantRoute() {
 
             <div className="mx-auto flex w-full max-w-3xl shrink-0 flex-col items-center gap-2 px-4 pt-2 pb-3">
               {composerBox}
-              {hint ? <p className="text-center text-xs text-muted-foreground">{hint}</p> : null}
               {/* The one way into Call mode on screen; Ctrl+Shift+M opens it from anywhere. */}
               {empty && courseId ? (
                 <div className="mt-4 flex flex-col items-center gap-2 text-center">

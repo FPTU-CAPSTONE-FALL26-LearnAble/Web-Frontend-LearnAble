@@ -1168,7 +1168,7 @@ export const viVN: Catalog<EnStrings> = {
         ask: (course: string) => `Hỏi bất cứ điều gì về ${course}.`,
       },
       open: "Chế độ gọi",
-      openLarge: "Bắt đầu chế độ gọi",
+      openLarge: "Chế độ gọi",
       openHint: "Nói thay vì gõ. Câu trả lời từ kho kiến thức của môn học sẽ được đọc to.",
       keysHint: "Ctrl+Space tắt mic · Esc kết thúc cuộc gọi · cuộc gọi được lưu vào cuộc trò chuyện này",
       failedTitle: "Không bắt đầu được cuộc gọi",

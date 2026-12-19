@@ -1226,7 +1226,7 @@ export const en = {
         ask: (course: string) => `Ask anything about ${course}.`,
       },
       open: "Call mode",
-      openLarge: "Start Call mode",
+      openLarge: "Call mode",
       openHint: "Talk instead of typing. Answers from the course knowledge base are read aloud.",
       keysHint: "Ctrl+Space mute · Esc end call · the call is saved to this conversation",
       failedTitle: "The call could not start",

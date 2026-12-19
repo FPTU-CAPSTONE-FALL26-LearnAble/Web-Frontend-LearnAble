@@ -216,7 +216,8 @@ describe("AssistantRoute", () => {
   it("names Call mode in words: in the top bar, and as a large button on an empty conversation", async () => {
     api.getAssistantConversations.mockResolvedValue([]);
     view();
-    const start = await screen.findByRole("button", { name: "Start Call mode" });
+    // Named like the box's own Call mode button; the explanation tells this one apart.
+    const start = await screen.findByRole("button", { name: "Call mode", description: /Talk instead of typing/ });
     expect(start).toHaveAccessibleDescription("Talk instead of typing. Answers from the course knowledge base are read aloud.");
     expect(start).toHaveAttribute("aria-keyshortcuts", "Control+Shift+M");
     expect(screen.queryByRole("button", { name: "Voice" })).not.toBeInTheDocument();
@@ -241,7 +242,7 @@ describe("AssistantRoute", () => {
     // No steps to get through: the question box is there from the start.
     expect(screen.getByLabelText("Your question")).toBeEnabled();
     expect(screen.queryByRole("navigation", { name: "Steps" })).not.toBeInTheDocument();
-    expect(screen.getByText("Type your question, then press Enter.")).toBeInTheDocument();
+    expect(screen.queryByText("Type your question, then press Enter.")).not.toBeInTheDocument();
   });
 
   it("opens a conversation with labelled speakers, the course and cited sources", async () => {
@@ -259,7 +260,6 @@ describe("AssistantRoute", () => {
     expect(screen.getByText("Course: PRO192 — Object-Oriented Programming")).toBeInTheDocument();
     // Opening a conversation puts focus in the question box.
     expect(screen.getByLabelText("Your question")).toHaveFocus();
-    expect(screen.getByText(/ask a follow-up question\. The assistant remembers/)).toBeInTheDocument();
     await expectNoAxeViolations(container);
     expect(screen.getByRole("button", { name: "Open conversation: What is encapsulation?" })).toHaveAttribute("aria-current", "true");
   });
@@ -307,7 +307,7 @@ describe("AssistantRoute", () => {
     const input = screen.getByLabelText("Your question");
     // With nothing typed, Call mode stands where Send goes; Enter says what to do.
     expect(screen.queryByRole("button", { name: "Send" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Call mode" })).toBeInTheDocument();
+    expect(within(input.closest("form")!).getByRole("button", { name: "Call mode" })).toBeInTheDocument();
     await userEvent.type(input, "{Enter}");
     expect(screen.getByRole("alert")).toHaveTextContent("Type your question first.");
     expect(input).toHaveAttribute("aria-invalid", "true");
@@ -321,7 +321,6 @@ describe("AssistantRoute", () => {
     expect(api.askAssistant.mock.calls[0].slice(0, 2)).toEqual(["c1", "First line\nsecond line"]);
     // Focus stays in the question box; one line says what is happening.
     expect(input).toHaveFocus();
-    expect(screen.getByText("The answer is on its way. It will be read out when it arrives.")).toBeInTheDocument();
     expect(screen.getByText("Searching your course materials…")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Stop waiting for the answer/ })).toBeInTheDocument();
     expect(within(log).getByText(/First line/)).toBeInTheDocument();
@@ -540,7 +539,7 @@ describe("AssistantRoute", () => {
     vi.stubGlobal("Audio", FakeAudio);
     api.getAssistantConversations.mockResolvedValue([]);
     view();
-    const voice = await screen.findByRole("button", { name: "Start Call mode" });
+    const voice = await screen.findByRole("button", { name: "Call mode", description: /this browser does not provide/ });
     expect(voice).toBeDisabled();
     expect(voice).toHaveAccessibleDescription(/this browser does not provide/);
     expect(screen.getByRole("button", { name: "Dictate" })).toBeDisabled();
