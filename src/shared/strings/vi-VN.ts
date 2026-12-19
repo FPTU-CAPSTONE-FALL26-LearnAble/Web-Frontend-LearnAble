@@ -965,6 +965,7 @@ export const viVN: Catalog<EnStrings> = {
       listeningStarted: "Đang nghe. Hãy nói câu hỏi của bạn.",
       listeningStopped: "Đã dừng nghe.",
       dictated: "Đã thêm lời bạn nói vào câu hỏi. Hãy kiểm tra rồi bấm Enter.",
+      placeholder: "Hỏi bất cứ điều gì về môn học này",
     },
     guide: {
       askChat: "Gõ câu hỏi rồi bấm Enter.",

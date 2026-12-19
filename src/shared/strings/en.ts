@@ -1034,6 +1034,7 @@ export const en = {
       listeningStarted: "Listening. Say your question.",
       listeningStopped: "Stopped listening.",
       dictated: "Added what you said to your question. Check it, then press Enter.",
+      placeholder: "Ask anything about this course",
     },
     keys: {
       label: "Keys",

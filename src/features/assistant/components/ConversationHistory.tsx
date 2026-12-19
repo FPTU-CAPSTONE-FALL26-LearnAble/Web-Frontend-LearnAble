@@ -4,7 +4,6 @@ import { vi } from "@/shared/strings/vi";
 import { cn } from "@/shared/ui/cn";
 import { Button } from "@/shared/ui/primitives/button";
 import {
-  ACTION,
   conversationTitle,
   formatActivity,
   type AssistantCourse,
@@ -48,29 +47,29 @@ export function ConversationHistory({
   onDeleteAll,
 }: Props) {
   return (
-    <nav aria-label={t.historyLabel} className="flex min-w-0 flex-col gap-3">
-      <h2 className="px-1 text-lg font-bold text-muted-foreground">{t.pastConversations}</h2>
+    <nav aria-label={t.historyLabel} className="flex min-w-0 flex-col gap-1 text-sm">
+      <h2 className="px-2 py-1 text-muted-foreground">{t.pastConversations}</h2>
 
-      {courseId && isPending ? <p role="status" className="px-1 text-lg">{t.historyLoading}</p> : null}
+      {courseId && isPending ? <p role="status" className="px-2">{t.historyLoading}</p> : null}
 
       {isError ? (
-        <div role="alert" className="flex flex-col items-start gap-3 rounded-lg border-2 border-destructive p-4 text-lg">
-          <p className="font-bold text-destructive">{t.historyError}</p>
+        <div role="alert" className="flex flex-col items-start gap-2 px-2">
+          <p className="font-medium text-destructive">{t.historyError}</p>
           {errorDetail ? <p>{errorDetail}</p> : null}
-          <Button variant="outline-strong" size="exam" className={ACTION} onClick={onRetry}>
+          <Button variant="outline" size="sm" onClick={onRetry}>
             {vi.common.retry}
           </Button>
         </div>
       ) : null}
 
-      {!courseId ? <p className="px-1 text-lg">{t.historyChooseCourse}</p> : null}
+      {!courseId ? <p className="px-2">{t.historyChooseCourse}</p> : null}
 
       {conversations && conversations.length === 0 ? (
-        <p className="px-1 text-lg">{t.historyEmpty}</p>
+        <p className="px-2 text-muted-foreground">{t.historyEmpty}</p>
       ) : null}
 
       {conversations && conversations.length > 0 ? (
-        <ul className="flex flex-col gap-1">
+        <ul className="flex flex-col gap-0.5">
           {conversations.map((conversation) => {
             const title = conversationTitle(conversation, courses);
             const selected = conversation.conversationId === selectedId;
@@ -78,9 +77,9 @@ export function ConversationHistory({
               <li
                 key={conversation.conversationId}
                 className={cn(
-                  "flex items-center gap-1 rounded-lg border-2",
-                  // The open one is marked by a border and a word, not by colour alone.
-                  selected ? "border-foreground bg-background" : "border-transparent",
+                  "group/row flex items-center rounded-lg hover:bg-muted",
+                  // The open one is shaded, and its second line says "Current" in words.
+                  selected && "bg-muted",
                 )}
               >
                 <button
@@ -88,17 +87,17 @@ export function ConversationHistory({
                   aria-current={selected ? "true" : undefined}
                   aria-label={t.openConversation(title)}
                   onClick={() => onSelect(conversation.conversationId)}
-                  className="min-h-14 min-w-0 flex-1 rounded-lg px-3 py-2 text-left hover:bg-background focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  className="min-w-0 flex-1 rounded-lg px-2 py-1.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                 >
-                  <span className="block truncate text-lg font-semibold">{title}</span>
-                  <span className="block truncate text-base text-muted-foreground">
+                  <span className="block truncate">{title}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
                     {selected ? `${t.current} · ` : null}
                     {conversation.updatedAt ? t.lastActive(formatActivity(conversation.updatedAt)) : null}
                   </span>
                 </button>
                 <Button
                   variant="ghost"
-                  size="icon-exam"
+                  size="icon-sm"
                   aria-label={t.deleteConversationFor(title)}
                   title={t.deleteConversation}
                   onClick={() => onDelete(conversation)}
@@ -112,8 +111,8 @@ export function ConversationHistory({
       ) : null}
 
       {conversations && conversations.length > 0 ? (
-        <Button variant="ghost" size="exam" className={cn(ACTION, "justify-start")} onClick={onDeleteAll}>
-          <Trash2 aria-hidden />
+        <Button variant="ghost" size="sm" className="justify-start" onClick={onDeleteAll}>
+          <Trash2 aria-hidden data-icon="inline-start" />
           {t.deleteAll}
         </Button>
       ) : null}

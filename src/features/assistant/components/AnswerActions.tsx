@@ -3,7 +3,6 @@ import type { AssistantMessage } from "@/api/learningAssistant";
 import { announce } from "@/shared/a11y/announcer";
 import { vi } from "@/shared/strings/vi";
 import { Button } from "@/shared/ui/primitives/button";
-import { ACTION } from "@/features/assistant/ui";
 
 const t = vi.assistant;
 
@@ -24,10 +23,10 @@ export function AnswerActions({ message, onSimpler }: Props) {
     }
   };
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-1">
       <Button
         variant="ghost"
-        size="icon-exam"
+        size="icon-sm"
         aria-label={t.conversationUi.copy}
         title={t.conversationUi.copy}
         onClick={() => void copy()}
@@ -35,9 +34,8 @@ export function AnswerActions({ message, onSimpler }: Props) {
         <Copy aria-hidden />
       </Button>
       {onSimpler ? (
-        <Button variant="outline-strong" size="exam" className={ACTION} onClick={onSimpler}>
+        <Button variant="ghost" size="icon-sm" aria-label={t.simpler} title={t.simpler} onClick={onSimpler}>
           <Sparkles aria-hidden />
-          {t.simpler}
         </Button>
       ) : null}
     </div>

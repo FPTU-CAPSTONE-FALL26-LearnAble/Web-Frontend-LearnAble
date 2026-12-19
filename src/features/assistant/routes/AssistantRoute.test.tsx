@@ -511,10 +511,10 @@ describe("AssistantRoute", () => {
     expect(screen.getByRole("heading", { level: 2, name: /^New conversation — MAD101/ })).toBeInTheDocument();
   });
 
-  it("shows questions and answers large, with the sources folded under one summary", async () => {
+  it("shows the answer with the sources folded under one summary", async () => {
     view();
     const log = await openConversation();
-    expect(within(log).getByText("Encapsulation hides state.")).toHaveClass("text-xl");
+    expect(within(log).getByText("Encapsulation hides state.")).toBeInTheDocument();
     // On screen the heading is just the speaker; the number and sources are for screen readers.
     const heading = within(log).getByRole("heading", { level: 3, name: "Assistant — answer 1, 2 sources" });
     expect(heading).toHaveTextContent(/^Assistant/);

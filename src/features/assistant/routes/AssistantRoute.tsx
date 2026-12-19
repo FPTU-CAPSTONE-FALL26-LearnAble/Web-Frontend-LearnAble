@@ -52,9 +52,13 @@ import {
   type SpeechFailure,
   type SpeechLanguage,
 } from "@/features/assistant/hooks/useSpeechRecognition";
-import { ACTION, FIELD, conversationTitle, courseNameOf } from "@/features/assistant/ui";
+import { ACTION, conversationTitle, courseNameOf } from "@/features/assistant/ui";
 
 const t = vi.assistant;
+
+/** The course picker in the top bar, plain like a model picker. */
+const COURSE_FIELD =
+  "h-9 max-w-full truncate rounded-md border-0 bg-transparent px-2 text-base font-medium text-foreground hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 outline-none";
 const conversationsKey = (courseId: string | null) => ["assistant", "conversations", courseId];
 
 type Mode = "chat" | "voice";
@@ -499,50 +503,70 @@ export function AssistantRoute() {
   /** Nothing asked yet: the greeting and the question box sit together in the middle. */
   const empty = messages.length === 0 && !waiting && !chat.failure && (!conversationId || !!chat.messages.data);
 
-  return (
-    <div className="flex flex-col gap-4 text-lg">
-      <header className="flex items-center gap-3">
-        {/* Wide screens fold the list away; narrow ones open it over the page. */}
-        <Button
-          variant="ghost"
-          size="icon-exam"
-          className="hidden lg:inline-flex"
-          aria-label={sidebarCollapsed ? t.conversationUi.expandSidebar : t.conversationUi.collapseSidebar}
-          aria-expanded={!sidebarCollapsed}
-          aria-controls="assistant-sidebar"
-          onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-        >
-          {sidebarCollapsed ? <PanelLeftOpen aria-hidden /> : <PanelLeftClose aria-hidden />}
-        </Button>
-        <Button
-          variant="outline-strong"
-          size="exam"
-          className={cn(ACTION, "lg:hidden")}
-          aria-haspopup="dialog"
-          onClick={() => setSheetOpen(true)}
-        >
-          <Menu aria-hidden />
-          {t.conversationUi.conversations}
-        </Button>
-        <h1 tabIndex={-1} aria-describedby="assistant-intro" className="text-3xl font-extrabold tracking-tight">
-          {t.title}
-        </h1>
-        <p id="assistant-intro" className="sr-only">
-          {t.intro}
-        </p>
-      </header>
+  const errorBox = (message: string, onRetry: () => void, detail?: string | null) => (
+    <div role="alert" className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-3 px-4 text-sm">
+      <p className="font-medium text-destructive">{message}</p>
+      {detail ? <p>{detail}</p> : null}
+      <Button variant="outline" size="sm" onClick={onRetry}>
+        {vi.common.retry}
+      </Button>
+    </div>
+  );
 
-      <div
-        className={cn(
-          "grid items-start gap-6",
-          !sidebarCollapsed && "lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]",
-        )}
-      >
+  const composerOrVoice =
+    mode === "chat" ? (
+      // The conversation goes on here: the Backend keeps its history, so a follow-up
+      // ("give an example", "why?") is answered in the context of the earlier answers.
+      <ChatComposer
+        ref={composer}
+        pending={waiting}
+        enabled={!!courseId}
+        onSend={(question) => void askQuestion(question)}
+        dictation={dictation}
+        onVoice={() => changeMode("voice")}
+        onOptions={() => setOptionsOpen(true)}
+        voiceUnavailable={voiceAvailable ? null : t.voiceUnsupported}
+      />
+    ) : (
+      <VoiceView orb={orb("size-32 md:size-40")} onClose={() => changeMode("chat")}>
+        <VoicePanel
+          state={liveState === "connecting" ? "waiting" : liveState === "live" ? "listening" : live.failure ? "error" : voice}
+          error={live.failure ? t.voice.live.failure[live.failure] : voiceError}
+          transcript={transcript}
+          onToggleListening={toggleListening}
+          onStopAll={stopAll}
+          liveActive={liveState === "connecting"}
+        />
+        <LiveVoice
+          supported={live.supported}
+          enabled={!!courseId}
+          state={liveState}
+          failure={live.failure}
+          onStart={startLiveVoice}
+          onStop={endLiveVoice}
+          diagnostics={live.diagnostics}
+          playbackBlocked={live.playbackBlocked}
+          onResumeAudio={live.resumeAudio}
+        />
+      </VoiceView>
+    );
+
+  return (
+    <div className="flex flex-col gap-4">
+      <h1 tabIndex={-1} aria-describedby="assistant-intro" className="text-2xl font-semibold tracking-tight">
+        {t.title}
+      </h1>
+      <p id="assistant-intro" className="sr-only">
+        {t.intro}
+      </p>
+
+      {/* The chat app: the conversation list on the left, the chat on the right, in one box. */}
+      <div className="flex h-[min(85dvh,56rem)] min-h-[32rem] overflow-hidden rounded-xl border bg-background">
         {!sidebarCollapsed ? (
           <aside
             id="assistant-sidebar"
             aria-label={t.conversationUi.conversations}
-            className="hidden rounded-lg bg-muted p-4 text-card-foreground lg:flex lg:flex-col"
+            className="hidden w-64 shrink-0 flex-col overflow-y-auto border-e bg-muted/40 p-2 lg:flex"
           >
             <AssistantSidebar
               {...sidebarProps}
@@ -555,20 +579,40 @@ export function AssistantRoute() {
           </aside>
         ) : null}
 
-        {/* The conversation: course and title on top, the messages, then where the next question comes from. */}
-        <section
-          aria-labelledby="assistant-conversation"
-          className="flex min-h-[75dvh] min-w-0 flex-col gap-6"
-        >
-          <div className="flex flex-wrap items-end gap-x-6 gap-y-3 border-b-2 border-border pb-4">
-            <div className="flex w-full min-w-0 flex-col gap-1 sm:max-w-xl sm:flex-1">
-              <label htmlFor="assistant-course" className="text-lg font-bold">
-                {t.historyCourseLabel}
-              </label>
+        <section aria-labelledby="assistant-conversation" className="flex min-w-0 flex-1 flex-col">
+          {/* Top bar: the list toggle, the course (like a model picker), and the conversation's name. */}
+          <div className="flex h-14 shrink-0 items-center gap-2 px-3">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="hidden lg:inline-flex"
+              aria-label={sidebarCollapsed ? t.conversationUi.expandSidebar : t.conversationUi.collapseSidebar}
+              title={sidebarCollapsed ? t.conversationUi.expandSidebar : t.conversationUi.collapseSidebar}
+              aria-expanded={!sidebarCollapsed}
+              aria-controls="assistant-sidebar"
+              onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+            >
+              {sidebarCollapsed ? <PanelLeftOpen aria-hidden /> : <PanelLeftClose aria-hidden />}
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="lg:hidden"
+              aria-label={t.conversationUi.conversations}
+              title={t.conversationUi.conversations}
+              aria-haspopup="dialog"
+              onClick={() => setSheetOpen(true)}
+            >
+              <Menu aria-hidden />
+            </Button>
+            <label htmlFor="assistant-course" className="sr-only">
+              {t.historyCourseLabel}
+            </label>
+            <div className="min-w-0 max-w-sm">
               <ReadingSelect
                 id="assistant-course"
                 label={t.historyCourseLabel}
-                fieldClassName={FIELD}
+                fieldClassName={COURSE_FIELD}
                 value={courseId ?? ""}
                 disabled={courses.length === 0}
                 aria-describedby="assistant-course-hint"
@@ -584,75 +628,50 @@ export function AssistantRoute() {
                   if (name) announce(t.courseChanged(name));
                 }}
               />
-              <p id="assistant-course-hint" className="sr-only">
-                {t.historyCourseHint}
-              </p>
             </div>
-            <Button
-              variant="outline-strong"
-              size="exam"
-              className={cn(ACTION, "ms-auto")}
-              aria-haspopup="dialog"
-              onClick={() => setOptionsOpen(true)}
+            <p id="assistant-course-hint" className="sr-only">
+              {t.historyCourseHint}
+            </p>
+            <h2
+              id="assistant-conversation"
+              ref={conversationHeading}
+              tabIndex={-1}
+              className="ms-auto min-w-0 truncate rounded-md px-1 text-sm text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
             >
-              <SlidersHorizontal aria-hidden />
-              {t.conversationUi.options}
-            </Button>
-          </div>
-
-          {coursesQuery.isPending ? <p role="status">{t.coursesLoading}</p> : null}
-          {coursesQuery.isError ? (
-            <div role="alert" className="flex flex-col items-start gap-3 rounded-lg border-2 border-destructive p-4">
-              <div>
-                <p className="font-bold text-destructive">{t.coursesError}</p>
-                {coursesQuery.error instanceof CurriculumLookupFailure ? (
-                  <p>
-                    {t.coursesErrorStep[coursesQuery.error.step]}
-                    {coursesQuery.error.reason ? ` (${coursesQuery.error.reason})` : null}
-                  </p>
-                ) : null}
-              </div>
-              <Button variant="outline-strong" size="exam" className={ACTION} onClick={() => coursesQuery.refetch()}>
-                {vi.common.retry}
-              </Button>
-            </div>
-          ) : null}
-          {coursesQuery.data && courses.length === 0 ? <p className="font-bold">{t.coursesEmpty}</p> : null}
-
-          <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-1">
-            <div className="flex min-w-0 items-center gap-3">
-              {mode === "chat" ? orb("size-12 shrink-0") : null}
-              <h2
-                id="assistant-conversation"
-                ref={conversationHeading}
-                tabIndex={-1}
-                className="min-w-0 text-2xl font-bold break-words focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-ring"
-              >
-                {conversation
-                  ? conversationTitle(conversation, courses)
-                  : courseLabel
-                    ? t.newConversationTitle(courseLabel)
-                    : t.newTitle}
-              </h2>
-            </div>
+              {conversation
+                ? conversationTitle(conversation, courses)
+                : courseLabel
+                  ? t.newConversationTitle(courseLabel)
+                  : t.newTitle}
+            </h2>
             {conversation && courseName ? <p className="sr-only">{t.courseScope(courseName)}</p> : null}
-            {hint ? <p className="text-lg text-muted-foreground">{hint}</p> : null}
+            {/* In chat, Options sits in the question box; voice replaces the box, so it moves up here. */}
+            {mode === "voice" ? (
+              <Button variant="ghost" size="sm" aria-haspopup="dialog" onClick={() => setOptionsOpen(true)}>
+                <SlidersHorizontal aria-hidden data-icon="inline-start" />
+                {t.conversationUi.options}
+              </Button>
+            ) : null}
           </div>
 
-          {/* Empty: greeting and box together in the middle. Otherwise the box stays at the foot. */}
-          <div className={cn("flex flex-1 flex-col gap-6", empty && mode === "chat" ? "justify-center" : "justify-between")}>
-            <div className="flex flex-col gap-6">
-              {conversationId && chat.messages.isPending ? <p role="status">{t.messagesLoading}</p> : null}
-              {conversationId && chat.messages.isError ? (
-                <div role="alert" className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-4 rounded-lg border-2 border-destructive p-4">
-                  <p className="font-bold text-destructive">{t.messagesError}</p>
-                  <Button variant="outline-strong" size="exam" className={ACTION} onClick={() => chat.messages.refetch()}>
-                    {vi.common.retry}
-                  </Button>
-                </div>
-              ) : null}
+          {coursesQuery.isPending ? <p role="status" className="px-4 text-sm">{t.coursesLoading}</p> : null}
+          {coursesQuery.isError
+            ? errorBox(
+                t.coursesError,
+                () => void coursesQuery.refetch(),
+                coursesQuery.error instanceof CurriculumLookupFailure
+                  ? `${t.coursesErrorStep[coursesQuery.error.step]}${coursesQuery.error.reason ? ` (${coursesQuery.error.reason})` : ""}`
+                  : null,
+              )
+            : null}
+          {coursesQuery.data && courses.length === 0 ? <p className="px-4 text-sm font-medium">{t.coursesEmpty}</p> : null}
+          {conversationId && chat.messages.isPending ? <p role="status" className="px-4 text-sm">{t.messagesLoading}</p> : null}
+          {conversationId && chat.messages.isError ? errorBox(t.messagesError, () => void chat.messages.refetch()) : null}
 
-              {!conversationId || chat.messages.data ? (
+          {/* Empty: the greeting and the box together in the middle. Otherwise the messages scroll and the box stays at the foot. */}
+          <div className={cn("flex min-h-0 flex-1 flex-col", empty && mode === "chat" && "justify-center pb-[10dvh]")}>
+            {!conversationId || chat.messages.data ? (
+              <div className={cn("min-h-0", !empty && "flex-1")}>
                 <MessageLog
                   messages={messages}
                   pendingQuestion={chat.pendingQuestion}
@@ -676,47 +695,12 @@ export function AssistantRoute() {
                     />
                   )}
                 />
-              ) : null}
-            </div>
-
-            <div className="mx-auto flex w-full max-w-3xl flex-col items-center gap-3 pb-4">
-              <div className="w-full">
-                {mode === "chat" ? (
-                  // The conversation goes on here: the Backend keeps its history, so a follow-up
-                  // ("give an example", "why?") is answered in the context of the earlier answers.
-                  <ChatComposer
-                    ref={composer}
-                    pending={waiting}
-                    enabled={!!courseId}
-                    onSend={(question) => void askQuestion(question)}
-                    dictation={dictation}
-                    onVoice={() => changeMode("voice")}
-                    voiceUnavailable={voiceAvailable ? null : t.voiceUnsupported}
-                  />
-                ) : (
-                  <VoiceView orb={orb("size-40 md:size-48")} onClose={() => changeMode("chat")}>
-                    <VoicePanel
-                      state={liveState === "connecting" ? "waiting" : liveState === "live" ? "listening" : live.failure ? "error" : voice}
-                      error={live.failure ? t.voice.live.failure[live.failure] : voiceError}
-                      transcript={transcript}
-                      onToggleListening={toggleListening}
-                      onStopAll={stopAll}
-                      liveActive={liveState === "connecting"}
-                    />
-                    <LiveVoice
-                      supported={live.supported}
-                      enabled={!!courseId}
-                      state={liveState}
-                      failure={live.failure}
-                      onStart={startLiveVoice}
-                      onStop={endLiveVoice}
-                      diagnostics={live.diagnostics}
-                      playbackBlocked={live.playbackBlocked}
-                      onResumeAudio={live.resumeAudio}
-                    />
-                  </VoiceView>
-                )}
               </div>
+            ) : null}
+
+            <div className="mx-auto flex w-full max-w-3xl shrink-0 flex-col items-center gap-2 px-4 pt-2 pb-3">
+              {composerOrVoice}
+              {hint ? <p className="text-center text-xs text-muted-foreground">{hint}</p> : null}
             </div>
           </div>
         </section>

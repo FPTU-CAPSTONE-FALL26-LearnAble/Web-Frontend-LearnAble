@@ -5,7 +5,7 @@ import { vi } from "@/shared/strings/vi";
 import { cn } from "@/shared/ui/cn";
 import { Button } from "@/shared/ui/primitives/button";
 import { ConversationHistory } from "@/features/assistant/components/ConversationHistory";
-import { ACTION, type AssistantCourse } from "@/features/assistant/ui";
+import { type AssistantCourse } from "@/features/assistant/ui";
 
 const t = vi.assistant;
 
@@ -47,15 +47,15 @@ export function AssistantSidebar({
   className,
 }: Props) {
   return (
-    <div className={cn("flex min-w-0 flex-col gap-5", className)}>
+    <div className={cn("flex min-w-0 flex-col gap-4", className)}>
       <Button
         ref={newButtonRef}
-        size="exam"
-        className={cn(ACTION, "w-full justify-start whitespace-normal")}
+        variant="ghost"
+        className="w-full justify-start"
         onClick={onNewConversation}
         aria-keyshortcuts="Control+Shift+E"
       >
-        <MessageSquarePlus aria-hidden />
+        <MessageSquarePlus aria-hidden data-icon="inline-start" />
         {t.newConversation}
       </Button>
 
@@ -73,15 +73,14 @@ export function AssistantSidebar({
         onDeleteAll={onDeleteAll}
       />
 
-      <div className="mt-auto border-t-2 border-border pt-4">
+      <div className="mt-auto">
         <Button
           variant="ghost"
-          size="exam"
-          className={cn(ACTION, "w-full justify-start")}
+          className="w-full justify-start"
           onClick={onOpenShortcuts}
           aria-keyshortcuts="Control+/"
         >
-          <Keyboard aria-hidden />
+          <Keyboard aria-hidden data-icon="inline-start" />
           {t.shortcuts.open}
         </Button>
       </div>
