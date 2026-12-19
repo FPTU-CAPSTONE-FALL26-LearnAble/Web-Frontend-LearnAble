@@ -1,7 +1,6 @@
 import { forwardRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowUp, AudioLines, Mic, MicOff, SlidersHorizontal } from "lucide-react";
+import { ArrowUp, AudioLines, Mic, SlidersHorizontal, Square } from "lucide-react";
 import { vi } from "@/shared/strings/vi";
-import { cn } from "@/shared/ui/cn";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@/shared/ui/primitives/input-group";
 import { Label } from "@/shared/ui/primitives/label";
 
@@ -22,25 +21,24 @@ type Props = {
   /** False until a course is chosen: there is nothing to ask about yet. */
   enabled: boolean;
   onSend: (question: string) => void;
-  /** Left out when the browser cannot recognise speech. */
+  /** Left out when the browser cannot recognise speech: Dictate then stays, greyed out, with the reason. */
   dictation?: Dictation;
-  /** Opens the voice view. */
-  onVoice: () => void;
+  /** Starts Call mode. Given, its button stands in for Send while the box is empty. */
+  onCallMode?: () => void;
   /** Opens the Options dialog, from a button inside the box. */
   onOptions?: () => void;
-  /** Set when this browser has no voice at all: the Voice button says why it does nothing. */
-  voiceUnavailable?: string | null;
 };
 
 /**
- * One box: the question, then Dictate, Voice and Send inside it.
+ * One box: the question, then Dictate and Send inside it. While nothing is typed, Call mode
+ * takes Send's place, as there is nothing to send yet; typing brings Send back.
  * Enter sends, Shift+Enter starts a new line. Focus stays in the field.
  *
  * Send is never greyed out: a faded button is hard to see and does not say
  * why it does nothing. Pressing it with nothing to send says so in words.
  */
 export const ChatComposer = forwardRef<HTMLTextAreaElement, Props>(function ChatComposer(
-  { label = t.inputLabel, pending, enabled, onSend, dictation, onVoice, onOptions, voiceUnavailable = null },
+  { label = t.inputLabel, pending, enabled, onSend, dictation, onCallMode, onOptions },
   ref,
 ) {
   const [value, setValue] = useState("");
@@ -107,29 +105,42 @@ export const ChatComposer = forwardRef<HTMLTextAreaElement, Props>(function Chat
           {dictation ? (
             <InputGroupButton
               size="icon-sm"
-              variant={dictation.listening ? "default" : "ghost"}
+              variant="ghost"
               className="ms-auto"
               aria-label={dictation.listening ? ui.dictateStop : ui.dictate}
               aria-pressed={dictation.listening}
               title={dictation.listening ? ui.dictateStop : ui.dictate}
               onClick={toggleDictation}
             >
-              {dictation.listening ? <MicOff aria-hidden /> : <Mic aria-hidden />}
+              {/* Listening: a stop square, as on a recorder. */}
+              {dictation.listening ? <Square aria-hidden className="fill-current" /> : <Mic aria-hidden />}
             </InputGroupButton>
-          ) : null}
-          <InputGroupButton
-            size="icon-sm"
-            variant="secondary"
-            className={cn(!dictation && "ms-auto")}
-            aria-label={ui.voice}
-            title={ui.voice}
-            onClick={onVoice}
-            disabled={voiceUnavailable !== null}
-            aria-describedby={voiceUnavailable !== null ? "assistant-voice-unavailable" : undefined}
-            aria-keyshortcuts="Control+Shift+M"
-          >
-            <AudioLines aria-hidden />
-          </InputGroupButton>
+          ) : (
+            <InputGroupButton
+              size="icon-sm"
+              variant="ghost"
+              className="ms-auto"
+              aria-label={ui.dictate}
+              disabled
+              aria-describedby="assistant-dictate-unavailable"
+            >
+              <Mic aria-hidden />
+            </InputGroupButton>
+          )}
+          {/* Nothing typed: Call mode stands where Send goes. While dictating, Send is back:
+              like any Send it is never greyed out, and with nothing typed it says so in words. */}
+          {onCallMode && !value.trim() && !dictation?.listening ? (
+            <InputGroupButton
+              size="icon-sm"
+              variant="default"
+              aria-label={t.call.open}
+              title={t.call.open}
+              aria-keyshortcuts="Control+Shift+M"
+              onClick={onCallMode}
+            >
+              <AudioLines aria-hidden />
+            </InputGroupButton>
+          ) : (
           <InputGroupButton
             type="submit"
             size="icon-sm"
@@ -139,15 +150,16 @@ export const ChatComposer = forwardRef<HTMLTextAreaElement, Props>(function Chat
           >
             <ArrowUp aria-hidden />
           </InputGroupButton>
+          )}
         </InputGroupAddon>
       </InputGroup>
       {/* The bottom key bar shows Enter on screen; screen readers hear it here. */}
       <p id="assistant-input-hint" className="sr-only">
         {t.composerHint}
       </p>
-      {voiceUnavailable !== null ? (
-        <p id="assistant-voice-unavailable" className="px-4 text-xs text-muted-foreground">
-          {voiceUnavailable}
+      {!dictation ? (
+        <p id="assistant-dictate-unavailable" className="px-4 text-xs text-muted-foreground">
+          {ui.dictateUnsupported}
         </p>
       ) : null}
       {problem ? (

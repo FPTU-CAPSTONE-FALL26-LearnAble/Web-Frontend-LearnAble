@@ -40,6 +40,11 @@ type Props = {
   diagnostics?: VoiceDiagnostic[];
   /** Live loudness, 0–1, that moves the glow. Without it the glow follows the phase. */
   getLevel?: () => number;
+  /**
+   * Live voice: the words of the current answer as the voice says them, as its transcript
+   * arrives. Empty until the first words; undefined shows the knowledge-base answer instead.
+   */
+  answerCaption?: string;
   /** Focus lands here when the call opens, so Esc and Tab start from the call controls. */
   endRef?: Ref<HTMLButtonElement>;
 };
@@ -140,6 +145,7 @@ export function CallView({
   onResumeAudio,
   diagnostics = [],
   getLevel,
+  answerCaption,
   endRef,
 }: Props) {
   const held = phase === "held";
@@ -159,9 +165,13 @@ export function CallView({
     )
       return;
     let frame = 0;
+    let level = 0;
     const tick = () => {
-      const level = getLevel!();
-      glow.current?.style.setProperty("--call-level", String(level));
+      // Ignore room noise, then ease towards the reading: quicker up than down, so the
+      // halo swells gently with a voice instead of flickering with every syllable.
+      const target = Math.max(0, getLevel!() - 0.1) / 0.9;
+      level += (target - level) * (target > level ? 0.08 : 0.03);
+      glow.current?.style.setProperty("--call-level", level.toFixed(3));
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
@@ -169,6 +179,10 @@ export function CallView({
   }, [getLevel, metered]);
 
   const current = turns.at(-1);
+  const answerText = answerCaption ?? current?.answer;
+  // Without a transcript of the voice, the written answer is the knowledge-base text it is
+  // reading from, so say so while it speaks rather than imply the words are live.
+  const readingWritten = answerCaption === undefined && !!current?.answer && phase === "speaking";
   const earlier = turns.at(-2);
   const quiet = phase === "connecting" || held || phase === "error";
   const bigKey =
@@ -180,6 +194,22 @@ export function CallView({
         ? t.status.muted
         : t.status[phase];
   const showTranscript = captions && !quiet && !!current;
+
+  // Keep the newest words in view while the answer grows, unless the student scrolled up to reread.
+  const scrollBox = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
+  const followCaptions = () => {
+    const box = scrollBox.current;
+    if (box) following.current = box.scrollHeight - box.scrollTop - box.clientHeight < 48;
+  };
+  // A new question starts following again.
+  useEffect(() => {
+    following.current = true;
+  }, [current?.question]);
+  useEffect(() => {
+    const box = scrollBox.current;
+    if (box && showTranscript && following.current) box.scrollTop = box.scrollHeight;
+  }, [showTranscript, answerText, current?.question]);
   const bigHint =
     phase === "connecting"
       ? t.hint.connecting
@@ -202,7 +232,7 @@ export function CallView({
         className={cn(
           "pointer-events-none absolute -bottom-48 left-1/2 h-[26rem] w-[min(1500px,180%)] -translate-x-1/2 rounded-[50%] blur-[34px] transition-opacity duration-500 [transform-origin:50%_100%]",
           metered
-            ? "[transform:scaleY(calc(0.75+var(--call-level,0)*0.7))]"
+            ? "[transform:scaleY(calc(0.9+var(--call-level,0)*0.25))]"
             : GLOW[phase],
           muted && !quiet && "opacity-40",
         )}
@@ -223,7 +253,6 @@ export function CallView({
         >
           <AudioLines aria-hidden className="size-5" />
           {t.live}
-          <span className="sr-only">, {t.region}</span>
           <span
             aria-label={t.timer(clock(seconds))}
             className="text-base font-normal tabular-nums text-background/75"
@@ -258,11 +287,16 @@ export function CallView({
         </div>
       </header>
 
-      <div className="relative mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col justify-center overflow-y-auto px-6 md:px-10">
+      {/* my-auto centres short content but, unlike justify-center, never clips the top of long captions. */}
+      <div
+        ref={scrollBox}
+        onScroll={followCaptions}
+        className="relative mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col overflow-y-auto px-6 py-4 md:px-10"
+      >
         {phase === "error" ? (
           <div
             role="alert"
-            className="flex flex-col items-center gap-4 text-center"
+            className="my-auto flex flex-col items-center gap-4 text-center"
           >
             <TriangleAlert aria-hidden className="size-10" />
             <h3 className="text-3xl font-medium">{t.failedTitle}</h3>
@@ -303,9 +337,9 @@ export function CallView({
             ) : null}
           </div>
         ) : showTranscript ? (
-          <div className="flex flex-col gap-7">
+          <div className="my-auto flex flex-col gap-6">
             {earlier ? (
-              <div className="flex flex-col gap-1 text-lg text-background/55">
+              <div className="flex flex-col gap-1 text-base text-background/55">
                 <p>
                   {t.you} · {earlier.question}
                 </p>
@@ -317,27 +351,35 @@ export function CallView({
               </div>
             ) : null}
             <div className="flex flex-col gap-1">
-              <p className="text-base text-background/70">{t.you}</p>
-              <p className="text-2xl leading-snug text-background/90">
+              <p className="text-sm text-background/70">{t.you}</p>
+              <p className="text-lg leading-snug text-background/90 md:text-xl">
                 {current!.question}
               </p>
             </div>
-            {current!.answer || phase === "thinking" ? (
+            {answerText || current!.answer || phase === "thinking" ? (
               <div className="flex flex-col gap-1">
-                <p className="text-base text-background/70">{t.assistant}</p>
+                <p className="flex items-center gap-2 text-sm text-background/70">
+                  {t.assistant}
+                  {readingWritten ? (
+                    <span className="flex items-center gap-1.5 rounded-full bg-background/15 px-2.5 py-0.5 text-sm font-medium text-background">
+                      <AudioLines aria-hidden className="size-4" />
+                      {t.big.speaking}
+                    </span>
+                  ) : null}
+                </p>
                 <p
                   className={cn(
-                    "text-3xl font-medium leading-snug",
-                    !current!.answer && "text-background/55",
+                    "text-xl font-medium leading-snug md:text-2xl",
+                    !answerText && "text-background/55",
                   )}
                 >
-                  {current!.answer ?? t.status.thinking}
+                  {answerText || (phase === "thinking" ? t.status.thinking : "…")}
                 </p>
               </div>
             ) : null}
           </div>
         ) : (
-          <div className="flex flex-col items-center gap-3 text-center">
+          <div className="my-auto flex flex-col items-center gap-3 text-center">
             <p className="text-4xl font-medium tracking-tight md:text-5xl">
               {t.big[bigKey]}
             </p>
@@ -365,7 +407,15 @@ export function CallView({
           </div>
         ) : null}
         {/* The one live region of the call: each change of state is said once, in words. */}
-        <p role="status" className="min-h-6 text-base text-background/90">
+        {/* Said by screen readers every time, but only shown when the big state word is not
+            already on screen above, so held or muted is not written out three times. */}
+        <p
+          role="status"
+          className={cn(
+            "min-h-6 text-base text-background/90",
+            !showTranscript && "sr-only",
+          )}
+        >
           {status}
         </p>
         <div className="flex gap-8 md:gap-14">

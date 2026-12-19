@@ -2,7 +2,7 @@ import { cn } from "@/shared/ui/cn";
 import { ReadingSelect } from "@/components/ReadingSelect";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { AudioLines, Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { ApiFailure } from "@/api/client";
 import {
@@ -29,6 +29,7 @@ import {
   AlertDialogTitle,
 } from "@/shared/ui/primitives/alert-dialog";
 import { Button } from "@/shared/ui/primitives/button";
+import { Spinner } from "@/shared/ui/primitives/spinner";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/shared/ui/primitives/sheet";
 import { useAssistantCourses } from "@/features/assistant/api/useAssistantCourses";
 import { AnswerActions } from "@/features/assistant/components/AnswerActions";
@@ -137,6 +138,16 @@ export function AssistantRoute() {
 
   // ── Voice call ───────────────────────────────────────────────────────────
   const [callTurns, setCallTurns] = useState<CallTurn[]>([]);
+  /**
+   * Live voice: what the voice has said of the current answer, for word-by-word captions.
+   * null shows the whole answer instead: before any answer, or when no transcript arrives.
+   */
+  const [spokenCaption, setSpokenCaption] = useState<string | null>(null);
+  const captionFallback = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** No transcript came in time for this answer: keep showing the written answer, without switching. */
+  const writtenAnswer = useRef(false);
+  const [liveSpeaking, setLiveSpeaking] = useState(false);
+  useEffect(() => () => clearTimeout(captionFallback.current), []);
   const [muted, setMuted] = useState(false);
   const [held, setHeld] = useState(false);
   const [captions, setCaptions] = useStoredState<boolean>("learnable.assistant.captions", true);
@@ -313,9 +324,23 @@ export function AssistantRoute() {
           ]);
           void client.invalidateQueries({ queryKey: ["assistant", "conversations"] });
         });
+        setSpokenCaption("");
+        writtenAnswer.current = false;
+        clearTimeout(captionFallback.current);
+        captionFallback.current = setTimeout(() => setSpokenCaption((text) => {
+          if (text) return text;
+          writtenAnswer.current = true;
+          return null;
+        }), 3000);
         recordSpoken(question, answer);
         announce(t.answerReady(answer.sources.length));
       },
+      onTranscript: ({ text }) => {
+        if (writtenAnswer.current) return;
+        clearTimeout(captionFallback.current);
+        setSpokenCaption(text);
+      },
+      onSpeaking: setLiveSpeaking,
       onFailure: (failure) => {
         beep("error");
         announce(t.voice.live.failure[failure], { assertive: true });
@@ -345,6 +370,8 @@ export function AssistantRoute() {
     setMuted(false);
     setHeld(false);
     setCallTurns([]);
+    setSpokenCaption(null);
+    setLiveSpeaking(false);
     setMode("voice");
     announce(t.call.started);
     connectCall();
@@ -589,9 +616,8 @@ export function AssistantRoute() {
       enabled={!!courseId}
       onSend={(question) => void askQuestion(question)}
       dictation={dictation}
-      onVoice={startCall}
+      onCallMode={voiceAvailable && courseId ? startCall : undefined}
       onOptions={() => setOptionsOpen(true)}
-      voiceUnavailable={voiceAvailable ? null : t.voiceUnsupported}
     />
   );
 
@@ -608,7 +634,9 @@ export function AssistantRoute() {
       ? "held"
       : live.supported
         ? liveState === "live"
-          ? "listening"
+          ? liveSpeaking
+            ? "speaking"
+            : "listening"
           : "connecting"
         : voice === "waiting"
           ? "thinking"
@@ -645,6 +673,7 @@ export function AssistantRoute() {
             playbackBlocked={live.playbackBlocked}
             onResumeAudio={live.resumeAudio}
             diagnostics={live.supported ? live.diagnostics : []}
+            answerCaption={spokenCaption ?? undefined}
             getLevel={liveState === "live" ? () => Math.max(live.getInputVolume(), live.getOutputVolume()) : undefined}
             endRef={endCallButton}
           />
@@ -726,11 +755,8 @@ export function AssistantRoute() {
               tabIndex={-1}
               className="ms-auto min-w-0 truncate rounded-md px-1 text-sm text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
             >
-              {conversation
-                ? conversationTitle(conversation, courses)
-                : courseLabel
-                  ? t.newConversationTitle(courseLabel)
-                  : t.newTitle}
+              {/* The course is in the picker beside it, so a new conversation is just that. */}
+              {conversation ? conversationTitle(conversation, courses) : t.newTitle}
             </h2>
             {conversation && courseName ? <p className="sr-only">{t.courseScope(courseName)}</p> : null}
           </div>
@@ -746,11 +772,17 @@ export function AssistantRoute() {
               )
             : null}
           {coursesQuery.data && courses.length === 0 ? <p className="px-4 text-sm font-medium">{t.coursesEmpty}</p> : null}
-          {conversationId && chat.messages.isPending ? <p role="status" className="px-4 text-sm">{t.messagesLoading}</p> : null}
           {conversationId && chat.messages.isError ? errorBox(t.messagesError, () => void chat.messages.refetch()) : null}
 
           {/* Empty: the greeting and the box together in the middle. Otherwise the messages scroll and the box stays at the foot. */}
           <div className={cn("flex min-h-0 flex-1 flex-col", empty && "justify-center pb-[10dvh]")}>
+            {/* While a conversation loads, its thread already takes the full height, so the box stays at the foot. */}
+            {conversationId && chat.messages.isPending ? (
+              <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
+                <Spinner aria-hidden />
+                <p role="status">{t.messagesLoading}</p>
+              </div>
+            ) : null}
             {!conversationId || chat.messages.data ? (
               <div className={cn("min-h-0", !empty && "flex-1")}>
                 <MessageLog
@@ -784,6 +816,25 @@ export function AssistantRoute() {
             <div className="mx-auto flex w-full max-w-3xl shrink-0 flex-col items-center gap-2 px-4 pt-2 pb-3">
               {composerBox}
               {hint ? <p className="text-center text-xs text-muted-foreground">{hint}</p> : null}
+              {/* The one way into Call mode on screen; Ctrl+Shift+M opens it from anywhere. */}
+              {empty && courseId ? (
+                <div className="mt-4 flex flex-col items-center gap-2 text-center">
+                  <Button
+                    size="lg"
+                    variant="secondary"
+                    disabled={!voiceAvailable}
+                    aria-keyshortcuts="Control+Shift+M"
+                    aria-describedby="assistant-call-hint"
+                    onClick={startCall}
+                  >
+                    <AudioLines data-icon="inline-start" aria-hidden />
+                    {t.call.openLarge}
+                  </Button>
+                  <p id="assistant-call-hint" className="max-w-md text-sm text-muted-foreground">
+                    {voiceAvailable ? t.call.openHint : t.voiceUnsupported}
+                  </p>
+                </div>
+              ) : null}
             </div>
           </div>
         </section>

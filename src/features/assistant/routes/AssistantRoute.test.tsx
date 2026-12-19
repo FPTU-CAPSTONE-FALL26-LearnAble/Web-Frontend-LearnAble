@@ -169,9 +169,9 @@ function view(path = "/") {
     </QueryClientProvider>,
   );
 }
-/** Voice is one press away, whatever else is open. */
+/** Call mode is one shortcut away, whatever else is open. */
 async function chooseVoice() {
-  await userEvent.click(screen.getByRole("button", { name: "Voice" }));
+  await userEvent.keyboard("{Control>}{Shift>}m{/Shift}{/Control}");
 }
 /** Turns on one switch in the Options dialog, then closes it. */
 async function setOption(name: string) {
@@ -213,6 +213,17 @@ describe("AssistantRoute", () => {
     expect(api.getAssistantConversations).not.toHaveBeenCalledWith("course-3");
   });
 
+  it("names Call mode in words: in the top bar, and as a large button on an empty conversation", async () => {
+    api.getAssistantConversations.mockResolvedValue([]);
+    view();
+    const start = await screen.findByRole("button", { name: "Start Call mode" });
+    expect(start).toHaveAccessibleDescription("Talk instead of typing. Answers from the course knowledge base are read aloud.");
+    expect(start).toHaveAttribute("aria-keyshortcuts", "Control+Shift+M");
+    expect(screen.queryByRole("button", { name: "Voice" })).not.toBeInTheDocument();
+    await userEvent.click(start);
+    expect(await screen.findByRole("region", { name: /Call mode/ })).toBeInTheDocument();
+  });
+
   it("explains an empty history and offers a new conversation", async () => {
     api.getAssistantConversations.mockResolvedValue([]);
     const { container } = view();
@@ -225,7 +236,7 @@ describe("AssistantRoute", () => {
     expect(screen.getByRole("button", { name: /New conversation/ })).toBeInTheDocument();
     expect(within(screen.getByRole("log", { name: "Conversation" })).getByText("Ask anything about PRO192 — Object-Oriented Programming.")).toBeInTheDocument();
     // A question can be asked straight away: no separate "create" step.
-    expect(screen.getByRole("heading", { level: 2, name: "New conversation — PRO192 — Object-Oriented Programming" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "New conversation" })).toBeInTheDocument();
     await expectNoAxeViolations(container);
     // No steps to get through: the question box is there from the start.
     expect(screen.getByLabelText("Your question")).toBeEnabled();
@@ -264,7 +275,7 @@ describe("AssistantRoute", () => {
     view();
     await screen.findByRole("option", { name: "MAD101 — Discrete Mathematics" });
     await userEvent.selectOptions(screen.getByLabelText("Course"), "course-2");
-    expect(screen.getByRole("heading", { level: 2, name: "New conversation — MAD101 — Discrete Mathematics" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "New conversation" })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: /New conversation/ }));
     expect(screen.getByLabelText("Your question")).toHaveFocus();
@@ -294,8 +305,10 @@ describe("AssistantRoute", () => {
     view();
     const log = await openConversation();
     const input = screen.getByLabelText("Your question");
-    // Send is never greyed out; with nothing typed it says what to do.
-    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    // With nothing typed, Call mode stands where Send goes; Enter says what to do.
+    expect(screen.queryByRole("button", { name: "Send" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Call mode" })).toBeInTheDocument();
+    await userEvent.type(input, "{Enter}");
     expect(screen.getByRole("alert")).toHaveTextContent("Type your question first.");
     expect(input).toHaveAttribute("aria-invalid", "true");
     expect(api.askAssistant).not.toHaveBeenCalled();
@@ -403,7 +416,7 @@ describe("AssistantRoute", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(api.deleteAssistantConversation).toHaveBeenCalledWith("c1");
     expect(screen.queryByRole("button", { name: /Open conversation/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: /^New conversation — PRO192/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "New conversation" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /New conversation/ })).toHaveFocus();
   });
 
@@ -432,7 +445,7 @@ describe("AssistantRoute", () => {
     expect(api.deleteAllAssistantConversations).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("button", { name: /Open conversation/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete all conversations" })).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: /^New conversation — PRO192/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "New conversation" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /New conversation/ })).toHaveFocus();
   });
 
@@ -442,7 +455,7 @@ describe("AssistantRoute", () => {
     const { container } = view();
     await openConversation();
     await chooseVoice();
-    const call = screen.getByRole("region", { name: /Live/ });
+    const call = screen.getByRole("region", { name: /Call mode/ });
     // A call stays in one conversation: no list, no question box.
     expect(screen.queryByRole("navigation", { name: "Conversation history" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Your question")).not.toBeInTheDocument();
@@ -479,7 +492,7 @@ describe("AssistantRoute", () => {
     view();
     await openConversation();
     await chooseVoice();
-    const status = () => within(screen.getByRole("region", { name: /Live/ })).getByRole("status");
+    const status = () => within(screen.getByRole("region", { name: /Call mode/ })).getByRole("status");
     const first = lastRecognition();
     const mute = screen.getByRole("button", { name: "Mute microphone" });
     await userEvent.click(mute);
@@ -525,11 +538,12 @@ describe("AssistantRoute", () => {
   it("locks voice mode and says why when the browser cannot recognise speech", async () => {
     vi.unstubAllGlobals();
     vi.stubGlobal("Audio", FakeAudio);
+    api.getAssistantConversations.mockResolvedValue([]);
     view();
-    await openConversation();
-    const voice = screen.getByRole("button", { name: "Voice" });
+    const voice = await screen.findByRole("button", { name: "Start Call mode" });
     expect(voice).toBeDisabled();
     expect(voice).toHaveAccessibleDescription(/this browser does not provide/);
+    expect(screen.getByRole("button", { name: "Dictate" })).toBeDisabled();
   });
 
   it("lists the conversations of the chosen course and shows why a load failed", async () => {
@@ -544,7 +558,7 @@ describe("AssistantRoute", () => {
     expect(alert).toHaveTextContent("Your conversations could not be loaded.");
     expect(alert).toHaveTextContent("A subject is required.");
     // The open conversation belonged to the other course, so it is closed.
-    expect(screen.getByRole("heading", { level: 2, name: /^New conversation — MAD101/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "New conversation" })).toBeInTheDocument();
   });
 
   it("shows the answer with the sources folded under one summary", async () => {
@@ -639,7 +653,7 @@ describe("AssistantRoute", () => {
     expect(screen.getByRole("heading", { level: 3, name: "Assistant — answer 1, 2 sources" })).toHaveFocus();
 
     await userEvent.keyboard("{Control>}{Shift>}e{/Shift}{/Control}");
-    expect(screen.getByRole("heading", { level: 2, name: /^New conversation — PRO192/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "New conversation" })).toBeInTheDocument();
     expect(screen.getByLabelText("Your question")).toHaveFocus();
   });
 
@@ -712,7 +726,7 @@ describe("AssistantRoute", () => {
       Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: undefined });
     });
 
-    const callStatus = () => within(screen.getByRole("region", { name: /Live/ })).getByRole("status");
+    const callStatus = () => within(screen.getByRole("region", { name: /Call mode/ })).getByRole("status");
     const realtimeAnswer = { conversationId: "c1", sdp: "v=0 answer", model: null, voice: null };
 
     it("connects over WebRTC as soon as the call opens; Mute silences the microphone and End frees it", async () => {
@@ -765,9 +779,17 @@ describe("AssistantRoute", () => {
         call_id: "call-1", arguments: JSON.stringify({ message: "Explain encapsulation" }),
       }) }));
       await waitFor(() => expect(api.askAssistant).toHaveBeenCalledWith("c1", "Explain encapsulation", expect.any(AbortSignal)));
-      expect(await screen.findByText("Encapsulation hides state.")).toBeInTheDocument();
       await waitFor(() => expect(peer.channel.send).toHaveBeenCalledTimes(2));
       expect(api.getAssistantMessageAudio).not.toHaveBeenCalled();
+      // The caption follows the voice's own transcript as it arrives, not the backend's text all at once.
+      const region = screen.getByRole("region", { name: /Call mode/ });
+      expect(within(region).queryByText("Encapsulation hides state.")).not.toBeInTheDocument();
+      const emit = (data: object) => act(() => peer.channel.onmessage?.({ data: JSON.stringify(data) }));
+      emit({ type: "response.created", response: { id: "read-1" } });
+      emit({ type: "response.output_audio_transcript.delta", response_id: "read-1", delta: "Encapsulation keeps" });
+      expect(await within(region).findByText("Encapsulation keeps")).toBeInTheDocument();
+      emit({ type: "response.output_audio_transcript.delta", response_id: "read-1", delta: " state private." });
+      expect(within(region).getByText("Encapsulation keeps state private.")).toBeInTheDocument();
 
       await userEvent.click(screen.getByRole("button", { name: "End call" }));
       expect(peer.channel.close).toHaveBeenCalled();
@@ -775,6 +797,31 @@ describe("AssistantRoute", () => {
       const log = await screen.findByRole("log", { name: "Conversation" });
       expect(await within(log).findByRole("separator", { name: /^Voice call/ })).toBeInTheDocument();
       expect(within(log).getByText("Spoken")).toBeInTheDocument();
+    });
+
+    it("without a transcript of the voice, shows the knowledge-base answer marked Answering while it speaks", async () => {
+      api.startAssistantRealtimeSession.mockResolvedValue(realtimeAnswer);
+      api.askAssistant.mockResolvedValue(answer());
+      view();
+      await openConversation();
+      await chooseVoice();
+      await waitFor(() => expect(callStatus()).toHaveTextContent("Listening"));
+      const peer = FakePeerConnection.instances[0];
+      const emit = (data: object) => act(() => peer.channel.onmessage?.({ data: JSON.stringify(data) }));
+      emit({ type: "response.function_call_arguments.done", name: "ask_course_assistant", call_id: "call-1", arguments: JSON.stringify({ message: "Explain encapsulation" }) });
+      await waitFor(() => expect(peer.channel.send).toHaveBeenCalledTimes(2));
+      emit({ type: "output_audio_buffer.started" });
+      expect(callStatus()).toHaveTextContent("Answering");
+      const region = screen.getByRole("region", { name: /Call mode/ });
+      expect(await within(region).findByText("Encapsulation hides state.", {}, { timeout: 4000 })).toBeInTheDocument();
+      expect(within(region).getByText("Answering", { selector: "span" })).toBeInTheDocument();
+      // A transcript that turns up late does not replace the written answer half-way through.
+      emit({ type: "response.created", response: { id: "read-1" } });
+      emit({ type: "response.output_audio_transcript.delta", response_id: "read-1", delta: "Encapsulation" });
+      expect(within(region).getByText("Encapsulation hides state.")).toBeInTheDocument();
+      emit({ type: "output_audio_buffer.stopped" });
+      expect(callStatus()).toHaveTextContent("Listening");
+      expect(within(region).queryByText("Answering", { selector: "span" })).not.toBeInTheDocument();
     });
 
     it("starts the conversation first when there is none, and Esc ends the call", async () => {
