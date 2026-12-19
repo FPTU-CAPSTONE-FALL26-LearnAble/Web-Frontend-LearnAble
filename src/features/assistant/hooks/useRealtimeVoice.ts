@@ -226,6 +226,15 @@ export function useRealtimeVoice() {
 
   useEffect(() => stop, [stop]);
 
+  /** Mute: the microphone sends silence while the session stays open. */
+  const setMicEnabled = useCallback((enabled: boolean) => {
+    live.current?.stream.getTracks().forEach((track) => { track.enabled = enabled; });
+  }, []);
+  /** Hold: the assistant's voice is silenced too. */
+  const setOutputMuted = useCallback((muted: boolean) => {
+    if (live.current) live.current.player.muted = muted;
+  }, []);
+
   /** Microphone and assistant loudness, 0–1; both read 0 when nothing is live. */
   const getInputVolume = useCallback(() => live.current?.input?.() ?? 0, []);
   const getOutputVolume = useCallback(() => live.current?.output?.() ?? 0, []);
@@ -241,5 +250,7 @@ export function useRealtimeVoice() {
     stop,
     getInputVolume,
     getOutputVolume,
+    setMicEnabled,
+    setOutputMuted,
   };
 }

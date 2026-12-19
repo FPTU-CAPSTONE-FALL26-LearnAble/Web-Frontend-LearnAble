@@ -2,7 +2,7 @@ import { cn } from "@/shared/ui/cn";
 import { ReadingSelect } from "@/components/ReadingSelect";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Menu, PanelLeftClose, PanelLeftOpen, SlidersHorizontal } from "lucide-react";
+import { Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { ApiFailure } from "@/api/client";
 import {
@@ -32,15 +32,12 @@ import { Button } from "@/shared/ui/primitives/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/shared/ui/primitives/sheet";
 import { useAssistantCourses } from "@/features/assistant/api/useAssistantCourses";
 import { AnswerActions } from "@/features/assistant/components/AnswerActions";
-import { AssistantOrb, type AgentState } from "@/features/assistant/components/AssistantOrb";
 import { AssistantSidebar } from "@/features/assistant/components/AssistantSidebar";
 import { ChatComposer, type Dictation } from "@/features/assistant/components/ChatComposer";
-import { LiveVoice } from "@/features/assistant/components/LiveVoice";
+import { CallView, type CallPhase, type CallTurn } from "@/features/assistant/components/CallView";
 import { LATEST_ANSWER_ID, MessageLog } from "@/features/assistant/components/MessageLog";
 import { OptionsDialog } from "@/features/assistant/components/OptionsDialog";
 import { ShortcutsDialog } from "@/features/assistant/components/ShortcutsDialog";
-import { VoicePanel, type VoiceState } from "@/features/assistant/components/VoicePanel";
-import { VoiceView } from "@/features/assistant/components/VoiceView";
 import { messagesKey, useAssistantChat, type AskOutcome } from "@/features/assistant/hooks/useAssistantChat";
 import { ASSISTANT_SHORTCUTS, useAssistantShortcuts } from "@/features/assistant/hooks/useAssistantShortcuts";
 import { useBeep } from "@/features/assistant/hooks/useBeep";
@@ -62,6 +59,13 @@ const COURSE_FIELD =
 const conversationsKey = (courseId: string | null) => ["assistant", "conversations", courseId];
 
 type Mode = "chat" | "voice";
+/** Turn-based voice: speech recognition hears a question, the answer is played as audio. */
+type VoiceState = "idle" | "listening" | "waiting" | "speaking" | "error";
+
+function hourMinute(time: number) {
+  const date = new Date(time);
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
 
 /** SCR-05 — FR-08 (FFCB-139): ask about one course by text or by voice, with cited sources. */
 export function AssistantRoute() {
@@ -99,12 +103,13 @@ export function AssistantRoute() {
   const composer = useRef<HTMLTextAreaElement>(null);
   const newButton = useRef<HTMLButtonElement>(null);
   const conversationHeading = useRef<HTMLHeadingElement>(null);
-  /** Where focus goes after the next render: the question box, or the conversation's heading. */
-  const focusNext = useRef<"composer" | "heading" | null>(null);
+  const endCallButton = useRef<HTMLButtonElement>(null);
+  /** Where focus goes after the next render: the question box, or the call's End button. */
+  const focusNext = useRef<"composer" | "end" | null>(null);
   const [, renderForFocus] = useState(0);
-  /** Chat: straight to the question box. Voice: the heading, just above the voice controls. */
+  /** Chat: straight to the question box. A call: its End button, with Mute and Hold beside it. */
   const focusAsk = useCallback((target: Mode) => {
-    focusNext.current = target === "chat" ? "composer" : "heading";
+    focusNext.current = target === "chat" ? "composer" : "end";
     // Nothing else may have changed (a new conversation while already on one), so ask for the render.
     renderForFocus((n) => n + 1);
   }, []);
@@ -113,7 +118,7 @@ export function AssistantRoute() {
   useEffect(() => {
     const target = focusNext.current;
     if (!target) return;
-    const element = target === "composer" ? composer.current : conversationHeading.current;
+    const element = target === "composer" ? composer.current : endCallButton.current;
     if (!element) return;
     focusNext.current = null;
     element.focus();
@@ -122,20 +127,40 @@ export function AssistantRoute() {
   // ── Voice mode ───────────────────────────────────────────────────────────
   const [voice, setVoice] = useState<VoiceState>("idle");
   const [voiceError, setVoiceError] = useState<string | null>(null);
-  const [transcript, setTranscript] = useState<string | null>(null);
-  const [handsFree, setHandsFree] = useState(false);
   const [language, setLanguage] = useState<SpeechLanguage>("vi-VN");
   // Kept on this device.
   const [autoRead, setAutoRead] = useStoredState<boolean>("learnable.assistant.autoRead", false);
   /** Bumped by every stop, so a finished step of an abandoned turn does nothing. */
   const turn = useRef(0);
-  const settings = useRef({ handsFree, language, mode, autoRead, courseId });
-  settings.current = { handsFree, language, mode, autoRead, courseId };
+  const settings = useRef({ language, mode, autoRead, courseId });
+  settings.current = { language, mode, autoRead, courseId };
+
+  // ── Voice call ───────────────────────────────────────────────────────────
+  const [callTurns, setCallTurns] = useState<CallTurn[]>([]);
+  const [muted, setMuted] = useState(false);
+  const [held, setHeld] = useState(false);
+  const [captions, setCaptions] = useStoredState<boolean>("learnable.assistant.captions", true);
+  /** Answers given in a call, marked "Spoken" in the conversation, and where each call began. */
+  const [spokenAnswers, setSpokenAnswers] = useState<ReadonlySet<string>>(() => new Set());
+  const [callDividers, setCallDividers] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const call = useRef({ startedAt: 0, firstAnswerId: null as string | null, answered: 0, muted: false, held: false });
+  /** A spoken question and its answer: shown as captions now, written into the conversation for later. */
+  const recordSpoken = useCallback((question: string, answer: AssistantMessage) => {
+    setCallTurns((turns) => {
+      const last = turns.at(-1);
+      return last && last.question === question && !last.answer
+        ? [...turns.slice(0, -1), { question, answer: answer.text }]
+        : [...turns, { question, answer: answer.text }];
+    });
+    setSpokenAnswers((ids) => new Set(ids).add(answer.messageId));
+    call.current.answered += 1;
+    call.current.firstAnswerId ??= answer.messageId;
+  }, []);
 
   const { ask, stop: stopAsking } = chat;
   const { play, stop: stopAudio, didFail: audioFailed } = audio;
   const { listen, stop: stopListening } = speech;
-  const { start: startLive, stop: stopLive, state: liveState } = live;
+  const { start: startLive, stop: stopLive, state: liveState, setMicEnabled, setOutputMuted } = live;
 
   /** The first question of a new conversation starts it, so there is no separate "create" step. */
   const ensureConversation = useCallback(async () => {
@@ -189,14 +214,17 @@ export function AssistantRoute() {
     // Speaking over the answer interrupts it.
     stopAudio();
     setVoiceError(null);
-    setTranscript(null);
     setVoice("listening");
     beep("listen");
-    announce(t.voice.state.listening);
     listen({
       language: settings.current.language,
       onError: (failure: SpeechFailure) => {
         if (mine !== turn.current) return;
+        // A call stays open through silence: listen again.
+        if (failure === "no-speech" && settings.current.mode === "voice") {
+          startListening();
+          return;
+        }
         failVoice(
           failure === "denied"
             ? t.voice.micDenied
@@ -207,7 +235,7 @@ export function AssistantRoute() {
       },
       onResult: async (heard) => {
         if (mine !== turn.current) return;
-        setTranscript(heard);
+        setCallTurns((turns) => [...turns, { question: heard }]);
         setVoice("waiting");
         beep("waiting");
         const outcome = await askQuestion(heard, true);
@@ -222,18 +250,18 @@ export function AssistantRoute() {
           }
           return;
         }
+        recordSpoken(heard, outcome.answer);
         setVoice("speaking");
         const finished = await play(outcome.answer.messageId);
         if (mine !== turn.current) return;
         setVoice("idle");
         // No voice came back: the answer must still reach a student who cannot see it.
         if (!finished && audioFailed(outcome.answer.messageId)) announce(outcome.answer.text);
-        if (finished && settings.current.handsFree && settings.current.mode === "voice") {
-          startListening();
-        }
+        // A call listens again by itself, unless the microphone is muted or the call is on hold.
+        if (settings.current.mode === "voice" && !call.current.muted && !call.current.held) startListening();
       },
     });
-  }, [askQuestion, audioFailed, beep, failVoice, listen, play, stopAudio]);
+  }, [askQuestion, audioFailed, beep, failVoice, listen, play, recordSpoken, stopAudio]);
 
   const isBusy =
     chat.pendingQuestion !== null ||
@@ -269,12 +297,12 @@ export function AssistantRoute() {
     stopAsking();
     setVoice("idle");
     setVoiceError(null);
-    announce(t.voice.live.state.connecting);
     void startLive({
       conversation: async () => conversationRef.current ?? (await ensureConversation()),
       onLive: () => {
         beep("listen");
-        announce(t.voice.live.state.live);
+        setMicEnabled(!call.current.muted && !call.current.held);
+        setOutputMuted(call.current.held);
       },
       onAnswer: (question, answer, id) => {
         void client.cancelQueries({ queryKey: messagesKey(id) }).then(() => {
@@ -285,6 +313,7 @@ export function AssistantRoute() {
           ]);
           void client.invalidateQueries({ queryKey: ["assistant", "conversations"] });
         });
+        recordSpoken(question, answer);
         announce(t.answerReady(answer.sources.length));
       },
       onFailure: (failure) => {
@@ -292,47 +321,107 @@ export function AssistantRoute() {
         announce(t.voice.live.failure[failure], { assertive: true });
       },
     });
-  }, [beep, client, ensureConversation, startLive, stopAsking, stopAudio, stopListening]);
+  }, [beep, client, ensureConversation, recordSpoken, setMicEnabled, setOutputMuted, startLive, stopAsking, stopAudio, stopListening]);
 
-  const endLiveVoice = useCallback(() => {
-    stopLive();
-    void client.invalidateQueries({ queryKey: ["assistant", "messages"] });
-    announce(t.voice.live.ended);
-  }, [client, stopLive]);
+  const voiceAvailable = live.supported || speech.supported;
 
-  const toggleListening = useCallback(() => {
+  /** Connects (live) or starts listening (turn-based). */
+  const connectCall = useCallback(() => {
+    setVoiceError(null);
+    if (live.supported) startLiveVoice();
+    else startListening();
+  }, [live.supported, startLiveVoice, startListening]);
+
+  /** A call opens straight away, like picking up a phone, and stays in this conversation. */
+  const startCall = useCallback(() => {
+    if (mode === "voice" || !voiceAvailable || !settings.current.courseId) return;
+    if (isBusy) {
+      turn.current += 1;
+      stopListening();
+      stopAudio();
+      stopAsking();
+    }
+    call.current = { startedAt: Date.now(), firstAnswerId: null, answered: 0, muted: false, held: false };
+    setMuted(false);
+    setHeld(false);
+    setCallTurns([]);
+    setMode("voice");
+    announce(t.call.started);
+    connectCall();
+    focusAsk("voice");
+  }, [connectCall, focusAsk, isBusy, mode, stopAsking, stopAudio, stopListening, voiceAvailable]);
+
+  /** Back to the same conversation, with what was said written in under a "Voice call" divider. */
+  const endCall = useCallback(() => {
+    if (mode !== "voice") return;
+    turn.current += 1;
+    stopListening();
+    stopAudio();
+    stopAsking();
+    if (liveState !== "idle") stopLive();
+    // Live voice asks through its own bridge; the Backend may have stored more turns than it reported.
+    if (live.supported) void client.invalidateQueries({ queryKey: ["assistant", "messages"] });
+    setVoice("idle");
+    setVoiceError(null);
+    const { startedAt, firstAnswerId, answered } = call.current;
+    if (firstAnswerId) {
+      const seconds = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+      setCallDividers((dividers) =>
+        new Map(dividers).set(firstAnswerId, t.call.divider(hourMinute(startedAt), t.call.duration(seconds))),
+      );
+    }
+    setMode("chat");
+    announce(t.call.ended(answered));
+    focusAsk("chat");
+  }, [client, focusAsk, live.supported, liveState, mode, stopAsking, stopAudio, stopListening, stopLive]);
+
+  /** Mute: the microphone only. The assistant may finish what it is saying. */
+  const toggleMute = useCallback(() => {
+    const next = !call.current.muted;
+    call.current.muted = next;
+    setMuted(next);
+    announce(next ? t.call.mutedNow : t.call.unmutedNow);
     if (live.supported) {
-      if (liveState === "idle") startLiveVoice(); else endLiveVoice();
+      setMicEnabled(!next && !call.current.held);
       return;
     }
-    if (liveState !== "idle") return;
-    if (speech.listening) {
+    if (next) {
+      if (!speech.listening) return;
       turn.current += 1;
       stopListening();
       setVoice("idle");
-      announce(t.voice.state.idle);
-    } else {
+    } else if (!call.current.held && (voice === "idle" || voice === "error")) {
       startListening();
     }
-  }, [live.supported, liveState, startLiveVoice, endLiveVoice, speech.listening, startListening, stopListening]);
+  }, [live.supported, setMicEnabled, speech.listening, startListening, stopListening, voice]);
 
-  const changeMode = useCallback(
-    (next: Mode) => {
-      if (next === mode || (next === "voice" && !live.supported && !speech.supported)) return;
-      if (isBusy) stopAll();
-      setMode(next);
-      announce(t.modeChanged(next === "chat" ? t.modeChat : t.modeVoice));
-      focusAsk(next);
-    },
-    [focusAsk, isBusy, mode, live.supported, speech.supported, stopAll],
-  );
+  /** Hold: microphone and assistant both paused; the call time stops. */
+  const toggleHold = useCallback(() => {
+    const next = !call.current.held;
+    call.current.held = next;
+    setHeld(next);
+    announce(next ? t.call.onHold : t.call.resumed);
+    if (live.supported) {
+      setMicEnabled(!next && !call.current.muted);
+      setOutputMuted(next);
+      return;
+    }
+    if (next) {
+      turn.current += 1;
+      stopListening();
+      stopAudio();
+      stopAsking();
+      setVoice("idle");
+    } else if (!call.current.muted) {
+      startListening();
+    }
+  }, [live.supported, setMicEnabled, setOutputMuted, startListening, stopAsking, stopAudio, stopListening]);
 
   // ── Conversations ────────────────────────────────────────────────────────
   const openConversation = useCallback(
     (id: string | null) => {
       if (isBusy) stopAll();
       setConversationId(id);
-      setTranscript(null);
       chat.clearFailure();
     },
     [chat, isBusy, stopAll],
@@ -387,10 +476,10 @@ export function AssistantRoute() {
 
   useAssistantShortcuts({
     newConversation,
-    toggleMode: () => changeMode(mode === "chat" ? "voice" : "chat"),
+    toggleMode: () => (mode === "chat" ? startCall() : endCall()),
     talk: () => {
-      if (mode !== "voice" || !courseId) return false;
-      toggleListening();
+      if (mode !== "voice") return false;
+      toggleMute();
     },
     replay: () => {
       if (!lastAnswer) return false;
@@ -405,6 +494,7 @@ export function AssistantRoute() {
       heading.focus();
     },
     stop: () => {
+      if (mode === "voice") return endCall();
       if (!isBusy) return false;
       stopAll();
     },
@@ -412,23 +502,6 @@ export function AssistantRoute() {
   });
 
   const waiting = chat.pendingQuestion !== null;
-  // What the orb shows. Live voice drives it with real loudness instead.
-  const orbState: AgentState =
-    waiting || liveState === "connecting"
-      ? "thinking"
-      : speech.listening
-        ? "listening"
-        : audio.playingId !== null
-          ? "talking"
-          : null;
-  const orb = (className: string) => (
-    <AssistantOrb
-      agentState={orbState}
-      getInputVolume={liveState === "live" ? live.getInputVolume : undefined}
-      getOutputVolume={liveState === "live" ? live.getOutputVolume : undefined}
-      className={className}
-    />
-  );
   // ── Dictation: speech into the question box, checked before it is sent ──
   const dictation: Dictation | undefined = speech.supported
     ? {
@@ -469,21 +542,15 @@ export function AssistantRoute() {
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useStoredState<boolean>("learnable.assistant.sidebar", false);
-  const voiceAvailable = live.supported || speech.supported;
-
   const courseName = conversation ? courseNameOf(conversation, courses) : courseLabel;
   /** One line that says what to do now; it replaces a numbered guide. */
   const hint = !courseId
     ? null // The empty conversation already says to choose a course.
     : waiting
       ? t.guide.waiting
-      : mode === "chat"
-        ? lastAnswer
-          ? t.guide.followUpChat
-          : t.guide.askChat
-        : lastAnswer
-          ? t.guide.followUpVoice
-          : t.guide.askVoice;
+      : lastAnswer
+        ? t.guide.followUpChat
+        : t.guide.askChat;
 
   const sidebarProps = {
     conversations: conversations.data,
@@ -513,43 +580,41 @@ export function AssistantRoute() {
     </div>
   );
 
-  const composerOrVoice =
-    mode === "chat" ? (
-      // The conversation goes on here: the Backend keeps its history, so a follow-up
-      // ("give an example", "why?") is answered in the context of the earlier answers.
-      <ChatComposer
-        ref={composer}
-        pending={waiting}
-        enabled={!!courseId}
-        onSend={(question) => void askQuestion(question)}
-        dictation={dictation}
-        onVoice={() => changeMode("voice")}
-        onOptions={() => setOptionsOpen(true)}
-        voiceUnavailable={voiceAvailable ? null : t.voiceUnsupported}
-      />
-    ) : (
-      <VoiceView orb={orb("size-32 md:size-40")} onClose={() => changeMode("chat")}>
-        <VoicePanel
-          state={liveState === "connecting" ? "waiting" : liveState === "live" ? "listening" : live.failure ? "error" : voice}
-          error={live.failure ? t.voice.live.failure[live.failure] : voiceError}
-          transcript={transcript}
-          onToggleListening={toggleListening}
-          onStopAll={stopAll}
-          liveActive={liveState === "connecting"}
-        />
-        <LiveVoice
-          supported={live.supported}
-          enabled={!!courseId}
-          state={liveState}
-          failure={live.failure}
-          onStart={startLiveVoice}
-          onStop={endLiveVoice}
-          diagnostics={live.diagnostics}
-          playbackBlocked={live.playbackBlocked}
-          onResumeAudio={live.resumeAudio}
-        />
-      </VoiceView>
-    );
+  // The conversation goes on here: the Backend keeps its history, so a follow-up
+  // ("give an example", "why?") is answered in the context of the earlier answers.
+  const composerBox = (
+    <ChatComposer
+      ref={composer}
+      pending={waiting}
+      enabled={!!courseId}
+      onSend={(question) => void askQuestion(question)}
+      dictation={dictation}
+      onVoice={startCall}
+      onOptions={() => setOptionsOpen(true)}
+      voiceUnavailable={voiceAvailable ? null : t.voiceUnsupported}
+    />
+  );
+
+  const callError = live.supported
+    ? liveState === "idle" && live.failure
+      ? t.voice.live.failure[live.failure]
+      : null
+    : voice === "error"
+      ? voiceError
+      : null;
+  const callPhase: CallPhase = callError
+    ? "error"
+    : held
+      ? "held"
+      : live.supported
+        ? liveState === "live"
+          ? "listening"
+          : "connecting"
+        : voice === "waiting"
+          ? "thinking"
+          : voice === "speaking"
+            ? "speaking"
+            : "listening";
 
   return (
     <div className="flex flex-col gap-4">
@@ -562,6 +627,29 @@ export function AssistantRoute() {
 
       {/* The chat app: the conversation list on the left, the chat on the right, in one box. */}
       <div className="flex h-[min(85dvh,56rem)] min-h-[32rem] overflow-hidden rounded-xl border bg-background">
+        {mode === "voice" ? (
+          // A call takes the whole box: no conversation list, since a call stays in one conversation.
+          <CallView
+            courseName={courseName}
+            phase={callPhase}
+            muted={muted}
+            turns={callTurns}
+            captions={captions}
+            onCaptionsChange={setCaptions}
+            onToggleMute={toggleMute}
+            onToggleHold={toggleHold}
+            onEnd={endCall}
+            onOptions={() => setOptionsOpen(true)}
+            error={callError}
+            onRetry={connectCall}
+            playbackBlocked={live.playbackBlocked}
+            onResumeAudio={live.resumeAudio}
+            diagnostics={live.supported ? live.diagnostics : []}
+            getLevel={liveState === "live" ? () => Math.max(live.getInputVolume(), live.getOutputVolume()) : undefined}
+            endRef={endCallButton}
+          />
+        ) : (
+        <>
         {!sidebarCollapsed ? (
           <aside
             id="assistant-sidebar"
@@ -645,13 +733,6 @@ export function AssistantRoute() {
                   : t.newTitle}
             </h2>
             {conversation && courseName ? <p className="sr-only">{t.courseScope(courseName)}</p> : null}
-            {/* In chat, Options sits in the question box; voice replaces the box, so it moves up here. */}
-            {mode === "voice" ? (
-              <Button variant="ghost" size="sm" aria-haspopup="dialog" onClick={() => setOptionsOpen(true)}>
-                <SlidersHorizontal aria-hidden data-icon="inline-start" />
-                {t.conversationUi.options}
-              </Button>
-            ) : null}
           </div>
 
           {coursesQuery.isPending ? <p role="status" className="px-4 text-sm">{t.coursesLoading}</p> : null}
@@ -669,7 +750,7 @@ export function AssistantRoute() {
           {conversationId && chat.messages.isError ? errorBox(t.messagesError, () => void chat.messages.refetch()) : null}
 
           {/* Empty: the greeting and the box together in the middle. Otherwise the messages scroll and the box stays at the foot. */}
-          <div className={cn("flex min-h-0 flex-1 flex-col", empty && mode === "chat" && "justify-center pb-[10dvh]")}>
+          <div className={cn("flex min-h-0 flex-1 flex-col", empty && "justify-center pb-[10dvh]")}>
             {!conversationId || chat.messages.data ? (
               <div className={cn("min-h-0", !empty && "flex-1")}>
                 <MessageLog
@@ -677,6 +758,8 @@ export function AssistantRoute() {
                   pendingQuestion={chat.pendingQuestion}
                   emptyText={courseLabel ? t.startPrompt(courseLabel) : t.chooseCourseFirst}
                   playingId={audio.playingId}
+                  spokenAnswers={spokenAnswers}
+                  callDividers={callDividers}
                   waiting={waiting}
                   onStop={stopAsking}
                   failure={
@@ -699,11 +782,13 @@ export function AssistantRoute() {
             ) : null}
 
             <div className="mx-auto flex w-full max-w-3xl shrink-0 flex-col items-center gap-2 px-4 pt-2 pb-3">
-              {composerOrVoice}
+              {composerBox}
               {hint ? <p className="text-center text-xs text-muted-foreground">{hint}</p> : null}
             </div>
           </div>
         </section>
+        </>
+        )}
       </div>
 
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
@@ -744,8 +829,6 @@ export function AssistantRoute() {
         onOpenChange={setOptionsOpen}
         autoRead={autoRead}
         onAutoReadChange={setAutoRead}
-        handsFree={handsFree}
-        onHandsFreeChange={setHandsFree}
         language={language}
         onLanguageChange={setLanguage}
         liveSupported={live.supported}
@@ -754,11 +837,19 @@ export function AssistantRoute() {
 
       <PageKeys
         keys={[
-          mode === "chat" ? (["Enter", t.keys.send] as const) : ([ASSISTANT_SHORTCUTS.talk, t.keys.talk] as const),
-          ["↑ ↓", t.keys.messages],
-          [ASSISTANT_SHORTCUTS.latestAnswer, t.keys.latestAnswer],
-          [ASSISTANT_SHORTCUTS.toggleMode, t.keys.mode],
-          [ASSISTANT_SHORTCUTS.stop, t.keys.stop],
+          ...(mode === "chat"
+            ? ([
+                ["Enter", t.keys.send],
+                ["↑ ↓", t.keys.messages],
+                [ASSISTANT_SHORTCUTS.latestAnswer, t.keys.latestAnswer],
+                [ASSISTANT_SHORTCUTS.toggleMode, t.keys.mode],
+                [ASSISTANT_SHORTCUTS.stop, t.keys.stop],
+              ] as const)
+            : ([
+                [ASSISTANT_SHORTCUTS.talk, t.keys.talk],
+                [ASSISTANT_SHORTCUTS.toggleMode, t.keys.mode],
+                [ASSISTANT_SHORTCUTS.stop, t.call.endLabel],
+              ] as const)),
           [ASSISTANT_SHORTCUTS.help, t.keys.help],
         ]}
       />

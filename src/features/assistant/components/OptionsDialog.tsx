@@ -26,8 +26,9 @@ type Props = {
   /** Read each new answer aloud. The route stores it under `learnable.assistant.autoRead`. */
   autoRead: boolean;
   onAutoReadChange: (value: boolean) => void;
-  handsFree: boolean;
-  onHandsFreeChange: (value: boolean) => void;
+  /** Turn-based voice only; a voice call always listens again, so the call screen leaves it out. */
+  handsFree?: boolean;
+  onHandsFreeChange?: (value: boolean) => void;
   language: SpeechLanguage;
   onLanguageChange: (language: SpeechLanguage) => void;
   liveSupported: boolean;
@@ -101,13 +102,15 @@ export function OptionsDialog({
           />
           {showTurnOptions ? (
             <>
-              <SwitchRow
-                id={`${base}-hands-free`}
-                label={voice.handsFree}
-                hint={voice.handsFreeHint}
-                checked={handsFree}
-                onCheckedChange={onHandsFreeChange}
-              />
+              {onHandsFreeChange ? (
+                <SwitchRow
+                  id={`${base}-hands-free`}
+                  label={voice.handsFree}
+                  hint={voice.handsFreeHint}
+                  checked={handsFree ?? false}
+                  onCheckedChange={onHandsFreeChange}
+                />
+              ) : null}
               <div className="flex flex-col gap-2">
                 <label htmlFor={`${base}-language`} className="font-semibold">
                   {voice.language}

@@ -146,12 +146,13 @@ class FakePeerConnection {
   addEventListener = vi.fn();
   removeEventListener = vi.fn();
 }
-const micTrack = { stop: vi.fn() };
+const micTrack = { stop: vi.fn(), enabled: true };
 const getUserMedia = vi.fn();
 function stubLiveVoice() {
   FakePeerConnection.instances = [];
   FakePeerConnection.autoConnect = true;
   micTrack.stop.mockClear();
+  micTrack.enabled = true;
   getUserMedia.mockReset();
   getUserMedia.mockResolvedValue({ getTracks: () => [micTrack] });
   vi.stubGlobal("RTCPeerConnection", FakePeerConnection);
@@ -435,57 +436,92 @@ describe("AssistantRoute", () => {
     expect(screen.getByRole("button", { name: /New conversation/ })).toHaveFocus();
   });
 
-  it("voice mode: hears a question, asks it, speaks the answer, and listens again hands-free", async () => {
+  it("voice call: takes the whole box, hears a question, speaks the answer, listens again, and writes the call in", async () => {
     api.getAssistantMessages.mockResolvedValue([]);
     api.askAssistant.mockResolvedValue(answer());
     const { container } = view();
-    const log = await openConversation();
+    await openConversation();
     await chooseVoice();
-    // Focus lands on the conversation's heading, just above the orb and the voice controls.
-    expect(screen.getByRole("heading", { level: 2, name: "What is encapsulation?" })).toHaveFocus();
-    expect(screen.getByText("Press Start speaking, then say your question.")).toBeInTheDocument();
+    const call = screen.getByRole("region", { name: /Live/ });
+    // A call stays in one conversation: no list, no question box.
+    expect(screen.queryByRole("navigation", { name: "Conversation history" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Your question")).not.toBeInTheDocument();
-    expect(log).toHaveAttribute("aria-live", "off");
-    const panel = screen.getByRole("region", { name: "Voice controls" });
-    expect(within(panel).getByText("Ready")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "End call" })).toHaveFocus();
+    // It listens straight away, in the voice language.
+    expect(lastRecognition().start).toHaveBeenCalled();
+    expect(lastRecognition().lang).toBe("vi-VN");
+    expect(within(call).getByRole("status")).toHaveTextContent("Listening — speak any time");
     await expectNoAxeViolations(container);
 
-    // Its settings are in Options, with the others.
-    await setOption("Hands-free conversation");
-    await userEvent.click(within(panel).getByRole("button", { name: /Start speaking/ }));
-    expect(within(panel).getByText("Listening…")).toBeInTheDocument();
-    expect(lastRecognition().lang).toBe("vi-VN");
-    expect(lastRecognition().start).toHaveBeenCalled();
-
     act(() => lastRecognition().say("What is encapsulation?"));
-    expect(await within(panel).findByText("What is encapsulation?")).toBeInTheDocument();
-    expect(api.askAssistant.mock.calls[0].slice(0, 2)).toEqual(["c1", "What is encapsulation?"]);
-    expect(await within(panel).findByText("Speaking the answer")).toBeInTheDocument();
-    expect(await within(log).findByText("Encapsulation hides state.")).toBeInTheDocument();
+    await waitFor(() => expect(api.askAssistant.mock.calls[0]?.slice(0, 2)).toEqual(["c1", "What is encapsulation?"]));
+    // Captions show what was said.
+    expect(await within(call).findByText("Encapsulation hides state.")).toBeInTheDocument();
+    expect(within(call).getByRole("status")).toHaveTextContent("Answering — speak to interrupt");
     await waitFor(() => expect(FakeAudio.instances).toHaveLength(1));
 
     const before = FakeRecognition.instances.length;
     await act(async () => FakeAudio.instances[0].onended?.());
-    expect(await within(panel).findByText("Listening…")).toBeInTheDocument();
-    expect(FakeRecognition.instances.length).toBe(before + 1);
+    await waitFor(() => expect(FakeRecognition.instances.length).toBe(before + 1));
+    expect(within(call).getByRole("status")).toHaveTextContent("Listening");
 
-    // Esc stops everything.
-    await userEvent.keyboard("{Escape}");
-    expect(await within(panel).findByText("Ready")).toBeInTheDocument();
+    // Ending returns to the same conversation, with the call marked in it.
+    await userEvent.click(screen.getByRole("button", { name: "End call" }));
     expect(lastRecognition().abort).toHaveBeenCalled();
+    const log = await screen.findByRole("log", { name: "Conversation" });
+    expect(within(log).getByRole("separator", { name: /^Voice call · \d\d:\d\d · \d+ s$/ })).toBeInTheDocument();
+    expect(within(log).getByText("Spoken")).toBeInTheDocument();
+    expect(screen.getByLabelText("Your question")).toHaveFocus();
   });
 
-  it("voice mode: explains a refused microphone and points to Chat", async () => {
+  it("voice call: Mute stops listening until unmuted, Hold pauses it, Ctrl+Space mutes and Esc ends", async () => {
     api.getAssistantMessages.mockResolvedValue([]);
     view();
     await openConversation();
     await chooseVoice();
+    const status = () => within(screen.getByRole("region", { name: /Live/ })).getByRole("status");
+    const first = lastRecognition();
+    const mute = screen.getByRole("button", { name: "Mute microphone" });
+    await userEvent.click(mute);
+    expect(mute).toHaveAttribute("aria-pressed", "true");
+    expect(first.abort).toHaveBeenCalled();
+    expect(status()).toHaveTextContent("Microphone off");
+
     await userEvent.keyboard("{Control>} {/Control}");
+    expect(mute).toHaveAttribute("aria-pressed", "false");
+    expect(lastRecognition()).not.toBe(first);
+    expect(status()).toHaveTextContent("Listening");
+
+    // Silence does not end a call: it listens again.
+    const quiet = lastRecognition();
+    act(() => quiet.onerror?.({ error: "no-speech" }));
+    expect(lastRecognition()).not.toBe(quiet);
+
+    await userEvent.click(screen.getByRole("button", { name: "Hold" }));
+    expect(status()).toHaveTextContent("On hold");
+    expect(screen.getByText("On hold")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Resume" }));
+    expect(status()).toHaveTextContent("Listening");
+
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByLabelText("Your question")).toHaveFocus();
+  });
+  it("voice call: explains a refused microphone, and can try again or go back to chat", async () => {
+    api.getAssistantMessages.mockResolvedValue([]);
+    view();
+    await openConversation();
+    await chooseVoice();
     act(() => lastRecognition().onerror?.({ error: "not-allowed" }));
-    expect(await screen.findByText(/Microphone access was refused.*use Chat mode/)).toBeInTheDocument();
+    const alert = (await screen.findByText("The call could not start")).closest<HTMLElement>('[role="alert"]')!;
+    expect(alert).toHaveTextContent(/Microphone access was refused/);
+    await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    expect(screen.queryByText("The call could not start")).not.toBeInTheDocument();
+
+    act(() => lastRecognition().onerror?.({ error: "not-allowed" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Back to chat" }));
+    expect(screen.getByLabelText("Your question")).toHaveFocus();
     expect(api.askAssistant).not.toHaveBeenCalled();
   });
-
   it("locks voice mode and says why when the browser cannot recognise speech", async () => {
     vi.unstubAllGlobals();
     vi.stubGlobal("Audio", FakeAudio);
@@ -558,17 +594,19 @@ describe("AssistantRoute", () => {
     expect(writeText).toHaveBeenCalledWith("Encapsulation hides state.");
   });
 
-  it("opens voice from the question box and closes it back to the box", async () => {
+  it("voice call: captions can be turned off, and stay off next time", async () => {
+    api.getAssistantMessages.mockResolvedValue([]);
     view();
     await openConversation();
     await chooseVoice();
-    expect(screen.getByRole("region", { name: "Voice controls" })).toBeInTheDocument();
-    expect(screen.queryByLabelText("Your question")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Close voice" }));
-    expect(screen.queryByRole("region", { name: "Voice controls" })).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Your question")).toHaveFocus();
+    const captions = screen.getByRole("button", { name: "Captions" });
+    expect(captions).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(captions);
+    expect(captions).toHaveAttribute("aria-pressed", "false");
+    // Without captions the state is shown in large words.
+    expect(screen.getByText("Listening")).toBeInTheDocument();
+    expect(localStorage.getItem("learnable.assistant.captions")).toBe("false");
   });
-
   it("folds the conversation list away and remembers it", async () => {
     view();
     await openConversation();
@@ -584,7 +622,7 @@ describe("AssistantRoute", () => {
     view();
     await openConversation();
     await userEvent.keyboard("{Control>}{Shift>}m{/Shift}{/Control}");
-    expect(screen.getByRole("region", { name: "Voice controls" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "End call" })).toBeInTheDocument();
     await userEvent.keyboard("{Control>}{Shift>}m{/Shift}{/Control}");
     expect(screen.getByLabelText("Your question")).toBeInTheDocument();
 
@@ -665,7 +703,7 @@ describe("AssistantRoute", () => {
     const keys = screen.getByRole("complementary", { name: "Keys" });
     expect(within(keys).getByText("move through messages")).toBeInTheDocument();
     expect(within(keys).getByText("send")).toBeInTheDocument();
-    expect(within(keys).getByText("open or close voice")).toBeInTheDocument();
+    expect(within(keys).getByText("start or end a voice call")).toBeInTheDocument();
   });
 
   describe("live voice", () => {
@@ -674,51 +712,50 @@ describe("AssistantRoute", () => {
       Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: undefined });
     });
 
-    it("opens a WebRTC session for the conversation, then ends it and frees the microphone", async () => {
+    const callStatus = () => within(screen.getByRole("region", { name: /Live/ })).getByRole("status");
+    const realtimeAnswer = { conversationId: "c1", sdp: "v=0 answer", model: null, voice: null };
+
+    it("connects over WebRTC as soon as the call opens; Mute silences the microphone and End frees it", async () => {
       api.getAssistantMessages.mockResolvedValue([]);
-      api.startAssistantRealtimeSession.mockResolvedValue({
-        conversationId: "c1", sdp: "v=0 answer", model: null, voice: null,
-      });
+      api.startAssistantRealtimeSession.mockResolvedValue(realtimeAnswer);
       const { container } = view();
       await openConversation();
       await chooseVoice();
-      const live = screen.getByRole("region", { name: "Live voice (experimental)" });
-      await userEvent.click(within(live).getByRole("button", { name: "Start live voice" }));
-
-      expect(await within(live).findByText("Live voice is on. Speak at any time.")).toBeInTheDocument();
+      await waitFor(() => expect(callStatus()).toHaveTextContent("Listening — speak any time"));
       expect(api.startAssistantRealtimeSession).toHaveBeenCalledWith("c1", "v=0 offer", expect.any(AbortSignal));
       const connection = FakePeerConnection.instances[0];
       expect(connection.addTrack).toHaveBeenCalledTimes(1);
       expect(connection.remoteDescription).toEqual({ type: "answer", sdp: "v=0 answer" });
-      // The main voice control operates the same realtime session.
-      expect(screen.getByRole("button", { name: /Stop listening/ })).toBeEnabled();
+      expect(FakeRecognition.instances).toHaveLength(0);
       await expectNoAxeViolations(container);
 
-      await userEvent.click(within(live).getByRole("button", { name: "End live voice" }));
+      await userEvent.click(screen.getByRole("button", { name: "Mute microphone" }));
+      expect(micTrack.enabled).toBe(false);
+      expect(connection.close).not.toHaveBeenCalled();
+
+      await userEvent.click(screen.getByRole("button", { name: "End call" }));
       expect(connection.close).toHaveBeenCalled();
       expect(micTrack.stop).toHaveBeenCalled();
-      expect(within(live).getByRole("button", { name: "Start live voice" })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: /Start speaking/ })).toBeEnabled();
+      expect(screen.getByLabelText("Your question")).toHaveFocus();
     });
 
-    it("uses Start speaking for realtime and waits for both peer and data channel", async () => {
+    it("waits for both peer and data channel, then shows spoken answers as captions and in the conversation", async () => {
       FakePeerConnection.autoConnect = false;
-      api.getAssistantMessages.mockResolvedValue([]);
+      api.getAssistantMessages.mockResolvedValueOnce([]).mockResolvedValue([message({}), answer()]);
       api.startAssistantRealtimeSession.mockResolvedValue({ sdp: "v=0 answer" });
       api.askAssistant.mockResolvedValue(answer());
       view();
       await openConversation();
       await chooseVoice();
-      await userEvent.click(screen.getByRole("button", { name: /Start speaking/ }));
       await waitFor(() => expect(api.startAssistantRealtimeSession).toHaveBeenCalled());
       const peer = FakePeerConnection.instances[0];
       await waitFor(() => expect(peer.remoteDescription).not.toBeNull());
       expect(peer.createDataChannel.mock.invocationCallOrder[0]).toBeLessThan(peer.createOffer.mock.invocationCallOrder[0]);
-      expect(screen.queryByText("Live voice is on. Speak at any time.")).not.toBeInTheDocument();
+      expect(callStatus()).toHaveTextContent("Connecting to your learning assistant…");
       act(() => { peer.connectionState = "connected"; peer.onconnectionstatechange?.(); });
-      expect(screen.queryByText("Live voice is on. Speak at any time.")).not.toBeInTheDocument();
+      expect(callStatus()).toHaveTextContent("Connecting");
       act(() => { peer.channel.readyState = "open"; peer.channel.onopen?.(); });
-      expect(await screen.findByText("Live voice is on. Speak at any time.")).toBeInTheDocument();
+      await waitFor(() => expect(callStatus()).toHaveTextContent("Listening"));
       const remoteStream = { id: "remote-audio" };
       act(() => peer.ontrack?.({ streams: [remoteStream] }));
       expect(FakeAudio.instances.at(-1)?.srcObject).toBe(remoteStream);
@@ -731,69 +768,63 @@ describe("AssistantRoute", () => {
       expect(await screen.findByText("Encapsulation hides state.")).toBeInTheDocument();
       await waitFor(() => expect(peer.channel.send).toHaveBeenCalledTimes(2));
       expect(api.getAssistantMessageAudio).not.toHaveBeenCalled();
-      expect(FakeRecognition.instances).toHaveLength(0);
-      await userEvent.click(screen.getByRole("button", { name: /Stop listening/ }));
+
+      await userEvent.click(screen.getByRole("button", { name: "End call" }));
       expect(peer.channel.close).toHaveBeenCalled();
       expect(api.startAssistantRealtimeSession.mock.calls[0][2].aborted).toBe(true);
+      const log = await screen.findByRole("log", { name: "Conversation" });
+      expect(await within(log).findByRole("separator", { name: /^Voice call/ })).toBeInTheDocument();
+      expect(within(log).getByText("Spoken")).toBeInTheDocument();
     });
 
-    it("starts the conversation first when there is none, and Esc ends the session", async () => {
+    it("starts the conversation first when there is none, and Esc ends the call", async () => {
       api.getAssistantConversations.mockResolvedValue([]);
       api.startAssistantConversation.mockResolvedValue(conversation({ conversationId: "c9", title: null }));
-      api.startAssistantRealtimeSession.mockResolvedValue({
-        conversationId: "c9", sdp: "v=0 answer", model: null, voice: null,
-      });
+      api.startAssistantRealtimeSession.mockResolvedValue({ ...realtimeAnswer, conversationId: "c9" });
       view();
       await screen.findByRole("option", { name: /PRO192/ });
       await chooseVoice();
-      await userEvent.click(screen.getByRole("button", { name: "Start live voice" }));
-      expect(await screen.findByText("Live voice is on. Speak at any time.")).toBeInTheDocument();
+      await waitFor(() => expect(callStatus()).toHaveTextContent("Listening"));
       expect(api.startAssistantConversation).toHaveBeenCalledWith("course-1", "vi");
       expect(api.startAssistantRealtimeSession).toHaveBeenCalledWith("c9", "v=0 offer", expect.any(AbortSignal));
 
       await userEvent.keyboard("{Escape}");
-      expect(await screen.findByRole("button", { name: "Start live voice" })).toBeInTheDocument();
+      expect(screen.getByLabelText("Your question")).toBeInTheDocument();
       expect(FakePeerConnection.instances[0].close).toHaveBeenCalled();
     });
 
-    it("explains a refused microphone, a failed start and a lost connection", async () => {
+    it("explains a refused microphone, a failed start and a lost connection, with Try again", async () => {
       api.getAssistantMessages.mockResolvedValue([]);
       view();
       await openConversation();
-      await chooseVoice();
-      const live = screen.getByRole("region", { name: "Live voice (experimental)" });
-      const start = () => userEvent.click(within(live).getByRole("button", { name: "Start live voice" }));
-
       getUserMedia.mockRejectedValueOnce(new DOMException("no", "NotAllowedError"));
-      await start();
-      expect(await within(live).findByText(/Microphone access was refused/)).toBeInTheDocument();
+      await chooseVoice();
+      expect(await screen.findByText(/Microphone access was refused/)).toBeInTheDocument();
       expect(api.startAssistantRealtimeSession).not.toHaveBeenCalled();
 
       api.startAssistantRealtimeSession.mockRejectedValueOnce(new Error("503"));
-      await start();
-      expect(await within(live).findByText(/Live voice could not start/)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(await screen.findByText(/Live voice could not start/)).toBeInTheDocument();
       expect(micTrack.stop).toHaveBeenCalled();
+      expect(screen.getByText("Connection diagnostics")).toBeInTheDocument();
 
-      api.startAssistantRealtimeSession.mockResolvedValue({
-        conversationId: "c1", sdp: "v=0 answer", model: null, voice: null,
-      });
-      await start();
-      await within(live).findByText("Live voice is on. Speak at any time.");
+      api.startAssistantRealtimeSession.mockResolvedValue(realtimeAnswer);
+      await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await waitFor(() => expect(callStatus()).toHaveTextContent("Listening"));
       const connection = FakePeerConnection.instances.at(-1)!;
       connection.connectionState = "failed";
       act(() => connection.onconnectionstatechange?.());
-      expect(await within(live).findByText(/connection was lost/)).toBeInTheDocument();
+      expect(await screen.findByText(/connection was lost/)).toBeInTheDocument();
     });
 
-    it("says so when the browser has no WebRTC", async () => {
+    it("uses speech recognition for the call when the browser has no WebRTC", async () => {
       vi.stubGlobal("RTCPeerConnection", undefined);
       api.getAssistantMessages.mockResolvedValue([]);
       view();
       await openConversation();
       await chooseVoice();
-      const start = screen.getByRole("button", { name: "Start live voice" });
-      expect(start).toBeDisabled();
-      expect(start).toHaveAccessibleDescription(/this browser does not provide/);
+      expect(lastRecognition().start).toHaveBeenCalled();
+      expect(api.startAssistantRealtimeSession).not.toHaveBeenCalled();
     });
   });
 });

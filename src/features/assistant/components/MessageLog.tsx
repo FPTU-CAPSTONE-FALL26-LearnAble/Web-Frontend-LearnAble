@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ChevronRight, Square, TriangleAlert, Volume2 } from "lucide-react";
+import { AudioLines, ChevronRight, Mic, Square, TriangleAlert, Volume2 } from "lucide-react";
 import type { AssistantMessage } from "@/api/learningAssistant";
 import { vi } from "@/shared/strings/vi";
 import { announce } from "@/shared/a11y/announcer";
@@ -107,6 +107,10 @@ type Props = {
   onStop?: () => void;
   /** A failed question, shown inline with a Retry button. */
   failure?: { message: string; onRetry: () => void } | null;
+  /** Answers given in a voice call; their questions are marked "Spoken". */
+  spokenAnswers?: ReadonlySet<string>;
+  /** A "Voice call" divider goes above the question of each call's first answer, keyed by that answer. */
+  callDividers?: ReadonlyMap<string, string>;
 };
 
 const MESSAGE = "[data-message]";
@@ -216,6 +220,8 @@ export function MessageLog({
   waiting = false,
   onStop,
   failure = null,
+  spokenAnswers,
+  callDividers,
 }: Props) {
   const count = messages.length + (pendingQuestion ? 1 : 0);
   const [elapsed, setElapsed] = useState(0);
@@ -264,8 +270,12 @@ export function MessageLog({
                 </EmptyHeader>
               </Empty>
             ) : null}
-            {messages.map((message) => {
+            {messages.map((message, position) => {
               const isUser = message.role === "user";
+              const next = messages[position + 1];
+              const answeredBy = isUser && next?.role === "assistant" ? next.messageId : null;
+              const spoken = !!answeredBy && !!spokenAnswers?.has(answeredBy);
+              const divider = answeredBy ? callDividers?.get(answeredBy) : undefined;
               const index = isUser ? ++questionIndex : ++answerIndex;
               const playing = playingId === message.messageId;
               const latest = !isUser && index === answers;
@@ -278,6 +288,20 @@ export function MessageLog({
                   messageId={message.messageId}
                   scrollAnchor={isUser}
                 >
+                  {divider ? (
+                    <div
+                      role="separator"
+                      aria-label={divider}
+                      className="mx-auto flex w-full max-w-3xl items-center gap-3 px-4 py-2 text-sm text-muted-foreground"
+                    >
+                      <span aria-hidden className="h-px flex-1 bg-border" />
+                      <span aria-hidden className="flex items-center gap-1.5">
+                        <AudioLines className="size-4" />
+                        {divider}
+                      </span>
+                      <span aria-hidden className="h-px flex-1 bg-border" />
+                    </div>
+                  ) : null}
                   {/* Reached with the "latest answer" shortcut, then ↑ ↓ — not a tab stop of its own. */}
                   <Row headingId={headingId} align={isUser ? "end" : "start"}>
                     <MessageContent>
@@ -313,6 +337,14 @@ export function MessageLog({
                           ) : null}
                           <Sources message={message} />
                         </>
+                      ) : null}
+                      {spoken ? (
+                        <MessageFooter>
+                          <p className="flex items-center gap-1 text-muted-foreground">
+                            <Mic aria-hidden className="size-3.5" />
+                            {t.call.spoken}
+                          </p>
+                        </MessageFooter>
                       ) : null}
                       {playing ? (
                         <MessageFooter>
