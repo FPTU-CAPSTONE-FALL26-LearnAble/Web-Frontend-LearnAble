@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -57,6 +57,11 @@ export interface AssessmentPlayerOptionsProps {
   /** Supply with onViewChange to open the overlay on a given view. Closing returns it to the menu. */
   view?: OptionsView;
   onViewChange?: (view: OptionsView) => void;
+  /**
+   * The host app's own settings (for example a `Field` with a `Switch`), shown in the menu after Keyboard and gestures.
+   * The shared player adds none of its own here.
+   */
+  hostSettings?: ReactNode;
 }
 
 /** Full-window options overlay opened from the player header. */
@@ -77,6 +82,7 @@ export function AssessmentPlayerOptions({
   controlsShortcut,
   view: controlledView,
   onViewChange,
+  hostSettings,
 }: AssessmentPlayerOptionsProps) {
   const strings = vi.exam.player;
   const [localView, setLocalView] = useState<OptionsView>("menu");
@@ -252,6 +258,12 @@ export function AssessmentPlayerOptions({
                 </Button>
               ) : null}
             </div>
+
+            {hostSettings ? (
+              <div className="rounded border border-border bg-background px-5 py-4">
+                {hostSettings}
+              </div>
+            ) : null}
 
             <Button
               variant="option-outline"
