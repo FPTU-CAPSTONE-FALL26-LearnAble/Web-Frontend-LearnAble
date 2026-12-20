@@ -36,7 +36,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/shared/ui/primitives/alert-dialog";
+} from "@/features/shared/AcademicDialog";
 
 function ApiState({
   pending,
@@ -379,7 +379,7 @@ export function ExamBankRoute({ purpose }: { purpose?: "Official" | "Practice" }
       </section>
       <section aria-label="Exam paper search and filters" className="examiner-panel mt-5 space-y-4 p-4">
         <form className="flex flex-wrap items-center gap-2" onSubmit={event => { event.preventDefault(); searchNow(); }}>
-          <div className="min-w-0 flex-1 basis-60"><Input aria-label="Search exam papers" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search by code, subject, or title" /></div>
+          <div className="min-w-0 flex-1 basis-60"><label htmlFor="exam-paper-search" className="mb-2 block text-sm font-semibold">Search exam papers</label><Input id="exam-paper-search" type="search" aria-label="Search exam papers" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search by code, subject, or title" /></div>
           <Button type="submit" size="exam-compact"><Search aria-hidden />Search</Button>
           <Button type="button" size="exam-compact" variant="outline" aria-expanded={!filtersHidden} aria-controls="paper-filter-panel" onClick={toggleFilters}><SlidersHorizontal aria-hidden />{filtersHidden ? "Show filters" : "Hide filters"}{activeFilterCount ? <span aria-label={`${activeFilterCount} active`} className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-bold leading-5 text-primary-foreground">{activeFilterCount}</span> : null}</Button>
           <Button type="button" size="exam-compact" variant="outline" onClick={resetFilters}>Reset filters</Button>

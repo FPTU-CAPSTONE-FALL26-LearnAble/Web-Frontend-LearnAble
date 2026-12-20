@@ -39,6 +39,7 @@ class FakeAudioContext {
 }
 
 beforeEach(() => {
+  window.history.replaceState({}, "", "/student/home");
   vi.useFakeTimers();
   spoken.length = 0;
   tones.length = 0;

@@ -10,7 +10,7 @@ import { createDraft, essayLoadFields, type QuestionDraft, type QuestionType } f
 import { questionPromptWithoutGeneratedDetails } from "@/features/lecturer/questions/model/codingSpokenContent";
 import { loadCodingConfiguration } from "../model/codingConfiguration";
 import { formatQuestionId } from "@/shared/strings/questionId";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/primitives/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/features/shared/AcademicDialog";
 import { Button } from "@/shared/ui/primitives/button";
 
 /** Shows a saved question exactly as the live review shows it while writing, with its audio playable. */

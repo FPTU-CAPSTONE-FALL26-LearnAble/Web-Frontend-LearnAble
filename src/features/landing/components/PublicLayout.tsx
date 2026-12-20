@@ -33,6 +33,11 @@ import { cn } from "@/shared/ui/cn";
  * signed-in student sees and edits their account's own.
  */
 export function PublicLayout() {
+  const { pathname } = useLocation();
+  return pathname === "/" ? <Outlet /> : <LegacyPublicLayout />;
+}
+
+function LegacyPublicLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const tools = useRef<HTMLDivElement>(null);

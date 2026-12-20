@@ -7,7 +7,7 @@ import { getAgentStatus } from "../agentStatus";
 import { Button } from "@/shared/ui/primitives/button";
 import { Input } from "@/shared/ui/primitives/input";
 import { Label } from "@/shared/ui/primitives/label";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/primitives/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/features/shared/AcademicDialog";
 import { toast } from "@/shared/ui/primitives/toast";
 
 export function PairTtsDeviceDialog() {

@@ -8,7 +8,7 @@ import { CodingGradingWorkspace, ReadOnlySubmission } from "@/features/shared/Co
 import { SwrGradingWorkspace, isDiagramQuestion, MarkingGuidance } from "@/features/shared/SwrGradingWorkspace";
 import { PlantUmlAnswer } from "@/features/lecturer/exams/components/PlantUmlAnswer";
 import { Button } from "@/shared/ui/primitives/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/primitives/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/features/shared/AcademicDialog";
 import { Input } from "@/shared/ui/primitives/input";
 import { Label } from "@/shared/ui/primitives/label";
 import { Textarea } from "@/shared/ui/primitives/textarea";

@@ -390,10 +390,10 @@ export function QuestionSelectionRoute() {
       <section className="examiner-major overflow-hidden">
         <div className="space-y-3 border-b border-border p-4">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-            <div className="relative min-w-0 flex-1">
+            <div className="min-w-0 flex-1"><label htmlFor="paper-question-search" className="mb-2 block text-sm font-semibold">Search questions</label><div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" aria-hidden />
-              <Input className="pl-10" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by content or question ID" aria-label="Search questions" />
-            </div>
+              <Input id="paper-question-search" className="pl-10" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by content or question ID" aria-label="Search questions" />
+            </div></div>
             <Button type="button" variant="outline" onClick={toggleAllEligible} disabled={!eligibleRows.length}>
               <CheckCheck className="size-4" aria-hidden />
               {allVisibleEligibleSelected ? "Clear visible selection" : "Select all eligible"}
@@ -411,23 +411,23 @@ export function QuestionSelectionRoute() {
               }}
             />
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[repeat(4,minmax(0,1fr))_auto_auto] xl:items-center">
-            <Select value={sourceFilter} onValueChange={setSourceFilter}>
-              <SelectTrigger aria-label="Filter by import"><SelectValue /></SelectTrigger>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[repeat(4,minmax(0,1fr))_auto_auto] xl:items-end">
+            <div className="space-y-2"><label htmlFor="paper-source-filter" className="text-sm font-semibold">Filter by import</label><Select value={sourceFilter} onValueChange={setSourceFilter}>
+              <SelectTrigger id="paper-source-filter" aria-label="Filter by import"><SelectValue /></SelectTrigger>
               <SelectContent><SelectGroup><SelectItem value="all">All questions</SelectItem><SelectItem value="imported" disabled={!recentImportIds.length}>Just imported ({recentImportIds.length})</SelectItem></SelectGroup></SelectContent>
-            </Select>
-            <Select value={readinessFilter} onValueChange={setReadinessFilter}>
-              <SelectTrigger aria-label="Filter by readiness"><SelectValue /></SelectTrigger>
+            </Select></div>
+            <div className="space-y-2"><label htmlFor="paper-readiness-filter" className="text-sm font-semibold">Readiness</label><Select value={readinessFilter} onValueChange={setReadinessFilter}>
+              <SelectTrigger id="paper-readiness-filter" aria-label="Filter by readiness"><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="all">All readiness</SelectItem><SelectItem value="eligible">Eligible only</SelectItem><SelectItem value="blocked">Needs attention</SelectItem></SelectContent>
-            </Select>
-            <Select value={typeFilter} onValueChange={setTypeFilter}>
-              <SelectTrigger aria-label="Filter by question type"><SelectValue /></SelectTrigger>
+            </Select></div>
+            <div className="space-y-2"><label htmlFor="paper-type-filter" className="text-sm font-semibold">Question type</label><Select value={typeFilter} onValueChange={setTypeFilter}>
+              <SelectTrigger id="paper-type-filter" aria-label="Filter by question type"><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="all">All question types</SelectItem>{questionCategoryOptions.map((type) => <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>)}</SelectContent>
-            </Select>
-            <Select value={difficultyFilter} onValueChange={setDifficultyFilter}>
-              <SelectTrigger aria-label="Filter by difficulty"><SelectValue /></SelectTrigger>
+            </Select></div>
+            <div className="space-y-2"><label htmlFor="paper-difficulty-filter" className="text-sm font-semibold">Difficulty</label><Select value={difficultyFilter} onValueChange={setDifficultyFilter}>
+              <SelectTrigger id="paper-difficulty-filter" aria-label="Filter by difficulty"><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="all">All difficulties</SelectItem>{difficulties.map((difficulty) => <SelectItem key={difficulty} value={difficulty}>{difficulty}</SelectItem>)}</SelectContent>
-            </Select>
+            </Select></div>
             <Badge variant="outline" className="h-11 justify-center whitespace-nowrap px-3" aria-live="polite">{rows.length} shown · {eligibleCount} eligible</Badge>
             <Button type="button" variant="outline" onClick={resetFilters} disabled={!filtersActive}>
               <RotateCcw className="size-4" aria-hidden />Reset

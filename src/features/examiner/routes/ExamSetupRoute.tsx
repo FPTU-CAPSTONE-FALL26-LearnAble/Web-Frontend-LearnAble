@@ -121,15 +121,16 @@ export function ExamSetupRoute() {
   }, [draft.purpose, params, setDraft, wantsEdit, startingNew]);
   const activeTypes = activeExamTypes(examTypes.data ?? []);
   const sourceIds = new Set(practiceQuestions.data?.items.map(question => question.examTypeId));
-  const purposeExamTypes = practice && !editing && practiceQuestions.isSuccess && sourceIds.size ? activeTypes.filter(type => sourceIds.has(type.examTypeId)) : activeTypes;
+  const purposeExamTypes = activeTypes;
+  const existingSources = activeTypes.filter(type => sourceIds.has(type.examTypeId));
   const sourceCodes = purposeExamTypes.map(type => formatExamTypeCode(type));
   const sourceOptions = buildExamTypeOptions(purposeExamTypes).map((option, index) => practice ? {
     ...option, label: `${sourceCodes[index]} question bank${sourceCodes.filter(code => code === sourceCodes[index]).length > 1 ? ` (${option.label})` : ""}`,
   } : option);
   useEffect(() => {
-    if (!practice || editing || startingNew || !draft.subjectId || !practiceQuestions.isSuccess || purposeExamTypes.length !== 1 || draft.examTypeId) return;
-    setDraft(current => ({ ...current, examTypeId: purposeExamTypes[0].examTypeId }));
-  }, [practice, editing, startingNew, draft.subjectId, draft.examTypeId, practiceQuestions.isSuccess, purposeExamTypes, setDraft]);
+    if (!practice || editing || startingNew || !draft.subjectId || !practiceQuestions.isSuccess || existingSources.length !== 1 || draft.examTypeId) return;
+    setDraft(current => ({ ...current, examTypeId: existingSources[0].examTypeId }));
+  }, [practice, editing, startingNew, draft.subjectId, draft.examTypeId, practiceQuestions.isSuccess, existingSources, setDraft]);
   const steps = draft.purpose === "Practice" ? practicePreparationSteps : PREPARATION_STEPS;
   useEffect(() => {
     if (draft.editingPaper && !wantsEdit && !startingNew) reset();

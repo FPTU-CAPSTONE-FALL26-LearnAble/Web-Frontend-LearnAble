@@ -14,7 +14,7 @@ import {
 import { CONTRAST_THEMES, type ContrastTheme } from "@/shared/a11y/contrastTheme";
 import { en as strings } from "@/shared/strings/en";
 import { Button } from "@/shared/ui/primitives/button";
-import { Dialog, DialogContent, DialogTitle } from "@/shared/ui/primitives/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/features/shared/AcademicDialog";
 import { PlayerQuestion } from "@/shared/ui/patterns/exam/PlayerQuestion";
 import type {
   Answer,

@@ -4,6 +4,7 @@ import { reportFixture } from "./reportFixture.test-helper";
 import { ReportCharts } from "./ReportCharts";
 import type { ReportStudent } from "./reportAnalysis";
 import { ReportSummary } from "./ReportSummary";
+import userEvent from "@testing-library/user-event";
 
 
 describe("Report analysis", () => {
@@ -14,7 +15,7 @@ describe("Report analysis", () => {
     expect(
       screen.getByRole("img", { name: "15 passed, 5 failed" }),
     ).toBeInTheDocument();
-    expect(screen.getAllByText("75%")).toHaveLength(2);
+    expect(within(screen.getByRole("region", { name: "Pass and fail" })).getAllByText("75%")).toHaveLength(2);
     expect(
       screen.getByText("Raw pass threshold: 15 points"),
     ).toBeInTheDocument();
@@ -31,6 +32,17 @@ describe("Report analysis", () => {
     expect(
       screen.getByRole("heading", { name: "Integrity overview" }),
     ).toBeInTheDocument();
+  });
+
+  it("offers the exact plotted score bands as an expandable data table", async () => {
+    const report = reportFixture();
+    render(<ReportCharts report={report} />);
+    await userEvent.click(screen.getByText("View score distribution data"));
+    const table = screen.getByRole("table", { name: /Score distribution data/ });
+    for (const bin of report.histogram) {
+      const row = within(table).getByRole("row", { name: new RegExp(`^${String(bin.label).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} `) });
+      expect(within(row).getByRole("cell", { name: String(bin.count) })).toBeInTheDocument();
+    }
   });
 
   it("preserves zero room averages and distinguishes missing room averages", () => {

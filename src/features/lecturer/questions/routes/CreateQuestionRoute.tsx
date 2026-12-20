@@ -36,7 +36,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/shared/ui/primitives/alert-dialog";
+} from "@/features/shared/AcademicDialog";
 import { ChoiceField, TextField } from "@/features/lecturer/questions/components/QuestionFields";
 import { QuestionTypeForm } from "@/features/lecturer/questions/components/QuestionTypeForm";
 import { QuestionPreview } from "@/features/lecturer/questions/components/QuestionPreview";

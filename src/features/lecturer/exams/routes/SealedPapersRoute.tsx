@@ -38,7 +38,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/shared/ui/primitives/alert-dialog";
+} from "@/features/shared/AcademicDialog";
 import { toast } from "@/shared/ui/primitives/toast";
 
 const when = (value: string) =>
@@ -226,7 +226,7 @@ export function SealedPapersRoute() {
       >
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative min-w-48 flex-1">
-            <span className="sr-only">Search packages</span>
+            <span className="mb-2 block text-sm font-semibold">Search packages</span>
             <input
               className={control}
               type="search"
@@ -236,7 +236,7 @@ export function SealedPapersRoute() {
             />
           </label>
           <label className="w-44">
-            <span className="sr-only">Sort by</span>
+            <span className="mb-2 block text-sm font-semibold">Sort by</span>
             <select
               className={control}
               value={sort}

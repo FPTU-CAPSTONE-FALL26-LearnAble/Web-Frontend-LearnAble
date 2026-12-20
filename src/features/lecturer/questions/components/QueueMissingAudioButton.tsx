@@ -9,7 +9,7 @@ import { formatQuestionId } from "@/shared/strings/questionId";
 import { questionListPrompt } from "../model/codingSpokenContent";
 import { audioGenerationKey } from "./AudioGenerationStatus";
 import { Button } from "@/shared/ui/primitives/button";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/shared/ui/primitives/alert-dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/features/shared/AcademicDialog";
 
 type Candidate = { questionId: string; status: string; content?: string; questionType?: string };
 type Progress = { checked: number; total: number; requested: number; skipped: number; errors: { question: Candidate; message: string; detail?: string }[] };

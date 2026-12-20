@@ -1,3 +1,5 @@
+import { CheckCircle2, CircleHelp, Clock3, LogIn, LogOut, UserRound, XCircle } from "lucide-react";
+
 /** One status palette for the roster, seat tiles, table and legend. */
 export function examStudentStatus(value: string | null | undefined) {
   const status = value?.trim() || "Unknown";
@@ -20,5 +22,7 @@ export function examStudentStatus(value: string | null | undefined) {
 
 export function ExamStudentStatus({ status }: { status: string | null | undefined }) {
   const { label, color } = examStudentStatus(status);
-  return <span className={`inline-flex max-w-full items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${color}`}>{label}</span>;
+  const icons: Record<string, typeof CircleHelp> = { Registered: UserRound, Seated: UserRound, CheckedIn: LogIn, CheckedOut: LogOut, Submitted: CheckCircle2, InProgress: Clock3, NotCheckedIn: Clock3, Absent: XCircle, NotUsable: XCircle };
+  const Icon = icons[status?.trim() ?? ""] ?? CircleHelp;
+  return <span className={`inline-flex max-w-full items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold ${color}`}><Icon aria-hidden className="size-3.5 shrink-0" />{label}</span>;
 }

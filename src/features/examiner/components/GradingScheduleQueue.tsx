@@ -7,7 +7,7 @@ import { getExamGradebook, type ExamGradebook } from "@/api/grading";
 import { fetchAllPages } from "@/api/pagination";
 import { Button } from "@/shared/ui/primitives/button";
 import { Input } from "@/shared/ui/primitives/input";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/shared/ui/primitives/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/features/shared/AcademicDialog";
 
 const time = (value: string) => new Date(value).getTime();
 const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().trim();
@@ -167,7 +167,7 @@ export function GradingScheduleQueue({
 
       {pending ? (
         <div role="status" className="grid gap-4 p-6">
-          <span className="sr-only">Loading grading queue…</span>
+          <span className="mb-2 block text-sm font-semibold">Loading grading queue…</span>
           {[0, 1].map((item) => (
             <div
               key={item}
@@ -197,10 +197,10 @@ export function GradingScheduleQueue({
       ) : (
         <>
           {failedGradebooks.length > 0 ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 border-b border-warning-border bg-warning px-4 py-3 text-sm text-warning-foreground sm:px-5"><p>{failedGradebooks.length} room gradebook{failedGradebooks.length === 1 ? "" : "s"} could not be loaded. Other results remain available.</p><Button size="exam-compact" variant="outline" onClick={retry}>Try again</Button></div> : null}
-          <div className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
-            <div className="min-w-0 flex-1 basis-64"><label htmlFor={`${fieldId}-search`} className="sr-only">Search exams</label><div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden /><Input id={`${fieldId}-search`} size="exam" className="pl-10" value={search} maxLength={200} placeholder="Search exam name or room…" onChange={(event) => { setSearch(event.target.value); setPage(1); }} /></div></div>
-            <div className="min-w-40 flex-1 sm:max-w-52"><label htmlFor={`${fieldId}-status`} className="sr-only">Review status</label><select id={`${fieldId}-status`} className="min-h-11 w-full rounded-md border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}><option value="">All review statuses</option>{["Needs grading", "Needs review", "Ready to release", "Partially published", "Published"].map((value) => <option key={value} value={value}>{value}</option>)}</select></div>
-            <div className="min-w-40 flex-1 sm:max-w-52"><label htmlFor={`${fieldId}-semester`} className="sr-only">Semester</label><select id={`${fieldId}-semester`} className="min-h-11 w-full rounded-md border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring" value={semesterId} onChange={(event) => { setSemesterId(event.target.value); setPage(1); }}><option value="">All semesters</option>{(semesters.data?.items ?? []).map((item) => <option key={item.semesterId} value={item.semesterId}>{item.semesterName} · {item.academicYear}</option>)}</select></div>
+          <div className="flex flex-wrap items-end gap-3 px-4 py-3 sm:px-5">
+            <div className="min-w-0 flex-1 basis-64"><label htmlFor={`${fieldId}-search`} className="mb-2 block text-sm font-semibold">Search exams</label><div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden /><Input id={`${fieldId}-search`} size="exam" className="pl-10" value={search} maxLength={200} placeholder="Search exam name or room…" onChange={(event) => { setSearch(event.target.value); setPage(1); }} /></div></div>
+            <div className="min-w-40 flex-1 sm:max-w-52"><label htmlFor={`${fieldId}-status`} className="mb-2 block text-sm font-semibold">Review status</label><select id={`${fieldId}-status`} className="min-h-11 w-full rounded-md border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}><option value="">All review statuses</option>{["Needs grading", "Needs review", "Ready to release", "Partially published", "Published"].map((value) => <option key={value} value={value}>{value}</option>)}</select></div>
+            <div className="min-w-40 flex-1 sm:max-w-52"><label htmlFor={`${fieldId}-semester`} className="mb-2 block text-sm font-semibold">Semester</label><select id={`${fieldId}-semester`} className="min-h-11 w-full rounded-md border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring" value={semesterId} onChange={(event) => { setSemesterId(event.target.value); setPage(1); }}><option value="">All semesters</option>{(semesters.data?.items ?? []).map((item) => <option key={item.semesterId} value={item.semesterId}>{item.semesterName} · {item.academicYear}</option>)}</select></div>
             {search || status || semesterId ? <Button size="exam-compact" variant="ghost" onClick={() => { setSearch(""); setStatus(""); setSemesterId(""); setPage(1); }}>Clear filters</Button> : null}
           </div>
           <div aria-hidden className="hidden grid-cols-[minmax(0,1fr)_8.5rem_repeat(3,4rem)_8.5rem_10rem] items-center gap-3 border-y border-border bg-muted/30 px-5 py-3 text-xs font-bold text-foreground xl:grid"><span>Exam & room</span><span>Exam date</span><span className="text-center">Submitted</span><span className="text-center">Ungraded</span><span className="text-center">Manual</span><span>Review status</span><span className="text-right">Action</span></div>

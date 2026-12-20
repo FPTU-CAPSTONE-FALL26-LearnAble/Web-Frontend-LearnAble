@@ -100,3 +100,12 @@ it("waits for a failed source check to be retried before creating a practice dra
   fireEvent.click(retry);
   await waitFor(() => expect(screen.getByRole("button", { name: "Create practice and select questions" })).toBeEnabled());
 });
+
+it("offers PE even when the subject currently has only FE practice questions", async () => {
+  api.getQuestions.mockResolvedValue(page([{ examTypeId: "fe" }]));
+  seed(); show();
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "Question source" })).toHaveTextContent("FE question bank"));
+  fireEvent.click(screen.getByRole("combobox", { name: "Question source" }));
+  fireEvent.click(await screen.findByRole("option", { name: "PE question bank" }));
+  expect(JSON.parse(sessionStorage.getItem("learnable:examiner:exam-preparation-v2")!).examTypeId).toBe("pe");
+});

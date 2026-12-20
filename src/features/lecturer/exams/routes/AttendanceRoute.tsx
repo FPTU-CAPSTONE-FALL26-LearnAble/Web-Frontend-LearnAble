@@ -12,7 +12,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/shared/ui/primitives/alert-dialog";
+} from "@/features/shared/AcademicDialog";
 import { Button } from "@/shared/ui/primitives/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/primitives/card";
 import { Input } from "@/shared/ui/primitives/input";
@@ -246,7 +246,7 @@ export function AttendanceRoute() {
               <span className="font-bold">Student attendance</span>
               <StatusBadge value={`${checkedIn}/${students.data?.totalCount ?? everyone.length} checked in`} tone="info" />
             </CardTitle>
-            <Input aria-label="Search attendance students" placeholder="Search name, student ID or seat" value={search} onChange={(event) => setSearch(event.target.value)} />
+            <label htmlFor="attendance-student-search" className="grid gap-2 text-sm font-semibold">Search attendance students<Input id="attendance-student-search" type="search" aria-label="Search attendance students" placeholder="Search name, student ID or seat" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
           </CardHeader>
           <CardContent>
             <ScrollRegion label="Live student list" className="max-h-[640px] space-y-3 overflow-y-auto">
