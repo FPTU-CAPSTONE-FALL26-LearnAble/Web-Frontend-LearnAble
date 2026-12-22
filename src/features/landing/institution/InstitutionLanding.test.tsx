@@ -68,6 +68,56 @@ describe("institutional landing", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "Your request has been received." })).toBeInTheDocument());
     expect(submitContactRequest).toHaveBeenLastCalledWith(expect.objectContaining({ universityName: "Example University", contactEmail: "alex@example.edu", message: expect.stringContaining("Pilot accessible programming assessments.") }));
   }, 30000);
+  it("preserves the entire unsent contact draft and consent across language switches", async () => {
+    const user = userEvent.setup(); view();
+    await fill(user);
+    await user.click(screen.getByRole("button", { name: "Tiếng Việt" }));
+    expect(screen.getByLabelText("Trường / cơ sở đào tạo")).toHaveValue("Example University");
+    expect(screen.getByLabelText("Người liên hệ")).toHaveValue("Alex Nguyen");
+    expect(screen.getByLabelText("Email công việc")).toHaveValue("alex@example.edu");
+    expect(screen.getByLabelText("Số điện thoại")).toHaveValue("0912345678");
+    expect(screen.getByLabelText("Bạn muốn tìm hiểu điều gì?")).toHaveValue("Pilot accessible programming assessments.");
+    expect(screen.getByRole("checkbox", { name: /Tôi đồng ý được liên hệ/ })).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByLabelText("What would you like to explore?")).toHaveValue("Pilot accessible programming assessments.");
+    expect(screen.getByRole("checkbox", { name: /I agree to be contacted/ })).toBeChecked();
+    expect(submitContactRequest).not.toHaveBeenCalled();
+  });
+  it("keeps an in-flight contact request locked and the same receipt across language switches", async () => {
+    const user = userEvent.setup(); view();
+    let complete!: (value: Awaited<ReturnType<typeof submitContactRequest>>) => void;
+    vi.mocked(submitContactRequest).mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+    await fill(user);
+    await user.click(screen.getByRole("button", { name: "Send demo request" }));
+    expect(submitContactRequest).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Tiếng Việt" }));
+    expect(screen.getByRole("form", { name: "Yêu cầu demo hoặc trao đổi triển khai" })).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("button", { name: "Đang gửi yêu cầu…" })).toBeDisabled();
+    expect(screen.getByLabelText("Email công việc")).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Đang gửi yêu cầu…" }));
+    expect(submitContactRequest).toHaveBeenCalledTimes(1);
+    await act(async () => complete({ requestId: "locale-receipt", status: "New", createdAt: new Date().toISOString() }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Mã yêu cầu: locale-receipt");
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Request reference: locale-receipt");
+    expect(submitContactRequest).toHaveBeenCalledTimes(1);
+  });
+  it("translates a late contact error using the current language and retains the draft", async () => {
+    const user = userEvent.setup(); view();
+    let rejectRequest!: (reason: unknown) => void;
+    vi.mocked(submitContactRequest).mockImplementationOnce(() => new Promise((_, reject) => { rejectRequest = reject; }));
+    await fill(user);
+    await user.click(screen.getByRole("button", { name: "Send demo request" }));
+    await user.click(screen.getByRole("button", { name: "Tiếng Việt" }));
+    await act(async () => rejectRequest(new ApiFailure({ kind: "server", status: 429 })));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Có quá nhiều yêu cầu.");
+    expect(screen.getByLabelText("Email công việc")).toHaveValue("alex@example.edu");
+    expect(screen.getByRole("button", { name: "Gửi yêu cầu demo" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Too many requests.");
+    expect(screen.getByLabelText("Work email")).toHaveValue("alex@example.edu");
+    expect(submitContactRequest).toHaveBeenCalledTimes(1);
+  });
   it("rejects whitespace-only and digitless phone input without calling the API", async () => {
     const user = userEvent.setup(); view();
     await user.type(screen.getByLabelText("University / institution"), "   ");

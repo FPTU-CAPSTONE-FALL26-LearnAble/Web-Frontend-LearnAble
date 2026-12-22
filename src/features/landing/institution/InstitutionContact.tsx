@@ -10,7 +10,7 @@ export function InstitutionContact({ language }: { language: InstitutionLanguage
   const lock = useRef(false);
   const successHeading = useRef<HTMLHeadingElement>(null);
   const [sending, setSending] = useState(false);
-  const [failure, setFailure] = useState("");
+  const [failure, setFailure] = useState<"invalid" | "rate" | "failed" | null>(null);
   const [receipt, setReceipt] = useState("");
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -20,18 +20,18 @@ export function InstitutionContact({ language }: { language: InstitutionLanguage
     const data = new FormData(form);
     const value = (key: string) => String(data.get(key) ?? "").trim();
     if (!["university", "name", "email", "phone", "message"].every(key => value(key)) || value("phone").replace(/\D/g, "").length < 7 || !data.get("consent")) {
-      setFailure(t.invalid);
+      setFailure("invalid");
       return;
     }
     lock.current = true;
     setSending(true);
-    setFailure("");
+    setFailure(null);
     try {
       const response = await submitContactRequest({ universityName: value("university"), contactName: value("name"), contactEmail: value("email"), contactPhone: value("phone"), message: `Demo / implementation enquiry\nPreferred language: ${language}\nConsent to follow-up: Yes\n\n${value("message")}` });
       setReceipt(response.requestId);
       requestAnimationFrame(() => successHeading.current?.focus());
     } catch (error) {
-      setFailure(error instanceof ApiFailure && error.detail.kind === "server" && error.detail.status === 429 ? t.rate : t.failed);
+      setFailure(error instanceof ApiFailure && error.detail.kind === "server" && error.detail.status === 429 ? "rate" : "failed");
     } finally { lock.current = false; setSending(false); }
   }
   return <div className="institution-contact-form">
@@ -45,7 +45,7 @@ export function InstitutionContact({ language }: { language: InstitutionLanguage
         <div className="institution-form-wide"><label htmlFor={`${id}-message`}>{t.message}</label><textarea id={`${id}-message`} name="message" rows={3} required maxLength={3500} aria-describedby={`${id}-hint`} /><p id={`${id}-hint`} className="institution-small">{t.messageHint}</p></div>
         <label className="institution-form-wide institution-consent"><input type="checkbox" name="consent" required />{t.consent}</label>
       </fieldset>
-      {failure ? <p role="alert" className="institution-form-error"><CircleAlert aria-hidden size={20} />{failure}</p> : null}
+      {failure ? <p role="alert" className="institution-form-error"><CircleAlert aria-hidden size={20} />{t[failure]}</p> : null}
       <button disabled={sending} className="institution-button institution-button-primary" type="submit">{sending ? t.pending : t.submit}<ArrowUpRight aria-hidden size={18} /></button>
     </form>}
   </div>;
