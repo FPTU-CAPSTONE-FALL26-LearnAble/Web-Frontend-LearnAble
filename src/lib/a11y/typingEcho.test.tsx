@@ -9,6 +9,7 @@ const spoken: string[] = [];
 let stop: () => void = () => {};
 
 beforeEach(() => {
+  window.history.replaceState({}, "", "/schedule");
   spoken.length = 0;
   vi.stubGlobal("SpeechSynthesisUtterance", class {
     voice: unknown = null;

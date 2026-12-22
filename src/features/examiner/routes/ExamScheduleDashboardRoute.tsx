@@ -18,7 +18,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/shared/ui/primitives/alert-dialog";
+} from "@/features/shared/AcademicDialog";
 import { toast } from "@/shared/ui/primitives/toast";
 
 function ApiState({

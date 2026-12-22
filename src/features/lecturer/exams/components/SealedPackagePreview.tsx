@@ -5,7 +5,7 @@ import { getSealedScenarioAudio, getSealedPaperAudio, getSealedPaperImage, getSe
 import { describeError } from "@/app/providers";
 import { StudentPaperPreview } from "./StudentPaperPreview";
 import { Button } from "@/shared/ui/primitives/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/primitives/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/features/shared/AcademicDialog";
 
 /** The locked audio of one question or answer. The link is fetched only when the lecturer asks to hear it. */
 function LockedAudio({ paper, examQuestionId, optionId, label }: { paper: SealedPaper; examQuestionId: string; optionId?: string; label: string }) {

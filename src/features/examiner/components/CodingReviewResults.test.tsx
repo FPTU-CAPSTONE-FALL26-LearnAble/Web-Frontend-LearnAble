@@ -65,3 +65,12 @@ it("marks runs as excluded and identifies the selected grading submission in his
   expect(await screen.findByText(/Test run · Not used for grading/)).toBeInTheDocument();
   expect(screen.getByText(/Submission · Used for grading/)).toBeInTheDocument();
 });
+
+it("explains zero scores when the server provides no diagnostic", () => {
+  view({ result: { ...result, gradedSubmission: { ...submission, score: 0 } } });
+  expect(screen.getByText(/Automatic grading returned 0 points/)).toHaveTextContent("did not provide a failure reason");
+});
+it("explains a compiler error when the server reports it", () => {
+  view({ result: { ...result, gradedSubmission: { ...submission, score: 0, errorCode: "CompilationError" } } });
+  expect(screen.getByText(/Compilation failed/)).toHaveTextContent("compiler could not build");
+});

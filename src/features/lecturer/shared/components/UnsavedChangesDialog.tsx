@@ -9,7 +9,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/shared/ui/primitives/alert-dialog";
+} from "@/features/shared/AcademicDialog";
 
 export function UnsavedChangesDialog({ dirty, description }: { dirty: boolean; description?: string }) {
   const blocker = useBlocker(dirty);

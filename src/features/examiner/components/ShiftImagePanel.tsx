@@ -5,8 +5,8 @@ import { getSharedExamShiftImage, uploadSharedExamShiftImage, removeSharedExamSh
 import { describeError } from "@/app/providers";
 import { Button } from "@/shared/ui/primitives/button";
 import { Card, CardContent } from "@/shared/ui/primitives/card";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/primitives/dialog";
-import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogAction, AlertDialogCancel } from "@/shared/ui/primitives/alert-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/features/shared/AcademicDialog";
+import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogAction, AlertDialogCancel } from "@/features/shared/AcademicDialog";
 
 export function ShiftImagePanel({ shift, embedded = false }: { shift: SharedExamShift; embedded?: boolean }) {
   const client = useQueryClient();

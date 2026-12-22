@@ -14,6 +14,8 @@ import { useExpiredSession } from "@/features/auth/hooks/useExpiredSession";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
+import { Input } from "@/shared/ui/primitives/input";
+import { foldText } from "@/lib/foldText";
 import { Card, CardContent } from "@/shared/ui/primitives/card";
 import { isScheduleMonitorable } from "@/features/examiner/monitoring/liveSchedule";
 import { getMonitoringSchedules } from "@/features/examiner/monitoring/getMonitoringSchedules";
@@ -21,6 +23,7 @@ import { getMonitoringSchedules } from "@/features/examiner/monitoring/getMonito
 export function LiveMonitoringRoute() {
   useRouteAnnouncer("Live Exam Monitoring", "Live Exam Monitoring");
   const [now, setNow] = useState(() => Date.now());
+  const [search, setSearch] = useState("");
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
@@ -38,10 +41,14 @@ export function LiveMonitoringRoute() {
   const active = (schedules.data?.items ?? []).filter((item) =>
     isScheduleMonitorable(item, now),
   );
-  const list = useListPagination(active, "live", "Live room pages");
   const roomById = new Map(
     (rooms.data?.items ?? []).map((room) => [room.examRoomId, room]),
   );
+  const visible = active.filter(schedule => {
+    const room = roomById.get(schedule.examRoomId);
+    return foldText([schedule.examName, schedule.roomName, room?.name, room?.roomCode].filter(Boolean).join(" ")).includes(foldText(search.trim()));
+  });
+  const list = useListPagination(visible, `live:${search}`, "Live room pages");
   if (schedules.isPending || rooms.isPending)
     return (
       <p role="status" className="rounded-xl border border-border p-6">
@@ -85,6 +92,7 @@ export function LiveMonitoringRoute() {
           </span>
         </div>
       </header>
+      {active.length > 0 ? <div className="space-y-2"><label htmlFor="live-room-search" className="grid gap-2 text-sm font-semibold">Search live rooms<Input id="live-room-search" type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Exam name or room" /></label><p role="status" className="text-sm text-muted-foreground">{visible.length} of {active.length} schedules match</p>{!visible.length ? <p>No live rooms match your search.</p> : null}</div> : null}
       {active.length === 0 ? (
         <Card className="shadow-none">
           <CardContent className="py-16 text-center">

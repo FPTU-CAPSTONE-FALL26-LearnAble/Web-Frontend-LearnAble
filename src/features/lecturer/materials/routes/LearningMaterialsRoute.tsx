@@ -49,8 +49,8 @@ import {
   unavailable,
 } from "@/features/lecturer/shared/components/Workbench";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/primitives/dialog";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/shared/ui/primitives/alert-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/features/shared/AcademicDialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/features/shared/AcademicDialog";
 import { Textarea } from "@/shared/ui/primitives/textarea";
 import { toast } from "@/shared/ui/primitives/toast";
 
@@ -276,7 +276,7 @@ export function LearningMaterialsRoute() {
       <Card className="lecturer-major-card border-2 shadow-none">
         <CardContent className="space-y-5">
           <form
-            className="flex flex-wrap gap-2"
+            className="flex flex-wrap items-end gap-2"
             onSubmit={(event) => {
               event.preventDefault();
               searchNow();
@@ -284,19 +284,19 @@ export function LearningMaterialsRoute() {
               setSelected([]);
             }}
           >
-            <div className="relative min-w-0 flex-1 basis-60">
+            <div className="min-w-0 flex-1 basis-60"><label htmlFor="materials-search" className="mb-2 block text-sm font-semibold">Search materials</label><div className="relative">
               <Search
                 aria-hidden
                 className="absolute left-3 top-3 size-5 text-muted-foreground"
               />
               <Input
-                aria-label="Search materials"
+                id="materials-search" type="search" aria-label="Search materials"
                 placeholder="Search by material title"
                 className="pl-10"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
-            </div>
+            </div></div>
             <Button type="submit">
               <Search aria-hidden />
               Search

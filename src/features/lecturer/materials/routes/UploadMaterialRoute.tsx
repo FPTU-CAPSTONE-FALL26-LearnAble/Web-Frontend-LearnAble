@@ -50,7 +50,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/shared/ui/primitives/dialog";
+} from "@/features/shared/AcademicDialog";
 
 export const supportedMaterialExtensions = [
   "pdf",

@@ -1,0 +1,53 @@
+/* Approved hero concept: bold editorial structure + illustrative product surfaces. */
+.bold-hero { --primary: var(--color-brand-600); --primary-hover: var(--color-brand-700); --ring: var(--color-brand-600); padding: 1.5rem 0 0; overflow: clip; background: var(--background); }
+.bold-hero-topline { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding-bottom:1rem; border-bottom:1px solid var(--border); font-size:.65rem; font-weight:700; letter-spacing:.14em; }
+.bold-hero-topline p { color:var(--primary); }
+.bold-hero-topline > span { color:var(--muted-foreground); }
+.bold-hero-grid { display:grid; grid-template-columns:1fr 1.06fr; gap:1.5rem; align-items:center; min-height:660px; padding:2.8rem 0 2rem; }
+.bold-hero-copy { position:relative; z-index:2; padding-bottom:1rem; }
+.institution-site .bold-hero h1 { font-family:var(--font-sans, sans-serif); font-size:clamp(3.8rem,6.2vw,6.25rem); font-weight:850; line-height:1.02; letter-spacing:-.065em; margin:0 0 2rem; }
+.bold-hero h1 > span { display:block; color:var(--primary); }
+.institution-site .bold-hero-intro { max-width:27rem; font-size:1.05rem; line-height:1.7; padding-left:1.3rem; border-left:2px solid var(--primary); }
+.bold-hero-actions { display:flex; align-items:center; flex-wrap:wrap; gap:1.4rem; margin-top:2rem; }
+.bold-hero-explore { display:inline-flex; align-items:center; gap:.7rem; min-height:48px; font-size:.85rem; font-weight:650; }
+.bold-hero-explore:hover { color:var(--primary); text-decoration:underline; text-underline-offset:.3em; }
+.institution-site .bold-hero-note { margin-top:1.4rem; max-width:24rem; font-size:.75rem; color:var(--muted-foreground); }
+.bold-product-scene { position:relative; min-width:0; align-self:stretch; display:flex; flex-direction:column; justify-content:flex-end; }
+.bold-scene-art { position:absolute; inset:0; pointer-events:none; }
+.bold-scene-art > span { position:absolute; top:-2.5rem; right:1rem; color:transparent; -webkit-text-stroke:1px var(--primary); font-size:clamp(8rem,14vw,13rem); font-weight:750; line-height:1; font-style:italic; letter-spacing:-.08em; opacity:.5; }
+.bold-scene-art > i { position:absolute; top:22%; right:-7rem; bottom:1.8rem; left:2rem; background:var(--primary); clip-path:polygon(27% 15%,100% 0,100% 100%,0 100%); }
+.bold-product-stack { position:relative; height:480px; margin-top:2rem; z-index:1; }
+.bold-product-window { background:var(--card); color:var(--card-foreground); border:1px solid var(--border); box-shadow:0 18px 44px color-mix(in srgb,var(--foreground) 12%,transparent); border-radius:10px; overflow:hidden; }
+.bold-workspace { position:absolute; top:25px; left:3%; width:94%; transform:rotate(-5deg); }
+.bold-window-bar { height:35px; display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:0 12px; border-bottom:1px solid var(--border); font-size:.6rem; font-weight:750; color:var(--primary); background:var(--secondary); }
+.bold-window-dots { display:flex; gap:4px; }.bold-window-dots i { height:4px;width:4px;border-radius:50%;background:var(--muted-foreground);opacity:.45; }
+.bold-workspace-layout { display:grid; grid-template-columns:85px 1fr; min-height:245px; }
+.bold-mini-nav { border-right:1px solid var(--border); padding:15px 8px; display:flex; gap:14px; flex-direction:column; background:var(--secondary); }
+.bold-mini-nav > strong { font-size:1rem;letter-spacing:-.06em; }.bold-mini-nav > strong > span { color:var(--primary);font-size:.5rem; }.bold-mini-nav > span { font-size:.48rem;display:flex;gap:5px;align-items:center; }
+.bold-mini-nav > span:nth-of-type(1) { color:var(--primary);font-weight:700; }
+.bold-mini-content { min-width:0; padding:20px 18px 12px; }.bold-ui-eyebrow { text-transform:uppercase;font-size:.5rem;letter-spacing:.12em;color:var(--primary);font-weight:700; }
+.institution-site .bold-mini-content h2 { font-size:1.03rem;margin:7px 0 18px;letter-spacing:-.03em; }
+.bold-module-row { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px; }
+.bold-module-row > div { display:flex;flex-direction:column;align-items:flex-start;gap:9px;border:1px solid var(--border);padding:10px 7px;border-radius:5px; }
+.bold-module-row > div > svg { color:var(--primary); }.bold-module-row strong { font-size:.57rem;line-height:1.4; }.bold-module-row span { display:flex;align-items:center;gap:3px;font-size:.43rem;color:var(--muted-foreground); }
+.bold-mini-bars { height:34px;display:flex;gap:5px;align-items:flex-end;margin-top:16px;border-bottom:1px solid var(--border); }.bold-mini-bars i { flex:1;background:var(--primary);opacity:.16;border-radius:2px 2px 0 0; }
+.bold-monitor { position:absolute;top:225px;left:-3%;width:71%;padding:17px 19px;transform:rotate(-2deg); }
+.bold-panel-heading { display:flex;align-items:center;gap:7px;font-size:.7rem; }.bold-panel-heading > svg { color:var(--primary); }.bold-panel-heading > :last-child { margin-left:auto; }
+.bold-live-dot { width:6px;height:6px;border-radius:50%;background:var(--success-foreground); }
+.bold-monitor > p { font-size:.55rem;color:var(--muted-foreground);margin:6px 0 12px; }.bold-monitor-body { display:grid;grid-template-columns:1fr 95px;gap:14px;align-items:center; }
+.bold-seats { display:grid;grid-template-columns:repeat(6,1fr);gap:5px; }.bold-seats > span { display:flex;justify-content:center;align-items:center;min-height:24px;border:1px solid var(--border);border-radius:3px;color:var(--muted-foreground);background:var(--secondary); }
+.bold-seats > .seat-connected { color:var(--success-foreground);background:var(--success); }.bold-seats > .seat-review { color:var(--primary);background:var(--institution-tint);font-weight:800; }
+.bold-seat-key { display:flex;flex-direction:column;gap:10px;font-size:.52rem; }.bold-seat-key > span { display:flex;align-items:center;gap:5px; }.bold-seat-key > span > span { font-weight:800;color:var(--primary); }
+.bold-student { position:absolute;right:-1%;bottom:0;width:66%;padding:16px 18px;transform:rotate(3deg); }
+.institution-site .bold-student h2 { font-size:1.08rem;line-height:1.3;margin:15px 0 12px;letter-spacing:-.025em; }
+.bold-audio-sample { display:flex;gap:11px;align-items:center;padding:10px;background:var(--institution-tint);border-radius:5px; }.bold-audio-sample > span { width:30px;height:30px;flex-shrink:0;display:grid;place-items:center;background:var(--primary);color:var(--primary-foreground);border-radius:50%; }.bold-audio-sample strong { font-size:.53rem; }.bold-waveform { display:flex;gap:3px;align-items:center;height:30px; }.bold-waveform i { width:3px;border-radius:3px;background:var(--primary);opacity:.5; }
+.bold-student > p { font-size:.49rem;line-height:1.6;color:var(--muted-foreground);margin-top:12px; }
+.bold-product-scene figcaption { position:relative;z-index:2;font-size:.62rem;color:var(--muted-foreground);margin:1.8rem 0 0;text-align:right; }
+.bold-hero-bottom { position:relative;display:flex;align-items:center;justify-content:space-between;gap:2rem;border-top:1px solid var(--border);padding:1.4rem 0 1.7rem; }
+.bold-hero-bottom ol { display:flex;gap:1.7rem;align-items:center; }.bold-hero-bottom li { display:flex;align-items:center;gap:.65rem;font-size:.75rem; }.bold-hero-bottom li > span { border:1px solid var(--primary);border-radius:50%;height:37px;width:37px;display:grid;place-items:center;color:var(--primary); }.bold-journey-arrow { margin-left:1rem;color:var(--muted-foreground); }
+.bold-hero-bottom > a { min-height:44px;display:flex;align-items:center;gap:1rem;font-size:.7rem;color:var(--muted-foreground); }.bold-hero-bottom > a:hover { color:var(--primary); }
+@media(min-width:1000px) and (prefers-reduced-motion:no-preference) { .bold-product-stack { animation:hero-reveal .7s ease-out both; } @keyframes hero-reveal { from { opacity:0;transform:translateY(15px); } to { opacity:1;transform:translateY(0); } } }
+@media(max-width:1100px) { .bold-hero-grid { min-height:600px;gap:1rem; }.institution-site .bold-hero h1 { font-size:clamp(3rem,6vw,5rem); }.bold-hero-bottom { flex-wrap:wrap;gap:1rem; }.bold-monitor { left:0;width:80%; }.bold-student { width:77%; }.bold-mini-content { padding-inline:12px; }.bold-workspace-layout { grid-template-columns:65px 1fr; }.bold-mini-nav { padding-inline:5px; }.bold-mini-nav > span { font-size:.4rem; } }
+@media(max-width:800px) { .bold-hero-grid { grid-template-columns:1fr;gap:0;padding-top:2.3rem; }.institution-site .bold-hero h1 { font-size:clamp(3rem,8vw,5rem);max-width:40rem; }.bold-hero-copy { padding-bottom:1.5rem; }.bold-product-scene { width:min(100%,570px);margin-inline:auto; }.bold-scene-art > span { top:-1rem;font-size:9rem; }.bold-product-stack { margin-top:3rem; }.bold-scene-art > i { right:-3rem; }.bold-hero-bottom ol { width:100%;justify-content:space-between;gap:.5rem; }.bold-journey-arrow { margin-left:.3rem; }.bold-product-scene figcaption { text-align:center; }.bold-hero-topline { font-size:.55rem; } }
+@media(max-width:480px) { .institution-site .bold-hero h1 { font-size:clamp(2.7rem,11vw,3.6rem);letter-spacing:-.055em; }.institution-site .bold-hero-intro { font-size:.95rem;padding-left:1rem; }.bold-hero-actions { gap:.6rem 1.3rem;margin-top:1.4rem; }.bold-hero-explore { font-size:.78rem; }.bold-product-stack { height:440px; }.bold-workspace { top:15px;left:1%;width:98%;transform:rotate(-3deg); }.bold-workspace-layout { grid-template-columns:53px 1fr; }.bold-mini-nav > span { font-size:0; }.bold-mini-nav > span > svg { width:16px;height:16px; }.bold-mini-content { padding:16px 10px 10px; }.institution-site .bold-mini-content h2 { font-size:.9rem; }.bold-module-row { gap:5px; }.bold-module-row > div { padding:7px 5px; }.bold-module-row strong { font-size:.5rem; }.bold-module-row span { font-size:.39rem;gap:1px; }.bold-monitor { top:205px;width:87%;padding:13px; }.bold-monitor-body { grid-template-columns:1fr 80px;gap:10px; }.bold-seat-key { font-size:.47rem; }.bold-student { width:83%;right:0;padding:13px; }.bold-scene-art > span { top:-.3rem;right:.5rem; }.bold-hero-bottom li { flex-direction:column;gap:.4rem;font-size:.63rem; }.bold-journey-arrow { display:none; }.bold-hero-bottom ol { gap:.3rem; }.bold-hero-bottom > a { width:100%;justify-content:center; }.bold-hero-bottom { padding-top:1.2rem; }.bold-hero-topline > span { white-space:nowrap; } }
+@media(forced-colors:active) { .bold-scene-art { display:none; }.bold-product-window { border:1px solid CanvasText; }.bold-hero h1 > span { color:CanvasText; } }

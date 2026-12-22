@@ -52,6 +52,7 @@ beforeAll(() => {
 afterAll(() => vi.unstubAllGlobals());
 
 beforeEach(() => {
+  window.history.replaceState({}, "", "/schedule");
   spoken.length = 0;
   tones.length = 0;
   useFeedbackStore.setState({ speak: false, sounds: true });
@@ -198,6 +199,7 @@ describe("the first-visit welcome", () => {
   const said: string[] = [];
   let stopListening: () => void;
   beforeEach(() => {
+  window.history.replaceState({}, "", "/schedule");
     said.length = 0;
     vi.stubGlobal(
       "SpeechSynthesisUtterance",

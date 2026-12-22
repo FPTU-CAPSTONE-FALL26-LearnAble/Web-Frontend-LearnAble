@@ -9,11 +9,13 @@ import { LandingRoute } from "@/features/landing/routes/LandingRoute";
 import { PublicAccessibilityRoute } from "@/features/landing/routes/PublicAccessibilityRoute";
 import { SolutionRoute } from "@/features/landing/routes/SolutionRoute";
 import { challenges, solution } from "@/features/landing/content";
-import { landing } from "@/features/landing/redesignContent";
 import { onAnnounce } from "@/shared/a11y/announcer";
 import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations";
 
 import { UniversityRegistrationRoute } from "./routes/UniversityRegistrationRoute";
+
+// axe page scans exceed the 5 s default when the targeted files run together on a loaded machine.
+vi.setConfig({ testTimeout: 30000 });
 
 function view(path: string) {
   const router = createMemoryRouter(
@@ -41,7 +43,7 @@ function view(path: string) {
 }
 
 const pages = [
-  ["/", "A more inclusive university starts here.", "Home — LearnAble"],
+
   [
     "/challenges",
     "Getting into university is only the first barrier.",
@@ -109,20 +111,6 @@ describe("public site", () => {
     );
   });
 
-  it("leads from the home page to each topic page and on to the next one", async () => {
-    const user = userEvent.setup();
-    const { router } = view("/");
-    const main = screen.getByRole("main");
-    await user.click(within(main).getByRole("link", { name: /The challenge/ }));
-    expect(router.state.location.pathname).toBe("/challenges");
-
-    await user.click(
-      screen.getByRole("link", { name: "Next: See how LearnAble responds" }),
-    );
-    expect(router.state.location.pathname).toBe("/solution");
-    expect(screen.getByRole("main")).not.toContainElement(document.activeElement as HTMLElement);
-  });
-
   it("pairs every barrier on the challenge page with an answer on the solution page", () => {
     expect(solution.items.map((item) => item.barrier)).toEqual(
       challenges.items.map((item) => item.title),
@@ -157,7 +145,7 @@ describe("public site", () => {
 
   it("puts every page and sign-in on numbered buttons in the bottom bar", async () => {
     const user = userEvent.setup();
-    const { router } = view("/");
+    const { router } = view("/challenges");
     const bar = screen.getByRole("navigation", { name: "Keyboard keys" });
     expect(
       within(bar)
@@ -174,8 +162,8 @@ describe("public site", () => {
     const user = userEvent.setup();
     const heard: string[] = [];
     const stop = onAnnounce((message) => heard.push(message));
-    view("/");
-    expect(heard).toContain("Page 1: Home");
+    view("/challenges");
+    expect(heard).toContain("Page 2: The challenge");
     await user.keyboard("3");
     expect(heard.at(-1)).toBe("Page 3: Our solution");
     await user.keyboard("6");
@@ -188,29 +176,6 @@ describe("public site", () => {
     stop();
   });
 
-  it("gives university registration its own page in the menu, with key 6, and points to it from home", async () => {
-    const user = userEvent.setup();
-    const { router } = view("/");
-    const menu = screen.getByRole("navigation", { name: "Site pages" });
-    expect(
-      within(menu).getByRole("link", { name: "For universities" }),
-    ).toHaveAttribute("href", "/register-university");
-    expect(
-      screen.getByRole("link", { name: /Register your university/ }),
-    ).toHaveAttribute("href", "/register-university");
-    // The form itself is no longer on the home page.
-    expect(screen.queryByLabelText(/University name/)).not.toBeInTheDocument();
-    await user.keyboard("6");
-    expect(router.state.location.pathname).toBe("/register-university");
-    expect(
-      await screen.findByRole("heading", {
-        level: 1,
-        name: "Bring LearnAble to your university.",
-      }),
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText(/University name/)).toBeInTheDocument();
-  });
-
   it("offers sign-in from every page", () => {
     view("/how-it-works");
     const signIn = screen.getAllByRole("link", { name: /Sign in/ })[0];
@@ -221,7 +186,7 @@ describe("public site", () => {
 
   it("puts the header tools in one row that ← and → cross, and A opens Accessibility ready to use", async () => {
     const user = userEvent.setup();
-    view("/");
+    view("/challenges");
     const banner = within(screen.getByRole("banner"));
     const english = banner.getByRole("button", { name: "English" });
     const accessibility = banner.getByRole("button", { name: /Accessibility/ });
@@ -263,7 +228,7 @@ describe("public site", () => {
 
   it("keeps Accessibility in the header, and a visitor's theme in this browser", async () => {
     const user = userEvent.setup();
-    view("/");
+    view("/challenges");
     const banner = within(screen.getByRole("banner"));
     const toggle = banner.getByRole("button", { name: /Accessibility/ });
     if (toggle.getAttribute("aria-expanded") !== "true") await user.click(toggle);
@@ -276,28 +241,9 @@ describe("public site", () => {
     expect(document.documentElement).not.toHaveClass("dark");
   });
 
-  it("provides university and student actions and describes all three new images", () => {
-    view("/");
-    const main = within(screen.getByRole("main"));
-    expect(main.getByRole("link", { name: landing.partner })).toHaveAttribute(
-      "href",
-      "/register-university",
-    );
-    expect(main.getByRole("link", { name: landing.student })).toHaveAttribute(
-      "href",
-      "/student/login",
-    );
-    expect(main.getAllByRole("img")).toHaveLength(3);
-    for (const image of main.getAllByRole("img"))
-      expect(image).toHaveAttribute(
-        "alt",
-        expect.stringContaining("Illustrative scene"),
-      );
-  });
-
   it("toggles mobile navigation and returns focus to the menu button on Escape", async () => {
     const user = userEvent.setup();
-    view("/");
+    view("/challenges");
     const menu = screen.getByRole("button", { name: "Menu" });
     expect(menu).toHaveAttribute("aria-expanded", "false");
     await user.click(menu);

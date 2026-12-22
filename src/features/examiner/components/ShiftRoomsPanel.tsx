@@ -5,7 +5,7 @@ import { ExamStatusLabel } from "./ExamStatusLabel";
 import { clock } from "./ScheduleTimeline";
 import { Button } from "@/shared/ui/primitives/button";
 import { Input } from "@/shared/ui/primitives/input";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/shared/ui/primitives/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/features/shared/AcademicDialog";
 
 export type ShiftRoomSummary = {
   scheduleId: string; name: string; status?: string; students: number | null;
@@ -45,7 +45,7 @@ export function ShiftRoomsPanel({ rooms, selectedId, onSelect, onRetry, canAdd, 
           {rooms.length > 1 ? <><Button size="icon-exam" variant="outline" aria-label="Previous room" disabled={index <= 0} onClick={() => choose(rooms[index - 1].scheduleId)}><ChevronLeft aria-hidden /></Button><span className="min-w-12 text-center text-sm tabular-nums">{index < 0 ? "–" : index + 1} / {rooms.length}</span><Button size="icon-exam" variant="outline" aria-label="Next room" disabled={index < 0 || index >= rooms.length - 1} onClick={() => choose(rooms[index + 1].scheduleId)}><ChevronRight aria-hidden /></Button></> : null}
           {rooms.length > 1 || !current ? <Dialog open={open} onOpenChange={changeOpen}>
             <DialogTrigger asChild><Button size="exam-compact" variant="outline">Change room<ChevronDown aria-hidden /></Button></DialogTrigger>
-            <DialogContent closeButtonSize="icon-exam" className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
+            <DialogContent initialFocus="control" closeButtonSize="icon-exam" className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
               <DialogHeader><DialogTitle variant="accent">Choose an exam room</DialogTitle><DialogDescription>Search by room name or chief invigilator, then select a room.</DialogDescription></DialogHeader>
               <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
                 <label htmlFor={`${fieldId}-search`} className="space-y-2 text-xs font-bold">Search rooms<Input id={`${fieldId}-search`} size="exam" value={search} maxLength={200} onChange={(event) => setSearch(event.target.value)} placeholder="Room or chief name" /></label>

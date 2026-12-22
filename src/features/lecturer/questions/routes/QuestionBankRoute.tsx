@@ -39,7 +39,7 @@ import { QueueMissingAudioButton } from "../components/QueueMissingAudioButton";
 import { buildExamTypeOptions, formatExamTypeCode } from "@/lib/examTypeLabel";
 import { usePersistedFlag } from "@/lib/usePersistedFlag";
 import { toast } from "@/shared/ui/primitives/toast";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/shared/ui/primitives/alert-dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/features/shared/AcademicDialog";
 import { setQuestionStatus } from "@/api/lecturer";
 import { describeError } from "@/app/providers";
 import { useQuestionBank } from "@/features/lecturer/questions/api/useQuestionBank";
@@ -260,7 +260,7 @@ export function QuestionBankRoute({
       ) : null}
       <section aria-label="Question search and selection" className="lecturer-major-card space-y-3 rounded-xl border border-border bg-card p-4">
           <form
-            className="flex flex-wrap gap-2"
+            className="flex flex-wrap items-end gap-2"
             onSubmit={(event) => {
               event.preventDefault();
               searchNow();
@@ -268,19 +268,19 @@ export function QuestionBankRoute({
               setSelected([]);
             }}
           >
-            <div className="relative min-w-0 flex-1 basis-60">
+            <div className="min-w-0 flex-1 basis-60"><label htmlFor="questions-search" className="mb-2 block text-sm font-semibold">Search questions</label><div className="relative">
               <Search
                 aria-hidden
                 className="absolute left-3 top-3 size-5 text-muted-foreground"
               />
               <Input
-                aria-label="Search questions"
+                id="questions-search" type="search" aria-label="Search questions"
                 placeholder="Search question content or ID"
                 className="pl-10"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
-            </div>
+            </div></div>
             <Button type="submit" size="exam-compact">
               <Search aria-hidden />
               Search

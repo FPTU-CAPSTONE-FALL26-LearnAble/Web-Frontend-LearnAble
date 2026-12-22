@@ -30,6 +30,8 @@ import { CandidateAlertLabel } from "@/features/shared/integrity/CandidateAlertL
 import { ReportIncidentButton } from "@/features/shared/integrity/ReportIncidentButton";
 import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
+import { Input } from "@/shared/ui/primitives/input";
+import { foldText } from "@/lib/foldText";
 import {
   Card,
   CardContent,
@@ -161,10 +163,16 @@ function ScheduleTelemetry({
   seats: RoomSeat[];
 }) {
   const [view, setView] = useState<"list" | "seats">("list");
+  const [search, setSearch] = useState("");
+  const [connectionFilter, setConnectionFilter] = useState("");
   const signals = useCandidateAlerts(scheduleId);
   const monitoring = signals.monitoring;
   const students = monitoring.data?.students ?? [];
-  const list = useListPagination(students, scheduleId, "Live candidate pages");
+  const visibleStudents = students.filter(student => {
+    const matchesSearch = foldText([student.studentName, student.studentCode, student.seatCode].filter(Boolean).join(" ")).includes(foldText(search.trim()));
+    return matchesSearch && (!connectionFilter || candidateConnection(student).kind === connectionFilter);
+  });
+  const list = useListPagination(visibleStudents, `${scheduleId}:${search}:${connectionFilter}`, "Live candidate pages");
   const connected = students.filter((student) =>
     candidateConnection(student).kind === "online",
   ).length;
@@ -292,6 +300,14 @@ function ScheduleTelemetry({
                 alerts={signals.alerts}
               />
             ) : (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-end gap-3">
+                  <label htmlFor={`candidate-search-${scheduleId}`} className="grid min-w-48 flex-1 gap-2 text-sm font-semibold">Search candidates<Input id={`candidate-search-${scheduleId}`} type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Name, student code or seat" /></label>
+                  <label className="grid gap-2 text-sm font-semibold">Connection<select className="min-h-11 rounded-md border border-input bg-card px-3 focus-visible:outline-2 focus-visible:outline-ring" value={connectionFilter} onChange={event => setConnectionFilter(event.target.value)}><option value="">All connections</option><option value="online">Online</option><option value="offline">Offline or delayed</option><option value="unknown">No heartbeat</option><option value="inactive">Not started or not applicable</option></select></label>
+                  {search || connectionFilter ? <Button variant="outline" size="exam-compact" onClick={() => { setSearch(""); setConnectionFilter(""); }}>Clear candidate filters</Button> : null}
+                </div>
+                <p role="status" className="text-sm text-muted-foreground">{visibleStudents.length} of {students.length} candidates match</p>
+                {!visibleStudents.length ? <p className="py-4 text-sm">No candidates match these filters.</p> : null}
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[920px] text-left">
                   <thead className="bg-secondary">
@@ -399,7 +415,7 @@ function ScheduleTelemetry({
                   </tbody>
                 </table>
                 {list.pagination}
-              </div>
+              </div></div>
             )}
           </>
         )}

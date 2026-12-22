@@ -259,6 +259,14 @@ export function ReportCharts({
                   })}
                 </svg>
               </div>
+              <details className="mt-3 rounded-lg border border-border p-3 text-sm">
+                <summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline-2 focus-visible:outline-ring">View score distribution data</summary>
+                <table className="w-full text-left tabular-nums">
+                  <caption className="py-2 text-left font-semibold">Score distribution data · Scores out of 10</caption>
+                  <thead><tr><th scope="col" className="p-2">Score band</th><th scope="col" className="p-2">Students</th><th scope="col" className="p-2">Share of eligible scores</th></tr></thead>
+                  <tbody>{histogram.map((bin, index) => <tr key={`${bin.label}-${index}`} className="border-t border-border"><th scope="row" className="p-2 font-medium">{bin.label}</th><td className="p-2">{bin.count}</td><td className="p-2">{percent(bin.count, s.eligibleScores)}</td></tr>)}</tbody>
+                </table>
+              </details>
               <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
                 <span>
                   Students per score band

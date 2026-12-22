@@ -1,5 +1,5 @@
 import { Check, Search, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Input } from "@/shared/ui/primitives/input";
 import { cn } from "@/shared/ui/cn";
 import {
@@ -30,11 +30,12 @@ function Row({ selected, onClick, children }: { selected: boolean; onClick: () =
 }
 
 function SearchBox({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  const id = useId();
   return (
-    <div className="flex items-center gap-2">
+    <div className="space-y-2"><label htmlFor={id} className="block text-sm font-semibold">{label}</label><div className="flex items-center gap-2">
       <Search className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-      <Input type="search" autoComplete="off" aria-label={label} placeholder={label} value={value} onChange={(event) => onChange(event.target.value)} />
-    </div>
+      <Input id={id} type="search" autoComplete="off" aria-label={label} placeholder={label} value={value} onChange={(event) => onChange(event.target.value)} />
+    </div></div>
   );
 }
 

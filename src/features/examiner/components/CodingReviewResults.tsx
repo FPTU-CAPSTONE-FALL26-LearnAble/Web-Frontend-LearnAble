@@ -9,6 +9,20 @@ import { codingLanguageLabel } from "@/features/shared/codingLanguageLabel";
 
 const number = new Intl.NumberFormat("en", { maximumFractionDigits: 2 });
 export const reviewPoints = (value: number | null | undefined) => value == null ? "Pending" : number.format(value);
+const gradingReasons: Record<string, string> = {
+  CompilationError: "Compilation failed. The compiler could not build this program.",
+  RuntimeError: "The program failed while running a test.",
+  TimeLimitExceeded: "The program exceeded the test time limit.",
+  WrongAnswer: "The program output did not match the expected answer.",
+  MemoryLimitExceeded: "The program exceeded the memory limit.",
+};
+function GradingReason({ submission }: { submission: { status: string; score: number | null; errorCode: string | null } }) {
+  const reason = gradingReasons[submission.errorCode ?? ""] ?? gradingReasons[submission.status];
+  if (reason) return <p className="text-sm text-destructive">{reason}{submission.errorCode ? ` (${submission.errorCode})` : ""}</p>;
+  if (submission.errorCode) return <p className="text-sm text-destructive">Grading error reported by the server: {submission.errorCode}</p>;
+  if (submission.status === "Completed" && submission.score === 0) return <p className="text-sm text-muted-foreground">Automatic grading returned 0 points. The review API did not provide a failure reason or individual test results, so compilation errors, runtime errors and wrong answers cannot be distinguished here.</p>;
+  return null;
+}
 const processingLabels: Record<string, string> = {
   Pending: "Waiting to be graded", Dispatching: "Preparing to grade", Running: "Grading in progress",
   Completed: "Grading complete", InfrastructureFailed: "Grading could not be completed",
@@ -47,7 +61,7 @@ function SubmissionHistory({ attemptId, questionId, gradedSubmissionId }: { atte
   return <div className="space-y-4">
     {history.data.items.length === 0 ? <p>No submissions recorded.</p> : <ul className="divide-y divide-border rounded-lg border border-border">
       {history.data.items.map((submission) => <li key={submission.submissionId} className="flex flex-wrap items-center justify-between gap-3 p-3">
-        <div className="space-y-1"><p className="text-sm font-semibold">#{submission.sequence} · {submission.isRun ? "Test run · Not used for grading" : submission.submissionId === gradedSubmissionId ? "Submission · Used for grading" : "Earlier submission"} · {codingLanguageLabel(submission.languageCode)}</p><p className="text-sm text-muted-foreground">{processingLabels[submission.status] ?? submission.status} · {submission.isRun ? "Run score" : "Submission score"}: {reviewPoints(submission.score)} · {new Date(submission.createdAt).toLocaleString()}</p>{submission.errorCode ? <p className="text-sm text-destructive">{submission.errorCode}</p> : null}</div>
+        <div className="space-y-1"><p className="text-sm font-semibold">#{submission.sequence} · {submission.isRun ? "Test run · Not used for grading" : submission.submissionId === gradedSubmissionId ? "Submission · Used for grading" : "Earlier submission"} · {codingLanguageLabel(submission.languageCode)}</p><p className="text-sm text-muted-foreground">{processingLabels[submission.status] ?? submission.status} · {submission.isRun ? "Run score" : "Submission score"}: {reviewPoints(submission.score)} · {new Date(submission.createdAt).toLocaleString()}</p><GradingReason submission={submission} /></div>
         <Button size="exam-compact" variant="outline" onClick={() => setSelected(submission.submissionId)}>View code #{submission.sequence}</Button>
       </li>)}
     </ul>}
@@ -67,7 +81,7 @@ export function CodingReviewResults({ attemptId, result, loading, error, failure
       : !result ? <p role="status" className="text-sm text-muted-foreground">Coding review is currently unavailable. The recorded question score is still shown above.</p> : <>
         {submission ? <div className="grid gap-3 rounded-lg border border-border bg-muted/30 p-4 sm:grid-cols-3">
           <div><p className="text-xs text-muted-foreground">Used for grading</p><p className="font-semibold">Submission #{submission.sequence} · {codingLanguageLabel(submission.languageCode)}</p></div>
-          <div><p className="text-xs text-muted-foreground">Processing status</p><p role="status" className="font-semibold">{processingLabels[submission.status] ?? submission.status}</p>{submission.errorCode ? <p className="text-sm text-destructive">{submission.errorCode}</p> : null}{viewerRole === "examiner" && submission.status === "InfrastructureFailed" ? <Button asChild size="exam-compact" variant="outline" className="mt-2"><Link to={`/examiner/coding-jobs?attemptId=${encodeURIComponent(attemptId)}`}>Review failed job</Link></Button> : null}</div>
+          <div><p className="text-xs text-muted-foreground">Processing status</p><p role="status" className="font-semibold">{processingLabels[submission.status] ?? submission.status}</p><GradingReason submission={submission} />{viewerRole === "examiner" && submission.status === "InfrastructureFailed" ? <Button asChild size="exam-compact" variant="outline" className="mt-2"><Link to={`/examiner/coding-jobs?attemptId=${encodeURIComponent(attemptId)}`}>Review failed job</Link></Button> : null}</div>
           <div><p className="text-xs text-muted-foreground">Submission score</p><p className="font-semibold">{reviewPoints(submission.score)} / {reviewPoints(result.maxScore)}</p></div>
         </div> : <p>No code was submitted for grading.</p>}
         {submission?.score != null && submission.score !== result.recordedScore ? <p role="status" className="rounded-lg bg-muted/30 p-3 text-sm">The submission score differs from the recorded question grade. Run automatic grading and refresh the gradebook to update the recorded grade.</p> : null}

@@ -5,7 +5,7 @@ import { Download, FileCode2, FileQuestion, Shapes } from "lucide-react";
 import { downloadQuestionImportTemplate } from "@/api/lecturer";
 import { describeError } from "@/app/providers";
 import { Button } from "@/shared/ui/primitives/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/primitives/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/features/shared/AcademicDialog";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/primitives/select";
 import { toast } from "@/shared/ui/primitives/toast";
 import { saveImportTemplate } from "@/lib/excelImport";

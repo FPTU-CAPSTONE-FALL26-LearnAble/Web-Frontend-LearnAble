@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, expect, it, vi } from "vitest";
 import { LiveMonitoringRoute } from "./LiveMonitoringRoute";
 import { RoomMonitoringRoute } from "./RoomMonitoringRoute";
+import userEvent from "@testing-library/user-event";
 
 const api = vi.hoisted(() => ({ getExamSchedules: vi.fn(), getExamRooms: vi.fn(), getRoomSeats: vi.fn(), getExamMonitoring: vi.fn() }));
 vi.mock("@/api/exams", () => ({ getExamSchedules: api.getExamSchedules, getExamRooms: api.getExamRooms }));
@@ -46,4 +47,30 @@ it("shows checked-in candidates before an attempt starts without connection warn
   expect(within(row).queryByText("No heartbeat")).not.toBeInTheDocument();
   expect(row).not.toHaveClass("bg-warning/30");
   expect(screen.getByText("Waiting for exam to open")).toBeInTheDocument();
+});
+
+it("searches live rooms with a persistent label and recovers from no matches", async () => {
+  const user = userEvent.setup();
+  mount();
+  const search = await screen.findByRole("searchbox", { name: "Search live rooms" });
+  await user.type(search, "missing-room");
+  expect(screen.getByText("No live rooms match your search.")).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: /Monitor room/ })).not.toBeInTheDocument();
+  await user.clear(search);
+  await user.type(search, "201");
+  expect(screen.getByRole("link", { name: /Monitor room/ })).toBeInTheDocument();
+});
+
+it("filters the candidate list without changing room totals", async () => {
+  const user = userEvent.setup();
+  mount(true);
+  await screen.findByText("Checked-in student");
+  const search = screen.getByRole("searchbox", { name: "Search candidates" });
+  await user.type(search, "A1");
+  expect(screen.getByText("Checked-in student")).toBeInTheDocument();
+  await user.selectOptions(screen.getByRole("combobox", { name: "Connection" }), "online");
+  expect(screen.getByText("No candidates match these filters.")).toBeInTheDocument();
+  expect(screen.queryByText("Checked-in student")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Clear candidate filters" }));
+  expect(screen.getByText("Checked-in student")).toBeInTheDocument();
 });

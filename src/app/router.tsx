@@ -112,6 +112,7 @@ import {
 } from "@/features/examiner/routes/ExaminerWorkflowRoutes";
 import { ComponentDemoRoute } from "@/features/demo/routes/ComponentDemoRoute";
 import { AssessmentPlayerDemoRoute } from "@/features/demo/routes/AssessmentPlayerDemoRoute";
+import { ExamJourneyDemoRoute } from "@/features/landing/institution/exam-demo/ExamJourneyDemoRoute";
 import { CodingWorkspaceDemoRoute } from "@/features/demo/routes/CodingWorkspaceDemoRoute";
 import { PlantUmlWorkspaceDemoRoute } from "@/features/demo/routes/PlantUmlWorkspaceDemoRoute";
 import { RecordingConsentRoute } from "@/features/exam/routes/RecordingConsentRoute";
@@ -191,6 +192,7 @@ const routes: RouteObject[] = [
   },
   { path: "/demo/components", element: <ComponentDemoRoute /> },
   { path: "/demo/assessment-player", element: <AssessmentPlayerDemoRoute /> },
+  { path: "/demo/exam-journey", element: <ExamJourneyDemoRoute /> },
   { path: "/demo/coding-workspace", element: <CodingWorkspaceDemoRoute /> },
   { path: "/demo/plantuml-workspace", element: <PlantUmlWorkspaceDemoRoute /> },
   { path: "/demo", element: <Navigate to="/demo/components" replace /> },
