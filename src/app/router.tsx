@@ -137,7 +137,8 @@ function usePracticeCandidate() {
 }
 
 function PracticeAttemptPage() {
-  return <PracticeAttemptRoute candidate={usePracticeCandidate()} />;
+  const studentId = useAuthStore((state) => state.user?.id ?? "");
+  return <PracticeAttemptRoute candidate={usePracticeCandidate()} studentId={studentId} />;
 }
 
 /**

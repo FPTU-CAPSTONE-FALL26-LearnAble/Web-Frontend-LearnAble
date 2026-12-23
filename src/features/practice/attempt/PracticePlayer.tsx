@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { describeError } from "@/app/providers";
+import { practiceDraftKey } from "@/lib/practiceAnswerDrafts";
+import { recoveryCopy } from "./recoveryCopy";
 import { getGestureConfig } from "@/api/gestureConfig";
 import { getShortcuts } from "@/api/shortcuts";
 import { applyPlayerAction, readFocusedContent, type ActionTarget } from "@/features/practice/input/actions";
@@ -83,8 +85,12 @@ export type PracticePlayerProps = {
   deadline: { deadlineAt: string; serverNow: string } | null;
   /** Saves one answer to this attempt. */
   save: (operation: AnswerOperation) => Promise<{ acceptedRevision: number }>;
+  /** Fresh server answers for reconciliation, scoped to this same attempt. */
+  readStored?: () => Promise<StoredAnswer[]>;
   /** Submits this attempt with the answers not yet confirmed. Rejects when the submit fails. */
-  submit: (finalAnswers: AnswerOperation[]) => Promise<void>;
+  submit: (finalAnswers: AnswerOperation[]) => Promise<void | StoredAnswer[]>;
+  /** Read-only check for a terminal attempt when the deadline passes during recovery. */
+  readClosed?: () => Promise<StoredAnswer[] | null>;
   /** Runs once the submit is accepted: refresh what changed and leave the player. */
   onSubmitted: () => void | Promise<void>;
   /** The practice session whose code-run API serves this attempt; `null` when there is none. */
@@ -110,17 +116,21 @@ export function PracticePlayer({
   stored,
   deadline,
   save,
+  readStored,
   submit: submitAttempt,
   onSubmitted,
+  readClosed,
   codeRunSessionId,
   closedNotice,
 }: PracticePlayerProps) {
   const questions = useMemo(() => toPlayerQuestions(attemptQuestions), [attemptQuestions]);
   const byId = useMemo(() => new Map(attemptQuestions.map((q) => [q.attemptQuestionId, q])), [attemptQuestions]);
-  const { answers, change, saveState, saveFailed, finalAnswers, savedRevision } = useAttemptAnswers({
+  const { answers, change, saveState, saveFailed, finalAnswers, savedRevision, retry, hasConflict, resolveConflict, draftDurable, clearDraft, matchesStored } = useAttemptAnswers({
     questions: attemptQuestions,
     stored,
     save,
+    readStored,
+    draftKey: practiceDraftKey(studentId, attemptId),
   });
   const runCode = useCodeRuns({
     sessionId: codeRunSessionId ?? "",
@@ -139,28 +149,77 @@ export function PracticePlayer({
   const [showTimer, setShowTimer] = useState(true);
   const [confirming, setConfirming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const submittingLock = useRef(false);
+  const [recovering, setRecovering] = useState(false);
+  const recoveryLock = useRef(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [terminalWarning, setTerminalWarning] = useState(false);
 
   const seconds = useRemainingSeconds(deadline?.deadlineAt ?? null, deadline?.serverNow ?? "");
   const timeUp = seconds === 0;
-  const closed = Boolean(closedNotice);
+  const closed = Boolean(closedNotice) || terminalWarning;
+
+  const clearAttemptState = () => {
+    clearDraft();
+    try {
+      sessionStorage.removeItem(`${storageKey}.position`);
+      sessionStorage.removeItem(`${storageKey}.flags`);
+    } catch { /* Storage may be unavailable. */ }
+  };
+
+  const warnTerminal = () => {
+    clearAttemptState();
+    setTerminalWarning(true);
+    setConfirming(false);
+    announce(recoveryCopy.deadlineUnconfirmed, { assertive: true });
+  };
+
+  const finishSubmitted = async (receipt?: StoredAnswer[]) => {
+    if (receipt && !matchesStored(receipt)) {
+      warnTerminal();
+      return;
+    }
+    clearAttemptState();
+    announce(t.submitted);
+    await onSubmitted();
+  };
+
+  const checkClosed = async () => {
+    if (!readClosed) return false;
+    try {
+      const receipt = await readClosed();
+      if (receipt) {
+        await finishSubmitted(receipt);
+        return true;
+      }
+    } catch { /* Keep the draft if the terminal state is not confirmed. */ }
+    return false;
+  };
 
   const submit = async () => {
-    if (submitting || closed) return;
+    if (submittingLock.current || recoveryLock.current || closed) return;
+    submittingLock.current = true;
     setSubmitting(true);
     setSubmitError(null);
     try {
-      await submitAttempt(await finalAnswers());
-      announce(t.submitted);
-      try {
-        sessionStorage.removeItem(`${storageKey}.position`);
-        sessionStorage.removeItem(`${storageKey}.flags`);
-      } catch {
-        // Nothing to clean up without storage.
+      // A genuine conflict must not be resolved by overwriting after the deadline.
+      if (timeUp && hasConflict && readClosed) {
+        if (!await checkClosed()) setSubmitError(recoveryCopy.deadlineCheck);
+        setConfirming(false);
+        submittingLock.current = false;
+        setSubmitting(false);
+        return;
       }
-      await onSubmitted();
+      const receipt = await submitAttempt(await finalAnswers());
+      await finishSubmitted(receipt || undefined);
+      submittingLock.current = false;
+      setSubmitting(false);
     } catch (error) {
-      setSubmitError(`${t.submitFailed} ${describeError(error)}`);
+      if (timeUp && readClosed) {
+        if (!await checkClosed()) setSubmitError(recoveryCopy.deadlineCheck);
+      } else setSubmitError(`${t.submitFailed} ${error instanceof Error && [recoveryCopy.conflict, recoveryCopy.pendingSubmit].includes(error.message) ? error.message : describeError(error)}`);
+      setConfirming(false);
+      submittingLock.current = false;
       setSubmitting(false);
     }
   };
@@ -168,14 +227,14 @@ export function PracticePlayer({
   // When the time runs out the attempt is handed in with what is on screen.
   const submittedAtDeadline = useRef(false);
   useEffect(() => {
-    if (!timeUp || submittedAtDeadline.current) return;
+    if (!timeUp || submittedAtDeadline.current || recoveryLock.current || submittingLock.current) return;
     submittedAtDeadline.current = true;
     setConfirming(false);
-    announce(t.timeUp);
+    announce(hasConflict && readClosed ? recoveryCopy.deadlineCheck : t.timeUp);
     void submit();
     // `submit` reads the latest answers through refs; running once at the deadline is the intent.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timeUp]);
+  }, [timeUp, recovering, submitting]);
 
   // The student's own shortcuts and the university's gesture settings, as in an exam on the desktop. Keyed by the
   // student, like every practice cache entry, so the next account on this device never reuses them. Either failing
@@ -197,7 +256,7 @@ export function PracticePlayer({
   const [optionsView, setOptionsView] = useState<OptionsView>("menu");
 
   // Shortcuts and gestures answer and move only while the student could do the same with the player's own controls.
-  const blocked = submitting || timeUp || closed || confirming;
+  const blocked = submitting || recovering || timeUp || closed || confirming;
   const actionTarget: ActionTarget = { questions, navigation, navigate: setNavigation, answers, change };
   useAttemptShortcuts({ shortcuts, enabled: !closed && !submitting, blocked, target: actionTarget });
   const gesture = useGestureInput({
@@ -250,21 +309,52 @@ export function PracticePlayer({
     return Array.isArray(value) ? value.length > 0 : Boolean(value);
   }).length;
 
-  const feedback = closed ? (
+  useEffect(() => { if (closed) clearDraft(); }, [closed, clearDraft]);
+
+  const recover = async (choice?: boolean) => {
+    if (recoveryLock.current || submittingLock.current) return;
+    recoveryLock.current = true;
+    setRecovering(true);
+    setSubmitError(null);
+    try { if (choice === undefined) await retry(); else await resolveConflict(choice); }
+    finally { recoveryLock.current = false; setRecovering(false); }
+  };
+
+  const feedback = terminalWarning ? (
+    <div className="mx-2 mb-2 rounded border-2 border-destructive px-4 py-3 font-semibold">
+      <p role="alert">{recoveryCopy.deadlineUnconfirmed}</p>
+      <Button className="mt-2" size="xl" variant="outline" onClick={() => void onSubmitted()}>{t.viewResult}</Button>
+    </div>
+  ) : closed ? (
     <div role="alert" className="mx-2 mb-2 rounded border-2 border-foreground px-4 py-3 font-semibold">
       {closedNotice}
     </div>
-  ) : submitError ? (
-    <p role="alert" className="mx-2 mb-2 rounded border-2 border-destructive px-4 py-3 font-semibold text-destructive">
-      {submitError}
-    </p>
+  ) : timeUp && readClosed && (hasConflict || submitError) ? (
+    <div className="mx-2 mb-2 rounded border-2 border-destructive px-4 py-3 font-semibold">
+      <p role="alert">{recoveryCopy.deadlineCheck}</p>
+      <Button className="mt-2" size="xl" variant="outline" disabled={recovering || submitting} onClick={() => {
+        if (submittingLock.current || recoveryLock.current) return;
+        submittingLock.current = true; setSubmitting(true);
+        void checkClosed().finally(() => { submittingLock.current = false; setSubmitting(false); });
+      }}>{recoveryCopy.checkStatus}</Button>
+    </div>
+  ) : hasConflict ? (
+    <div className="mx-2 mb-2 rounded border-2 border-destructive px-4 py-3 font-semibold">
+      <p role="alert">{recoveryCopy.conflict}</p>
+      <div className="mt-2 flex flex-wrap gap-3">
+        <Button size="xl" variant="outline" disabled={recovering || submitting || timeUp} onClick={() => void recover(true)}>{recoveryCopy.keepLocal}</Button>
+        <Button size="xl" variant="outline" disabled={recovering || submitting || timeUp} onClick={() => void recover(false)}>{recoveryCopy.useServer}</Button>
+      </div>
+    </div>
+  ) : submitError || saveFailed ? (
+    <div className="mx-2 mb-2 rounded border-2 border-destructive px-4 py-3 font-semibold">
+      <p role="alert">{submitError ?? t.saveFailed} {saveFailed ? (draftDurable ? recoveryCopy.kept : recoveryCopy.unavailable) : null}</p>
+      {saveFailed && !timeUp ? <Button className="mt-2" size="xl" variant="outline" disabled={recovering || submitting} onClick={() => void recover()}>{recoveryCopy.retry}</Button> : null}
+      {timeUp && submitError ? <Button className="mt-2" size="xl" variant="outline" disabled={recovering || submitting} onClick={() => void submit()}>{vi.common.retry}</Button> : null}
+    </div>
   ) : timeUp ? (
     <p role="alert" className="mx-2 mb-2 rounded border-2 border-foreground px-4 py-3 font-semibold">
       {t.timeUp}
-    </p>
-  ) : saveFailed ? (
-    <p role="alert" className="mx-2 mb-2 rounded border-2 border-destructive px-4 py-3 font-semibold text-destructive">
-      {t.saveFailed}
     </p>
   ) : unsupportedCoding ? (
     <p className="mx-2 mb-2 rounded border-2 border-foreground px-4 py-3 font-semibold">{t.codingUnsupported}</p>
@@ -290,8 +380,8 @@ export function PracticePlayer({
         timer={
           seconds !== null && showTimer ? <span aria-live="off">{t.remaining(formatRemaining(seconds))}</span> : undefined
         }
-        saveStatus={<SaveStatus state={saveState} />}
-        interactionLocked={submitting || timeUp || closed}
+        saveStatus={terminalWarning || (timeUp && readClosed) ? null : <SaveStatus state={saveState} />}
+        interactionLocked={submitting || recovering || timeUp || closed}
         enabledSettings={seconds !== null ? ["remainingTime"] : []}
         onSelectSetting={(setting) => {
           if (setting === "remainingTime") setShowTimer((shown) => !shown);

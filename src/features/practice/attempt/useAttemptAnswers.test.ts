@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
-import type { AnswerOperation, StudentQuestion } from "@/api/assessmentAttempt";
+import type { AnswerOperation, StoredAnswer, StudentQuestion } from "@/api/assessmentAttempt";
 import { formatRemaining, useAttemptAnswers } from "./useAttemptAnswers";
+import { clearPracticeAnswerDrafts, practiceDraftKey } from "@/lib/practiceAnswerDrafts";
 
 const question = (attemptQuestionId: string, questionType: StudentQuestion["questionType"]): StudentQuestion => ({
   attemptQuestionId,
@@ -106,6 +107,131 @@ describe("useAttemptAnswers", () => {
     expect(final).toEqual([
       expect.objectContaining({ attemptQuestionId: "single", baseRevision: 0, revision: 1 }),
     ]);
+  });
+
+  describe("unhappy-case answer recovery", () => {
+    const draftKey = practiceDraftKey("student-a", "attempt-a");
+    const storedFrom = (operation: AnswerOperation): StoredAnswer => ({
+      attemptQuestionId: operation.attemptQuestionId, answer: operation.answer, revision: operation.revision,
+      lastOperationId: operation.operationId, serverSavedAt: "2026-12-23T10:00:00Z",
+    });
+    beforeEach(() => sessionStorage.clear());
+    afterEach(() => sessionStorage.clear());
+
+    it("restores an unsent essay after reload even before the debounce", async () => {
+      vi.useFakeTimers();
+      const save = vi.fn(async (op: AnswerOperation) => accepted(op));
+      const first = renderHook(() => useAttemptAnswers({ questions, stored: [], save, draftKey }));
+      act(() => first.result.current.change("essay", "My draft"));
+      expect(save).not.toHaveBeenCalled();
+      first.unmount();
+      const reopened = renderHook(() => useAttemptAnswers({ questions, stored: [], save, draftKey }));
+      expect(reopened.result.current.answers.essay).toBe("My draft");
+      await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+      expect(save).toHaveBeenCalledWith(expect.objectContaining({ answer: { kind: "Essay", text: "My draft" } }));
+      expect(sessionStorage.getItem(draftKey!)).toBeNull();
+    });
+
+    it("retries a lost ACK verbatim before sending the newer edit with the next revision", async () => {
+      let server: AnswerOperation | undefined;
+      const save = vi.fn(async (op: AnswerOperation) => {
+        if (server?.operationId === op.operationId) return accepted(server);
+        if (op.baseRevision !== (server?.revision ?? 0)) throw new Error("revision conflict");
+        const first = !server; server = op;
+        if (first) throw new TypeError("response lost after commit");
+        return accepted(op);
+      });
+      const { result } = renderHook(() => useAttemptAnswers({ questions, stored: [], save, draftKey }));
+      await act(async () => result.current.change("single", "a"));
+      expect(result.current.saveFailed).toBe(true);
+      await act(async () => result.current.change("single", "b"));
+      expect(save.mock.calls[1][0]).toEqual(save.mock.calls[0][0]);
+      expect(save.mock.calls[2][0]).toMatchObject({ baseRevision: 1, revision: 2, answer: { selectedOptionIds: ["b"] } });
+      expect(result.current.saveFailed).toBe(false);
+      expect(await result.current.finalAnswers()).toEqual([]);
+    });
+
+    it("keeps the same pending operation for final-submit retries and restores another tab's committed acknowledgment safely", async () => {
+      const save = vi.fn().mockRejectedValue(new TypeError("lost ACK"));
+      const first = renderHook(() => useAttemptAnswers({ questions, stored: [], save, draftKey }));
+      await act(async () => first.result.current.change("single", "a"));
+      const op = save.mock.calls[0][0] as AnswerOperation;
+      expect(await first.result.current.finalAnswers()).toEqual([op]);
+      expect(await first.result.current.finalAnswers()).toEqual([op]);
+      first.unmount();
+      const reopened = renderHook(() => useAttemptAnswers({ questions, stored: [storedFrom(op)], save, draftKey }));
+      expect(reopened.result.current.answers.single).toBe("a");
+      expect(await reopened.result.current.finalAnswers()).toEqual([]);
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(sessionStorage.getItem(draftKey!)).toBeNull();
+    });
+
+    it("keeps a failed draft isolated by student and attempt, and purges it on session change", async () => {
+      const save = vi.fn().mockRejectedValue(new TypeError("offline"));
+      const first = renderHook(() => useAttemptAnswers({ questions, stored: [], save, draftKey }));
+      await act(async () => first.result.current.change("single", "a"));
+      const original = save.mock.calls[0][0];
+      first.unmount();
+      const other = renderHook(() => useAttemptAnswers({ questions, stored: [], save, draftKey: practiceDraftKey("student-b", "attempt-a") }));
+      expect(other.result.current.answers.single).toBeUndefined();
+      other.unmount();
+      const reopened = renderHook(() => useAttemptAnswers({ questions, stored: [], save, draftKey }));
+      expect(reopened.result.current.answers.single).toBe("a");
+      await act(async () => reopened.result.current.retry());
+      expect(save.mock.calls.at(-1)?.[0]).toEqual(original);
+      clearPracticeAnswerDrafts();
+      expect(sessionStorage.getItem(draftKey!)).toBeNull();
+      await act(async () => reopened.result.current.change("single", "b"));
+      expect(sessionStorage.getItem(draftKey!)).toBeNull();
+    });
+
+    it("preserves a conflicting local draft across reload and requires an explicit choice before rebasing", async () => {
+      const offline = vi.fn().mockRejectedValue(new TypeError("offline"));
+      const first = renderHook(() => useAttemptAnswers({ questions, stored: [], save: offline, draftKey }));
+      await act(async () => first.result.current.change("single", "a"));
+      first.unmount();
+      const server = { attemptQuestionId: "single", answer: { kind: "Single" as const, selectedOptionIds: ["b"] }, revision: 1, lastOperationId: "another-tab", serverSavedAt: "" };
+      const save = vi.fn(async (op: AnswerOperation) => accepted(op));
+      let reopened = renderHook(() => useAttemptAnswers({ questions, stored: [server], save, readStored: async () => [server], draftKey }));
+      expect(reopened.result.current.answers.single).toBe("a");
+      expect(reopened.result.current.hasConflict).toBe(true);
+      await expect(reopened.result.current.finalAnswers()).rejects.toThrow(/changed on the server/);
+      expect(save).not.toHaveBeenCalled();
+      reopened.unmount();
+      reopened = renderHook(() => useAttemptAnswers({ questions, stored: [server], save, readStored: async () => [server], draftKey }));
+      expect(reopened.result.current.hasConflict).toBe(true);
+      await act(async () => reopened.result.current.resolveConflict(true));
+      expect(save).toHaveBeenCalledWith(expect.objectContaining({ baseRevision: 1, revision: 2, answer: { selectedOptionIds: ["a"], kind: "Single" } }));
+      expect(reopened.result.current.hasConflict).toBe(false);
+      expect(await reopened.result.current.finalAnswers()).toEqual([]);
+    });
+
+    it("settles a lost operation even if a reload snapshot still matches the student's reverted answer", async () => {
+      const before: StoredAnswer = { attemptQuestionId: "single", answer: { kind: "Single", selectedOptionIds: ["a"] }, revision: 1, lastOperationId: "old", serverSavedAt: "" };
+      const offline = vi.fn().mockRejectedValue(new TypeError("offline"));
+      const first = renderHook(() => useAttemptAnswers({ questions, stored: [before], save: offline, draftKey }));
+      await act(async () => first.result.current.change("single", "b"));
+      await act(async () => first.result.current.change("single", "a"));
+      const unknown = offline.mock.calls[0][0];
+      first.unmount();
+      const save = vi.fn(async (op: AnswerOperation) => accepted(op));
+      const reopened = renderHook(() => useAttemptAnswers({ questions, stored: [before], save, draftKey }));
+      expect(reopened.result.current.answers.single).toBe("a");
+      await act(async () => reopened.result.current.retry());
+      expect(save.mock.calls[0][0]).toEqual(unknown);
+      expect(save.mock.calls[1][0]).toMatchObject({ baseRevision: 2, revision: 3, answer: { selectedOptionIds: ["a"] } });
+      expect(await reopened.result.current.finalAnswers()).toEqual([]);
+    });
+
+    it("does not submit an older unknown operation in place of a newer local edit", async () => {
+      const save = vi.fn().mockRejectedValue(new TypeError("offline"));
+      const { result } = renderHook(() => useAttemptAnswers({ questions, stored: [], save, draftKey }));
+      await act(async () => result.current.change("single", "a"));
+      await act(async () => result.current.change("single", "b"));
+      await expect(result.current.finalAnswers()).rejects.toThrow(/could not be confirmed/);
+      expect(save.mock.calls.every(call => JSON.stringify(call[0]) === JSON.stringify(save.mock.calls[0][0]))).toBe(true);
+      expect(result.current.answers.single).toBe("b");
+    });
   });
 
   it("never answers a coding question the web editor cannot edit", async () => {

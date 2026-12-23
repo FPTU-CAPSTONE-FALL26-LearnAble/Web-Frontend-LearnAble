@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { practiceDraftKey } from "@/lib/practiceAnswerDrafts";
 import { followSessionFromOtherTabs, useAuthStore } from "@/features/auth/store/authStore";
 
 const lecturer = { id: "l1", fullName: "Lecturer One", email: "l@x.vn", role: "Lecturer" };
@@ -27,6 +28,18 @@ describe("followSessionFromOtherTabs", () => {
     await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
     expect(useAuthStore.getState().user?.role).toBe("Student");
     stop();
+  });
+
+  it("purges unsent practice drafts on sign-out or an account change", () => {
+    useAuthStore.setState({ user: student });
+    const key = practiceDraftKey(student.id, "attempt-1")!;
+    sessionStorage.setItem(key, "private draft");
+    useAuthStore.getState().logout();
+    expect(sessionStorage.getItem(key)).toBeNull();
+    useAuthStore.setState({ user: student });
+    sessionStorage.setItem(key, "private draft");
+    useAuthStore.getState().setUser(lecturer as unknown as NonNullable<ReturnType<typeof useAuthStore.getState>["user"]>);
+    expect(sessionStorage.getItem(key)).toBeNull();
   });
 
   it("leaves a tab with its own session tokens alone", async () => {
