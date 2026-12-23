@@ -7,6 +7,7 @@ import {
   getAccountPhoto,
   removeAccountPhoto,
   uploadAccountPhoto,
+  type AccountPhoto,
 } from "@/api/accountPhotos";
 import { Button } from "@/shared/ui/primitives/button";
 import {
@@ -35,8 +36,23 @@ const roleNames: Record<string, string> = {
 /** Why the photo matters, in words for the dialog. */
 const purpose = (person: PhotoPerson) =>
   person.role === "Student"
-    ? `The ID photo of ${person.fullName} (${person.userCode}) helps examiners confirm who is taking an exam.`
+    ? `The ID photo of ${person.fullName} (${person.userCode}) helps examiners confirm who is taking an exam. It is also used for face sign-in in the desktop exam app.`
     : `The photo of ${person.fullName} (${person.userCode}) is shown with their account, so colleagues and students can recognise them.`;
+
+/** What the Backend's face check found wrong with a photo. */
+const faceProblems: Record<string, string> = {
+  NoFace: "No face found.",
+  MultipleFaces: "More than one face found.",
+  TooSmall: "The face is too small.",
+};
+
+/** The save message, with a warning when face sign-in cannot use the photo. The photo is saved either way. */
+function savedMessage(person: PhotoPerson, saved: AccountPhoto | null) {
+  const problem = person.role === "Student" && saved?.faceCheck ? faceProblems[saved.faceCheck] : undefined;
+  return problem
+    ? `${problem} The photo is saved, but the student can't use it for face sign-in.`
+    : "Photo saved.";
+}
 
 /** A local preview of the chosen file, released when it changes or closes. */
 function useFilePreview(file: File | null) {
@@ -103,7 +119,7 @@ export function AccountPhotoEditor({ person, readOnly = false, renderActions }: 
   };
   const upload = useMutation({
     mutationFn: (chosen: File) => uploadAccountPhoto(owner, chosen, current?.revision),
-    onSuccess: () => done("Photo saved."),
+    onSuccess: (saved) => done(savedMessage(person, saved)),
     onError: (failure) => setError(describeError(failure)),
   });
   const remove = useMutation({
