@@ -36,6 +36,33 @@ function sameAnswer(a: AnswerPayload, b: AnswerPayload) {
     (a.languageCode ?? "") === (b.languageCode ?? "") &&
     JSON.stringify([...(a.selectedOptionIds ?? [])].sort()) === JSON.stringify([...(b.selectedOptionIds ?? [])].sort());
 }
+/** The terminal receipt is authoritative, even if the submit request returned 200. */
+function matchesAnswer(question: StudentQuestion, value: Answer, stored: StoredAnswer[], language?: string) {
+  const saved = stored.find(a => a.attemptQuestionId === question.attemptQuestionId);
+  const actual = saved?.answer.kind === "Coding"
+    ? toAnswerPayload(question, saved.answer.sourceCode ?? undefined, saved.answer.languageCode ?? language)
+    : saved?.answer ?? toAnswerPayload(question, undefined, language);
+  const desired = toAnswerPayload(question, value, language ?? saved?.answer.languageCode ?? undefined);
+  return sameAnswer(actual, desired);
+}
+
+/** On reload after the server closed the attempt, check local drafts before deleting them. */
+export function hasUnconfirmedTerminalDraft(questions: StudentQuestion[], stored: StoredAnswer[], key: string | null) {
+  if (!key) return false;
+  let raw: string | null;
+  try { raw = sessionStorage.getItem(key); } catch { return false; }
+  if (!raw) return false;
+  try {
+    const parsed = draftSchema.safeParse(JSON.parse(raw));
+    if (!parsed.success) return true;
+    return parsed.data.some(draft => {
+      const question = questions.find(q => q.attemptQuestionId === draft.questionId);
+      if (!question || (question.questionType === "Coding" && !isSupportedCoding(question))) return true;
+      return !matchesAnswer(question, draft.value ?? undefined, stored, draft.operation?.answer.languageCode ?? undefined);
+    });
+  } catch { return true; }
+}
+
 const acknowledges = (saved: StoredAnswer | undefined, op: AnswerOperation) =>
   saved?.lastOperationId === op.operationId && saved.revision === op.revision && sameAnswer(saved.answer, op.answer);
 
@@ -309,6 +336,11 @@ export function useAttemptAnswers({ questions, stored, save, draftKey, readStore
     });
   }, [byId, flush, queue, send]);
 
+  const matchesStored = useCallback((receipt: StoredAnswer[]) => questions.every(q =>
+    (q.questionType === "Coding" && !isSupportedCoding(q)) ||
+    matchesAnswer(q, latest.current[q.attemptQuestionId], receipt, languages.current[q.attemptQuestionId])
+  ), [questions]);
+
   const clearDraft = useCallback(() => {
     finished.current = true;
     pending.current.clear(); outstanding.current.clear(); conflicts.current.clear();
@@ -316,7 +348,7 @@ export function useAttemptAnswers({ questions, stored, save, draftKey, readStore
     try { if (draftKey) sessionStorage.removeItem(draftKey); } catch { /* unavailable */ }
   }, [draftKey]);
 
-  return { answers, change, saveState, saveFailed, finalAnswers, savedRevision, retry, hasConflict, resolveConflict, draftDurable, clearDraft };
+  return { answers, change, saveState, saveFailed, finalAnswers, savedRevision, retry, hasConflict, resolveConflict, draftDurable, clearDraft, matchesStored };
 }
 
 /**

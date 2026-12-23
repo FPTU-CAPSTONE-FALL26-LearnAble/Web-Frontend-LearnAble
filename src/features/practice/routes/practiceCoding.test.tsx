@@ -183,7 +183,7 @@ describe("coding questions in practice", () => {
   });
 
   it("saves what the student types, runs it with Ctrl+Enter, and submits the attempt", async () => {
-    const saves: { revision: number; answer: { sourceCode?: string } }[] = [];
+    const saves: { operationId: string; revision: number; answer: { sourceCode?: string } }[] = [];
     let submitted: unknown = null;
     server.use(
       http.put(`*/me/practice-sessions/${SESSION}/answers`, async ({ request }) => {
@@ -202,7 +202,19 @@ describe("coding questions in practice", () => {
       }),
       http.post(`*/me/practice-sessions/${SESSION}/submit`, async ({ request }) => {
         submitted = await request.json();
-        return ok({ ...attempt([]), status: "Submitted", submittedAt: new Date().toISOString() });
+        // Backend receipts include the saved answers, even when finalAnswers is empty.
+        const latest = saves.at(-1)!;
+        return ok({
+          ...attempt([{
+            attemptQuestionId: "c-q",
+            answer: latest.answer,
+            revision: latest.revision,
+            lastOperationId: latest.operationId,
+            serverSavedAt: new Date().toISOString(),
+          }]),
+          status: "Submitted",
+          submittedAt: new Date().toISOString(),
+        });
       }),
     );
     const router = openAttempt([]);
