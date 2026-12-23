@@ -351,6 +351,31 @@ describe("self-paced practice", () => {
       expect((await gateway.getAttempt(next.attemptId)).answers).toEqual([]);
     });
 
+    it("restores an unsaved answer after reopening the same attempt and safely retries it", async () => {
+      const gateway = createDemoGateway();
+      const { attemptId } = await gateway.startAttempt(OOP, "start-recovery");
+      const originalSave = gateway.saveAnswer.bind(gateway);
+      let offline = true;
+      const save = vi.spyOn(gateway, "saveAnswer").mockImplementation(async (id, op) => {
+        if (offline) throw new TypeError("network unavailable");
+        return originalSave(id, op);
+      });
+      const first = renderAt(`/practice/attempts/${attemptId}`, { gateway });
+      await userEvent.click(await screen.findByRole("button", { name: /Question 1/ }));
+      await userEvent.click(await screen.findByRole("radio", { name: /new/ }));
+      expect(await screen.findByText(/Unsaved answers are kept in this tab/)).toBeInTheDocument();
+      const operation = save.mock.calls[0][1];
+      first.unmount();
+      renderAt(`/practice/attempts/${attemptId}`, { gateway });
+      expect(await screen.findByRole("radio", { name: /new/ })).toBeChecked();
+      await screen.findByRole("button", { name: "Retry saving answers" });
+      offline = false;
+      await userEvent.click(screen.getByRole("button", { name: "Retry saving answers" }));
+      await waitFor(() => expect(save.mock.calls.at(-1)?.[1]).toEqual(operation));
+      await waitFor(async () => expect((await gateway.getAttempt(attemptId)).answers[0]?.answer.selectedOptionIds).toEqual(["oop-1-o1"]));
+      await waitFor(() => expect(screen.queryByText(/Unsaved answers are kept/)).not.toBeInTheDocument());
+    });
+
     it("shows a countdown only for an attempt the server gave a deadline", async () => {
       const gateway = createDemoGateway();
       const { attemptId } = await gateway.startAttempt(HIDDEN, "start-1");

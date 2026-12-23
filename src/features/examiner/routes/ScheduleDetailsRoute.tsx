@@ -5,6 +5,8 @@ import { ArrowRight, CalendarClock, CalendarRange, MapPin } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { getRoomSeats } from "@/api/admin";
 import { ApiFailure } from "@/api/client";
+import { useAuthStore } from "@/features/auth/store/authStore";
+import { clearPendingShiftCreate, findShiftCreateCandidates, outcomeUnknown, readPendingShiftCreate, readShiftSchedules, storePendingShiftCreate, type PendingShiftCreate, type ShiftRecoveryRecord } from "@/features/examiner/workflow/shiftCreateRecovery";
 import { fetchAllPages } from "@/api/pagination";
 import { getSemesters, getSubjects } from "@/api/catalog";
 import { createSharedExamShift, getExamRooms, getExamSchedule, getExamSubject, getExamSubjects, getExamTypes, getSealedExamPapers, getSharedExamShift, previewSharedExamShift, selectShiftPaper, updateSharedExamShift, type SharedExamShiftInput } from "@/api/exams";
@@ -42,6 +44,11 @@ function formatDateOnly(value: string) {
 }
 
 export function ScheduleDetailsRoute() {
+  const owner = useAuthStore(state => state.user?.id ?? "");
+  return <ScheduleDetails key={owner} owner={owner} />;
+}
+
+function ScheduleDetails({ owner }: { owner: string }) {
   const navigate = useNavigate();
   const { draft, setDraft } = useSchedulePreparationDraft();
   // With ?edit=<shift id> the page changes a shift that has no package-bound people yet instead of creating one.
@@ -52,6 +59,21 @@ export function ScheduleDetailsRoute() {
   const [typeFilter, setTypeFilter] = useState("");
   const subjectCatalog = useQuery({ queryKey: ["catalog", "subjects", "schedule-filter"], queryFn: () => fetchAllPages((PageNumber, PageSize) => getSubjects({ PageNumber, PageSize })) });
   const attachOperationId = useRef(crypto.randomUUID());
+  const [pendingCreate, setPendingCreate] = useState<ShiftRecoveryRecord | null>(() => readPendingShiftCreate(owner));
+  const recoveryRecord = pendingCreate && !("unreadable" in pendingCreate) ? pendingCreate : null;
+  const unreadableRecovery = Boolean(pendingCreate && "unreadable" in pendingCreate);
+  const mutationLock = useRef(false);
+  const [recovery, setRecovery] = useState<{ ids: string[]; failed: boolean } | null>(null);
+  const [checkingRecovery, setCheckingRecovery] = useState(false);
+  const recoveryLock = useRef(false);
+  const checkRecovery = async (pending: PendingShiftCreate) => {
+    if (recoveryLock.current) return;
+    recoveryLock.current = true;
+    setCheckingRecovery(true);
+    try { setRecovery({ ids: await findShiftCreateCandidates(pending), failed: false }); }
+    catch { setRecovery({ ids: [], failed: true }); }
+    finally { setCheckingRecovery(false); recoveryLock.current = false; }
+  };
   const [createdWithoutPackage, setCreatedWithoutPackage] = useState<{ shiftId: string; message: string } | null>(null);
   const editShift = useQuery({ queryKey: ["examiner", "shift-package", editId, "shift"], queryFn: () => getSharedExamShift(editId), enabled: Boolean(editId), meta: { silent: true } });
   const savedExamId = editShift.data?.examSubjectId;
@@ -174,8 +196,24 @@ export function ScheduleDetailsRoute() {
       if (latestConfiguration.examSubjectId !== draft.examSubjectId || latestConfiguration.subjectId !== subjectFilter || latestConfiguration.semesterId !== semesterFilter || latestConfiguration.examTypeId !== typeFilter || ("status" in latestConfiguration && latestConfiguration.status === "Archived") || !eligiblePackages(latestConfiguration, unusedPool).length) {
         throw new Error("No matching package is available for this configuration. Reload the pool and choose an available configuration.");
       }
-      const shift = await createSharedExamShift(shiftInput());
+      const input = shiftInput();
+      const previous = await readShiftSchedules();
+      if ((useAuthStore.getState().user?.id ?? "") !== owner) throw new Error("Your account changed. Open the schedule again.");
+      const pending: PendingShiftCreate = { input, previousShiftIds: [...new Set(previous.map(row => row.examShiftId))] };
+      storePendingShiftCreate(owner, pending);
+      setPendingCreate(pending);
+      let shift;
+      try { shift = await createSharedExamShift(input); }
+      catch (error) {
+        if (!outcomeUnknown(error)) { clearPendingShiftCreate(owner); setPendingCreate(null); throw error; }
+        await checkRecovery(pending);
+        return null;
+      }
+      const known = { ...pending, knownShiftId: shift.shiftId };
+      storePendingShiftCreate(owner, known);
+      setPendingCreate(known);
       try {
+        if ((useAuthStore.getState().user?.id ?? "") !== owner) throw new Error("Your account changed. Review the created shift after signing in again.");
         if (shift.examSubjectId !== latestConfiguration.examSubjectId) throw new Error("The created shift has a different exam configuration. Open the shift and check its details.");
         const selected = await selectShiftPaper(shift.shiftId, shift.eTag, attachOperationId.current);
         const selectedShift = await getSharedExamShift(shift.shiftId);
@@ -187,11 +225,15 @@ export function ScheduleDetailsRoute() {
         return { shift, packageAttached: false, attachError };
       }
     },
-    onSuccess: ({ shift, packageAttached, attachError }) => {
+    onSuccess: (result) => {
+      if (!result) return;
+      const { shift, packageAttached, attachError } = result;
       setDraft((current) => ({ ...current, sharedShiftId: shift.shiftId, examSubjectId: shift.examSubjectId }));
       if (editId) {
         toast({ title: "Shift updated", description: "Continue to the package and people step." });
       } else if (packageAttached) {
+        clearPendingShiftCreate(owner);
+        setPendingCreate(null);
         toast({ title: "Paper drawn and reserved", description: "Review the selected paper and version, then add students and invigilators." });
         void navigate(`/examiner/schedule/shared/${shift.shiftId}`);
       } else {
@@ -209,6 +251,7 @@ export function ScheduleDetailsRoute() {
       if (editId) void navigate("/examiner/schedule/new/candidates");
     },
     onError: (error) => toast({ title: editId ? "The shift could not be updated" : "The shift could not be created", description: error instanceof Error && !(error instanceof ApiFailure) ? error.message : describeError(error), variant: "error" }),
+    onSettled: () => { mutationLock.current = false; },
   });
   // Ask the Backend what the chosen rooms can offer, and whether they are free, before anything is created.
   const roomCheck = useQuery({
@@ -223,13 +266,32 @@ export function ScheduleDetailsRoute() {
     {editId && savedExam.isError ? <ApiNotice tone="error">The saved exam configuration could not be loaded. <Button type="button" variant="outline" onClick={() => void savedExam.refetch()}>Try again</Button></ApiNotice> : null}
     {subjects.error || handedOverPapers.error || rooms.error || examTypes.error || semesters.error ? <ApiNotice tone="error">We couldn’t load the exam configurations, package pool or rooms. Reload the page to try again.</ApiNotice> : null}
     {createdWithoutPackage ? <ApiNotice tone="error"><strong>The shift was created, but no package was attached.</strong> {createdWithoutPackage.message} <Link className="font-semibold underline" to={`/examiner/schedule/shared/${createdWithoutPackage.shiftId}`}>Open this shift</Link>.</ApiNotice> : null}
+    {!editId && recoveryRecord && !createdWithoutPackage && !saveShift.isPending ? <ApiNotice tone="error">
+      <strong>The shift creation outcome needs confirmation.</strong> The server may already have created the shift. Do not create it again until you have checked the schedule list.
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <Button type="button" variant="outline" size="exam" disabled={checkingRecovery} onClick={() => void checkRecovery(recoveryRecord!)}>{checkingRecovery ? "Checking…" : "Check for the existing shift"}</Button>
+        <Link className="font-semibold underline" to="/examiner/schedule">Open schedule list</Link>
+      </div>
+      {recoveryRecord?.knownShiftId ? <p className="mt-2"><Link className="font-semibold underline" to={`/examiner/schedule/shared/${recoveryRecord!.knownShiftId}`}>Open the created shift</Link>.</p> : recovery?.failed ? <p role="status">The schedule list could not be verified. Check again when connected.</p> : recovery?.ids.length === 1 ? <p role="status">One new shift matches the requested details. Verify it before continuing: <Link className="font-semibold underline" to={`/examiner/schedule/shared/${recovery.ids[0]}`}>Review possible matching shift</Link>.</p> : recovery ? <p role="status">{recovery.ids.length > 1 ? "More than one possible matching shift was found. Review the schedule list." : "No new matching shift is visible yet. This does not prove creation failed."}</p> : null}
+      <Button type="button" variant="outline" size="exam" className="mt-3" disabled={checkingRecovery || (!recovery && !recoveryRecord?.knownShiftId) || Boolean(recovery?.failed)} onClick={() => {
+        if (!window.confirm("Only clear this recovery after manually verifying the previous shift was created or definitely failed. Continue?")) return;
+        clearPendingShiftCreate(owner); setPendingCreate(null); setRecovery(null);
+      }}>I have verified and resolved this creation</Button>
+    </ApiNotice> : null}
+    {!editId && unreadableRecovery ? <ApiNotice tone="error"><strong>The previous creation record cannot be read.</strong> Check the schedule list before creating any shift again. <Link className="font-semibold underline" to="/examiner/schedule">Open schedule list</Link>. <Button type="button" size="exam" variant="outline" onClick={() => {
+      if (!window.confirm("Only clear the record after confirming the previous shift outcome. Continue?")) return;
+      try { clearPendingShiftCreate(owner); setPendingCreate(readPendingShiftCreate(owner)); }
+      catch { toast({ title: "Browser storage is unavailable", description: "Restore browser storage before creating a shift.", variant: "error" }); }
+    }}>I have verified the previous creation</Button></ApiNotice> : null}
     <form className="grid grid-cols-1 gap-6 xl:grid-cols-2" onSubmit={(event) => {
       event.preventDefault();
+      if (mutationLock.current || (!editId && (pendingCreate || readPendingShiftCreate(owner)))) return;
       if (editId && (!savedExam.isSuccess || draft.sharedShiftId !== editId)) return;
       if (validationError) {
         toast({ title: "Complete the schedule", description: validationError, variant: "error" });
         return;
       }
+      mutationLock.current = true;
       saveShift.mutate();
     }}>
       <section className="examiner-major min-w-0 p-6">
@@ -299,7 +361,7 @@ export function ScheduleDetailsRoute() {
         {validationError
           ? <ApiNotice tone="error">{validationError}</ApiNotice>
           : <ApiNotice>{`${draft.examRoomIds.length} room${draft.examRoomIds.length === 1 ? "" : "s"} selected. Each room remains independently assignable and publishable.`}</ApiNotice>}
-        <Button type="submit" size="exam-compact" className="mt-6 w-full" disabled={saveShift.isPending || Boolean(createdWithoutPackage) || Boolean(editId && (!editShift.data || !savedExam.isSuccess || draft.sharedShiftId !== editId))}>{saveShift.isPending ? "Creating shift and drawing paper…" : createdWithoutPackage ? "Shift created — resolve package" : editId ? "Save and continue" : "Create shift & draw paper"}<ArrowRight /></Button>
+        <Button type="submit" size="exam-compact" className="mt-6 w-full" disabled={saveShift.isPending || Boolean(!editId && pendingCreate) || Boolean(createdWithoutPackage) || Boolean(editId && (!editShift.data || !savedExam.isSuccess || draft.sharedShiftId !== editId))}>{saveShift.isPending ? "Creating shift and drawing paper…" : createdWithoutPackage ? "Shift created — resolve package" : !editId && pendingCreate ? "Confirm previous creation first" : editId ? "Save and continue" : "Create shift & draw paper"}<ArrowRight /></Button>
       </aside>
     </form>
   </main>;

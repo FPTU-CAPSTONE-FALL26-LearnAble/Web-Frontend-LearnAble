@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { clearPracticeAnswerDraft } from "@/lib/practiceAnswerDrafts";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { newOperationId } from "@/api/assessmentAttempt";
@@ -30,6 +31,9 @@ export function SelfPacedAttemptRoute({ candidate = { id: "", name: "" } }: { ca
   const { gateway, studentId } = useSelfPacedScope();
   const attempt = usePracticeAttemptSnapshot(attemptId);
   useRouteAnnouncer(vi.exam.pageTitle(vi.practice.title), vi.practice.title);
+  useEffect(() => {
+    if (attempt.data && attempt.data.status !== "Active") clearPracticeAnswerDraft(studentId, attempt.data.attemptId);
+  }, [attempt.data, studentId]);
 
   if (!gateway) {
     return (
@@ -117,6 +121,12 @@ function LiveSelfPacedAttempt({
           closedOn(error);
           throw error;
         }
+      }}
+      readStored={async () => {
+        const fresh = await gateway.getAttempt(attemptId);
+        if (fresh.attemptId !== attemptId) throw new Error("Mismatched attempt");
+        if (fresh.status !== "Active") { setClosedElsewhere(true); throw new PracticeFlowError("attempt-closed"); }
+        return fresh.answers;
       }}
       submit={async (finalAnswers) => {
         submitOperation.current ??= newOperationId();

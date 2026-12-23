@@ -34,7 +34,7 @@ beforeEach(() => {
 });
 function show(restore = true) {
   if (restore) sessionStorage.setItem("learnable:examiner:schedule-preparation-v3", JSON.stringify({ examSubjectId: "config-fe", examRoomIds: ["room"], shiftName: "Morning shift", startsAt: "2026-12-10T09:00", endsAt: "2026-12-10T11:00", entryOpensAt: "2026-12-10T09:00", entryClosesAt: "2026-12-10T09:30" }));
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={["/examiner/schedule/new/details"]}><Routes><Route path="/examiner/schedule/new/details" element={<ScheduleDetailsRoute />} /><Route path="/examiner/schedule/shared/:shiftId" element={<p>Verified shift details</p>} /></Routes></MemoryRouter></QueryClientProvider>);
+  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={["/examiner/schedule/new/details"]}><Routes><Route path="/examiner/schedule/new/details" element={<ScheduleDetailsRoute />} /><Route path="/examiner/schedule/shared/:shiftId" element={<p>Verified shift details</p>} /></Routes></MemoryRouter></QueryClientProvider>);
 }
 async function ready() {
   await waitFor(() => expect(screen.getByRole("combobox", { name: "Exam rules" })).toHaveTextContent("60 min"));
@@ -106,4 +106,72 @@ it("automatically chooses the reference rules after subject, semester and type a
   fireEvent.click(await screen.findByRole("option", { name: /Final Exam/ }));
   await ready();
   expect(api.selectShiftPaper).not.toHaveBeenCalled();
+});
+
+
+const scheduleFor = (shiftId: string) => ({
+  examScheduleId: `${shiftId}-room`, examShiftId: shiftId, examSubjectId: "config-fe", examRoomId: "room", status: "Draft",
+  startsAt: new Date("2026-12-10T09:00").toISOString(), endsAt: new Date("2026-12-10T11:00").toISOString(),
+  entryOpensAt: new Date("2026-12-10T09:00").toISOString(), entryClosesAt: new Date("2026-12-10T09:30").toISOString(),
+});
+function mockShiftDetails() {
+  api.getSharedExamShift.mockImplementation(async (id: string) => ({
+    shiftId: id, examSubjectId: "config-fe", status: "Draft", name: "Morning shift", scheduleIds: [`${id}-room`],
+    startsAt: scheduleFor(id).startsAt, endsAt: scheduleFor(id).endsAt,
+  }));
+  api.getExamSchedule.mockImplementation(async (id: string) => scheduleFor(id.replace(/-room$/, "")));
+}
+it("offers a newly matching shift for explicit review after the create response is lost, without another write", async () => {
+  api.getExamSchedules.mockResolvedValueOnce(page([])).mockResolvedValue(page([scheduleFor("new")]));
+  api.createSharedExamShift.mockRejectedValueOnce(new Error("connection lost after commit"));
+  mockShiftDetails();
+  show(); await ready();
+  fireEvent.click(screen.getByRole("button", { name: "Create shift & draw paper" }));
+  expect(await screen.findByRole("link", { name: "Review possible matching shift" })).toHaveAttribute("href", "/examiner/schedule/shared/new");
+  expect(screen.getByRole("button", { name: "Confirm previous creation first" })).toBeDisabled();
+  expect(api.createSharedExamShift).toHaveBeenCalledTimes(1);
+  expect(api.selectShiftPaper).not.toHaveBeenCalled();
+});
+it("keeps an unknown outcome locked even after a list shows no match and the examiner checks again", async () => {
+  api.createSharedExamShift.mockRejectedValueOnce(new Error("offline"));
+  show(); await ready();
+  fireEvent.click(screen.getByRole("button", { name: "Create shift & draw paper" }));
+  expect(await screen.findByText(/No new matching shift is visible yet/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Check for the existing shift" }));
+  await waitFor(() => expect(api.getExamSchedules).toHaveBeenCalledTimes(3));
+  expect(screen.getByRole("button", { name: "Confirm previous creation first" })).toBeDisabled();
+  expect(api.createSharedExamShift).toHaveBeenCalledTimes(1);
+  expect(api.selectShiftPaper).not.toHaveBeenCalled();
+});
+it("never offers a preexisting match or chooses between multiple new matches", async () => {
+  api.getExamSchedules.mockResolvedValueOnce(page([scheduleFor("old")])).mockResolvedValue(page([scheduleFor("old"), scheduleFor("new-1"), scheduleFor("new-2")]));
+  api.createSharedExamShift.mockRejectedValueOnce(new Error("lost response"));
+  mockShiftDetails();
+  show(); await ready();
+  fireEvent.click(screen.getByRole("button", { name: "Create shift & draw paper" }));
+  expect(await screen.findByText(/More than one possible matching shift/)).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Review possible matching shift" })).not.toBeInTheDocument();
+  expect(api.getSharedExamShift).not.toHaveBeenCalledWith("old");
+  expect(api.selectShiftPaper).not.toHaveBeenCalled();
+});
+
+it("restores the unknown outcome after a reload instead of allowing the same POST again", async () => {
+  api.createSharedExamShift.mockRejectedValueOnce(new Error("lost after commit"));
+  const previous = show(); await ready();
+  fireEvent.click(screen.getByRole("button", { name: "Create shift & draw paper" }));
+  expect(await screen.findByText(/No new matching shift is visible yet/)).toBeInTheDocument();
+  previous.unmount();
+  show(false); await ready();
+  expect(screen.getByRole("button", { name: "Confirm previous creation first" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Check for the existing shift" }));
+  expect(await screen.findByText(/No new matching shift is visible yet/)).toBeInTheDocument();
+  expect(api.createSharedExamShift).toHaveBeenCalledTimes(1);
+});
+
+it("does not create another shift if the recovery record is unreadable", async () => {
+  sessionStorage.setItem("learnable:examiner:pending-shift-create-v1:", "not valid JSON");
+  show(); await ready();
+  expect(screen.getByText(/previous creation record cannot be read/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Confirm previous creation first" })).toBeDisabled();
+  expect(api.createSharedExamShift).not.toHaveBeenCalled();
 });

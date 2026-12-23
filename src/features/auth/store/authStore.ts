@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { User } from "@/api/auth";
 import { TOKEN_KEY, tokenStore } from "@/lib/auth/tokenStore";
+import { clearPracticeAnswerDrafts } from "@/lib/practiceAnswerDrafts";
 
 const USER_KEY = "learnable.auth.user";
 
@@ -13,10 +14,14 @@ interface AuthState {
 
 export const useAuthStore = create<AuthState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       user: null,
-      setUser: (user) => set({ user }),
+      setUser: (user) => {
+        if (get().user?.id && get().user?.id !== user.id) clearPracticeAnswerDrafts();
+        set({ user });
+      },
       logout: () => {
+        clearPracticeAnswerDrafts();
         tokenStore.clear();
         set({ user: null });
       },
@@ -41,7 +46,10 @@ export function followSessionFromOtherTabs(onUserChanged: () => void): () => voi
     if (sessionStorage.getItem(TOKEN_KEY) !== null) return;
     const before = useAuthStore.getState().user?.id ?? null;
     void Promise.resolve(useAuthStore.persist.rehydrate()).then(() => {
-      if ((useAuthStore.getState().user?.id ?? null) !== before) onUserChanged();
+      if ((useAuthStore.getState().user?.id ?? null) !== before) {
+        clearPracticeAnswerDrafts();
+        onUserChanged();
+      }
     });
   };
   window.addEventListener("storage", onStorage);

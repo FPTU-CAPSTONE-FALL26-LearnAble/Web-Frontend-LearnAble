@@ -1,8 +1,10 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import { clearPracticeAnswerDraft } from "@/lib/practiceAnswerDrafts";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { describeError } from "@/app/providers";
 import {
+  getPracticeAttempt,
   savePracticeAnswer,
   submitPracticeAttempt,
   type PracticeAttempt,
@@ -23,10 +25,13 @@ const t = vi.practice;
  * resumed) on arrival at `/practice/:sessionId`. Self-paced attempts, which a
  * student starts explicitly and may repeat, are in `SelfPacedAttemptRoute`.
  */
-export function PracticeAttemptRoute({ candidate = { id: "", name: "" } }: { candidate?: Candidate }) {
+export function PracticeAttemptRoute({ candidate = { id: "", name: "" }, studentId = candidate.id }: { candidate?: Candidate; studentId?: string }) {
   const { sessionId = "" } = useParams<"sessionId">();
   const attempt = usePracticeAttempt(sessionId);
   useRouteAnnouncer(vi.exam.pageTitle(t.title), t.title);
+  useEffect(() => {
+    if (attempt.data && (attempt.data.submittedAt || attempt.data.status === "Submitted")) clearPracticeAnswerDraft(studentId, attempt.data.attemptId);
+  }, [attempt.data, studentId]);
 
   if (attempt.isPending) {
     return (
@@ -52,17 +57,19 @@ export function PracticeAttemptRoute({ candidate = { id: "", name: "" } }: { can
   if (attempt.data.submittedAt || attempt.data.status === "Submitted") {
     return <Navigate to={`/practice/${encodeURIComponent(sessionId)}/result`} replace />;
   }
-  return <LiveAttempt sessionId={sessionId} attempt={attempt.data} candidate={candidate} />;
+  return <LiveAttempt key={`${studentId}:${attempt.data.attemptId}`} sessionId={sessionId} attempt={attempt.data} candidate={candidate} studentId={studentId} />;
 }
 
 function LiveAttempt({
   sessionId,
   attempt,
   candidate,
+  studentId,
 }: {
   sessionId: string;
   attempt: PracticeAttempt;
   candidate: Candidate;
+  studentId: string;
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -99,11 +106,17 @@ function LiveAttempt({
       scenario={scenario}
       candidate={candidate}
       attemptId={attempt.attemptId}
-      storageScope={[candidate.id, attempt.attemptId].filter(Boolean).join(".")}
+      storageScope={[studentId, attempt.attemptId].filter(Boolean).join(".")}
+      studentId={studentId}
       questions={attempt.questions}
       stored={attempt.answers}
       deadline={{ deadlineAt: attempt.deadlineAt, serverNow: attempt.serverNow }}
       save={(operation) => savePracticeAnswer(sessionId, operation)}
+      readStored={async () => {
+        const fresh = await getPracticeAttempt(sessionId);
+        if (fresh.attemptId !== attempt.attemptId || fresh.submittedAt || fresh.status === "Submitted") throw new Error("Attempt no longer active");
+        return fresh.answers;
+      }}
       submit={async (finalAnswers) => {
         await submitPracticeAttempt(sessionId, finalAnswers);
       }}
