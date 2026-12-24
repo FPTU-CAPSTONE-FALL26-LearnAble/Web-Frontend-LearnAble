@@ -11,6 +11,8 @@ const photoSchema = z.object({
   url: z.string().nullish(),
   expiresAt: z.string().nullish(),
   revision: z.string().nullish(),
+  /** Whether face sign-in can use the photo: "Ok", "NoFace", "MultipleFaces", "TooSmall", or null when not checked. */
+  faceCheck: z.string().nullish(),
 });
 const envelope = z.object({
   success: z.boolean(),

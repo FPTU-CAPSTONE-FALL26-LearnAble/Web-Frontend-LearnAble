@@ -95,3 +95,29 @@ it("is called an ID photo for a student, and is editable by default", async () =
   expect(await screen.findByLabelText("Upload photo")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Save photo" })).toBeDisabled();
 });
+
+async function uploadPhotoFor(person: typeof student, faceCheck: string | null) {
+  const user = userEvent.setup();
+  api.getAccountPhoto.mockResolvedValue(null);
+  api.uploadAccountPhoto.mockResolvedValue({ url: "/p.png", revision: "rev-1", faceCheck });
+  renderDialog(vi.fn(), person);
+  await user.upload(await screen.findByLabelText("Upload photo"), new File(["png"], "p.png", { type: "image/png" }));
+  await user.click(screen.getByRole("button", { name: "Save photo" }));
+  return screen.findByRole("status");
+}
+
+it.each([
+  ["NoFace", "No face found. The photo is saved, but the student can't use it for face sign-in."],
+  ["MultipleFaces", "More than one face found. The photo is saved, but the student can't use it for face sign-in."],
+  ["TooSmall", "The face is too small. The photo is saved, but the student can't use it for face sign-in."],
+  ["Ok", "Photo saved."],
+  [null, "Photo saved."],
+])("tells staff when face sign-in cannot use a student's photo (%s)", async (faceCheck, message) => {
+  expect(await uploadPhotoFor(student, faceCheck)).toHaveTextContent(message);
+  expect(screen.getByText(/also used for face sign-in/)).toBeInTheDocument();
+});
+
+it("says nothing about face sign-in for other accounts", async () => {
+  expect(await uploadPhotoFor(lecturer, "NoFace")).toHaveTextContent(/^Photo saved\.$/);
+  expect(screen.queryByText(/face sign-in/)).not.toBeInTheDocument();
+});
