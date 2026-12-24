@@ -308,6 +308,8 @@ export function AssistantRoute() {
     stopAsking();
     setVoice("idle");
     setVoiceError(null);
+    // A call lost while the assistant spoke never said that it stopped.
+    setLiveSpeaking(false);
     void startLive({
       conversation: async () => conversationRef.current ?? (await ensureConversation()),
       onLive: () => {

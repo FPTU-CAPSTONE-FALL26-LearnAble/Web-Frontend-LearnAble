@@ -863,6 +863,23 @@ describe("AssistantRoute", () => {
       expect(await screen.findByText(/connection was lost/)).toBeInTheDocument();
     });
 
+    it("listens again after Try again, when the connection was lost while the assistant was speaking", async () => {
+      api.startAssistantRealtimeSession.mockResolvedValue(realtimeAnswer);
+      view();
+      await openConversation();
+      await chooseVoice();
+      await waitFor(() => expect(callStatus()).toHaveTextContent("Listening"));
+      const lost = FakePeerConnection.instances[0];
+      act(() => lost.channel.onmessage?.({ data: JSON.stringify({ type: "output_audio_buffer.started" }) }));
+      expect(callStatus()).toHaveTextContent("Answering");
+      lost.connectionState = "failed";
+      act(() => lost.onconnectionstatechange?.());
+
+      await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+      await waitFor(() => expect(callStatus()).toHaveTextContent(/Listening|Answering/));
+      expect(callStatus()).toHaveTextContent("Listening");
+    });
+
     it("uses speech recognition for the call when the browser has no WebRTC", async () => {
       vi.stubGlobal("RTCPeerConnection", undefined);
       api.getAssistantMessages.mockResolvedValue([]);
