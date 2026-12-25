@@ -19,6 +19,6 @@ export function faceFailureFrom(error: unknown): FaceFailureReason {
   return "server";
 }
 
-/** Face sign-in is shown only where the build turns it on and the browser can open a camera. */
+/** Face sign-in is shown wherever the browser can open a camera. */
 export const faceSignInOffered = (): boolean =>
-  import.meta.env.VITE_FACE_SIGN_IN === "true" && typeof navigator.mediaDevices?.getUserMedia === "function";
+  typeof navigator.mediaDevices?.getUserMedia === "function";

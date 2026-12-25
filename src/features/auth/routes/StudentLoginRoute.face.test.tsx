@@ -70,7 +70,6 @@ function renderPage(from?: string) {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.stubEnv("VITE_FACE_SIGN_IN", "true");
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: vi.fn() } });
   for (const mock of Object.values(calls)) mock.mockReset();
   calls.listCameras.mockResolvedValue([{ deviceId: "a", label: "Front" }]);
@@ -84,7 +83,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
-  vi.unstubAllEnvs();
   Reflect.deleteProperty(navigator, "mediaDevices");
   tokenStore.clear();
   useAuthStore.getState().logout();
@@ -103,10 +101,7 @@ describe("where it is offered", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("is absent unless the build turns it on and the browser has a camera API", () => {
-    vi.stubEnv("VITE_FACE_SIGN_IN", "");
-    renderPage().unmount();
-    vi.stubEnv("VITE_FACE_SIGN_IN", "true");
+  it("is absent when the browser has no camera API", () => {
     Reflect.deleteProperty(navigator, "mediaDevices");
     renderPage();
     expect(faceButton()).toBeNull();
