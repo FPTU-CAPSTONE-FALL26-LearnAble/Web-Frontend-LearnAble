@@ -227,8 +227,9 @@ export async function captureFaceFrames(
     const sampleCtx = sampleCanvas.getContext("2d", { willReadFrequently: true });
 
     const captureCanvas = document.createElement("canvas");
-    // The camera's own proportions: a phone held upright would otherwise send a squashed face.
-    const scale = Math.min(1, CAPTURE_WIDTH / Math.max(video.videoWidth, video.videoHeight, 1));
+    // The camera's own proportions, so a phone held upright does not send a squashed face. The backend refuses
+    // pictures wider than 640 or taller than 480 as having no face.
+    const scale = Math.min(1, CAPTURE_WIDTH / Math.max(video.videoWidth, 1), CAPTURE_HEIGHT / Math.max(video.videoHeight, 1));
     captureCanvas.width = Math.round(video.videoWidth * scale) || CAPTURE_WIDTH;
     captureCanvas.height = Math.round(video.videoHeight * scale) || CAPTURE_HEIGHT;
     const captureCtx = captureCanvas.getContext("2d");
