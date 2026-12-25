@@ -18,6 +18,8 @@ export class ApiFailure extends Error {
     public readonly detail: ApiError,
     /** The backend's own explanation, shown to the user when it sent one. */
     public readonly serverMessage?: string,
+    /** The backend's `errors` as sent; some endpoints put a code here (FACE_NO_MATCH). */
+    public readonly errors: readonly string[] = [],
   ) {
     super(`api:${detail.kind}`);
     this.name = "ApiFailure";
@@ -50,11 +52,13 @@ export function apiMessage(body: unknown): string | undefined {
 export const envelopeFailure = (body: unknown) =>
   new ApiFailure({ kind: "server", status: 200 }, apiMessage(body));
 
-async function errorMessage(res: Response): Promise<string | undefined> {
+/** What a failed response says: its readable message, and its `errors` untouched. */
+async function errorBody(res: Response): Promise<[message?: string, errors?: string[]]> {
   try {
-    return apiMessage(await res.json());
+    const body: unknown = await res.json();
+    return [apiMessage(body), errorBodySchema.safeParse(body).data?.errors ?? undefined];
   } catch {
-    return undefined;
+    return [];
   }
 }
 
@@ -112,6 +116,9 @@ function refreshSession(): Promise<boolean> {
   return refreshing;
 }
 
+/** A 401 from these means the sign-in was refused, not that a session expired. */
+const SIGN_IN_PATHS: readonly string[] = ["/auth/login", "/auth/face/match", "/auth/face/confirm"];
+
 /**
  * Sends a request with the access token. A 401 on a signed-in request means the
  * access token expired: it is renewed once and the request repeated. When the
@@ -128,8 +135,7 @@ async function authorizedFetch(path: string, init: RequestInit): Promise<Respons
     });
   const token = tokenStore.get();
   const res = await send(token);
-  // A 401 from sign-in itself means wrong credentials, not an expired session.
-  if (res.status !== 401 || !token || path === "/auth/login") return res;
+  if (res.status !== 401 || !token || SIGN_IN_PATHS.includes(path)) return res;
   // Another request may already have renewed the session while this one was in flight.
   const current = tokenStore.get();
   if (current && current !== token) return send(current);
@@ -161,12 +167,12 @@ export async function request<TSchema extends z.ZodTypeAny>(
   }
 
   if (!res.ok) {
-    const message = await errorMessage(res);
+    const explained = await errorBody(res);
     if (res.status === 401)
-      throw new ApiFailure({ kind: "unauthorized" }, message);
+      throw new ApiFailure({ kind: "unauthorized" }, ...explained);
     if (res.status === 404)
-      throw new ApiFailure({ kind: "not_found" }, message);
-    throw new ApiFailure({ kind: "server", status: res.status }, message);
+      throw new ApiFailure({ kind: "not_found" }, ...explained);
+    throw new ApiFailure({ kind: "server", status: res.status }, ...explained);
   }
 
   let data: unknown;
@@ -193,12 +199,12 @@ export async function requestBlob(
     throw new ApiFailure({ kind: "network" });
   }
   if (!res.ok) {
-    const message = await errorMessage(res);
+    const explained = await errorBody(res);
     if (res.status === 401)
-      throw new ApiFailure({ kind: "unauthorized" }, message);
+      throw new ApiFailure({ kind: "unauthorized" }, ...explained);
     if (res.status === 404)
-      throw new ApiFailure({ kind: "not_found" }, message);
-    throw new ApiFailure({ kind: "server", status: res.status }, message);
+      throw new ApiFailure({ kind: "not_found" }, ...explained);
+    throw new ApiFailure({ kind: "server", status: res.status }, ...explained);
   }
   const disposition = res.headers.get("Content-Disposition");
   const fileName = disposition?.match(
