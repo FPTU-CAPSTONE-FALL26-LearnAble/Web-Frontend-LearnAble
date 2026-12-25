@@ -11,15 +11,35 @@ function setup() {
   const abort = new AbortController();
   const ask = vi.fn(async () => answer);
   const onAnswer = vi.fn();
+  const onTranscript = vi.fn();
   const log = vi.fn();
-  const dispose = createRealtimeBridge({ channel, conversationId: "current-conversation", signal: abort.signal, ask, onAnswer, log });
+  const dispose = createRealtimeBridge({ channel, conversationId: "current-conversation", signal: abort.signal, ask, onAnswer, onTranscript, log });
   const emit = (data: object) => channel.onmessage?.({ data: JSON.stringify(data) } as MessageEvent);
   const tool = (overrides: object = {}) => emit({ type: "response.function_call_arguments.done", call_id: "call-1", name: "ask_course_assistant", arguments: JSON.stringify({ message: "My spoken question" }), ...overrides });
   const sent = () => vi.mocked(channel.send).mock.calls.map(([data]) => JSON.parse(String(data)));
-  return { channel, abort, ask, onAnswer, log, dispose, emit, tool, sent };
+  return { channel, abort, ask, onAnswer, onTranscript, log, dispose, emit, tool, sent };
 }
 
 describe("realtime course bridge", () => {
+  it("passes on the spoken words of an approved answer, and only of that response", async () => {
+    const s = setup();
+    s.emit({ type: "response.created", response: { id: "tool-response" } });
+    s.emit({ type: "response.output_audio_transcript.delta", response_id: "tool-response", delta: "Let me check." });
+    s.tool();
+    await vi.waitFor(() => expect(s.channel.send).toHaveBeenCalledTimes(1));
+    s.emit({ type: "response.done", response: { id: "tool-response", output: [] } });
+    s.emit({ type: "response.created", response: { id: "read" } });
+    s.emit({ type: "response.output_audio_transcript.delta", response_id: "read", delta: "Approved" });
+    s.emit({ type: "response.audio_transcript.delta", response_id: "read", delta: " course answer" });
+    s.emit({ type: "response.output_audio_transcript.done", response_id: "read", transcript: "Approved course answer" });
+    expect(s.onTranscript.mock.calls.map(([t]) => t)).toEqual([
+      { text: "Approved", done: false },
+      { text: "Approved course answer", done: false },
+      { text: "Approved course answer", done: true },
+    ]);
+    expect(JSON.stringify(s.log.mock.calls)).not.toContain("Approved");
+  });
+
   it("uses the captured conversation and reads the approved answer without repeating the tool", async () => {
     const s = setup();
     s.emit({ type: "response.created", response: { id: "tool-response" } });

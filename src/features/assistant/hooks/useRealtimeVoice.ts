@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { askAssistant, startAssistantRealtimeSession, type AssistantMessage } from "@/api/learningAssistant";
 import { ApiFailure } from "@/api/client";
-import { createRealtimeBridge, type VoiceDiagnostic } from "./realtimeBridge";
+import { createRealtimeBridge, type SpokenTranscript, type VoiceDiagnostic } from "./realtimeBridge";
 
 /** WebRTC signalling, a course-authorized tool bridge, and remote audio playback. */
 export type RealtimeState = "idle" | "connecting" | "live";
@@ -79,6 +79,8 @@ type StartOptions = {
   onLive?: () => void;
   onFailure?: (failure: RealtimeFailure) => void;
   onAnswer?: (question: string, answer: AssistantMessage, conversationId: string) => void;
+  onTranscript?: (transcript: SpokenTranscript) => void;
+  onSpeaking?: (speaking: boolean) => void;
 };
 
 export function useRealtimeVoice() {
@@ -117,7 +119,7 @@ export function useRealtimeVoice() {
   }, [release, log]);
 
   const start = useCallback(
-    async ({ conversation, onLive, onFailure, onAnswer }: StartOptions) => {
+    async ({ conversation, onLive, onFailure, onAnswer, onTranscript, onSpeaking }: StartOptions) => {
       const mine = ++run.current;
       release(live.current);
       live.current = null;
@@ -194,7 +196,7 @@ export function useRealtimeVoice() {
         channel.onerror = () => { if (mine === run.current) { log("channel.error"); fail("lost"); } };
         const conversationId = await conversation();
         if (mine !== run.current) return;
-        current.disposeBridge = createRealtimeBridge({ channel, conversationId, signal: current.abort.signal, ask: askAssistant, onAnswer, log });
+        current.disposeBridge = createRealtimeBridge({ channel, conversationId, signal: current.abort.signal, ask: askAssistant, onAnswer, onTranscript, onSpeaking, log });
         await connection.setLocalDescription(await connection.createOffer());
         await iceGathered(connection);
         if (mine !== run.current) return;
@@ -226,6 +228,15 @@ export function useRealtimeVoice() {
 
   useEffect(() => stop, [stop]);
 
+  /** Mute: the microphone sends silence while the session stays open. */
+  const setMicEnabled = useCallback((enabled: boolean) => {
+    live.current?.stream.getTracks().forEach((track) => { track.enabled = enabled; });
+  }, []);
+  /** Hold: the assistant's voice is silenced too. */
+  const setOutputMuted = useCallback((muted: boolean) => {
+    if (live.current) live.current.player.muted = muted;
+  }, []);
+
   /** Microphone and assistant loudness, 0–1; both read 0 when nothing is live. */
   const getInputVolume = useCallback(() => live.current?.input?.() ?? 0, []);
   const getOutputVolume = useCallback(() => live.current?.output?.() ?? 0, []);
@@ -241,5 +252,7 @@ export function useRealtimeVoice() {
     stop,
     getInputVolume,
     getOutputVolume,
+    setMicEnabled,
+    setOutputMuted,
   };
 }
