@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Link, useLocation, useNavigate } from "react-router";
 import { ArrowRight, Check, Info, KeyRound } from "lucide-react";
+import type { User } from "@/api/auth";
 import { ApiFailure } from "@/api/client";
 import { announce } from "@/shared/a11y/announcer";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
@@ -15,6 +16,9 @@ import { FieldError, ShowPasswordToggle, SignInFrame, signInTextLink } from "@/f
 import { useLogin } from "@/features/auth/api/useLogin";
 import { getRoleDestination, normalizeSupportedRole } from "@/features/auth/roleRouting";
 import { useAuthStore } from "@/features/auth/store/authStore";
+import { FaceSignInPanel } from "@/features/auth/face/FaceSignInPanel";
+import { faceSignInCopy } from "@/features/auth/face/faceSignInCopy";
+import { faceSignInOffered } from "@/features/auth/face/faceSignInFailure";
 import { studentLoginCopy } from "@/features/auth/studentLoginCopy";
 
 const t = studentLoginCopy;
@@ -69,9 +73,12 @@ export function StudentLoginRoute({
   const loginMutation = useLogin();
   const [accountError, setAccountError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [faceOffered] = useState(faceSignInOffered);
+  const [faceSigningIn, setFaceSigningIn] = useState(false);
   const {
     register,
     handleSubmit,
+    setFocus,
     formState: { errors },
   } = useForm<StudentLoginForm>({
     resolver: zodResolver(schema),
@@ -83,22 +90,25 @@ export function StudentLoginRoute({
     : null;
   const visibleError = accountError ?? serverError;
 
+  const openStudentPages = (user: User) => {
+    if (normalizeSupportedRole(user.role) !== "student") {
+      logout();
+      const message = t.notStudent;
+      setAccountError(message);
+      announce(message, { assertive: true });
+      return;
+    }
+    const from = (location.state as { from?: string } | null)?.from;
+    navigate(getStudentPostLoginDestination(from), { replace: true });
+  };
+  const focusPasswordForm = useCallback(() => setFocus("identifier"), [setFocus]);
+
   const onSubmit = handleSubmit((values) => {
     setAccountError(null);
     loginMutation.mutate(
       { ...values, remember: false },
       {
-        onSuccess: (user) => {
-          if (normalizeSupportedRole(user.role) !== "student") {
-            logout();
-            const message = t.notStudent;
-            setAccountError(message);
-            announce(message, { assertive: true });
-            return;
-          }
-          const from = (location.state as { from?: string } | null)?.from;
-          navigate(getStudentPostLoginDestination(from), { replace: true });
-        },
+        onSuccess: openStudentPages,
         onError: (error) => announce(describeLoginError(error), { assertive: true }),
       },
     );
@@ -136,6 +146,17 @@ export function StudentLoginRoute({
         ),
       }}
     >
+      {faceOffered ? (
+        <>
+          <FaceSignInPanel
+            disabled={loginMutation.isPending}
+            onSignedIn={openStudentPages}
+            onSigningInChange={setFaceSigningIn}
+            onUsePassword={focusPasswordForm}
+          />
+          <h2 className="border-t-2 border-border pt-8 text-2xl font-extrabold tracking-tight">{faceSignInCopy.passwordTitle}</h2>
+        </>
+      ) : null}
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-6">
         <div className="flex flex-col gap-2">
           <Label htmlFor="student-identifier">
@@ -187,7 +208,7 @@ export function StudentLoginRoute({
           </Alert>
         ) : null}
 
-        <Button type="submit" size="xl" disabled={loginMutation.isPending}>
+        <Button type="submit" size="xl" disabled={loginMutation.isPending || faceSigningIn}>
           <span className="text-lg font-bold">{loginMutation.isPending ? t.submitting : t.submit}</span>
           {loginMutation.isPending ? null : <ArrowRight aria-hidden />}
         </Button>

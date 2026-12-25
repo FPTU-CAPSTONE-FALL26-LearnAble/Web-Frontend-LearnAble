@@ -69,6 +69,17 @@ describe("session renewal", () => {
     expect(expired).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["/auth/face/match", "/auth/face/confirm"])("leaves an old session alone when %s refuses, and keeps its code", async (path) => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => json(401, { success: false, message: "No match.", data: null, errors: ["FACE_NO_MATCH"] }));
+    const error = await request(path, z.object({}), { method: "POST" }).catch((e) => e);
+    expect(error.detail).toEqual({ kind: "unauthorized" });
+    expect(error.errors).toEqual(["FACE_NO_MATCH"]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(expired).not.toHaveBeenCalled();
+  });
+
   it("does not try to renew a failed sign-in or a request sent without a token", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () => json(401, {}));
     await request("/auth/login", z.object({}), { method: "POST", json: {} }).catch(() => undefined);

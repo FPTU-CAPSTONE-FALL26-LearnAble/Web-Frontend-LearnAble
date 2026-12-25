@@ -56,14 +56,8 @@ const currentUserResponseSchema = z.object({
   errors: z.array(z.string()).nullable(),
 });
 
-export async function login(body: {
-  identifier: string;
-  password: string;
-}): Promise<AuthTokens> {
-  const response = await request("/auth/login", authResponseSchema, {
-    method: "POST",
-    json: body,
-  });
+/** The tokens in a sign-in answer, however the person signed in. */
+function tokensFrom(response: z.infer<typeof authResponseSchema>): AuthTokens {
   if (
     !response.success ||
     !response.data?.accessToken ||
@@ -76,6 +70,44 @@ export async function login(body: {
     refreshToken: response.data.refreshToken,
     accessTokenExpiresAt: response.data.accessTokenExpiresAt,
   };
+}
+
+export async function login(body: {
+  identifier: string;
+  password: string;
+}): Promise<AuthTokens> {
+  return tokensFrom(await request("/auth/login", authResponseSchema, { method: "POST", json: body }));
+}
+
+const faceMatchSchema = z.object({
+  ticket: z.string().min(1),
+  displayName: z.string().trim().min(1),
+  universityName: z.string().trim().min(1),
+  /** Backends up to a81d4dc do not send it. */
+  userCode: z.string().trim().nullish(),
+});
+/** Who the backend thinks is in the pictures. The ticket signs them in once, within a minute. */
+export type FaceMatch = z.infer<typeof faceMatchSchema>;
+
+const faceMatchResponseSchema = z.object({ success: z.boolean(), data: faceMatchSchema.nullable() });
+
+/**
+ * POST /auth/face/match — 3 to 5 JPEG pictures of one face. `Purpose=Web` asks
+ * the backend to search every student, not only those with an exam opening
+ * soon; that is still a request to the backend team, not something it does.
+ */
+export async function matchFace(frames: readonly Blob[], signal?: AbortSignal): Promise<FaceMatch> {
+  const body = new FormData();
+  frames.forEach((frame, index) => body.append("Frames", frame, `${index + 1}.jpg`));
+  body.append("Purpose", "Web");
+  const response = await request("/auth/face/match", faceMatchResponseSchema, { method: "POST", body, signal });
+  if (!response.success || !response.data) throw envelopeFailure(response);
+  return response.data;
+}
+
+/** POST /auth/face/confirm — the student said the match is them; answers like a password sign-in. */
+export async function confirmFace(ticket: string): Promise<AuthTokens> {
+  return tokensFrom(await request("/auth/face/confirm", authResponseSchema, { method: "POST", json: { ticket } }));
 }
 
 export async function getCurrentUser(): Promise<User> {

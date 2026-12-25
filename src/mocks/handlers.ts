@@ -8,6 +8,7 @@ import { learningAssistantHandlers } from "@/mocks/learningAssistant";
 import { studentPracticeHandlers } from "@/mocks/studentPractice";
 import { universityContactHandlers } from "@/mocks/universityContact";
 import { announcementHandlers } from "@/mocks/announcements";
+import { faceSignInHandlers } from "@/mocks/faceSignIn";
 
 /**
  * Handlers viết bám SRS §9 — file này đồng thời là bản hợp đồng đưa cho
@@ -72,6 +73,9 @@ export const handlers = [
       errors: null,
     });
   }),
+
+  // Face sign-in, for a student: the scenario is chosen in localStorage (see faceSignIn.ts).
+  ...faceSignInHandlers(() => mockTokens("student")),
 
   http.post("*/auth/refresh-token", async ({ request }) => {
     const body = (await request.json().catch(() => ({}))) as { refreshToken?: string };
