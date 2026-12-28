@@ -117,7 +117,7 @@ function refreshSession(): Promise<boolean> {
 }
 
 /** A 401 from these means the sign-in was refused, not that a session expired. */
-const SIGN_IN_PATHS: readonly string[] = ["/auth/login", "/auth/face/match", "/auth/face/confirm"];
+const SIGN_IN_PATHS: readonly string[] = ["/auth/login", "/auth/face/web/match", "/auth/face/web/confirm"];
 
 /**
  * Sends a request with the access token. A 401 on a signed-in request means the

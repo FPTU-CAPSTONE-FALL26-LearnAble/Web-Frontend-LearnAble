@@ -5,7 +5,7 @@ import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { FACE_SCENARIO_KEY, faceSignInHandlers, type FaceScenario } from "./faceSignIn";
 
-const API = "http://localhost/api/v1/auth/face";
+const API = "http://localhost/api/v1/auth/face/web";
 const tokens = { accessToken: "a", refreshToken: "r", accessTokenExpiresAt: "2026-12-25T00:00:00Z" };
 const server = setupServer(http.get("*/unused", () => HttpResponse.json({})));
 
@@ -27,10 +27,9 @@ const choose = (scenario: FaceScenario) => {
   chosen = scenario;
 };
 
-async function match({ frames = 5, type = "image/jpeg", size = 10, purpose = "Web" as string | null } = {}) {
+async function match({ frames = 5, type = "image/jpeg", size = 10 } = {}) {
   const body = new FormData();
   for (let i = 0; i < frames; i++) body.append("Frames", new Blob([new Uint8Array(size)], { type }), `${i}.jpg`);
-  if (purpose !== null) body.append("Purpose", purpose);
   const res = await fetch(`${API}/match`, { method: "POST", body });
   return { status: res.status, body: await res.json() };
 }
@@ -86,9 +85,5 @@ describe("mock face sign-in", () => {
     ["a frame over 300 KB", { size: 300 * 1024 + 1 }],
   ])("refuses %s, as the backend does", async (_, request) => {
     expect(await match(request)).toMatchObject({ status: 422, body: { errors: ["FACE_NOT_CLEAR"] } });
-  });
-
-  it("recognises nobody when the request does not say it is for the web", async () => {
-    expect(await match({ purpose: null })).toMatchObject({ status: 401, body: { errors: ["FACE_NO_MATCH"] } });
   });
 });

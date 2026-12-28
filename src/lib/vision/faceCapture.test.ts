@@ -65,10 +65,11 @@ it("takes five JPEG pictures after a second of good framing, and keeps the camer
   expect(detector.close).toHaveBeenCalledTimes(1);
 });
 
+/** The backend refuses anything past 640×480. */
 it.each([
-  ["an upright phone", { width: 480, height: 640 }, { width: 480, height: 640 }],
+  ["an upright phone", { width: 480, height: 640 }, { width: 360, height: 480 }],
   ["a large widescreen camera", { width: 1280, height: 720 }, { width: 640, height: 360 }],
-])("keeps the proportions of %s", async (_, camera, sent) => {
+])("keeps the proportions of %s within 640×480", async (_, camera, sent) => {
   size = camera;
   const { result } = capture();
   await vi.advanceTimersByTimeAsync(3_000);

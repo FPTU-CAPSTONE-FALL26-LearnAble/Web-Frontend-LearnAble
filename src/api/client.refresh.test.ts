@@ -69,7 +69,7 @@ describe("session renewal", () => {
     expect(expired).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["/auth/face/match", "/auth/face/confirm"])("leaves an old session alone when %s refuses, and keeps its code", async (path) => {
+  it.each(["/auth/face/web/match", "/auth/face/web/confirm"])("leaves an old session alone when %s refuses, and keeps its code", async (path) => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
       .mockImplementation(async () => json(401, { success: false, message: "No match.", data: null, errors: ["FACE_NO_MATCH"] }));
