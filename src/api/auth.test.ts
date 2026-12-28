@@ -1,4 +1,4 @@
-import { changePassword, getCurrentUser, login } from "@/api/auth";
+import { changePassword, confirmFace, getCurrentUser, login, matchFace } from "@/api/auth";
 import { ApiFailure } from "@/api/client";
 
 describe("auth API", () => {
@@ -8,6 +8,26 @@ describe("auth API", () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ success: true, message: "Signed in", data: { universityId: "university-1", isSuperAdmin: false, accessToken: "access", refreshToken: "refresh", accessTokenExpiresAt: "2026-09-14T08:00:00Z" }, errors: null }), { status: 200, headers: { "Content-Type": "application/json" } }));
     await expect(login({ identifier: "user@fpt.edu.vn", password: "secret" })).resolves.toMatchObject({ accessToken: "access", refreshToken: "refresh" });
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ identifier: "user@fpt.edu.vn", password: "secret" });
+  });
+
+  it("uses the web face sign-in addresses, not the exam app's", async () => {
+    const answer = (data: object) => new Response(JSON.stringify({ success: true, message: "OK", data, errors: null }), { status: 200, headers: { "Content-Type": "application/json" } });
+    const ticket = "A".repeat(64);
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(answer({ ticket, expiresAt: "2026-12-28T08:00:00Z", displayName: "Nguyen Van A", universityName: "FPT University", userCode: "" }))
+      .mockResolvedValueOnce(answer({ universityId: "university-1", accessToken: "access", refreshToken: "refresh", accessTokenExpiresAt: "2026-12-28T08:00:00Z" }));
+    const frames = [1, 2, 3].map((byte) => new Blob([new Uint8Array([byte])], { type: "image/jpeg" }));
+
+    await expect(matchFace(frames)).resolves.toMatchObject({ ticket, userCode: "" });
+    await expect(confirmFace(ticket)).resolves.toMatchObject({ accessToken: "access" });
+
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/auth\/face\/web\/match$/);
+    const sent = fetchMock.mock.calls[0][1]?.body as FormData;
+    expect([...new Set(sent.keys())]).toEqual(["Frames"]);
+    expect(sent.getAll("Frames")).toHaveLength(3);
+    expect(String(fetchMock.mock.calls[1][0])).toMatch(/\/auth\/face\/web\/confirm$/);
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({ ticket });
   });
 
   it("signs in a system administrator whose universityId is null", async () => {

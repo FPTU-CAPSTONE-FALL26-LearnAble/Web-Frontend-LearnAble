@@ -2,16 +2,12 @@ import { HttpResponse, delay, http } from "msw";
 import { mockUser } from "@/mocks/fixtures";
 
 /**
- * Offline stand-in for face sign-in (`POST /auth/face/match` and
- * `POST /auth/face/confirm`), used only when `VITE_USE_MSW=true`. No picture
+ * Offline stand-in for face sign-in (`POST /auth/face/web/match` and
+ * `POST /auth/face/web/confirm`), used only when `VITE_USE_MSW=true`. No picture
  * leaves the browser and none is looked at: the scenario decides the answer.
  *
  * Pick one in the browser console; it stays until changed:
  *   localStorage.setItem("learnable.mock.face", "no-match")
- *
- * `Purpose=Web` is what the backend has been asked for, not something it has:
- * today it only recognises students with an exam opening soon. A request
- * without it is refused here the same way.
  */
 export const FACE_SCENARIOS = [
   "match",
@@ -56,7 +52,7 @@ export function faceSignInHandlers(issueTokens: () => object) {
   let busyLeft = BUSY_REFUSALS;
 
   return [
-    http.post("*/auth/face/match", async ({ request }) => {
+    http.post("*/auth/face/web/match", async ({ request }) => {
       const form = await request.formData();
       const now = scenario();
       await delay(now === "slow" ? 2500 : 400);
@@ -74,7 +70,7 @@ export function faceSignInHandlers(issueTokens: () => object) {
       if (now === "not-clear" || frames.length < 3 || frames.length > 5 || !usable) {
         return fail(422, "FACE_NOT_CLEAR", "Provide 3 to 5 JPEG frames, at most 300 KB each.");
       }
-      if (now === "no-match" || form.get("Purpose") !== "Web") {
+      if (now === "no-match") {
         return fail(401, "FACE_NO_MATCH", "Face sign-in failed. Try again or use password sign-in.");
       }
 
@@ -93,7 +89,7 @@ export function faceSignInHandlers(issueTokens: () => object) {
       );
     }),
 
-    http.post("*/auth/face/confirm", async ({ request }) => {
+    http.post("*/auth/face/web/confirm", async ({ request }) => {
       const { ticket = "" } = (await request.json()) as { ticket?: string };
       await delay(200);
       if (scenario() === "unavailable") return unavailable();
