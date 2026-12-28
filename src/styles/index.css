@@ -212,3 +212,18 @@ pre {
     @apply font-sans;
   }
 }
+
+/* Voice call glow (assistant): scale only; the element is centred with `translate`. */
+@keyframes call-pulse {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 0.75; }
+}
+@keyframes call-listen {
+  0%, 100% { transform: scaleY(0.78); }
+  30% { transform: scaleY(0.94); }
+  60% { transform: scaleY(0.84); }
+}
+@keyframes call-breathe {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(1.28); }
+}
