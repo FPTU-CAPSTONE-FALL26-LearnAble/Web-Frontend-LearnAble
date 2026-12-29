@@ -62,13 +62,16 @@ export function PracticeAttemptRoute({ candidate = { id: "", name: "" }, student
 /** A reload can arrive after the server finalized an attempt. Do not silently discard a mismatching draft. */
 function TerminalAttempt({ sessionId, attempt, studentId }: { sessionId: string; attempt: PracticeAttempt; studentId: string }) {
   const [unconfirmed] = useState(() => hasUnconfirmedTerminalDraft(attempt.questions, attempt.answers, practiceDraftKey(studentId, attempt.attemptId)));
-  useEffect(() => clearPracticeAnswerDraft(studentId, attempt.attemptId), [studentId, attempt.attemptId]);
+  useEffect(() => {
+    if (!unconfirmed) clearPracticeAnswerDraft(studentId, attempt.attemptId);
+  }, [studentId, attempt.attemptId, unconfirmed]);
   const result = `/practice/${encodeURIComponent(sessionId)}/result`;
   if (!unconfirmed) return <Navigate to={result} replace />;
   return (
     <main id="main" className="mx-auto flex max-w-3xl flex-col items-start gap-6 p-8 text-lg">
       <h1 tabIndex={-1} className="text-4xl font-extrabold">{t.title}</h1>
       <p role="alert">{recoveryCopy.deadlineUnconfirmed}</p>
+      <p>{recoveryCopy.evidenceKept}</p>
       <Link replace to={result} className="inline-flex min-h-14 items-center rounded-md border-4 border-foreground px-6 text-xl font-extrabold underline-offset-4 hover:underline">
         {t.viewResult}
       </Link>

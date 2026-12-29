@@ -43,6 +43,26 @@ const accepted = (operation: AnswerOperation) => ({
 });
 
 describe("useAttemptAnswers", () => {
+  it("retains acknowledged answers as evidence and stops deferred writes after terminal mismatch", async () => {
+    vi.useFakeTimers();
+    const key = practiceDraftKey("evidence-student", "evidence-attempt")!;
+    const save = vi.fn(async (operation: AnswerOperation) => accepted(operation));
+    const stored: StoredAnswer[] = [{ attemptQuestionId: "single", answer: { kind: "Single", selectedOptionIds: ["a"] }, revision: 1, lastOperationId: "saved", serverSavedAt: "" }];
+    const { result, unmount } = renderHook(() => useAttemptAnswers({ questions, stored, save, draftKey: key }));
+    act(() => result.current.change("essay", "Evidence before deadline"));
+    act(() => result.current.retainTerminalDraft());
+    await act(async () => { vi.advanceTimersByTime(2000); window.dispatchEvent(new Event("online")); });
+    expect(save).not.toHaveBeenCalled();
+    const evidence = JSON.parse(sessionStorage.getItem(key)!);
+    expect(evidence).toEqual(expect.arrayContaining([
+      expect.objectContaining({ questionId: "single", value: "a" }),
+      expect.objectContaining({ questionId: "essay", value: "Evidence before deadline" }),
+    ]));
+    unmount();
+    expect(sessionStorage.getItem(key)).toContain("Evidence before deadline");
+    clearPracticeAnswerDrafts();
+    expect(sessionStorage.getItem(key)).toBeNull();
+  });
   afterEach(() => vi.useRealTimers());
 
   it("saves a choice at once, on top of the stored revision", async () => {

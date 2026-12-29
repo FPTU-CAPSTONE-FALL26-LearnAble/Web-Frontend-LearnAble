@@ -48,7 +48,7 @@ it("warns instead of announcing success when the deadline receipt omits the fina
   expect(await screen.findByText(/server did not confirm all of your latest answers/)).toBeInTheDocument();
   expect(writes[0][0].answer.text).toBe("Last answer before timeout");
   expect(messages).not.toContain(copy.practice.submitted);
-  expect(sessionStorage.getItem(key)).toBeNull();
+  expect(sessionStorage.getItem(key)).toContain("Last answer before timeout");
   fireEvent.click(screen.getByRole("button",{name:"View result"}));
   expect(await screen.findByRole("heading",{name:"Result"})).toBeInTheDocument();
  } finally {stop();}
@@ -91,7 +91,7 @@ it("shows the warning on reload if an already submitted receipt omits a local dr
     expect(await screen.findByText(/server did not confirm all of your latest answers/)).toBeInTheDocument();
     expect(writes).toHaveLength(0);
     expect(saves).toHaveLength(0);
-    expect(sessionStorage.getItem(key)).toBeNull();
+    expect(sessionStorage.getItem(key)).toContain("Last answer before timeout");
     fireEvent.click(screen.getByRole("link",{name:"View result"}));
     expect(await screen.findByRole("heading",{name:"Result"})).toBeInTheDocument();
   } finally {stop();}
