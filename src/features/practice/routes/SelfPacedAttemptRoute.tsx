@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { clearPracticeAnswerDraft } from "@/lib/practiceAnswerDrafts";
+import { clearPracticeAnswerDraft, practiceDraftKey } from "@/lib/practiceAnswerDrafts";
+import { hasUnconfirmedTerminalDraft } from "@/features/practice/attempt/useAttemptAnswers";
+import { recoveryCopy } from "@/features/practice/attempt/recoveryCopy";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { newOperationId } from "@/api/assessmentAttempt";
@@ -32,7 +34,7 @@ export function SelfPacedAttemptRoute({ candidate = { id: "", name: "" } }: { ca
   const attempt = usePracticeAttemptSnapshot(attemptId);
   useRouteAnnouncer(vi.exam.pageTitle(vi.practice.title), vi.practice.title);
   useEffect(() => {
-    if (attempt.data && attempt.data.status !== "Active") clearPracticeAnswerDraft(studentId, attempt.data.attemptId);
+    if (attempt.data && attempt.data.status !== "Active" && !hasUnconfirmedTerminalDraft(attempt.data.questions, attempt.data.answers, practiceDraftKey(studentId, attempt.data.attemptId))) clearPracticeAnswerDraft(studentId, attempt.data.attemptId);
   }, [attempt.data, studentId]);
 
   if (!gateway) {
@@ -67,6 +69,10 @@ export function SelfPacedAttemptRoute({ candidate = { id: "", name: "" } }: { ca
     );
   }
   if (attempt.data.status !== "Active") {
+    if (hasUnconfirmedTerminalDraft(attempt.data.questions, attempt.data.answers, practiceDraftKey(studentId, attempt.data.attemptId))) return <main id="main" className="mx-auto flex max-w-3xl flex-col gap-6 p-8">
+      <h1 tabIndex={-1}>{vi.practice.title}</h1><p role="alert">{recoveryCopy.deadlineUnconfirmed}</p><p>{recoveryCopy.evidenceKept}</p>
+      <Link to={practicePaths.result(attemptId)} className={cn(ACTION, SECONDARY)}>{vi.practice.viewResult}</Link>
+    </main>;
     return <Navigate to={practicePaths.result(attemptId)} replace />;
   }
   // Keyed by student and attempt: another attempt, or another student, gets a fresh player.

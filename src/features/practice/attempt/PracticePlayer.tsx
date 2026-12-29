@@ -125,7 +125,7 @@ export function PracticePlayer({
 }: PracticePlayerProps) {
   const questions = useMemo(() => toPlayerQuestions(attemptQuestions), [attemptQuestions]);
   const byId = useMemo(() => new Map(attemptQuestions.map((q) => [q.attemptQuestionId, q])), [attemptQuestions]);
-  const { answers, change, saveState, saveFailed, finalAnswers, savedRevision, retry, hasConflict, resolveConflict, draftDurable, clearDraft, matchesStored } = useAttemptAnswers({
+  const { answers, change, saveState, saveFailed, finalAnswers, savedRevision, retry, hasConflict, resolveConflict, draftDurable, clearDraft, retainTerminalDraft, matchesStored } = useAttemptAnswers({
     questions: attemptQuestions,
     stored,
     save,
@@ -168,7 +168,7 @@ export function PracticePlayer({
   };
 
   const warnTerminal = () => {
-    clearAttemptState();
+    retainTerminalDraft();
     setTerminalWarning(true);
     setConfirming(false);
     announce(recoveryCopy.deadlineUnconfirmed, { assertive: true });
@@ -309,7 +309,9 @@ export function PracticePlayer({
     return Array.isArray(value) ? value.length > 0 : Boolean(value);
   }).length;
 
-  useEffect(() => { if (closed) clearDraft(); }, [closed, clearDraft]);
+  useEffect(() => {
+    if (closedNotice && !terminalWarning) retainTerminalDraft();
+  }, [closedNotice, terminalWarning, retainTerminalDraft]);
 
   const recover = async (choice?: boolean) => {
     if (recoveryLock.current || submittingLock.current) return;
@@ -323,6 +325,7 @@ export function PracticePlayer({
   const feedback = terminalWarning ? (
     <div className="mx-2 mb-2 rounded border-2 border-destructive px-4 py-3 font-semibold">
       <p role="alert">{recoveryCopy.deadlineUnconfirmed}</p>
+      <p>{draftDurable ? recoveryCopy.evidenceKept : recoveryCopy.evidenceUnavailable}</p>
       <Button className="mt-2" size="xl" variant="outline" onClick={() => void onSubmitted()}>{t.viewResult}</Button>
     </div>
   ) : closed ? (

@@ -341,6 +341,24 @@ export function useAttemptAnswers({ questions, stored, save, draftKey, readStore
     matchesAnswer(q, latest.current[q.attemptQuestionId], receipt, languages.current[q.attemptQuestionId])
   ), [questions]);
 
+  const retainTerminalDraft = useCallback(() => {
+    // Snapshot every displayed answer, including ones previously acknowledged
+    // but missing from the terminal receipt. This is evidence, not a retry queue.
+    if (draftKey && practiceDraftEpoch() === epoch.current) {
+      try {
+        const evidence: Draft[] = questions.map(q => ({ questionId: q.attemptQuestionId,
+          value: latest.current[q.attemptQuestionId] ?? null, dirty: true,
+          baseRevision: revisions.current[q.attemptQuestionId] ?? 0,
+          operation: outstanding.current.get(q.attemptQuestionId)?.operation,
+        }));
+        sessionStorage.setItem(draftKey, JSON.stringify(evidence));
+        setDraftDurable(true);
+      } catch { setDraftDurable(false); }
+    }
+    finished.current = true;
+    timers.current.forEach(clearTimeout); timers.current.clear();
+  }, [draftKey, questions]);
+
   const clearDraft = useCallback(() => {
     finished.current = true;
     pending.current.clear(); outstanding.current.clear(); conflicts.current.clear();
@@ -348,7 +366,7 @@ export function useAttemptAnswers({ questions, stored, save, draftKey, readStore
     try { if (draftKey) sessionStorage.removeItem(draftKey); } catch { /* unavailable */ }
   }, [draftKey]);
 
-  return { answers, change, saveState, saveFailed, finalAnswers, savedRevision, retry, hasConflict, resolveConflict, draftDurable, clearDraft, matchesStored };
+  return { answers, change, saveState, saveFailed, finalAnswers, savedRevision, retry, hasConflict, resolveConflict, draftDurable, clearDraft, retainTerminalDraft, matchesStored };
 }
 
 /**
