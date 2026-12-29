@@ -175,6 +175,10 @@ export function SearchableChoice({
           align="start"
           sideOffset={4}
           aria-label={`${label} options`}
+          // An open dialog cancels wheel and touch scrolling outside itself, and this list is
+          // drawn outside it. Keep those events from reaching the dialog so the list can scroll.
+          onWheel={(event) => event.stopPropagation()}
+          onTouchMove={(event) => event.stopPropagation()}
           className={cn(
             "z-50 w-(--radix-popover-trigger-width) min-w-64 rounded-md bg-popover p-2 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10",
             size === "exam" && "text-base",
